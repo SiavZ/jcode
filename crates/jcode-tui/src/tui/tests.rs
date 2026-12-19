@@ -1,3 +1,14 @@
+// Purpose: Test warm-cache evidence, compact ages, subscription metadata, scheduled notices and keyboard flags.
+// Invariants: Reject speculative cache warnings and ensure the keyboard protocol leaves ordinary keys intact.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/tests.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// ├── crates/jcode-tui/src/tui/cache_diagnostics.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// ├── crates/jcode-tui/src/tui/terminal_modes.rs
+// └── external: crossterm [test]
 use super::{
     CacheTtlInfo, KvCacheProblemKind, connection_type_icon, detect_kv_cache_problem,
     keyboard_enhancement_flags, resolve_subscribe_metadata, scheduled_notification_text,

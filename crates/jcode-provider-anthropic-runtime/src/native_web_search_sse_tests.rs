@@ -1,3 +1,13 @@
+// Purpose: Exercise streamed native search blocks and their subsequent request replay.
+// Invariants: Keep provider-native blocks verbatim and out of local tool execution.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/native_web_search_sse_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// └── external: serde_json [test]
 //! SSE parsing and request shaping for Anthropic's server-side `web_search`.
 
 use super::*;

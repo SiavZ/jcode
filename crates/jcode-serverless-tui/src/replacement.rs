@@ -1,4 +1,15 @@
-//! Purpose: Linux dashboard executable handoff. Only follow a launcher verified to name this image.
+// Purpose: Watch executable identity and re-exec the verified launcher with the serialized view.
+// Invariants: Attempt each changed inode once, validate tab and focus indices and fall back on invalid view state.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/replacement.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/panel.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/replacement.rs
+// └── crates/jcode-serverless-tui/src/runtime.rs
+//! Linux dashboard executable handoff. Only follow a launcher verified to name this image.
 use crate::{Panel, View};
 use std::{
     env, fs, io,

@@ -1,6 +1,21 @@
+// Purpose: Follow pending, partial and populated runtime and quota snapshots through layout and rendering.
+// Invariants: Keep changes at the same row while pending slots fill. Do not retain a loading placeholder for known usage or a rejection.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_startup_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// ├── crates/jcode-tui/src/tui/info_widget_model.rs
+// ├── crates/jcode-tui/src/tui/info_widget_overview.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── external: ratatui [test]
+// └── external: unicode-width [test]
 use super::*;
 use crate::tui::info_widget_overview::compute_page_layout;
 use ratatui::layout::Rect;
+use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
 
 fn pending() -> InfoWidgetData {

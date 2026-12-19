@@ -1,3 +1,13 @@
+// Purpose: Draw a 1200 by 1440 SVG poster with activity charts, badges and ranked tools and projects.
+// Invariants: Escape SVG text and clip labels before placing them in fixed-size panels.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/src/dashboard.rs
+// ├── crates/jcode-productivity-core/src/markdown.rs
+// └── crates/jcode-productivity-core/src/model.rs
+// Inbound consuming file tree:
+// crates/jcode-productivity-core/src/dashboard.rs
+// ├── crates/jcode-productivity-core/src/lib.rs
+// └── crates/jcode-productivity-core/src/png.rs
 //! Build a shareable dashboard as an SVG and rasterize it to PNG.
 //!
 //! The SVG is assembled by hand (no templating dep) into a dark, card-based
@@ -6,8 +16,6 @@
 
 use crate::markdown::human;
 use crate::model::ProductivityReport;
-use anyhow::{Context, Result};
-use std::sync::{Arc, LazyLock};
 
 const W: f32 = 1200.0;
 const H: f32 = 1440.0;
@@ -22,12 +30,6 @@ const ACCENT3: &str = "#ffb86b";
 const TEXT: &str = "#e8edf6";
 const MUTED: &str = "#8a94a7";
 const TRACK: &str = "#222a3a";
-
-static FONT_DB: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
-    let mut db = usvg::fontdb::Database::new();
-    db.load_system_fonts();
-    Arc::new(db)
-});
 
 /// Escape text for inclusion in SVG element bodies/attributes.
 fn esc(s: &str) -> String {
@@ -468,24 +470,4 @@ fn draw_project_list(svg: &mut Svg, x: f32, y: f32, w: f32, projects: &[crate::m
             "end",
         );
     }
-}
-
-/// Rasterize the dashboard SVG to PNG bytes.
-pub fn render_png(r: &ProductivityReport) -> Result<Vec<u8>> {
-    let svg = render_svg(r);
-    let opt = usvg::Options {
-        font_family: "Inter".to_string(),
-        fontdb: FONT_DB.clone(),
-        ..Default::default()
-    };
-    let tree = usvg::Tree::from_str(&svg, &opt).context("parse dashboard svg")?;
-    let size = tree.size().to_int_size();
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height())
-        .context("allocate dashboard pixmap")?;
-    resvg::render(
-        &tree,
-        resvg::tiny_skia::Transform::default(),
-        &mut pixmap.as_mut(),
-    );
-    pixmap.encode_png().context("encode dashboard png")
 }

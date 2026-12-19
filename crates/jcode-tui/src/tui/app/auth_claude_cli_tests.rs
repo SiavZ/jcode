@@ -1,3 +1,25 @@
+// Purpose: Exercise supersession, reconnect and daemon capture ordering without opening a terminal.
+// Invariants: Cancel only the original receipt and ignore unrelated capture replies.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/connection_state.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Purpose: Regress CLI cancellation, late completion, and reconnect correlation without launching a terminal.
 use super::*;
 use crate::protocol::ServerEvent;

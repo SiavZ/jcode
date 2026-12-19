@@ -1,8 +1,68 @@
-//! Purpose: retain approved Claude sources and share saved-grant rotations by record ID.
+// Purpose: Resolve external Claude credentials through saved bindings, current rotations and verified legacy grants.
+// Invariants: Reject ambiguous records and cyclic successors, and scope the refresh flight to the original grant.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/auth/external.rs
+// ├── crates/jcode-base/src/auth/external/sources.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: jcode_provider_core [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// └── crates/jcode-base/src/auth/claude_saved_grants.rs
 use super::*;
 use crate::auth::external::ExternalAuthSource;
 use crate::auth::oauth::OAuthTokens;
+use source_store::{fingerprint, grant_key};
 use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LoginSource {
+    Native,
+    File(PathBuf),
+}
+
+#[derive(Clone)]
+pub enum ClaudeRefreshSource {
+    Saved(SavedRefresh),
+    Account(jcode_provider_core::AccountPin),
+    External(ExternalClaudeRefreshSource),
+}
+
+impl ClaudeRefreshSource {
+    pub fn account_label(&self) -> Option<&str> {
+        match self {
+            Self::Account(pin) => Some(&pin.label),
+            Self::Saved(saved) => Some(&saved.expected.label),
+            Self::External(_) => None,
+        }
+    }
+}
 
 const FILE: &str = "claude-external-refresh.json";
 
@@ -43,16 +103,6 @@ fn rotations() -> Result<BTreeMap<String, Rotation>> {
     // Deserialize errors can contain credential values.
     crate::storage::read_json(&path)
         .map_err(|_| anyhow::anyhow!("Could not read refreshed external Claude credentials"))
-}
-
-pub(super) fn fingerprint(parts: &[&[u8]]) -> String {
-    use sha2::{Digest, Sha256};
-    let mut digest = Sha256::new();
-    for part in parts {
-        digest.update((part.len() as u64).to_le_bytes());
-        digest.update(part);
-    }
-    hex::encode(digest.finalize())
 }
 
 impl Source {
@@ -135,7 +185,7 @@ fn primary_pin(
     key: &str,
     original: &ClaudeCredentials,
 ) -> Result<Option<jcode_provider_core::AccountPin>> {
-    super::saved_grants::check_source_binding(auth, key, &original.refresh_token)?;
+    source_store::check_source_binding(auth, key, &original.refresh_token)?;
     let source = auth.source_bindings.get(key);
     let grant = if original.refresh_token.is_empty() {
         None
@@ -157,8 +207,8 @@ fn admission_bindings(
     original: &ClaudeCredentials,
     pin: &jcode_provider_core::AccountPin,
     admitted_refresh: &str,
-) -> Result<source_store::Bindings> {
-    let mut bindings = source_store::Bindings::from([(key.to_owned(), pin.clone())]);
+) -> Result<Bindings> {
+    let mut bindings = Bindings::from([(key.to_owned(), pin.clone())]);
     for refresh in [&original.refresh_token, admitted_refresh] {
         if !refresh.is_empty() {
             bindings.insert(grant_key(refresh)?, pin.clone());
@@ -262,22 +312,6 @@ pub(super) fn resolve(
             original,
             saved_pin,
         }),
-    ))
-}
-
-pub(super) fn grant_key(refresh_token: &str) -> Result<String> {
-    anyhow::ensure!(
-        !refresh_token.is_empty(),
-        "No refresh token available for approved Claude source"
-    );
-    let home = std::fs::canonicalize(crate::storage::jcode_dir()?)?;
-    Ok(format!(
-        "claude-grant:{}",
-        fingerprint(&[
-            home.as_os_str().as_encoded_bytes(),
-            b"claude",
-            refresh_token.as_bytes(),
-        ])
     ))
 }
 

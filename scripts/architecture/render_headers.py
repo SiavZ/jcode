@@ -60,6 +60,8 @@ def render(text, path, node, consumers):
             language = 'shell'
     if language is None:
         raise ValueError(path + ': unsupported header format')
+    if any(not manifest.valid_path(p) or '\0' in p for p in consumers):
+        raise ValueError(path + ': unsafe inbound consumer path')
 
     start = 1 if headers.shebang(text, language) else 0
     if language == 'python':
@@ -92,7 +94,10 @@ def render(text, path, node, consumers):
             raise ValueError(path + ': ambiguous existing dependency tree, place header manually')
         if any(word in line.lower() for word in ('copyright', 'license', 'spdx')):
             raise ValueError(path + ': preserve legal notices with manual header placement')
-    result = '\n'.join(prefix + line for line in headers.expected(path, node, consumers)) + '\n'
+    expected = headers.expected(path, node, consumers)
+    if any(line.splitlines() != [line] for line in expected):
+        raise ValueError(path + ': multiline header entry')
+    result = '\n'.join(prefix + line for line in expected) + '\n'
     return before + result + body
 
 

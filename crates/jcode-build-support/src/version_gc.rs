@@ -1,3 +1,22 @@
+// Purpose: Run age-based housekeeping for unreferenced installed builds on idle opportunities.
+// Invariants: Skip contention, protect running and rollback versions and mark the daily pass only after successful pruning.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/version_gc.rs
+// ├── crates/jcode-build-support/src/manifest.rs
+// ├── crates/jcode-build-support/src/prune.rs
+// ├── crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/store_lock.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// ├── crates/jcode-core/src/env.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/version_gc.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/overlay_tests.rs
+// └── crates/jcode-build-support/src/tests.rs
 //! Garbage collection for `builds/versions/<version>/`.
 //!
 //! Every self-dev build, local release install, and update writes a new

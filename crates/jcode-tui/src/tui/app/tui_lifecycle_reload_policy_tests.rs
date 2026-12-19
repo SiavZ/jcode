@@ -1,3 +1,8 @@
+// Purpose: Check automatic server reload selection across ordinary startup and handoff.
+// Invariants: Suppress old client handoffs without overriding disabled configuration.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_reload_policy_tests.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
 use super::remote_auto_server_reload;
 
 #[test]

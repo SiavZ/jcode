@@ -1,3 +1,15 @@
+// Purpose: Prepare recent and hinted transcripts asynchronously through the decoded text cache.
+// Invariants: Deduplicate pending hints, bound queue capacity and let prepared data survive query cancellation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/warmup.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_io.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/text_cache.rs
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/warmup.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
 //! Small query-independent preparation queue. A keystroke can obsolete a query,
 //! not the decoded transcript. Finish each bounded file and reuse it next time.
 use super::text_cache;

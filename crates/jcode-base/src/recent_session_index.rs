@@ -1,3 +1,28 @@
+// Purpose: Maintain the SQLite session list and resume metadata across processes sharing a home.
+// Invariants: Serialize connection reuse per path, migrate old schemas and recheck fingerprints before committing backfill.
+// Outbound module/file tree:
+// crates/jcode-base/src/recent_session_index.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/recent_session_index/backfill.rs
+// ├── crates/jcode-base/src/recent_session_index/fingerprint.rs
+// ├── crates/jcode-base/src/recent_session_index/resume_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo/snapshot.rs
+// ├── external: anyhow [runtime]
+// ├── external: rusqlite [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/recent_session_index.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
+// ├── crates/jcode-base/src/recent_session_index/resume_tests.rs
+// ├── crates/jcode-base/src/session/crash/batch_crash_tests/resume.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/resume_cache.rs
+// └── crates/jcode-base/src/todo/persistence.rs
 //! Durable metadata index for fast recent-session lists.
 //!
 //! Transcript snapshots can be hundreds of megabytes and a long-lived install
@@ -10,7 +35,10 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::session::Session;
-use crate::session::resume_cache::{Entry as ResumeEntry, SessionFingerprint};
+mod backfill;
+pub(crate) mod fingerprint;
+pub use backfill::backfill_resume_metadata_in_background;
+use fingerprint::{Entry as ResumeEntry, SessionFingerprint};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecentSessionMetadata {
@@ -362,25 +390,6 @@ pub(crate) fn invalidate_resume_entries(ids: &[&str]) -> Result<()> {
         transaction.commit()?;
         Ok(())
     })
-}
-
-/// Populate older snapshots in the daemon, never on its startup critical path.
-pub fn backfill_resume_metadata_in_background() {
-    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if STARTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        return;
-    }
-    if let Err(error) = std::thread::Builder::new()
-        .name("resume-index-backfill".into())
-        .spawn(|| {
-            if let Err(error) = crate::session::resume_cache::backfill() {
-                crate::logging::warn(&format!("Resume metadata backfill failed: {error}"));
-            }
-        })
-    {
-        STARTED.store(false, std::sync::atomic::Ordering::Relaxed);
-        crate::logging::warn(&format!("Cannot start resume metadata backfill: {error}"));
-    }
 }
 
 /// Refresh only the derived title after the todo or plan file changes.

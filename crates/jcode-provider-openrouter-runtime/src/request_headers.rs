@@ -1,3 +1,29 @@
+// Purpose: Select coding agent, conversation, cache and Grok turn headers by endpoint and model.
+// Invariants: Only matching routes receive host-specific fields and Grok turns get independent request IDs.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/request_headers.rs
+// ├── crates/jcode-base/src/auth/grok_build.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── external: reqwest [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter-runtime/src/request_headers.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/background_refresh.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_stream_options_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/catalog_refresh.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/effort_requests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/provider_routing.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/stream_recovery.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_wire_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/request_options.rs
+// └── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
 //! Per-host request headers for OpenAI-compatible coding endpoints (Kimi
 //! coding agents, OpenCode Go/Zen session ids).
 
@@ -87,3 +113,23 @@ pub(crate) fn apply_opencode_session_header(
 }
 
 pub(crate) const OPENCODE_SESSION_HEADER: &str = "x-opencode-session";
+
+/// Per-turn Grok CLI sampler headers (model override, conversation/request ids).
+pub(super) fn apply_grok_cli_turn_headers(
+    mut req: reqwest::RequestBuilder,
+    auth: &super::ProviderAuth,
+    model: &str,
+    conversation_id: &str,
+) -> reqwest::RequestBuilder {
+    if matches!(auth, super::ProviderAuth::GrokCli { .. }) {
+        let request_id = uuid::Uuid::new_v4().to_string();
+        for (name, value) in jcode_base::auth::grok_build::chat_proxy_turn_headers(
+            model,
+            conversation_id,
+            &request_id,
+        ) {
+            req = req.header(name, value);
+        }
+    }
+    req
+}

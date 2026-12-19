@@ -1,12 +1,14 @@
-# Purpose: reproduce the planning baseline's declared language inventory without executing project code.
+# Purpose: Count tracked source files and identify candidates for manual modularity review.
+# Invariants: Record the Git baseline and language counts without executing any inspected file.
 # Outbound module/file tree:
-# collect-code-inventory.py
-# ├── Python standard library: argparse, collections, datetime, json, pathlib, subprocess
-# └── Git read-only ls-files/rev-parse commands
-# Inbound consuming file tree:
-# collect-code-inventory.py
-# ├── research/code-file-inventory.json, planning evidence
-# └── 00-code-modularity-and-engineering-standards.md, reproduction instructions
+# docs/audits/slashcommands/harmonizationplan/research/collect-code-inventory.py
+# ├── external: argparse [runtime]
+# ├── external: collections [runtime]
+# ├── external: datetime [runtime]
+# ├── external: git [runtime]
+# ├── external: json [runtime]
+# ├── external: pathlib [runtime]
+# └── external: subprocess [runtime]
 """Emit a bounded lexical inventory. Flags are candidates for review, not ownership decisions."""
 import argparse
 import collections

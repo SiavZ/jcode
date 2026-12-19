@@ -1,4 +1,23 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Verify alias policy, pre-tool hooks, schema shape and description token ceilings.
+// Invariants: Check policy after canonicalization and validate nested array and alternative schemas against the same rules.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/tests_part_02.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/management.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 async fn test_batch_resolves_oauth_names() {

@@ -1,3 +1,15 @@
+// Purpose: Exercise balanced wrapping, lazy visibility and dollar escaping in mixed transcripts.
+// Invariants: Preserve currency, code spans, styled words and meaningful transcript breaks.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_tests/cases/wrapping_currency.rs
+// ├── crates/jcode-tui-markdown/src/display_helpers.rs
+// ├── crates/jcode-tui-markdown/src/highlight.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_lazy.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/mod.rs
+// ├── crates/jcode-tui-markdown/src/markdown_text_preprocess.rs
+// └── external: ratatui [test]
 #[test]
 fn test_center_aligned_wrap_balances_lines() {
     let line = Line::from("aa aa aa aa aa aa aa aa aa").alignment(Alignment::Center);

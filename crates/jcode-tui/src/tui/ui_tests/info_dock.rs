@@ -1,3 +1,17 @@
+// Purpose: Check that the docked info box keeps a fixed position and width, shows every line and never overlaps the transcript.
+// Invariants: The dock stays put while scrolling, streaming or growing input, and narrow or empty states have no dock.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/info_dock.rs
+// ├── crates/jcode-base/src/prompt/guidance.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_dock.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── external: ratatui [test]
+// └── external: unicode-width [test]
 use super::*;
 use ratatui::backend::TestBackend;
 use ratatui::{Terminal, layout::Rect};

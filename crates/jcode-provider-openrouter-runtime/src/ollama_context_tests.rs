@@ -1,3 +1,13 @@
+// Purpose: Exercise cold catalogs, configured windows and cloud models on Ollama profiles.
+// Invariants: The local default cannot override explicit settings or constrain cloud models.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/ollama_context_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
 //! Context-window resolution for Ollama endpoints.
 //!
 //! Split out of `openrouter_tests.rs` so the Ollama serving-window rules live

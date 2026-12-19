@@ -1,3 +1,19 @@
+// Purpose: Check that the resume preview matches the live transcript and composer and that prompt preview bands fit terminal cells.
+// Invariants: Use the public live draw entrypoint, restore the info widget toggle and never split graphemes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/resume_parity.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/info_widget_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/prompt_preview.rs
+// ├── external: chrono [test]
+// └── external: ratatui [test]
 //! Exercise the public live draw entrypoint, not just the preview's helpers.
 use super::*;
 use crate::tui::session_picker::{

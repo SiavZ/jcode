@@ -1,3 +1,40 @@
+// Purpose: Prepare an inert remote client, load startup history and schedule bounded request retries.
+// Invariants: Keep SSH startup independent of local history and restore input on retry exhaustion.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/events.rs
+// ├── crates/jcode-protocol/src/history.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-messages/src/message/rendered.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/git_cache.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_recovery_log.rs
+// ├── crates/jcode-tui/src/tui/app/remote_header_hint.rs
+// ├── crates/jcode-tui/src/tui/app/retry_policy.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_startup_input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs
+// └── crates/jcode-tui/src/tui/connection.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/spawn_restoration.rs
+// ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 //! Remote startup and retry scheduling.
 
 use super::*;

@@ -1,3 +1,20 @@
+// Purpose: Exercise live counts, task reordering, agent messaging, scoped stop controls and output tails.
+// Invariants: Keep selection on the same task after refresh and reject symlinked output in temporary fixtures.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_tasks_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog/task_output.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// ├── crates/jcode-tui/src/tui/dialog_rendering.rs
+// ├── crates/jcode-tui/src/tui/dialog_tasks.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: tempfile [test]
+// └── external: unicode_width [test]
 use super::*;
 use crate::protocol::SwarmMemberStatus;
 use crate::tui::{BackgroundTaskRow, BackgroundTaskRowStatus};

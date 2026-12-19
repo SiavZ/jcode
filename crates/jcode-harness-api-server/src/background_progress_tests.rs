@@ -1,3 +1,11 @@
+// Purpose: Check task identifiers, labels, percentages and completion summaries against daemon output.
+// Invariants: Exercise both daemon formatters and reject unrelated notifications.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/background_progress_tests.rs
+// ├── crates/jcode-background-types/src/lib.rs
+// ├── crates/jcode-base/src/message/notifications.rs
+// ├── crates/jcode-harness-api-server/src/background_progress.rs
+// └── external: std [test]
 use super::*;
 
 fn parse(message: &str) -> BackgroundProgress {

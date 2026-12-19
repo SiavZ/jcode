@@ -1,3 +1,10 @@
+// Purpose: Check totals, rankings, streaks and rendered Markdown, SVG and PNG from in-memory summaries.
+// Invariants: Cover empty input and repeated active dates without accessing the transcript store.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/src/tests.rs
+// ├── crates/jcode-productivity-core/src/lib.rs
+// ├── crates/jcode-productivity-core/src/model.rs
+// └── external: std [test]
 use crate::model::SessionSummary;
 use crate::{render_markdown, render_png, render_svg, report_from_summaries};
 use std::collections::BTreeMap;

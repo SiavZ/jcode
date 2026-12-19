@@ -1,3 +1,15 @@
+// Purpose: Validate reported client environment, operating system and version from headers or session context.
+// Invariants: Bound the history scan and retain only recognized metadata for display.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/client_identity.rs
+// ├── crates/jcode-serverless/src/gateway/turn_types.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/client_identity.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/request.rs
+// ├── crates/jcode-serverless/src/gateway/tests.rs
+// └── crates/jcode-serverless/src/gateway/turns.rs
 //! Purpose: Fallback client identity for clients that predate the
 //! `x-jcode-client-version` / `x-jcode-client-os` headers.
 //!

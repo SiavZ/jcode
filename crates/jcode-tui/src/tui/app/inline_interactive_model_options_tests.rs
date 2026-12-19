@@ -1,3 +1,25 @@
+// Purpose: Verify native option export, direct catalog hydration and model switch acknowledgments.
+// Invariants: Keep drafts intact during inspection and retain queued prompts until the matching acknowledgment.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_model_options_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/route_selection.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/effort.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

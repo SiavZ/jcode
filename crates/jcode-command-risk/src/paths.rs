@@ -1,3 +1,14 @@
+// Purpose: Resolve known prefixes and classify normalized targets against protected, working and temporary directories.
+// Invariants: Protect system and credential paths before granting workspace exemptions. Escalate unresolved expansions.
+// Outbound module/file tree:
+// crates/jcode-command-risk/src/paths.rs
+// ├── crates/jcode-command-risk/src/model.rs
+// ├── crates/jcode-command-risk/src/paths_tests.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-command-risk/src/paths.rs
+// ├── crates/jcode-command-risk/src/lib.rs
+// └── crates/jcode-command-risk/src/paths_tests.rs
 //! Path classification: the safety-critical core.
 //!
 //! Correctness here matters more than anywhere else in the crate, because the

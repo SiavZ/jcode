@@ -11,8 +11,17 @@
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/auth/integration.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/lifecycle_activation.rs
 // ├── crates/jcode-base/src/provider/jcode.rs
-// └── crates/jcode-base/src/provider/tests/fallback_failover.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/profile_switch.rs
+// ├── crates/jcode-base/src/provider/tests/fallback_failover.rs
+// ├── crates/jcode-tui/src/tui/app/auth/activation.rs
+// ├── crates/jcode-tui/src/tui/app/auth/azure.rs
+// ├── crates/jcode-tui/src/tui/app/auth/key_detection.rs
+// └── crates/jcode-tui/src/tui/app/auth/profile_input.rs
 
 use anyhow::Result;
 use jcode_provider_core::{ActiveProvider, provider_key};

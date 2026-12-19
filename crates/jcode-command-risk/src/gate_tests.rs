@@ -1,3 +1,11 @@
+// Purpose: Verify gate decisions for safe work, absolute denials and repeated confirmation attempts.
+// Invariants: A blind retry stays blocked and the reflection prompt identifies the affected target.
+// Outbound module/file tree:
+// crates/jcode-command-risk/src/gate_tests.rs
+// ├── crates/jcode-command-risk/src/gate.rs
+// ├── crates/jcode-command-risk/src/lib.rs
+// ├── crates/jcode-command-risk/src/model.rs
+// └── external: std [test]
 //! Gate tests.
 //!
 //! The central property: a blind retry must not satisfy the gate. That is what

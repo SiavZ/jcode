@@ -1,3 +1,29 @@
+// Purpose: Read, replace and remove per-machine leases and determine whether a session copy may run.
+// Invariants: Reject path-like IDs. An away lease blocks all copies and a local lease blocks only older epochs.
+// Outbound module/file tree:
+// crates/jcode-storage/src/session_lease.rs
+// ├── crates/jcode-core/src/env.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-storage/src/session_lease.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment/tests.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_metadata.rs
+// ├── src/cli/cloud_move/handoff.rs
+// └── src/cli/commands/tests/session_routing.rs
 //! Per-machine migration leases for sessions moved between machines
 //! (`jcode cloud move` / `jcode cloud return`).
 //!

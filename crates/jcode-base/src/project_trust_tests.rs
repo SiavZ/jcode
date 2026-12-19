@@ -1,4 +1,14 @@
-//! Purpose: Regress project scope isolation, revocation, corruption, and linked worktree trust.
+// Purpose: Verify independent scope grants, revocation, digest changes, linked checkout identity and safe terminal output.
+// Invariants: Keep corrupt stores untrusted, reject forged checkout links and preserve concurrent grant and revoke updates.
+// Outbound module/file tree:
+// crates/jcode-base/src/project_trust_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: git [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 use super::*;
 use serde_json::json;
 

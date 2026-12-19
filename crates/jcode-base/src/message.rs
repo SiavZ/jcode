@@ -1,12 +1,117 @@
-use crate::logging;
-use base64::Engine as _;
+// Purpose: Expose shared message types, notifications, images and filters and build assistant reasoning blocks.
+// Invariants: Retain readable reasoning once and preserve signed provider thinking when replay is enabled.
+// Outbound module/file tree:
+// crates/jcode-base/src/message.rs
+// ├── crates/jcode-background-types/src/lib.rs
+// ├── crates/jcode-base/src/message/images.rs
+// ├── crates/jcode-base/src/message/notifications.rs
+// ├── crates/jcode-base/src/message/parsing.rs
+// ├── crates/jcode-base/src/message/redaction.rs
+// ├── crates/jcode-base/src/message/tests.rs
+// └── crates/jcode-message-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/message.rs
+// ├── ./crates/jcode-app-core/src/agent/interrupts/{delivery.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_execution/{tool_definitions.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_loops/{events.rs, response.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{display.rs, events.rs, response.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{memory_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{session_services.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_command_exec/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_model_choice/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_tests/{debug_execution_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{byok.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/byok/{completion.rs}
+// ├── ./crates/jcode-app-core/src/session_accounts/{metadata_tests.rs, migrate_pin_identity_tests.rs}
+// ├── ./crates/jcode-app-core/src/session_commands/{compaction.rs, compaction_tests.rs, export.rs, service_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/agentgrep/{history.rs} ./crates/jcode-app-core/src/tool/{agentgrep_search_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{batch.rs, skill_generation_tests.rs, tests_part_01.rs}
+// ├── ./crates/jcode-app-core/src/tool/bg/{actions.rs, wait.rs} ./crates/jcode-app-core/src/tool/feedback/{report.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{guard_tests.rs} ./crates/jcode-app-core/src/tool/remote_exec/{protocol.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/tests/{session_actions.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{results.rs} ./crates/jcode-base/src/agent_profile/{worker.rs}
+// ├── ./crates/jcode-base/src/{background.rs, compaction.rs, compaction_budget_tests.rs, compaction_native_usage_tests.rs}
+// ├── ./crates/jcode-base/src/{compaction_tests.rs, compaction_tests_additional_tests.rs, compaction_transfer.rs}
+// ├── ./crates/jcode-base/src/{file_history_assistant_tests.rs, file_history_conversation.rs, file_history_listing_tests.rs}
+// ├── ./crates/jcode-base/src/{file_history_tests.rs, import.rs, import_sqlite_budget_tests.rs, import_tests.rs, lib.rs}
+// ├── ./crates/jcode-base/src/{memory_agent.rs, memory_agent_tests.rs, memory_prompt.rs, memory_tests.rs, session.rs}
+// ├── ./crates/jcode-base/src/{session_redaction.rs, sidecar_part_02_tests.rs} ./crates/jcode-base/src/bus/{payloads.rs}
+// ├── ./crates/jcode-base/src/compaction/{accounting.rs, background.rs, persistence_tests.rs, recovery.rs, recovery_tests.rs}
+// ├── ./crates/jcode-base/src/compaction/{strategy.rs, summary_generation.rs}
+// ├── ./crates/jcode-base/src/file_history_tests/{transcript.rs} ./crates/jcode-base/src/import/{claude.rs}
+// ├── ./crates/jcode-base/src/import/{content_conversion.rs, history.rs, opencode.rs, sqlite_resume_tests.rs}
+// ├── ./crates/jcode-base/src/import/{takeover_tests.rs, transcript_tests.rs, transcripts.rs}
+// ├── ./crates/jcode-base/src/mcp/{trust.rs} ./crates/jcode-base/src/memory/{extraction_tests.rs, retrieval.rs}
+// ├── ./crates/jcode-base/src/message/{images.rs, notifications.rs, tests.rs}
+// ├── ./crates/jcode-base/src/message/tests/{notifications.rs, redaction.rs, tools.rs}
+// ├── ./crates/jcode-base/src/model_usage/{serving_route_tests.rs} ./crates/jcode-base/src/provider/{compaction.rs}
+// ├── ./crates/jcode-base/src/provider/{completion.rs, credit_failover.rs, dispatch.rs, dispatch_estimation_tests.rs}
+// ├── ./crates/jcode-base/src/provider/{jcode.rs, mod.rs, openai_request.rs, provider_impl.rs, request.rs, stream_peek.rs}
+// ├── ./crates/jcode-base/src/provider/{stream_start.rs, tests.rs} ./crates/jcode-base/src/provider/multi_provider/{retry.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_failover.rs, account_failover_api_pin.rs, account_pins.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_routing_pool.rs, agent_failover.rs, auth_refresh.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{billing_failover.rs, catalog_discovery.rs, claude_code.rs, context_budget.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{model_resolution.rs, openai_credentials.rs, runtime_delegation.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{session_binding.rs} ./crates/jcode-base/src/session/{clone_policy_tests.rs}
+// ├── ./crates/jcode-base/src/session/{crash.rs, initial_context.rs, memory_profile.rs, message_helpers.rs, messages.rs}
+// ├── ./crates/jcode-base/src/session/{metadata_tests.rs, persistence.rs, profile.rs, provider_cache.rs, record.rs}
+// ├── ./crates/jcode-base/src/session/{reload_handoff.rs, render.rs, stored_message_metadata.rs}
+// ├── ./crates/jcode-base/src/session/{stored_message_metadata_tests.rs, transcript.rs}
+// ├── ./crates/jcode-base/src/session/crash/batch_crash_tests/{resume.rs}
+// ├── ./crates/jcode-base/src/session/render/{final_text_original.rs, final_text_tests.rs, history.rs}
+// ├── ./crates/jcode-base/src/session/render/{image_context_original.rs, image_context_tests.rs, prompt_count_tests.rs}
+// ├── ./crates/jcode-base/src/session/render/{response_stats.rs, tools.rs, user_input.rs}
+// ├── ./crates/jcode-base/src/session_tests/{cases.rs, cases_additional_tests.rs, compaction_elision.rs, export_redaction.rs}
+// ├── ./crates/jcode-base/src/session_tests/{export_sharing.rs, memory_profile_tests.rs, reasoning_render_tests.rs}
+// ├── ./crates/jcode-base/src/session_tests/{shared_compaction.rs, shared_payload.rs, tool_image_decay.rs}
+// ├── ./crates/jcode-base/src/session_tests/cases/{display_roles.rs, history_window.rs, images.rs, journal_compaction.rs}
+// ├── ./crates/jcode-base/src/session_tests/cases/{journal_metadata.rs, journal_recovery.rs, metadata.rs, rewind.rs}
+// ├── ./crates/jcode-base/src/session_tests/cases/{snapshots.rs, startup.rs}
+// ├── ./crates/jcode-base/tests/{claude_import_integration.rs} ./crates/jcode-provider-cursor-runtime/src/{agent_transport.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/{cursor_tests.rs}
+// ├── ./crates/jcode-provider-doctor/src/live_provider_probes/{antigravity.rs, claude.rs, compatible.rs, native.rs, stream.rs}
+// ├── ./crates/jcode-provider-doctor/src/live_provider_probes/{tests.rs, tools.rs}
+// ├── ./crates/jcode-provider-doctor/src/{live_provider_probes_tool_replay.rs}
+// ├── ./crates/jcode-provider-gemini-runtime/src/{history_tests.rs} ./crates/jcode-tui/src/tui/{app.rs, core.rs}
+// ├── ./crates/jcode-tui/src/tui/{dialog_tasks.rs, memory_profile.rs, mod.rs, mod_helpers_01.rs, render_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{auth_copilot_tests.rs} ./crates/jcode-tui/src/tui/app/commands/{poke.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{destinations.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_review/{transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/debug_cmds/{debug_fixtures.rs} ./crates/jcode-tui/src/tui/app/idle_hibernation/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_tests.rs, local.rs, remote.rs, remote_notifications_presentation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{remote_tests.rs, runtime_types.rs, turn_fields.rs, turn_memory.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{shell_commands.rs} ./crates/jcode-tui/src/tui/app/local/{background.rs, events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{kv_cache_miss_tests.rs, server_event_handlers.rs, turn_identity_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{actions.rs, injections.rs, notifications.rs, progress.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{stream.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{cache_attribution.rs, cache_diagnostics.rs, cache_retention_routes.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{cache_usage.rs, chatgpt_web_efforts.rs, command_suggestions_cache.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{daemon_poke.rs, image_placeholder_commands.rs, input_image_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{kv_cache_provider_identity.rs, local_account_route_pins.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{long_transcript_scroll_perf.rs, merge_command.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{onboarding_recent_project_tests.rs, overnight_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes_additional_tests.rs, retained_cache_warning_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{rewind_boundaries.rs, rewind_checkpoint.rs, rewind_recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{slash_command_boundaries.rs, ssh_remote.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{improvement_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{interrupted_followups.rs, part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{remote_live_status.rs, token_usage_streaming.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{observe_tools.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{compacted_windows.rs, restored_session_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{connection_header.rs, remote_debug_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{catalog_activity.rs, part_01.rs, spawn_restoration.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{local_submission.rs, part_01.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{speed_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/{part_01.rs, paste_ownership_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/{assistant_checkpoints.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/{git_widgets.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/{part_02.rs} ./crates/jcode-tui/src/tui/app/turn/{response.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn/{stream_input.rs, tool_events.rs}
+// └── ./crates/jcode-tui/src/tui/backend/{debug_events.rs} ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
 use jcode_background_types::{
     BackgroundTaskCompleted, BackgroundTaskProgressEvent, BackgroundTaskStatus,
 };
-use regex::Regex;
-use std::collections::HashSet;
-use std::path::Path;
-use std::sync::OnceLock;
 
 pub use jcode_message_types::{
     CacheControl, ConnectionPhase, ContentBlock, InputShellResult, Message, NO_REPLY_STOP_REASON,
@@ -16,306 +121,30 @@ pub use jcode_message_types::{
     provider_native, replace_text_suffix, sanitize_tool_id, stable_message_hash,
 };
 
-mod notifications;
-
-pub use notifications::{
+mod redaction;
+pub use redaction::{redact_preview_secrets, redact_secrets};
+mod parsing;
+pub use parsing::{
     ParsedBackgroundTaskNotification, ParsedBackgroundTaskProgressNotification,
-    ParsedBackgroundTaskStartedNotification, background_task_display_label,
-    background_task_status_notice, format_background_task_notification_markdown,
-    format_background_task_progress_markdown, format_background_task_stalled_markdown,
-    format_input_shell_result_markdown, format_model_refresh_progress_markdown,
-    input_shell_status_notice, parse_background_task_notification_markdown,
+    ParsedBackgroundTaskStartedNotification, is_background_task_notification_content,
+    parse_background_task_notification_markdown,
     parse_background_task_progress_notification_markdown,
-    parse_background_task_started_notification_markdown, strip_ansi_escape_sequences,
+    parse_background_task_started_notification_markdown,
+};
+mod notifications;
+pub use notifications::{
+    background_task_display_label, background_task_status_notice,
+    format_background_task_notification_markdown, format_background_task_progress_markdown,
+    format_background_task_stalled_markdown, format_input_shell_result_markdown,
+    format_model_refresh_progress_markdown, input_shell_status_notice, strip_ansi_escape_sequences,
 };
 
-/// Legacy persisted wakes can retain the provider's user role even though
-/// their display role is a background notification, never a human prompt.
-pub fn is_background_task_notification_content(content: &str) -> bool {
-    let trimmed = content.trim_start();
-    if trimmed.starts_with("🐝 **Swarm await finished**") {
-        return true;
-    }
-    // Both parsers anchor on a `**Background task` header. Bail out before
-    // they normalize (allocate a full copy of) every message on every frame.
-    if !trimmed.starts_with("**Background task") {
-        return false;
-    }
-    parse_background_task_notification_markdown(content).is_some()
-        || parse_background_task_progress_notification_markdown(content).is_some()
-}
-
-fn compile_static_regex(pattern: &str) -> Option<Regex> {
-    match Regex::new(pattern) {
-        Ok(regex) => Some(regex),
-        Err(err) => {
-            logging::error(&format!("failed to compile static message regex: {err}"));
-            eprintln!("jcode: failed to compile static regex: {err}");
-            None
-        }
-    }
-}
-
-fn compile_static_regexes(patterns: &[&str]) -> Vec<Regex> {
-    patterns
-        .iter()
-        .filter_map(|pattern| compile_static_regex(pattern))
-        .collect()
-}
-
-fn replace_redaction_matches(text: &mut String, pattern: &Regex, replacement: &str) {
-    // Regex already returns a borrowed value when there are no matches. Keep
-    // the existing allocation instead of turning that borrow into a full copy
-    // for every pattern in the redaction pipeline.
-    if let std::borrow::Cow::Owned(replaced) = pattern.replace_all(text.as_str(), replacement) {
-        *text = replaced;
-    }
-}
-
-/// Redact secrets from a short one-line preview of user or agent text, such as
-/// a swarm member's status detail or task label.
-///
-/// Previews differ from persisted tool output in two ways that defeat
-/// [`redact_secrets`] alone: whitespace is collapsed, so a `KEY=value`
-/// assignment is no longer at the start of a line, and the text is truncated,
-/// so a token may be cut below the length the strict patterns require.
-pub fn redact_preview_secrets(text: &str) -> String {
-    static INLINE_PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    static PARTIAL_TOKEN_PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-
-    let mut redacted = text.to_string();
-    let inline = INLINE_PATTERNS.get_or_init(|| {
-        compile_static_regexes(&[
-            // `DB_PASSWORD=...`, `api-key: ...`, `token = "..."` anywhere in the line.
-            // The name must end in the keyword, so prose such as
-            // `tokenizer: ...` is left alone.
-            r#"(?i)\b([A-Za-z0-9_.-]*(?:api[_-]?key|token|secret|password|passwd|pwd|credentials?|cookie)\s*[:=]\s*)(?:"[^"]*"?|'[^']*'?|[^\s,;]+)"#,
-            r"(?i)\b(authorization\s*[:=]\s*(?:bearer\s+|basic\s+)?)[^\s,;]+",
-            // Credentials embedded in a URL: scheme://user:secret@host
-            r"([a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@]+:)[^\s/@]+@",
-        ])
-    });
-    for (index, re) in inline.iter().enumerate() {
-        let replacement = if index == 2 {
-            "${1}[REDACTED_SECRET]@"
-        } else {
-            "${1}[REDACTED_SECRET]"
-        };
-        replace_redaction_matches(&mut redacted, re, replacement);
-    }
-    // `redact_secrets` treats a known `KEY=` at line start as owning the rest
-    // of the line, which is right for env files but would erase the request
-    // that follows an inline credential. End the line after each value already
-    // redacted so only the value is removed. Previews collapse whitespace, so
-    // turning that newline back into a space loses nothing.
-    let mut redacted =
-        redact_secrets(&redacted.replace("[REDACTED_SECRET] ", "[REDACTED_SECRET]\n"))
-            .replace("[REDACTED_SECRET]\n", "[REDACTED_SECRET] ");
-    let partial = PARTIAL_TOKEN_PATTERNS.get_or_init(|| {
-        compile_static_regexes(&[
-            r"\bsk-[A-Za-z0-9_-]{6,}(?:\.\.\.|…)?",
-            r"\b(?:ghp_|github_pat_|gho_|ghs_)[A-Za-z0-9_]{4,}(?:\.\.\.|…)?",
-            r"\bxox[baprs]-[A-Za-z0-9-]{4,}(?:\.\.\.|…)?",
-            r"\bAKIA[0-9A-Z]{8,}(?:\.\.\.|…)?",
-            r"\bAIza[0-9A-Za-z_-]{8,}(?:\.\.\.|…)?",
-            r"\beyJ[A-Za-z0-9_-]{10,}[A-Za-z0-9._-]*(?:\.\.\.|…)?",
-            r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{6,}(?:\.\.\.|…)?",
-        ])
-    });
-    for re in partial {
-        replace_redaction_matches(&mut redacted, re, "[REDACTED_SECRET]");
-    }
-    redacted
-}
-
-/// Redact likely secrets from persisted tool output.
-///
-/// This is a best-effort safeguard for local session history files. It targets
-/// high-confidence token/key patterns and common `KEY=VALUE` assignments used by
-/// auth flows.
-pub fn redact_secrets(text: &str) -> String {
-    // Fast path to avoid regex work for most tool outputs.
-    let lower = text.to_ascii_lowercase();
-
-    if !text.contains("sk-")
-        && !text.contains("ghp_")
-        && !text.contains("github_pat_")
-        && !text.contains("AIza")
-        && !text.contains("ya29.")
-        && !text.contains("xox")
-        && !text.contains("AKIA")
-        && !text.contains("-----BEGIN ")
-        && !text.contains("eyJ")
-        && !lower.contains("api_key")
-        && !lower.contains("token")
-        && !lower.contains("bearer ")
-        && !lower.contains("password")
-        && !lower.contains("secret")
-        && !lower.contains("authorization")
-        && !lower.contains("cookie")
-    {
-        logging::debug("secret redaction fast path skipped regex scan");
-        return text.to_string();
-    }
-
-    logging::debug(&format!(
-        "running secret redaction scan bytes={}",
-        text.len()
-    ));
-
-    static DIRECT_PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    static ASSIGNMENT_PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-
-    let direct_patterns = DIRECT_PATTERNS.get_or_init(|| {
-        compile_static_regexes(&[
-            r"sk-ant-(?:oat|ort)01-[A-Za-z0-9_-]{20,}",
-            r"sk-or-v1-[A-Za-z0-9_-]{20,}",
-            r"ghp_[A-Za-z0-9]{20,}",
-            r"github_pat_[A-Za-z0-9_]{20,}",
-            r"ya29\.[A-Za-z0-9._-]{20,}",
-            r"AIza[0-9A-Za-z_-]{20,}",
-            r"xox[baprs]-[A-Za-z0-9-]{10,}",
-            r"AKIA[0-9A-Z]{16}",
-            r"(?i)Bearer\s+[A-Za-z0-9._~+/=-]{20,}",
-            r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
-            r"(?s)-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
-        ])
-    });
-
-    let assignment_patterns = ASSIGNMENT_PATTERNS.get_or_init(|| {
-        compile_static_regexes(&[
-            r"(?m)^\s*(OPENROUTER_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(CONIFER_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(OPENCODE_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(OPENCODE_GO_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(ZHIPU_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(ZAI_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(302AI_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(BASETEN_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(CORTECS_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(DEEPSEEK_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(FIRMWARE_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(HF_TOKEN\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(MOONSHOT_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(NEBIUS_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(SCALEWAY_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(STACKIT_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(GROQ_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(MISTRAL_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(PERPLEXITY_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(TOGETHER_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(DEEPINFRA_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(XAI_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(LMSTUDIO_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(OLLAMA_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(CHUTES_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(CEREBRAS_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(VENICE_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(BELVEDIR_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(OPENAI_COMPAT_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(ANTHROPIC_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(OPENAI_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(AZURE_OPENAI_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(CURSOR_API_KEY\s*=\s*)[^\r\n]+",
-            r"(?m)^\s*(GITHUB_TOKEN\s*=\s*)[^\r\n]+",
-            r"(?im)^\s*([A-Z][A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|COOKIE)\s*=\s*)[^\r\n]+",
-            r"(?im)^\s*(AUTHORIZATION\s*[:=]\s*)[^\r\n]+",
-        ])
-    });
-
-    let mut redacted = text.to_string();
-    let mut redacted_keys: HashSet<String> = [
-        "OPENROUTER_API_KEY",
-        "CONIFER_API_KEY",
-        "OPENCODE_API_KEY",
-        "OPENCODE_GO_API_KEY",
-        "ZHIPU_API_KEY",
-        "ZAI_API_KEY",
-        "302AI_API_KEY",
-        "BASETEN_API_KEY",
-        "CORTECS_API_KEY",
-        "DEEPSEEK_API_KEY",
-        "FIRMWARE_API_KEY",
-        "HF_TOKEN",
-        "MOONSHOT_API_KEY",
-        "NEBIUS_API_KEY",
-        "SCALEWAY_API_KEY",
-        "STACKIT_API_KEY",
-        "GROQ_API_KEY",
-        "MISTRAL_API_KEY",
-        "PERPLEXITY_API_KEY",
-        "TOGETHER_API_KEY",
-        "DEEPINFRA_API_KEY",
-        "XAI_API_KEY",
-        "LMSTUDIO_API_KEY",
-        "OLLAMA_API_KEY",
-        "CHUTES_API_KEY",
-        "CEREBRAS_API_KEY",
-        "VENICE_API_KEY",
-        "BELVEDIR_API_KEY",
-        "OPENAI_COMPAT_API_KEY",
-        "ANTHROPIC_API_KEY",
-        "OPENAI_API_KEY",
-        "AZURE_OPENAI_API_KEY",
-        "CURSOR_API_KEY",
-        "GITHUB_TOKEN",
-    ]
-    .iter()
-    .map(|k| (*k).to_string())
-    .collect();
-
-    for re in direct_patterns {
-        replace_redaction_matches(&mut redacted, re, "[REDACTED_SECRET]");
-    }
-
-    for re in assignment_patterns {
-        replace_redaction_matches(&mut redacted, re, "${1}[REDACTED_SECRET]");
-    }
-
-    // Also redact custom API key variable names configured at runtime.
-    for source in [
-        "JCODE_OPENROUTER_API_KEY_NAME",
-        "JCODE_OPENAI_COMPAT_API_KEY_NAME",
-    ] {
-        let Some(key_name) = jcode_env::var(source)
-            .ok()
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-        else {
-            continue;
-        };
-
-        if !key_name
-            .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
-        {
-            logging::warn(&format!(
-                "ignoring invalid custom secret key name from {source}"
-            ));
-            continue;
-        }
-        if !redacted_keys.insert(key_name.clone()) {
-            continue;
-        }
-
-        let pattern = format!(r"(?m)^\s*({}\s*=\s*)[^\r\n]+", regex::escape(&key_name));
-        if let Ok(re) = Regex::new(&pattern) {
-            logging::debug(&format!(
-                "adding custom secret redaction pattern for key={key_name}"
-            ));
-            replace_redaction_matches(&mut redacted, &re, "${1}[REDACTED_SECRET]");
-        }
-    }
-
-    if redacted != text {
-        logging::info("redacted secrets from message text");
-    }
-
-    redacted
-}
-
-pub const GENERATED_IMAGE_TOOL_NAME: &str = "image_generation";
-pub const GENERATED_IMAGE_MAX_AUTO_VISION_BYTES: u64 = 20 * 1024 * 1024;
+mod images;
+pub use images::{
+    GENERATED_IMAGE_MAX_AUTO_VISION_BYTES, GENERATED_IMAGE_TOOL_NAME,
+    generated_image_rendered_image, generated_image_summary, generated_image_tool_input,
+    generated_image_visual_context_blocks,
+};
 
 /// Persist the model's reasoning for an assistant turn.
 ///
@@ -366,142 +195,6 @@ pub fn push_reasoning_blocks(
             text: reasoning_content.to_string(),
         });
     }
-}
-
-pub fn generated_image_tool_input(
-    path: &str,
-    metadata_path: Option<&str>,
-    output_format: &str,
-    revised_prompt: Option<&str>,
-) -> serde_json::Value {
-    logging::debug(&format!(
-        "building generated image tool input path={path} format={output_format} has_metadata={} has_revised_prompt={}",
-        metadata_path.is_some(),
-        revised_prompt.is_some()
-    ));
-    serde_json::json!({
-        "path": path,
-        "metadata_path": metadata_path,
-        "output_format": output_format,
-        "revised_prompt": revised_prompt,
-    })
-}
-
-pub fn generated_image_summary(
-    path: &str,
-    metadata_path: Option<&str>,
-    output_format: &str,
-    revised_prompt: Option<&str>,
-) -> String {
-    logging::debug(&format!(
-        "building generated image summary path={path} format={output_format} has_metadata={} has_revised_prompt={}",
-        metadata_path.is_some(),
-        revised_prompt.is_some()
-    ));
-    let mut summary = format!("Generated image ({}) saved to `{}`.", output_format, path);
-    if let Some(metadata_path) = metadata_path {
-        summary.push_str(&format!("\nMetadata saved to `{}`.", metadata_path));
-    }
-    if let Some(revised_prompt) = revised_prompt.filter(|prompt| !prompt.trim().is_empty()) {
-        summary.push_str("\n\nRevised prompt:\n");
-        summary.push_str(revised_prompt.trim());
-    }
-    summary
-}
-
-pub fn generated_image_visual_context_blocks(
-    path: &str,
-    metadata_path: Option<&str>,
-    output_format: &str,
-    revised_prompt: Option<&str>,
-) -> Option<Vec<ContentBlock>> {
-    logging::debug(&format!(
-        "building generated image visual context path={path} format={output_format}"
-    ));
-    let (media_type, data_b64) = generated_image_payload(path, output_format)?;
-    let mut reminder = format!(
-        "<system-reminder>\nA provider-native image generation call created `{}`. Jcode attached the image pixels as visual context for future turns because the active provider supports image input and the file is under the safe {} MB limit.\nFormat: {}",
-        path,
-        GENERATED_IMAGE_MAX_AUTO_VISION_BYTES / 1024 / 1024,
-        output_format,
-    );
-    if let Some(metadata_path) = metadata_path.filter(|value| !value.trim().is_empty()) {
-        reminder.push_str(&format!("\nMetadata: {}", metadata_path));
-    }
-    if let Some(revised_prompt) = revised_prompt.filter(|value| !value.trim().is_empty()) {
-        reminder.push_str("\nRevised prompt:\n");
-        reminder.push_str(revised_prompt.trim());
-    }
-    reminder.push_str("\n</system-reminder>");
-
-    Some(vec![
-        ContentBlock::Text {
-            text: reminder,
-            cache_control: None,
-        },
-        ContentBlock::Image {
-            media_type,
-            data: data_b64,
-        },
-    ])
-}
-
-/// Convert a provider-native generated image into the same rendered-image
-/// representation used by image-producing tools. The tool-call anchor keeps
-/// the image beside the synthetic `image_generation` row in the transcript.
-pub fn generated_image_rendered_image(
-    id: &str,
-    path: &str,
-    output_format: &str,
-) -> Option<jcode_session_types::RenderedImage> {
-    let (media_type, data) = generated_image_payload(path, output_format)?;
-    Some(jcode_session_types::RenderedImage {
-        history_message_index: None,
-        media_type,
-        data,
-        label: Some(path.to_string()),
-        source: jcode_session_types::RenderedImageSource::ToolResult {
-            tool_name: GENERATED_IMAGE_TOOL_NAME.to_string(),
-        },
-        anchor: Some(jcode_session_types::RenderedImageAnchor::ToolCall { id: id.to_string() }),
-    })
-}
-
-fn generated_image_payload(path: &str, output_format: &str) -> Option<(String, String)> {
-    let path_ref = Path::new(path);
-    let metadata = std::fs::metadata(path_ref).ok()?;
-    if !metadata.is_file() || metadata.len() > GENERATED_IMAGE_MAX_AUTO_VISION_BYTES {
-        logging::warn(&format!(
-            "skipping generated image payload path={path} is_file={} bytes={} limit={}",
-            metadata.is_file(),
-            metadata.len(),
-            GENERATED_IMAGE_MAX_AUTO_VISION_BYTES
-        ));
-        return None;
-    }
-
-    let data = match std::fs::read(path_ref) {
-        Ok(data) => data,
-        Err(err) => {
-            logging::error(&format!(
-                "failed to read generated image path={path}: {err}"
-            ));
-            return None;
-        }
-    };
-    // The media type comes from the bytes, not the extension or the requested
-    // output format, and non-provider formats are converted (#1712).
-    let image = match crate::image_normalize::normalize_image_bytes(data) {
-        Ok(image) => image,
-        Err(reason) => {
-            logging::warn(&format!(
-                "skipping generated image payload path={path} format={output_format}: {reason}"
-            ));
-            return None;
-        }
-    };
-    let data_b64 = base64::engine::general_purpose::STANDARD.encode(&image.data);
-    Some((image.media_type.to_string(), data_b64))
 }
 
 #[cfg(test)]

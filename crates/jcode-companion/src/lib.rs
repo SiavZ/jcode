@@ -1,3 +1,16 @@
+// Purpose: Expose the desktop companion server, lid override and screen feed to clients.
+// Invariants: Compile the Jarvis launcher, target lookup and global voice worker only for Linux.
+// Outbound module/file tree:
+// crates/jcode-companion/src/lib.rs
+// ├── crates/jcode-companion/src/jarvis_launch.rs
+// ├── crates/jcode-companion/src/jarvis_target.rs
+// ├── crates/jcode-companion/src/lid_override.rs
+// ├── crates/jcode-companion/src/screen.rs
+// ├── crates/jcode-companion/src/server.rs
+// └── crates/jcode-companion/src/voice.rs
+// Inbound consuming file tree:
+// crates/jcode-companion/src/lib.rs
+// └── none
 #![deny(unsafe_code)]
 //! `jcode companion`: the per-login helper for desktop-only effects.
 //!

@@ -1,0 +1,3734 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-base/examples/voice_intent_latency.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "voice classifier timing example",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Time repeated voice intent classifications with twenty, ten and zero candidate sessions.",
+      "invariants": "Resolve the voice model before sampling and report failures alongside sorted elapsed times.",
+      "public_api": [],
+      "tests": [],
+      "registrations": [
+        "Cargo example voice_intent_latency"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/jev.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JevClient::for_voice identifies the selected provider and model"
+        },
+        {
+          "target": "crates/jcode-base/src/voice_intent.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "classify_with_report with synthetic SessionCandidate values"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ROUNDS override"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "main propagates voice setup errors"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "async main"
+        }
+      ]
+    },
+    "crates/jcode-base/src/applets.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "session applet store",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Persist mounted applets, convert MCP resources to documents and import selected instances as artifacts.",
+      "invariants": "Serialize state updates under the session store lock and require an explicit authorized snapshot import.",
+      "public_api": [
+        "MAX_INSTANCES_PER_SESSION",
+        "snapshot_for_session",
+        "import_artifact",
+        "mount",
+        "patch",
+        "move_instance",
+        "close",
+        "set_state",
+        "publish",
+        "document_for_mcp_resource",
+        "mount_mcp_resource",
+        "jcode_applet_types::agent::{self, AgentApplets}"
+      ],
+      "tests": [
+        "crates/jcode-base/src/applets.rs",
+        "crates/jcode-base/src/artifacts/migration_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod applets"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-applet-types/src/agent.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "AgentApplets and agent document state"
+        },
+        {
+          "target": "crates/jcode-applet-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Document, Instance, apply_patch and validate_document"
+        },
+        {
+          "target": "crates/jcode-base/src/artifacts/migration.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "applet imports the selected instance"
+        },
+        {
+          "target": "crates/jcode-base/src/artifacts/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Repository, LocalPrincipal and Receipt"
+        },
+        {
+          "target": "crates/jcode-base/src/artifacts/schema.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "valid_id checks the source session"
+        },
+        {
+          "target": "crates/jcode-base/src/bus.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "publish AppletsUpdated"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lifecycle test changes and restores JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on unrenderable MCP UI resources"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "read_json and write_json_fast for session instances"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env for applet lifecycle"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lifecycle test saves JCODE_HOME"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "context and validation failures"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "decode and construct MCP UI documents"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "isolated applet directory"
+        }
+      ]
+    },
+    "crates/jcode-base/src/client_focus.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "client focus and socket registry",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Record the last focused session and locate live client processes and their daemon sockets.",
+      "invariants": "Keep per-process registration separate from focus and check process identity before window replacement.",
+      "public_api": [
+        "remember_last_focused_session",
+        "remember_current_client_session",
+        "last_focused_session_modified",
+        "last_focused_session",
+        "registered_client_session",
+        "socket_for_session",
+        "clients_showing_session"
+      ],
+      "tests": [
+        "crates/jcode-base/src/client_focus.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod client_focus"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "change the test home"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "report unreadable registrations"
+        },
+        {
+          "target": "crates/jcode-base/src/platform.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "is_process_running for socket lookup"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "active_session_ids and marker directories"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env for marker tests"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JCODE_SOCKET and test guards"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "marker I/O results"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private registration directories"
+        }
+      ]
+    },
+    "crates/jcode-base/src/client_input.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "startup input handoff",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Stage text and image submissions for a client to restore and submit on launch.",
+      "invariants": "Skip empty submissions and write the cursor as a byte offset with submit_on_restore enabled on a best-effort basis.",
+      "public_api": [
+        "save_startup_submission_for_session"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod client_input",
+        "Server comm_session and TUI startup submission handoff"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir for client-input files"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! encodes pending images and client restore flags"
+        }
+      ]
+    },
+    "crates/jcode-base/src/console.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "stderr capability facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose the shared ANSI capability check for standard error.",
+      "invariants": "Forward stderr detection to the core console implementation without caching a second decision.",
+      "public_api": [
+        "jcode_core::console::stderr_supports_ansi"
+      ],
+      "tests": [
+        "crates/jcode-core/src/console.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod console"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-core/src/console.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "stderr_supports_ansi"
+        }
+      ]
+    },
+    "crates/jcode-base/src/gateway/auth.rs": {
+      "owner": "phase07-connected",
+      "kind": "first-party",
+      "role": "WebSocket pairing authentication",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Parse credentials and resolve the paired device before accepting a gateway WebSocket upgrade.",
+      "invariants": "Reject conflicting sources, malformed tokens and revoked devices at handshake time with HTTP 401.",
+      "public_api": [
+        "parse_bearer_token",
+        "parse_query_token",
+        "is_valid_hex_token",
+        "WsAuth",
+        "WsAuthSource",
+        "AuthorizedDevice",
+        "extract_ws_auth",
+        "authorize_ws_device",
+        "ws_error_response"
+      ],
+      "tests": [
+        "crates/jcode-base/src/gateway_tests.rs"
+      ],
+      "registrations": [
+        "gateway.rs mod auth",
+        "Gateway handshake callback"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/gateway/registry.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "DeviceRegistry::validate_token resolves device name and id"
+        },
+        {
+          "target": "external: tokio-tungstenite",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "handshake Request and HTTP ErrorResponse builder"
+        }
+      ]
+    },
+    "crates/jcode-base/src/gateway_tests.rs": {
+      "owner": "phase07-connected",
+      "kind": "first-party",
+      "role": "gateway pairing tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise pairing, re-pairing, header framing and authorization through the gateway module.",
+      "invariants": "Consume pairing codes once and check that unknown and revoked tokens fail before upgrade.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/gateway_tests.rs"
+      ],
+      "registrations": [
+        "gateway.rs mod gateway_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/gateway.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super::* exposes pairing and parser helpers"
+        },
+        {
+          "target": "crates/jcode-base/src/gateway/auth.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "extract_ws_auth and authorize_ws_device errors"
+        },
+        {
+          "target": "crates/jcode-base/src/gateway/http.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "find_header_end request framing"
+        },
+        {
+          "target": "crates/jcode-base/src/gateway/registry.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "DeviceRegistry pairing codes and token revocation"
+        },
+        {
+          "target": "external: tokio-tungstenite",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handshake Request fixtures"
+        }
+      ]
+    },
+    "crates/jcode-base/src/generated_image.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "generated image panel writer",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Summarize optional generation metadata and publish a focused Markdown page for an image.",
+      "invariants": "Keep missing or invalid metadata optional and escape file labels and prompt text for Markdown.",
+      "public_api": [
+        "generated_image_side_panel_page_id",
+        "generated_image_side_panel_markdown",
+        "write_generated_image_side_panel_page"
+      ],
+      "tests": [
+        "crates/jcode-base/src/generated_image.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod generated_image"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/side_panel.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "write_markdown_page with generated image page id"
+        },
+        {
+          "target": "crates/jcode-terminal-image/src/metadata.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "compact_path_label, aspect_ratio and byte and dimension formatting"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "panel write result"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "from_timestamp_millis for UTC labels"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "parse metadata and response_item options"
+        }
+      ]
+    },
+    "crates/jcode-base/src/goal.rs": {
+      "owner": "phase05-workflows",
+      "kind": "first-party",
+      "role": "goal side panel and public API",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Display goal overviews, detail pages and badges and attach the displayed goal to the session.",
+      "invariants": "Respect explicit focus choices and avoid stealing focus from unrelated pages on subsequent automatic updates.",
+      "public_api": [
+        "GoalDisplayMode",
+        "GoalDisplayResult",
+        "open_goals_overview_for_session",
+        "refresh_goals_overview_for_session",
+        "open_goal_for_session",
+        "resume_goal_for_session",
+        "write_goal_page",
+        "goal_page_id",
+        "header_badge",
+        "render_goals_overview",
+        "render_goal_detail",
+        "jcode_task_types::{Goal, GoalMilestone, GoalScope, GoalStatus, GoalStep, GoalUpdate}",
+        "store::*",
+        "GoalDisplayMode::parse"
+      ],
+      "tests": [
+        "crates/jcode-base/src/goal_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod goal"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/goal/store.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod store re-exports persistence and supplies load_goal, resume_goal and attach_goal_to_session"
+        },
+        {
+          "target": "crates/jcode-base/src/goal_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod goal_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/side_panel.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "snapshot_for_session and write_markdown_page"
+        },
+        {
+          "target": "crates/jcode-task-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Goal and milestone exports, status filtering and sanitize_goal_id"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "propagate panel and attachment errors"
+        }
+      ]
+    },
+    "crates/jcode-base/src/goal/store.rs": {
+      "owner": "phase05-workflows",
+      "kind": "first-party",
+      "role": "goal persistence and memory mirror",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Create, update and resume project or global goals and mirror their state into memory.",
+      "invariants": "Require a project directory for project writes and match the stored project hash before resuming an attachment.",
+      "public_api": [
+        "GoalCreateInput",
+        "GoalUpdateInput",
+        "create_goal",
+        "update_goal",
+        "load_goal",
+        "list_relevant_goals",
+        "resume_goal",
+        "attach_goal_to_session",
+        "load_attached_goal"
+      ],
+      "tests": [
+        "crates/jcode-base/src/goal_tests.rs"
+      ],
+      "registrations": [
+        "goal.rs mod store and pub use store::*"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "MemoryManager upserts tagged goal memory at matching scope"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir, read_json and write_json_fast for goals and attachments"
+        },
+        {
+          "target": "crates/jcode-task-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Goal::new, sanitize_goal_id, GoalScope and GoalUpdate"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "validate titles, directories and goal reads"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Utc updates and attachment timestamps"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "GoalAttachment serialization derives"
+        }
+      ]
+    },
+    "crates/jcode-base/src/goal_tests.rs": {
+      "owner": "phase05-workflows",
+      "kind": "first-party",
+      "role": "goal persistence and focus tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check project goal creation, memory mirroring, session resume and automatic page focus.",
+      "invariants": "Use a private project and preserve a focused notes page after the first goal display.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/goal_tests.rs"
+      ],
+      "registrations": [
+        "goal.rs mod goal_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/goal.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "write_goal_page with GoalDisplayMode::Auto"
+        },
+        {
+          "target": "crates/jcode-base/src/goal/store.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "create_goal, load_goal, attach_goal_to_session and resume_goal"
+        },
+        {
+          "target": "crates/jcode-base/src/memory.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "verify the mirrored project graph"
+        },
+        {
+          "target": "crates/jcode-base/src/side_panel.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "focus a competing notes page"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/id.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "identifier facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose shared session and server IDs, name extraction and icon selection.",
+      "invariants": "Keep all ID generation and parsing on the core implementation.",
+      "public_api": [
+        "jcode_core::id::*"
+      ],
+      "tests": [
+        "crates/jcode-base/src/registry_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod id"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-core/src/id.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "re-export new_id, memorable IDs and name and icon helpers"
+        }
+      ]
+    },
+    "crates/jcode-base/src/image_normalize.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "provider image normalization",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Detect image types from bytes and convert decodable non-provider images to PNG.",
+      "invariants": "Preserve supported bytes unchanged and refuse unrecognized or undecodable input with a reason.",
+      "public_api": [
+        "PROVIDER_IMAGE_MEDIA_TYPES",
+        "is_provider_media_type",
+        "sniff_provider_media_type",
+        "ProviderImage",
+        "normalize_image_bytes",
+        "validate_image_bytes"
+      ],
+      "tests": [
+        "crates/jcode-base/src/image_normalize.rs",
+        "crates/jcode-base/tests/image_preflight_probe.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod image_normalize"
+      ],
+      "outbound": [
+        {
+          "target": "external: image",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "decode source images and encode PNG replacements"
+        }
+      ]
+    },
+    "crates/jcode-base/src/inherited_children.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "reload child lifecycle",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Reap inherited processes and stop children registered for cleanup before daemon replacement.",
+      "invariants": "Limit the inherited reaper to its startup snapshot and recheck ownership before signaling registered children.",
+      "public_api": [
+        "MCP_CHILD_MARKER_ENV",
+        "ReloadStopGuard",
+        "stop_before_reload",
+        "stop_registered_children_before_exec",
+        "start"
+      ],
+      "tests": [
+        "crates/jcode-base/src/inherited_children.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod inherited_children"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "report reaping and signal failures"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "spawn sleep and shell fixtures in reload tests"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "waitpid_nohang and kill for Unix child management"
+        },
+        {
+          "target": "external: libc",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "proc_listchildpids, waitpid and Unix signals"
+        }
+      ]
+    },
+    "crates/jcode-base/src/instruction_sources.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "profile instruction selection",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "List selectable instruction files and freeze chosen sources for profile prompt assembly.",
+      "invariants": "Reject duplicate or unknown choices and retain saved source identity, order and content when files disappear.",
+      "public_api": [
+        "InstructionSourceKind",
+        "InstructionSourceSnapshot",
+        "InstructionSourceChoice",
+        "choices",
+        "select",
+        "first_content",
+        "formatted_content"
+      ],
+      "tests": [
+        "crates/jcode-base/src/instruction_sources_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod instruction_sources"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/instruction_sources_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "user_home_path and jcode_dir for global instructions"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reject malformed or unavailable selections"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "snapshot and source kind derives"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "parse the encoded source ID array"
+        }
+      ]
+    },
+    "crates/jcode-base/src/instruction_sources_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "profile instruction tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify explicit source selection, canonical alias handling and snapshot reuse across directory changes.",
+      "invariants": "An empty allowlist excludes disk instructions while retaining harness guidance and explicit empty session prompts.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/instruction_sources_tests.rs"
+      ],
+      "registrations": [
+        "instruction_sources.rs mod tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/agent_profile.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "deserialize legacy AgentProfile"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/test_sandbox.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "AuthTestSandbox isolates global files"
+        },
+        {
+          "target": "crates/jcode-base/src/instruction_sources.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "choices, select and snapshot formatting"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "compare split builders using live and selected instructions"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "resolve global and external home files"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json! and from_value for profile migration"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "separate projects and instruction files"
+        }
+      ]
+    },
+    "crates/jcode-base/src/kv_cache_monitor.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "request cache monitor",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Compare request fingerprints and reusable token boundaries to classify cache losses.",
+      "invariants": "Apply provider-specific tail tolerance and distinguish route changes, compaction and UTC rollover before attributing a loss.",
+      "public_api": [
+        "MIN_MISSED_TOKENS",
+        "OPENAI_MIN_MISSED_TOKENS",
+        "GEMINI_MIN_MISSED_TOKENS",
+        "min_missed_tokens_for_provider",
+        "provider_caches_implicitly",
+        "TailGapModel",
+        "provider_rolls_cache_daily",
+        "utc_day_now",
+        "utc_day_of",
+        "RequestSignature",
+        "RequestRoute",
+        "KvCacheMonitor",
+        "miss::*",
+        "KvCacheMonitor::begin_request",
+        "KvCacheMonitor::finish_request",
+        "KvCacheMonitor::reset",
+        "TailGapModel::is_miss"
+      ],
+      "tests": [
+        "crates/jcode-base/src/kv_cache_monitor/tests.rs",
+        "crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod kv_cache_monitor"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/cache_invalidation.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "most_recent_since annotates documented changes"
+        },
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor/miss.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod miss supplies MissReason, MissContext, describe_miss and KvCacheMiss"
+        },
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        }
+      ]
+    },
+    "crates/jcode-base/src/kv_cache_monitor/miss.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "cache loss diagnostics",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Format attributed cache misses, observed shortfalls and expected provider refreshes for clients.",
+      "invariants": "Keep reason identifiers stable and avoid inferring eviction from unexplained partial reads.",
+      "public_api": [
+        "MissReason",
+        "KvCacheMiss",
+        "format_token_count",
+        "format_duration_secs",
+        "MissContext",
+        "describe_miss",
+        "MissReason::id",
+        "MissReason::detail",
+        "MissReason::harness_caused",
+        "KvCacheMiss::message"
+      ],
+      "tests": [
+        "crates/jcode-base/src/kv_cache_monitor/tests.rs",
+        "crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs"
+      ],
+      "registrations": [
+        "kv_cache_monitor.rs mod miss and pub use miss::*"
+      ],
+      "outbound": []
+    },
+    "crates/jcode-base/src/kv_cache_monitor/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "cache attribution regressions",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise request signatures, baseline reset, route changes, compaction and rollover attribution.",
+      "invariants": "Require complete matching fingerprints for an unchanged prefix and keep independent changes visible across compaction.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/kv_cache_monitor/tests.rs"
+      ],
+      "registrations": [
+        "kv_cache_monitor.rs mod tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "begin_request_on_day and finish_request with synthetic routes"
+        },
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor/miss.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reason, detail and format_token_count assertions"
+        },
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod provider_tails",
+          "relation": "module-declaration"
+        }
+      ]
+    },
+    "crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "provider tail tolerance tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Replay OpenAI and Gemini cache reads to distinguish rounding noise from persistent loss.",
+      "invariants": "Preserve strict explicit-cache thresholds and flag implicit-cache regressions outside learned gaps.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs"
+      ],
+      "registrations": [
+        "kv_cache_monitor/tests.rs mod provider_tails under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "KvCacheMonitor, TailGapModel and provider-specific noise floors"
+        },
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor/miss.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "LowRead attribution and diagnostic text"
+        },
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor/tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "shared route and sig fixtures"
+        }
+      ]
+    },
+    "crates/jcode-base/src/logging.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "logging facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose shared logging, rotation and thread-local context to base consumers.",
+      "invariants": "Use the same logging state across callers through the workspace logging crate.",
+      "public_api": [
+        "jcode_logging::*"
+      ],
+      "tests": [],
+      "registrations": [
+        "lib.rs pub mod logging"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-logging/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "pub use jcode_logging::*"
+        }
+      ]
+    },
+    "crates/jcode-base/src/output_style.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "terminal styling facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose the shared emoji setting and terminal text conversion helpers.",
+      "invariants": "Limit exports to the five explicit style functions and retain a single emoji preference.",
+      "public_api": [
+        "jcode_core::output_style::{ emoji_enabled, replace_emoji_with_ascii, set_emoji_enabled, terminal_text, terminal_text_with_emoji, }"
+      ],
+      "tests": [
+        "crates/jcode-core/src/output_style.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod output_style"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-core/src/output_style.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "emoji_enabled, set_emoji_enabled, replace_emoji_with_ascii and terminal text helpers"
+        }
+      ]
+    },
+    "crates/jcode-base/src/plan.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "plan API facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose shared plan models, dependency graphs and diagram rendering under the base plan module.",
+      "invariants": "Keep plan behavior and types owned by the shared plan crate.",
+      "public_api": [
+        "jcode_plan::*"
+      ],
+      "tests": [],
+      "registrations": [
+        "lib.rs pub mod plan"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-plan/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "pub use jcode_plan::*"
+        }
+      ]
+    },
+    "crates/jcode-base/src/platform.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "host process and filesystem operations",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Adapt process launch, replacement, liveness, resource limits and file permissions to the host OS.",
+      "invariants": "Preserve explicit command environment entries over overlays and detach children using platform-specific session or process group rules.",
+      "public_api": [
+        "symlink_or_copy",
+        "set_permissions_executable",
+        "raise_nofile_limit_best_effort",
+        "is_process_running",
+        "signal_detached_process_group",
+        "try_reap_child_process",
+        "atomic_symlink_swap",
+        "spawn_detached",
+        "spawn_detached_without_console_window",
+        "reap_detached",
+        "replace_process",
+        "macos_power::PowerAssertion",
+        "jcode_core::fs::{set_directory_permissions_owner_only, set_permissions_owner_only}"
+      ],
+      "tests": [
+        "crates/jcode-base/src/platform_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod platform"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "power, limit and replacement diagnostics"
+        },
+        {
+          "target": "crates/jcode-base/src/platform_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod platform_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "process_fd_diagnostic_snapshot on exec failure"
+        },
+        {
+          "target": "crates/jcode-core/src/fs.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "owner-only permission helpers"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command for taskkill and overlay_entries for process replacement"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "nofile_limit, kill_group, waitpid_nohang, setsid and platform bindings"
+        },
+        {
+          "target": "external: libc",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "ESRCH and ECHILD handling"
+        },
+        {
+          "target": "external: windows-sys",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "CREATE_NO_WINDOW and detached process flags"
+        }
+      ]
+    },
+    "crates/jcode-base/src/platform_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "platform process tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise detached sessions, process group termination, liveness and environment overlay precedence.",
+      "invariants": "Keep OS-specific fixtures gated and verify explicit command variables survive environment overlay application.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/platform_tests.rs"
+      ],
+      "registrations": [
+        "platform.rs mod platform_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/platform.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "is_process_running, spawn_detached and replacement helpers"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "child commands and overlay setup"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "getsid_self and kill for Unix liveness tests"
+        },
+        {
+          "target": "external: libc",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "getsid checks the detached session"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private child output paths"
+        }
+      ]
+    },
+    "crates/jcode-base/src/project_trust.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "project approval store",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Bind independent project approvals to exact configuration digests and canonical checkout roots.",
+      "invariants": "Fail closed on unreadable approval state and serialize changes without restoring revoked approvals from backups.",
+      "public_api": [
+        "Scope",
+        "ScopeTrust",
+        "TrustState",
+        "ScopeReview",
+        "project_root",
+        "canonical_json",
+        "digest_json",
+        "trust_state",
+        "is_trusted",
+        "grant",
+        "revoke",
+        "list",
+        "safe_terminal_text",
+        "Scope::parse",
+        "Scope::as_str"
+      ],
+      "tests": [
+        "crates/jcode-base/src/project_trust_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod project_trust"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/auth/account_store.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "lock_store serializes grants and revocations"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn when the store cannot be trusted"
+        },
+        {
+          "target": "crates/jcode-base/src/project_trust_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "durable_state_dir and write_json for approval state"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "geteuid for Unix ownership checks"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "propagate unusable store and lock errors"
+        },
+        {
+          "target": "external: hex",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "encode the digest"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "scope and store serialization derives"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "canonical key ordering and store decoding"
+        },
+        {
+          "target": "external: sha2",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Sha256 hashes canonical JSON"
+        }
+      ]
+    },
+    "crates/jcode-base/src/project_trust_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "project approval regressions",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify independent scope grants, revocation, digest changes, linked checkout identity and safe terminal output.",
+      "invariants": "Keep corrupt stores untrusted, reject forged checkout links and preserve concurrent grant and revoke updates.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/project_trust_tests.rs"
+      ],
+      "registrations": [
+        "project_trust.rs mod tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/project_trust.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "grant, revoke, trust_state, project_root and safe_terminal_text"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os and command for a real Git worktree"
+        },
+        {
+          "target": "external: git",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "create a linked worktree in the Unix fixture"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! configuration fixtures"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/prompt.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "system prompt composition",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Assemble full or cacheable split prompts from selected instructions, skills, capabilities and turn context.",
+      "invariants": "Keep memory and active skills in the dynamic split and use frozen instructions when supplied.",
+      "public_api": [
+        "SplitSystemPrompt",
+        "build_system_prompt",
+        "build_system_prompt_with_selfdev",
+        "build_system_prompt_with_context",
+        "build_system_prompt_with_context_and_memory",
+        "build_system_prompt_full",
+        "build_system_prompt_full_with_capabilities",
+        "build_system_prompt_split",
+        "build_system_prompt_split_with_capabilities",
+        "build_system_prompt_split_with_agents_md",
+        "build_system_prompt_split_with_instruction_sources",
+        "guidance::*",
+        "sections::*",
+        "session::*",
+        "SplitSystemPrompt::chars",
+        "SplitSystemPrompt::estimated_tokens"
+      ],
+      "tests": [
+        "crates/jcode-base/src/prompt_tests.rs",
+        "crates/jcode-base/src/prompt_tests/agents.rs",
+        "crates/jcode-base/src/prompt_tests/guidance.rs",
+        "crates/jcode-base/tests/prompt_guidance_integration.rs",
+        "crates/jcode-base/src/instruction_sources_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod prompt"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/instruction_sources.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "first_content and formatted_content for captured sources"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/guidance.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod guidance supplies ContextInfo and instruction file loaders"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/sections.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod sections supplies base, skill and product prompt sections"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod session re-exports session context constructors"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod prompt_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "estimate_tokens for joined split text"
+        }
+      ]
+    },
+    "crates/jcode-base/src/prompt/guidance.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "instruction file loading and accounting",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Load ancestor and global instructions, overlays and tool preferences and account for prompt section sizes.",
+      "invariants": "Read nearest ancestors first and deduplicate by canonical path while retaining distinct files with identical content.",
+      "public_api": [
+        "ContextInfo",
+        "load_agents_md_files_from_dir",
+        "ContextInfo::breakdown",
+        "ContextInfo::prompt_prefix_chars",
+        "ContextInfo::prompt_prefix_tokens",
+        "ContextInfo::tool_definition_tokens",
+        "ContextInfo::estimated_tokens"
+      ],
+      "tests": [
+        "crates/jcode-base/src/prompt_tests.rs",
+        "crates/jcode-base/src/prompt_tests/agents.rs",
+        "crates/jcode-base/src/prompt_tests/guidance.rs",
+        "crates/jcode-base/tests/prompt_guidance_integration.rs",
+        "crates/jcode-base/src/instruction_sources_tests.rs"
+      ],
+      "registrations": [
+        "prompt.rs mod guidance and pub use guidance::*"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "user_home_path and jcode_dir for global guidance"
+        }
+      ]
+    },
+    "crates/jcode-base/src/prompt/sections.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "prompt templates and capabilities",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Select base and swarm templates and render skill listings and product-specific self-development guidance.",
+      "invariants": "Prefer nonempty project overrides over global and embedded templates and clip descriptions on Unicode character boundaries.",
+      "public_api": [
+        "DEFAULT_SYSTEM_PROMPT",
+        "load_base_system_prompt",
+        "MERMAID_PROMPT",
+        "PromptCapabilities",
+        "DEFAULT_SWARM_PROMPT",
+        "load_swarm_prompt",
+        "SWARM_EFFORT",
+        "SWARM_USER_MESSAGE_REMINDER",
+        "is_swarm_effort",
+        "swarm_root_reasoning_effort",
+        "is_swarm_mode_effort",
+        "with_swarm_user_message_reminder",
+        "MISSION_CONTINUATION_TEMPLATE",
+        "SkillInfo"
+      ],
+      "tests": [
+        "crates/jcode-base/src/prompt_tests.rs",
+        "crates/jcode-base/src/prompt_tests/guidance.rs"
+      ],
+      "registrations": [
+        "prompt.rs mod sections and pub use sections::*"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Mermaid capability, maintainer switch and swarm root effort"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/desktop_selfdev_mode.txt",
+          "kind": "include",
+          "usage": "build",
+          "evidence": "include_str!(\"desktop_selfdev_mode.txt\")"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/mission_continuation.md",
+          "kind": "include",
+          "usage": "build",
+          "evidence": "include_str!(\"mission_continuation.md\")"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/selfdev_focus_tui.txt",
+          "kind": "include",
+          "usage": "build",
+          "evidence": "include_str!(\"selfdev_focus_tui.txt\")"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/selfdev_maintainer_mode.txt",
+          "kind": "include",
+          "usage": "build",
+          "evidence": "include_str!(\"selfdev_maintainer_mode.txt\")"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/selfdev_mode.txt",
+          "kind": "include",
+          "usage": "build",
+          "evidence": "include_str!(\"selfdev_mode.txt\")"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/swarm_prompt.md",
+          "kind": "include",
+          "usage": "build",
+          "evidence": "include_str!(\"swarm_prompt.md\")"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/system_prompt.md",
+          "kind": "include",
+          "usage": "build",
+          "evidence": "include_str!(\"system_prompt.md\")"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir for global template overrides"
+        },
+        {
+          "target": "crates/jcode-selfdev-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "desktop_repo_root identifies Desktop working directories"
+        }
+      ]
+    },
+    "crates/jcode-base/src/prompt/session.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "session context capture",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Describe time, platform, build, working directory, hardware and Git state at session creation.",
+      "invariants": "Fall back to UTC on local clock failure and share the short-lived Git probe only for the matching working directory.",
+      "public_api": [
+        "SESSION_CONTEXT_HEADING",
+        "own_prompt_session_context",
+        "build_session_context"
+      ],
+      "tests": [
+        "crates/jcode-base/src/prompt_tests.rs"
+      ],
+      "registrations": [
+        "prompt.rs mod session and pub use session::*"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/prompt/sections.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "is_desktop_working_dir for the product label"
+        },
+        {
+          "target": "crates/jcode-build-meta/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "version and git_hash"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command creates Git and PCI probes"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Local and Utc datetime formatting"
+        },
+        {
+          "target": "external: git",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "repository, branch and working tree queries"
+        },
+        {
+          "target": "external: lspci",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "optional GPU discovery"
+        }
+      ]
+    },
+    "crates/jcode-base/src/prompt_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "prompt composition tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify skill clipping, identity, session time, swarm reminders and Desktop or CLI self-development guidance.",
+      "invariants": "Compare full and split prompts and ensure immutable session context is absent from per-turn text.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/prompt_tests.rs"
+      ],
+      "registrations": [
+        "prompt.rs mod prompt_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "full and split builders and SplitSystemPrompt estimates"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/sections.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "skill description limits, template constants and self-development helpers"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "build_session_context and format_session_datetime"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt_tests/agents.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod agents",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt_tests/guidance.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod guidance_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "fixed and UTC date fixtures"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/prompt_tests/agents.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "ancestor instruction tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify ancestor order, canonical alias deduplication and stability of captured AGENTS.md content.",
+      "invariants": "Isolate global instructions and compare captured and freshly loaded prompts after a file changes.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/prompt_tests/agents.rs"
+      ],
+      "registrations": [
+        "prompt_tests.rs mod agents under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "build_system_prompt_split_with_agents_md"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/guidance.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_agents_md_files_from_dirs for canonical path fixtures"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super::* imports the parent prompt test scope"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/prompt_tests/guidance.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "prompt override tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check replacement templates, additive overlays and preferred tool instructions in project and global directories.",
+      "invariants": "Keep distinct identical files, suppress symlink duplicates and retain global guidance when a project file cannot be read.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/prompt_tests/guidance.rs"
+      ],
+      "registrations": [
+        "prompt_tests.rs mod guidance_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "verify built prompts and load_base_system_prompt export"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/guidance.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_prompt_overlay_files_from_dir and load_preferred_tools_files_from_dir"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt/sections.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_swarm_prompt and embedded defaults"
+        },
+        {
+          "target": "crates/jcode-base/src/prompt_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "super::* shares the prompt builder test scope"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/protocol.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "shared protocol facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose shared wire messages, transport codecs and notification types through the base protocol path.",
+      "invariants": "Re-export the shared crate so all clients use its type identities and serialization contract.",
+      "public_api": [
+        "jcode_protocol::*"
+      ],
+      "tests": [],
+      "registrations": [
+        "lib.rs pub mod protocol"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-protocol/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "pub use jcode_protocol::*"
+        }
+      ]
+    },
+    "crates/jcode-base/src/protocol/notifications.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "unregistered legacy notification definitions",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Retain the legacy notification and feature toggle definitions left beside the protocol facade.",
+      "invariants": "Keep this file outside the active module tree. The base facade exports the shared protocol crate.",
+      "public_api": [],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "kind-tagged NotificationType and lowercase FeatureToggle derives"
+        }
+      ]
+    },
+    "crates/jcode-base/src/registry.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "server discovery and repair",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Track running servers, session ownership and one-shot server name repairs by socket.",
+      "invariants": "Serialize registry updates, discard dead processes and keep only the newest registration sharing a socket.",
+      "public_api": [
+        "ServerInfo",
+        "ServerRegistry",
+        "register_server",
+        "stage_server_name_repair",
+        "take_server_name_repair",
+        "registry_path",
+        "socket_dir",
+        "server_socket_path",
+        "server_debug_socket_path",
+        "unregister_server",
+        "list_servers",
+        "find_server_by_socket_sync",
+        "ServerRegistry::load",
+        "ServerRegistry::save",
+        "ServerRegistry::register",
+        "ServerRegistry::cleanup_stale",
+        "ServerRegistry::find_by_name"
+      ],
+      "tests": [
+        "crates/jcode-base/src/registry_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod registry"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/id.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "server_icon for a repaired name"
+        },
+        {
+          "target": "crates/jcode-base/src/platform.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "is_process_running and set_permissions_owner_only on the lock"
+        },
+        {
+          "target": "crates/jcode-base/src/registry_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod registry_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir, runtime_dir and write_json_secret for registry and repairs"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "contextual file and validation errors"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "ServerInfo and ServerRegistry derives"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "load registrations and verify repair entries"
+        },
+        {
+          "target": "external: sha2",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Sha256 keys repairs by encoded socket path"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "async filesystem operations and lock wait"
+        }
+      ]
+    },
+    "crates/jcode-base/src/registry_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "server registration tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise colliding IDs and names, socket lookup, stale cleanup and repair validation.",
+      "invariants": "Protect live sockets and session routing and verify rejected repairs leave registrations unchanged.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/registry_tests.rs"
+      ],
+      "registrations": [
+        "registry.rs mod registry_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/registry.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ServerRegistry, register_server and repair helpers"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "write_json_secret for the tampered registry repair"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-base/src/transport/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Listener creates live socket fixtures"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "compare registry snapshots and tamper with a repair"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "async registration tests"
+        }
+      ]
+    },
+    "crates/jcode-base/src/safety.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "ambient permission queue",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Classify ambient actions, queue permission requests, persist decisions and summarize action history.",
+      "invariants": "Notify only after persisting requests, reject malformed state during mutations and commit decision history before queue removal.",
+      "public_api": [
+        "register_permission_notifier",
+        "ActionTier",
+        "Urgency",
+        "PermissionRequest",
+        "PermissionResult",
+        "Decision",
+        "ActionLog",
+        "TranscriptStatus",
+        "AmbientTranscript",
+        "SafetySystem",
+        "record_permission_via_file",
+        "expire_stale_permissions_via_file",
+        "new_request_id",
+        "SafetySystem::request_permission",
+        "SafetySystem::pending_requests",
+        "SafetySystem::record_decision",
+        "SafetySystem::generate_summary",
+        "SafetySystem::save_transcript"
+      ],
+      "tests": [
+        "crates/jcode-base/src/safety/tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod safety",
+        "src/cli/startup.rs installs register_permission_notifier"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/id.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "new_id creates request IDs"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on pending permission read failures"
+        },
+        {
+          "target": "crates/jcode-base/src/safety/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Session::load and SessionStatus determine stale requests"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir and write_json for queue, history and transcripts"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "queue I/O context"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "timestamp requests and decisions"
+        },
+        {
+          "target": "external: registered",
+          "kind": "dynamic",
+          "usage": "runtime",
+          "evidence": "permission notifier dispatch_permission_notification invokes the installed function pointer after queue unlock"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "request, decision and transcript derives"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "decode primary entries without backup fallback"
+        }
+      ]
+    },
+    "crates/jcode-base/src/safety/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "ambient permission regressions",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check tier classification, request queueing, decisions, action summaries and file-based retries.",
+      "invariants": "Preserve pending requests and malformed files on errors and avoid duplicate history after interrupted removal.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/safety/tests.rs"
+      ],
+      "registrations": [
+        "safety.rs mod tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/safety.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SafetySystem, record_permission_via_file and read_entries"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Utc::now timestamps for synthetic requests and actions"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/scratch_maintenance.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "scratch retention",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Prune stale scratch entries according to the retention setting and the last completed cleanup pass.",
+      "invariants": "Keep recently modified or busy entries, avoid following symlinks and stamp the pass only after completion.",
+      "public_api": [
+        "DEFAULT_SCRATCH_RETENTION_DAYS",
+        "SCRATCH_RETENTION_ENV",
+        "ScratchPruneReport",
+        "prune_stale_scratch",
+        "prune_stale_scratch_in"
+      ],
+      "tests": [
+        "crates/jcode-base/src/scratch_maintenance.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod scratch_maintenance"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "report cleanup totals"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir for scratch root"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JCODE_SCRATCH_RETENTION_DAYS override"
+        },
+        {
+          "target": "crates/jcode-storage/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "touch_stamp records the completed pass"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "scratch and symlink fixtures"
+        }
+      ]
+    },
+    "crates/jcode-base/src/soft_interrupt_store.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "pending session input persistence",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Persist queued soft interrupts with their sources, images, urgency and client IDs across reloads.",
+      "invariants": "Treat absence as empty, propagate other read failures and retain backup recovery for malformed JSON.",
+      "public_api": [
+        "load",
+        "take",
+        "overwrite",
+        "append",
+        "clear",
+        "remove_by_client_ids"
+      ],
+      "tests": [
+        "crates/jcode-base/src/soft_interrupt_store_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod soft_interrupt_store"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-agent-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SoftInterruptMessage and SoftInterruptSource conversions"
+        },
+        {
+          "target": "crates/jcode-base/src/soft_interrupt_store_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod soft_interrupt_store_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "read_json fallback and write_json_fast for queued prompts"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "propagate read and removal errors"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "persisted interrupt and source derives"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "decode the primary queue"
+        }
+      ]
+    },
+    "crates/jcode-base/src/soft_interrupt_store_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "queued input recovery tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify interrupt round trips, targeted removal and recovery after unreadable or corrupt input.",
+      "invariants": "Preserve client IDs and image payloads through failed reads and skip the directory denial case when running as root.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/soft_interrupt_store_tests.rs"
+      ],
+      "registrations": [
+        "soft_interrupt_store.rs mod soft_interrupt_store_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-agent-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SoftInterruptMessage and source variants"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/test_sandbox.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "AuthTestSandbox for error fixtures"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/soft_interrupt_store.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "append, load, take, clear and remove_by_client_ids"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: libc",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "geteuid tests Unix permission applicability"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/stdin_detect.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "stdin probe facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose process stdin wait detection under the base module path.",
+      "invariants": "Preserve the core StdinState and platform-specific probe behavior.",
+      "public_api": [
+        "jcode_core::stdin_detect::*"
+      ],
+      "tests": [
+        "crates/jcode-core/src/stdin_detect_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod stdin_detect"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-core/src/stdin_detect.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "re-export is_waiting_for_stdin and StdinState"
+        }
+      ]
+    },
+    "crates/jcode-base/src/storage.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "storage recovery and test isolation",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose shared storage and report corrupt JSON and successful backup restoration to the base logger.",
+      "invariants": "Delegate recovery to the shared reader and compile environment lock helpers only for tests or test-support.",
+      "public_api": [
+        "read_json",
+        "jcode_storage::*",
+        "test_support::*"
+      ],
+      "tests": [
+        "crates/jcode-base/src/storage/tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod storage",
+        "test_env_lock and lock_test_env under cfg(test) or feature test-support"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on primary corruption and log successful recovery"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "mod test_support re-exports lock and home helpers under the test configuration"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-storage/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "pub use jcode_storage::* and read_json_with_recovery_handler"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "read_json result"
+        },
+        {
+          "target": "external: serde",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "DeserializeOwned for JSON input"
+        }
+      ]
+    },
+    "crates/jcode-base/src/storage/test_support.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "test environment synchronization",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Serialize test home overrides and identify which thread owns the process-wide environment lock.",
+      "invariants": "Mark the process as a test before taking the shared mutex and recover poisoned locks without skipping isolation.",
+      "public_api": [
+        "test_env_lock",
+        "lock_test_env",
+        "test_env_locked_by_current_thread",
+        "test_os_home"
+      ],
+      "tests": [
+        "crates/jcode-base/src/storage/tests.rs",
+        "crates/jcode-base/src/goal_tests.rs",
+        "crates/jcode-base/src/prompt_tests.rs"
+      ],
+      "registrations": [
+        "storage.rs mod test_support under cfg(test) or feature test-support"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-storage/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "mark_test_process before locking"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "passwd_home_dir and getuid on Unix test builds"
+        },
+        {
+          "target": "external: dirs",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "home_dir fallback for non-Unix test builds"
+        }
+      ]
+    },
+    "crates/jcode-base/src/storage/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "storage path and permission tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify home redirection, secret permissions, environment file replacement and symlink refusal.",
+      "invariants": "Use temporary homes and require owner-only modes for Unix secret files and their directories.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/storage/tests.rs"
+      ],
+      "registrations": [
+        "storage.rs mod tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "redirect and restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "re-exported path and secret helpers"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes storage fixtures"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves home overrides"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private secret and config directories"
+        }
+      ]
+    },
+    "crates/jcode-base/src/terminal_launch.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "terminal dispatch",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Route new terminal launches through the companion, a configured spawn hook or local terminal detection.",
+      "invariants": "Skip companion requests in the test harness and fall back locally on unavailable or failed launch paths.",
+      "public_api": [
+        "configured_spawn_hook",
+        "spawn_command_in_new_terminal",
+        "try_spawn_via_configured_hook",
+        "jcode_terminal_launch::{ AGENT_IDENTITY_ENV_VARS, RUNTIME_ENV_VARS, SpawnAttempt, TerminalCommand, apply_client_terminal_env, apply_runtime_env, build_hook_spawn_command, detected_resume_terminal, expand_home, parse_hook_command, resume_terminal_candidates, sh_escape, shell_command, snapshot_client_terminal_env, spawn_command_in_new_terminal_with, }"
+      ],
+      "tests": [
+        "crates/jcode-base/src/terminal_launch.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod terminal_launch"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/auth/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "running_in_test_harness prevents companion calls"
+        },
+        {
+          "target": "crates/jcode-base/src/companion_client.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn_terminal request and response handling"
+        },
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "terminal.spawn_hook setting"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "hook and companion outcomes"
+        },
+        {
+          "target": "crates/jcode-base/src/platform.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn_detached local launch callback"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JCODE_COMPANION recursion guard"
+        },
+        {
+          "target": "crates/jcode-terminal-launch/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TerminalCommand, hook parsing, runtime environment and terminal discovery"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "hook failures and launch results"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Unix spawn hook fixture"
+        },
+        {
+          "target": "external: terminal",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "spawn hook spawn_via_hook launches the configured command with metadata"
+        }
+      ]
+    },
+    "crates/jcode-base/src/todo.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "todo policy and lane synchronization",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Save canonical worker todos and mirror edits between linked coordinator and worker lanes.",
+      "invariants": "Persist both lane links and mirror through non-recursive writes while retaining worker wait state and guarding stale links.",
+      "public_api": [
+        "save_todos",
+        "link_worker_lane",
+        "is_lane_worker",
+        "mirror_native_todo_write",
+        "complete_unmirrored_worker_lane",
+        "lane_change_summary",
+        "jcode_todo_policy::*",
+        "persistence::*",
+        "snapshot::*"
+      ],
+      "tests": [
+        "crates/jcode-base/src/todo/lane_sync_tests.rs",
+        "crates/jcode-base/src/todo_native_tests.rs",
+        "crates/jcode-base/src/todo/persistence/tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod todo"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/bus.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "publish LaneEdited and TodoUpdated events"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "report lane read and synchronization failures"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "read_json and write_json_fast for lane links"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/lane_sync_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod lane_sync_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/persistence.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod persistence supplies write_todos and exports review, goals, plan and observation writes"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/snapshot.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod snapshot provides todo_state_path, load_todos and title reads"
+        },
+        {
+          "target": "crates/jcode-base/src/todo_native_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod native_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "re-export policy and TodoItem"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/stages.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "merge_worker_lane, merge_native_todo_write and lane_todos_for_worker"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/store.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TodoFile::LaneLinks and canonicalize_worker_todos"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "lane persistence results"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "native TodoWrite input"
+        }
+      ]
+    },
+    "crates/jcode-base/src/todo/lane_sync_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "swarm lane synchronization tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise coordinator and worker edits, lane summaries and full-list replacement through disk state.",
+      "invariants": "Retain assignment, phase and waiting metadata across bidirectional writes.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/todo/lane_sync_tests.rs"
+      ],
+      "registrations": [
+        "todo.rs mod lane_sync_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "link_worker_lane, save_todos and lane_change_summary"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/snapshot.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_todos on both sides"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/stages.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lane_id for seeded work"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/store.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_snapshot verifies stored assignments"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/todo/persistence.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "todo state writes and review delivery",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Persist todos, plans, assessments, one-shot reviews and bounded turn observations.",
+      "invariants": "Mark due reviews before delivery, cap observations at 256 and refresh mobile and indexed state after successful todo and plan writes.",
+      "public_api": [
+        "update_todo_review_cycle",
+        "take_long_session_review_if_due",
+        "load_goals",
+        "save_goals",
+        "save_plan",
+        "load_gate_observations",
+        "save_gate_observations",
+        "append_gate_observations",
+        "clear_gate_observations"
+      ],
+      "tests": [
+        "crates/jcode-base/src/todo/persistence/tests.rs",
+        "crates/jcode-base/src/todo/lane_sync_tests.rs",
+        "crates/jcode-base/src/todo_native_tests.rs"
+      ],
+      "registrations": [
+        "todo.rs mod persistence and pub use persistence::*"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/bus.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "publish TodoStateStored"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on title refresh failures"
+        },
+        {
+          "target": "crates/jcode-base/src/mobile_sync.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "notify_session_persisted after writes"
+        },
+        {
+          "target": "crates/jcode-base/src/recent_session_index.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "refresh_todo_title after writes"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "read_json and write_json_fast for session state"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/persistence/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/snapshot.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "todo_path, plan_path and todo_state_path select files"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TodoItem, TodoGoal, TodoPlan and GateObservation"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/store.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TodoFile and TodoReviewState::is_due"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "state persistence results"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Utc review timestamps"
+        }
+      ]
+    },
+    "crates/jcode-base/src/todo/persistence/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "todo storage regressions",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Round-trip plans and observations and verify long-session review delivery and log bounds.",
+      "invariants": "Age the private review clock without exposing its threshold in the reminder and deliver the review once.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/todo/persistence/tests.rs"
+      ],
+      "registrations": [
+        "todo/persistence.rs mod tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "write_json_fast to backdate a review"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/persistence.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "append_gate_observations, save_plan and take_long_session_review_if_due"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/snapshot.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_plan verifies persisted intent"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "is_auto_poke_message and observation types"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/store.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "TodoReviewState fixture"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "backdate the review clock"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/todo/snapshot.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "read-only todo snapshots",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Resolve session state paths and read todo lists and plans for mobile sync, titles and picker summaries.",
+      "invariants": "Propagate damaged mobile reads so they cannot erase a good remote copy and retain tolerant local summary defaults.",
+      "public_api": [
+        "load_todos",
+        "load_for_mobile_sync",
+        "todos_exist",
+        "todo_path",
+        "SessionTodoSummary",
+        "load_session_todo_summary",
+        "load_session_title",
+        "load_plan",
+        "plan_path"
+      ],
+      "tests": [
+        "crates/jcode-base/src/todo/persistence/tests.rs",
+        "crates/jcode-base/src/todo/lane_sync_tests.rs",
+        "crates/jcode-base/src/todo_native_tests.rs",
+        "crates/jcode-base/src/mobile_sync_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "todo.rs mod snapshot and pub use snapshot::*"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir and read_json for persisted lists and plans"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "derive_session_title, todo_status_is_cancelled, TodoItem and TodoPlan"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/store.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "todo_file_path for TodoFile variants"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "path and snapshot results"
+        }
+      ]
+    },
+    "crates/jcode-base/src/todo_native_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "native todo event test",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify a native full-list rewrite updates persisted todos and connected session subscribers.",
+      "invariants": "Leave ordinary session tasks open when unmirrored worker completion runs.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/todo_native_tests.rs"
+      ],
+      "registrations": [
+        "todo.rs mod native_tests under cfg(test)"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/bus.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "subscribe for the TodoUpdated event"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var restore JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env serializes home overrides"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "mirror_native_todo_write and complete_unmirrored_worker_lane"
+        },
+        {
+          "target": "crates/jcode-base/src/todo/snapshot.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_todos after the native write"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves the original home"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! native write fixture"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private home for filesystem cases"
+        }
+      ]
+    },
+    "crates/jcode-base/src/transport/mod.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "local IPC facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose shared local transport endpoints through the base transport module.",
+      "invariants": "Keep listener and stream identities compatible with callers using jcode-transport directly.",
+      "public_api": [
+        "jcode_transport::*"
+      ],
+      "tests": [
+        "crates/jcode-base/src/registry_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod transport"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-transport/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "pub use jcode_transport::*"
+        }
+      ]
+    },
+    "crates/jcode-base/src/util.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "shared utilities and error display",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Preserve core utility exports and format the complete cause chain of provider and application errors.",
+      "invariants": "Drop blank and consecutive duplicate causes and provide an explicit fallback for empty chains.",
+      "public_api": [
+        "format_error_chain",
+        "jcode_core::util::*",
+        "jcode_provider_core::http_error_body"
+      ],
+      "tests": [
+        "crates/jcode-base/src/util.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod util"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-core/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "re-export token estimation, string and stream helpers"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/lib_http_client.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "re-export http_error_body through jcode_provider_core"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Error::chain yields nested diagnostics"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/claude_import_integration.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Claude transcript import tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise eager and lazy session listing and import from synthetic Claude JSONL transcripts.",
+      "invariants": "Isolate home changes and preserve valid lines around malformed or null tool results without persisting image payloads.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/claude_import_integration.rs"
+      ],
+      "registrations": [
+        "Cargo integration test claude_import_integration"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var in the restore guard"
+        },
+        {
+          "target": "crates/jcode-base/src/import.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "import_session, import_session_from_file and both listing paths"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ContentBlock text inspection"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Session for imported history"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os saves previous paths"
+        },
+        {
+          "target": "crates/jcode-import-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "imported_claude_code_session_id for persisted filenames"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "private transcript roots"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/fixtures/mobile_local_backend.mjs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "loopback worker fixture",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Run the companion API worker against a temporary in-memory SQLite database and two synthetic accounts.",
+      "invariants": "Listen only on loopback with an ephemeral port and roll back failed database batches.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/mobile_local_backend_acceptance.rs"
+      ],
+      "registrations": [
+        "mobile_local_backend_acceptance.rs launches this Node fixture with the worker directory"
+      ],
+      "outbound": [
+        {
+          "target": "external: node:fs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "readFileSync loads the schema"
+        },
+        {
+          "target": "external: node:http",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "createServer bridges worker fetch requests"
+        },
+        {
+          "target": "external: node:path",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "resolve locates companion files"
+        },
+        {
+          "target": "external: node:sqlite",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "DatabaseSync opens the in-memory database"
+        },
+        {
+          "target": "external: node:url",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "pathToFileURL converts worker import paths"
+        },
+        {
+          "target": "external: solosystems-backend/workers/api/schema.sql",
+          "kind": "dynamic",
+          "usage": "test",
+          "evidence": "db.exec initializes tables"
+        },
+        {
+          "target": "external: solosystems-backend/workers/api/src/lib.js",
+          "kind": "dynamic",
+          "usage": "test",
+          "evidence": "dynamic import of hashApiKey for fixture records"
+        },
+        {
+          "target": "external: solosystems-backend/workers/api/src/worker.js",
+          "kind": "dynamic",
+          "usage": "test",
+          "evidence": "dynamic import invokes worker.fetch"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/header_cost_probe.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "authentication header probe",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Measure cold and warm status reads and check cache generation changes on invalidation.",
+      "invariants": "Keep timing opt-in and test generation changes in an isolated integration binary.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/header_cost_probe.rs"
+      ],
+      "registrations": [
+        "Cargo integration test header_cost_probe"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/auth/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "public AuthStatus and generation exports"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/status_cache.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "AuthStatus::check_fast, invalidate_cached_status and auth_status_generation"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/image_preflight_probe.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Linux image preflight benchmark",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Compare image preflight behavior, allocations and thread CPU time against the baseline.",
+      "invariants": "Use an isolated counting allocator, require an optimized build and construct fixtures before sampling.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/image_preflight_probe.rs"
+      ],
+      "registrations": [
+        "Cargo integration test image_preflight_probe under Linux cfg",
+        "ignored isolated_probe with a dedicated global allocator"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-alloc-counter/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CountingAllocator and count_thread"
+        },
+        {
+          "target": "crates/jcode-base/src/image_normalize.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "re-export provider image validation to the path module"
+        },
+        {
+          "target": "crates/jcode-base/src/provider/image_clamp.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "path module preflight_probe runs baseline and current logic"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "thread_cpu_time for benchmark batches"
+        },
+        {
+          "target": "external: base64",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "encode fixtures"
+        },
+        {
+          "target": "external: image",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "RgbImage writes PNG fixtures"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/launch_hotkeys_roundtrip.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "launch hotkey configuration test",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Round-trip launch hotkeys through TOML and check absent section defaults.",
+      "invariants": "Retain both imported chords and distinguish an unset enabled field from explicit enablement.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/launch_hotkeys_roundtrip.rs"
+      ],
+      "registrations": [
+        "Cargo integration test launch_hotkeys_roundtrip"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-config-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "LaunchHotkeysConfig and LaunchHotkeyEntry"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "derive serialization and defaults for the wrapper"
+        },
+        {
+          "target": "external: toml",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "to_string and from_str for populated and empty configuration"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/login_qr_integration.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "browserless login integration test",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise terminal QR rendering and callback instructions through the browserless OpenAI login path.",
+      "invariants": "Install the presenter only in a child with an isolated home and closed stdin so OAuth cannot complete.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/login_qr_integration.rs"
+      ],
+      "registrations": [
+        "Cargo integration test login_qr_integration"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/auth/login_ui.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "LoginPresenter and install"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/oauth.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "login_openai(true) through the public module"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "child marker and test executable command"
+        },
+        {
+          "target": "crates/jcode-terminal-prompt/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "qr_indented_section and read_secret_line"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "read_secret_line result"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "child home"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "current-thread runtime"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/mcp_stdio_collision_integration.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "stdio proxy routing tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Run competing MCP stdio fixtures through eager and cached tool discovery and invoke collided aliases.",
+      "invariants": "Keep user configuration isolated and verify original tool names, server identity and arguments at dispatch.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/mcp_stdio_collision_integration.rs"
+      ],
+      "registrations": [
+        "Cargo integration test mcp_stdio_collision_integration"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/mcp/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "McpManager, create_mcp_tools, create_mcp_tools_from_cached_many and dispatch_name"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "child marker, python3 check and test re-execution"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Tool, ToolContext and ToolExecutionMode for calls"
+        },
+        {
+          "target": "external: python3",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "inline SERVER fixture handles JSON-RPC over stdio"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "server configs, proxy arguments and replies"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "child home"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "RwLock and async test runtime"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/menubar_config.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "menubar default tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check menubar defaults, explicit opt-out and the shipped configuration text.",
+      "invariants": "Default and empty configurations enable the menubar and an explicit false value survives parsing.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/menubar_config.rs"
+      ],
+      "registrations": [
+        "Cargo integration test menubar_config"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Config::default and default_config_file_contents"
+        },
+        {
+          "target": "external: toml",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "parse empty, disabled and shipped configurations"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/mobile_http_startup_probe.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "mobile HTTP client benchmark",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Compare creation and warm request-building costs of two clients versus cloned shared handles.",
+      "invariants": "Separate allocation and timing runs and build requests without sending them.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/mobile_http_startup_probe.rs"
+      ],
+      "registrations": [
+        "Cargo integration test mobile_http_startup_probe",
+        "ignored Linux benchmark with dedicated global allocator"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-alloc-counter/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CountingAllocator and global sampling"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MOBILE_HTTP_MODE and MOBILE_HTTP_COUNT"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "thread_cpu_time on Linux"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Client creation and request builders"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json! session body for warm request construction"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "runtime guard for client construction"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/mobile_local_backend_acceptance.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "local mobile delivery acceptance",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise phone commands, image delivery and session synchronization through a local worker and desktop runner.",
+      "invariants": "Use the opt-in loopback fixture and verify busy, completed and failed deliveries without redelivery.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/mobile_local_backend_acceptance.rs"
+      ],
+      "registrations": [
+        "Cargo integration test mobile_local_backend_acceptance",
+        "ignored cross-repository test requiring Node SQLite and the companion worker"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/mobile_runner.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "LocalSessionHost fixture and run_local_once"
+        },
+        {
+          "target": "crates/jcode-base/tests/fixtures/mobile_local_backend.mjs",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "node subprocess listens on loopback"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SOLOSYSTEMS_API_DIR and tokio_command for Node"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "host delivery failures"
+        },
+        {
+          "target": "external: node",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "launches the local SQLite fixture"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "authenticated requests to the fixture"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "command and session payloads"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async test, port read timeout and process management"
+        }
+      ]
+    },
+    "crates/jcode-base/tests/prompt_guidance_integration.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "public prompt guidance tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify project and home guidance through public prompt builders in fresh Unix child processes.",
+      "invariants": "Deduplicate shared paths and symlink aliases while preserving distinct files in full and split prompts.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/tests/prompt_guidance_integration.rs"
+      ],
+      "registrations": [
+        "Cargo integration test prompt_guidance_integration under Unix cfg",
+        "parent invokes ignored prompt_guidance_child with --exact"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/prompt.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "build_system_prompt_full and build_system_prompt_split"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "command and environment case selection in the child"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary homes and project aliases"
+        }
+      ]
+    }
+  }
+}

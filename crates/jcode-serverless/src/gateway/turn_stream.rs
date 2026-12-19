@@ -1,3 +1,16 @@
+// Purpose: Drive live turn work while flushing incremental progress and keepalives to the client.
+// Invariants: Emit a terminal frame carrying the same outcome as the plain response.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/turn_stream.rs
+// ├── crates/jcode-serverless/src/gateway/cancellation.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/turn_stream.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// └── crates/jcode-serverless/src/gateway/turns.rs
 //! Purpose: Server-sent events for a streaming turn response (`x-jcode-stream-turn: 1`).
 //!
 //! Wire format, one `data:` line per event:

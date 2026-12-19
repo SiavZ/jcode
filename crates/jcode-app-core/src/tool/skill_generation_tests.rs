@@ -1,21 +1,20 @@
-//! Purpose: Prove the shadow skill generation reports patterned allowed-tools as blocked, keeps revisions stable, and ignores project overlays.
-//! Invariants: Runs under AuthTestSandbox, so JCODE_HOME is a disposable temp dir and the test env lock is held; ~/.jcode is never touched.
-//! Outbound module/file tree:
-//! crates/jcode-app-core/src/tool/skill_generation_tests.rs
-//! ├── crates/jcode-app-core/src/agent.rs
-//! ├── crates/jcode-app-core/src/tool/mod.rs
-//! ├── crates/jcode-app-core/src/tool/skill_generation.rs
-//! ├── crates/jcode-base/src/auth/test_sandbox.rs
-//! ├── crates/jcode-base/src/message.rs
-//! ├── crates/jcode-base/src/provider/mod.rs
-//! ├── external: anyhow [test]
-//! ├── external: async_trait [test]
-//! ├── external: serde_json [test]
-//! ├── external: std [test]
-//! └── external: tempfile [test]
-//! Inbound consuming file tree:
-//! crates/jcode-app-core/src/tool/skill_generation_tests.rs
-//! └── crates/jcode-app-core/src/tool/skill_generation.rs
+// Purpose: Verify blocked skill diagnostics, stable revisions and project overlay exclusion.
+// Invariants: Load temporary global skills in an auth sandbox and keep project-only changes out of the global revision.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/skill_generation_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 
 use crate::agent::Agent;
 use crate::auth::test_sandbox::AuthTestSandbox;

@@ -1,3 +1,16 @@
+// Purpose: Render full discovery reports and compact conflict status for launch notices and key diagnostics.
+// Invariants: Derive both views from the same snapshot and configured conflict set.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/keymap/report.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-setup-hints/src/keymap/chord.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts.rs
+// ├── crates/jcode-setup-hints/src/keymap/mod.rs
+// └── crates/jcode-setup-hints/src/keymap/source.rs
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/keymap/report.rs
+// ├── crates/jcode-setup-hints/src/keymap/mod.rs
+// └── crates/jcode-setup-hints/src/notices.rs
 //! Human-readable rendering of the keymap snapshot and detected conflicts,
 //! shared by the `/keys` command and the startup conflict hint.
 

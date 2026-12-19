@@ -1,36 +1,23 @@
+// Purpose: Apply restored composer, view, retry and follow-up state to a client.
+// Invariants: Clamp cursor offsets to character boundaries and defer dispatch while reload recovery owns the turn.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs
+// ├── crates/jcode-logging/src/events.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/auto_poke.rs
+// ├── crates/jcode-tui/src/tui/app/input/word_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/observe.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/split_view.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/app/todos_view/panel.rs
 use super::*;
 
-pub(in crate::tui::app) struct RestoredReloadInput {
-    pub last_submitted_draft: Option<input::PreparedInput>,
-    pub input: String,
-    pub cursor: usize,
-    pub pending_images: Vec<(String, String)>,
-    pub pasted_contents: Vec<String>,
-    pub image_markers: super::super::input_images::InputImageMarkers,
-    pub submit_on_restore: bool,
-    pub queued_messages: Vec<String>,
-    pub queued_message_images: Vec<(String, String)>,
-    pub queued_commands: Vec<String>,
-    pub hidden_queued_system_messages: Vec<String>,
-    pub startup_status_notice: Option<String>,
-    pub startup_display_message: Option<(String, String)>,
-    pub interleave_message: Option<String>,
-    pub interleave_images: Vec<(String, String)>,
-    pub pending_soft_interrupts: Vec<String>,
-    pub pending_soft_interrupt_resend: Option<Vec<String>>,
-    pub rate_limit_pending_message: Option<super::super::PendingRemoteMessage>,
-    pub rate_limit_reset: Option<Instant>,
-    pub observe_mode_enabled: bool,
-    pub observe_page_markdown: String,
-    pub observe_page_updated_at_ms: u64,
-    pub split_view_enabled: bool,
-    pub todos_view_enabled: bool,
-    pub todo_confidence_spike_challenged: bool,
-    pub last_todo_ownership_fingerprint: Option<String>,
-    pub final_response_todo_fingerprint: Option<String>,
-    pub last_auto_poke_fingerprint: Option<String>,
-    pub auto_poke_attempts: u8,
-}
+pub(in crate::tui::app) use super::super::state_ui::RestoredReloadInput;
 
 impl App {
     /// A pending reload-recovery continuation must run as its own turn before

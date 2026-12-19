@@ -1,3 +1,23 @@
+// Purpose: Follow a copied intermediate grant through admission, queueing and later saved rotations.
+// Invariants: Reuse the admitted UUID without another exchange and reject revoked approval or a replaced record.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_intermediate_grant_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/external/sources.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── external: futures [test]
+// ├── external: jcode_provider_core [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
 //! Purpose: Regress saved Claude source authority and refresh continuity.
 use super::*;
 use crate::auth::external::ExternalAuthSource;

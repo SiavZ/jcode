@@ -18,13 +18,28 @@
 //! └── external: toml [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/config/config_file.rs
+//! ├── crates/jcode-base/src/config.rs
+//! ├── crates/jcode-base/src/config/cache.rs
 //! ├── crates/jcode-base/src/config/config_hotkeys.rs
 //! ├── crates/jcode-base/src/config/config_migrations.rs
 //! ├── crates/jcode-base/src/config/config_preference_tests.rs
 //! ├── crates/jcode-base/src/config/config_preferences.rs
 //! ├── crates/jcode-base/src/config/config_transaction.rs
 //! ├── crates/jcode-base/src/config/config_trust.rs
-//! └── crates/jcode-base/src/config/role_transaction_tests.rs
+//! ├── crates/jcode-base/src/config/default_file.rs
+//! ├── crates/jcode-base/src/config/display_summary.rs
+//! ├── crates/jcode-base/src/config/role_transaction_tests.rs
+//! ├── crates/jcode-base/src/config/trust_tests.rs
+//! ├── crates/jcode-base/src/config_color_tests.rs
+//! ├── crates/jcode-base/src/config_latex_tests.rs
+//! ├── crates/jcode-base/src/config_tests.rs
+//! ├── crates/jcode-base/src/config_tests/default_provider.rs
+//! ├── crates/jcode-base/src/config_tests/persistence.rs
+//! ├── crates/jcode-base/src/config_tests/reload.rs
+//! ├── crates/jcode-base/src/config_tests_additional_tests.rs
+//! ├── crates/jcode-provider-gemini-runtime/src/catalog_tests.rs
+//! ├── crates/jcode-provider-gemini-runtime/src/gemini_tests.rs
+//! └── crates/jcode-tui/src/tui/session_picker/loading/tests/external.rs
 use super::*;
 use crate::storage::jcode_dir;
 use std::path::PathBuf;

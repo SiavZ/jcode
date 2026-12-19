@@ -8,7 +8,15 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_compaction.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/accounting.rs
+// ├── crates/jcode-base/src/compaction/summary_generation.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/persistent_prefix.rs

@@ -14,11 +14,22 @@
 // crates/jcode-base/src/provider/openai.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
 // ├── crates/jcode-base/src/provider/cache_retention.rs
+// ├── crates/jcode-base/src/provider/completion.rs
+// ├── crates/jcode-base/src/provider/config_default.rs
+// ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_identity.rs
+// ├── crates/jcode-base/src/provider/runtime_switch.rs
+// ├── crates/jcode-base/src/provider/tests/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/request_options.rs
-// └── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
+// └── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 
 //! OpenAI provider shared helpers (compatibility shim).
 //!

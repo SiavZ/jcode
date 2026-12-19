@@ -1,3 +1,15 @@
+// Purpose: Exercise hedged and single-attempt requests plus multi-batch voice classification.
+// Invariants: Return the first valid hedge and discard partial classification if a later batch fails.
+// Outbound module/file tree:
+// crates/jcode-base/src/jev/voice_tests.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/jev/route_resolution.rs
+// ├── crates/jcode-base/src/jev/tests.rs
+// ├── crates/jcode-base/src/jev/transport.rs
+// ├── crates/jcode-base/src/voice_intent.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::{tests::*, *};
 
 #[tokio::test]

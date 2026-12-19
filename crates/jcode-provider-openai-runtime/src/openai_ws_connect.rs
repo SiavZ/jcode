@@ -15,6 +15,8 @@
 // └── external: tokio-tungstenite [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/opaque_recovery.rs

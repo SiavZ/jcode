@@ -1,8 +1,113 @@
+// Purpose: Build eager or deferred tool definitions and estimate compact prompt size without cloning schemas.
+// Invariants: Count escaped UTF-8 bytes for name, description and schema. Exclude the deferred flag and divide each tool estimate by four.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size_tests.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size_tests.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_effort_step.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/catalog_cache.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/catalog_failures.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_activation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/provider_labels.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01/provider_fixtures.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/credential_fallback.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/picker_providers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 //! Count prompt-visible tool JSON without cloning schemas.
-use crate::ToolDefinition;
 use serde_json::Value;
 
-pub(super) fn prompt_chars(tool: &ToolDefinition) -> usize {
+/// Tool definition advertised to model providers.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ToolDefinition {
+    pub name: String,
+    /// Prompt-visible text sent to the model by provider adapters.
+    /// Approximate prompt cost: description.len() / 4. Use
+    /// ToolDefinition::description_token_estimate() when reviewing tool bloat.
+    pub description: String,
+    pub input_schema: serde_json::Value,
+    /// Provider-native deferred loading. A deferred definition is sent in the
+    /// request's tool catalog but stays out of the cached system-prompt prefix;
+    /// it becomes callable only once a [`crate::ContentBlock::ToolReference`] for it
+    /// appears in the conversation. Adding or removing deferred definitions
+    /// therefore never invalidates the provider prompt cache. Providers without
+    /// native support drop deferred definitions and reference blocks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defer_loading: bool,
+}
+
+impl ToolDefinition {
+    /// Construct an eagerly loaded definition.
+    pub fn new(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        input_schema: serde_json::Value,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            input_schema,
+            defer_loading: false,
+        }
+    }
+
+    /// Mark this definition as deferred (see [`ToolDefinition::defer_loading`]).
+    pub fn deferred(mut self) -> Self {
+        self.defer_loading = true;
+        self
+    }
+
+    /// Eager definitions only: what enters the cached prompt prefix.
+    pub fn eager(defs: &[ToolDefinition]) -> Vec<ToolDefinition> {
+        defs.iter().filter(|d| !d.defer_loading).cloned().collect()
+    }
+
+    /// Serialized size of the full tool definition payload sent to providers.
+    pub fn prompt_chars(&self) -> usize {
+        prompt_chars(self)
+    }
+
+    /// Approximate prompt-token cost of this tool's top-level description.
+    ///
+    /// This uses jcode's standard chars/4 heuristic, matching other token
+    /// budget estimates in the codebase.
+    pub fn description_token_estimate(&self) -> usize {
+        estimate_tokens(&self.description)
+    }
+
+    /// Approximate prompt-token cost of the full tool definition payload.
+    pub fn prompt_token_estimate(&self) -> usize {
+        self.prompt_chars() / 4
+    }
+
+    pub fn aggregate_prompt_chars(defs: &[ToolDefinition]) -> usize {
+        defs.iter().map(Self::prompt_chars).sum()
+    }
+
+    pub fn aggregate_prompt_token_estimate(defs: &[ToolDefinition]) -> usize {
+        defs.iter().map(Self::prompt_token_estimate).sum()
+    }
+}
+
+fn estimate_tokens(s: &str) -> usize {
+    const APPROX_CHARS_PER_TOKEN: usize = 4;
+    s.len() / APPROX_CHARS_PER_TOKEN
+}
+
+fn prompt_chars(tool: &ToolDefinition) -> usize {
     b"{\"name\":,\"description\":,\"input_schema\":}".len()
         + string_chars(&tool.name)
         + string_chars(&tool.description)

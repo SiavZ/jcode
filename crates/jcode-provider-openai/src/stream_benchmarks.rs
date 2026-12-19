@@ -1,3 +1,12 @@
+// Purpose: Compare repeated legacy envelope parsing with the shared WebSocket classification and Responses parser.
+// Invariants: Assert equivalent text deltas on a fixed frame before timing the ignored benchmark.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/stream_benchmarks.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/websocket_health.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Reproducible parsing-only comparison. This is not a live stream benchmark.
 //! Run: justrust test --release -p jcode-provider-openai representative_delta_parsing -- --ignored --nocapture
 use super::*;

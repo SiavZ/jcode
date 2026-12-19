@@ -1,3 +1,16 @@
+// Purpose: Translate modified Korean two-set jamo events to the Latin key at the same physical position.
+// Invariants: Leave unmodified or unmapped input untouched and preserve the event modifiers.
+// Outbound module/file tree:
+// crates/jcode-tui-core/src/korean_input.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-core/src/korean_input.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/tests/voice_input.rs
+// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
+// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
+// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/session_picker/keys.rs
 //! Korean 2-Set keyboard layout handling for modified terminal key events.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

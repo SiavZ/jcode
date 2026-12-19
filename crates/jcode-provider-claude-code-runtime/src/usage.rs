@@ -1,3 +1,13 @@
+// Purpose: Decode get_usage response windows and optional utilization fields.
+// Invariants: Keep missing windows absent and distinguish usage data from control envelopes.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/usage.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/fixtures/get_usage.json
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/usage.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// └── crates/jcode-provider-claude-code-runtime/src/probe.rs
 //! Claude Code subscription usage, read through the CLI's `get_usage`
 //! control request on an init-only probe child (no prompt, no tokens).
 

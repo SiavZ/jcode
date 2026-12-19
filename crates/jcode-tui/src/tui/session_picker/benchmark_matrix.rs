@@ -1,3 +1,31 @@
+// Purpose: Measure navigation, rendering and content changes using resident histories and a terminal test backend.
+// Invariants: Keep resident scenarios free of disk probes and distinguish empty distributions and undersampled tails.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/highlight.rs
+// ├── crates/jcode-tui-messages/src/cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// └── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
 //! Manual, reproducible measurements of distinct resume interaction surfaces.
 //! No terminal emulator, compositor, network, or cold OS page-cache claims.
 use super::*;

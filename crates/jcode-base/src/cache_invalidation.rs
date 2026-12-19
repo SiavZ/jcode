@@ -1,3 +1,18 @@
+// Purpose: Record reasons for intentional prompt changes and retrieve the newest entry since a request.
+// Invariants: Bound the process journal to sixteen entries and include the exact cutoff instant.
+// Outbound module/file tree:
+// crates/jcode-base/src/cache_invalidation.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/cache_invalidation.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/skill/loading.rs
+// ├── crates/jcode-tui/src/tui/app/cache_misses.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
+// └── crates/jcode-tui/src/tui/app/tests/retained_cache_warning_tests.rs
 //! Documented harness-side KV cache invalidations.
 //!
 //! Some harness actions legitimately change the cached request prefix

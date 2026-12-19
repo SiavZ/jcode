@@ -1,3 +1,30 @@
+// Purpose: Compute inserted and deleted lines and persist a session edit after a successful mutation.
+// Invariants: Preserve the approximate flag for unknown preimages and report persistence errors without replaying writes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/edit_stats.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/edit.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/patch.rs
+// ├── crates/jcode-app-core/src/tool/write.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [test]
+// ├── external: similar [runtime]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/edit_stats.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/edit.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/patch.rs
+// └── crates/jcode-app-core/src/tool/write.rs
 //! Account at successful filesystem mutation boundaries, never tool previews.
 use super::ToolContext;
 use jcode_harness_api::SessionEditStats;

@@ -1,3 +1,20 @@
+// Purpose: Record and clear recent session window closures in runtime storage.
+// Invariants: Reject unsafe identifiers and ignore future, expired and disabled closure windows.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/window_closures.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/window_closures.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker_presence.rs
 //! Last user transport closure, independent of transcript activity and agent lifetime.
 //!
 //! Runtime markers intentionally do not survive reboot. Attach and close updates

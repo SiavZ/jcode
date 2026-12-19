@@ -12,13 +12,23 @@
 // └── external: url [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/api_routes.rs
+// ├── crates/jcode-base/src/provider/auth_change.rs
+// ├── crates/jcode-base/src/provider/fork.rs
+// ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/openrouter.rs
-// ├── crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-base/src/provider/profile_switch.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_switch.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
+// ├── crates/jcode-base/src/provider/tests.rs
 // ├── crates/jcode-base/src/provider/tests/account_failover_api_pin.rs
 // ├── crates/jcode-base/src/provider/tests/account_pins.rs
 // ├── crates/jcode-base/src/provider/tests/claude_code.rs
+// ├── crates/jcode-base/src/provider/tests/external_auth_refresh.rs
 // ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
 // ├── crates/jcode-base/src/provider/tests/session_binding.rs
+// ├── crates/jcode-base/src/provider/tests/startup_pool/defaults.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_tests.rs

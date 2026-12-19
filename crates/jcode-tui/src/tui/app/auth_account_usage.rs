@@ -1,3 +1,18 @@
+// Purpose: Fetch and format remaining capacity and reset information per saved account.
+// Invariants: Invalidate by credential fingerprint and keep last known limits marked stale after a failed refresh.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_usage.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_account_usage.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/management.rs
 //! Account-keyed subscription usage. Never reads or changes the active login.
 use crate::usage::ProviderUsage;
 use std::collections::HashMap;

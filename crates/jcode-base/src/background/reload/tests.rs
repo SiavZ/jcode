@@ -1,4 +1,16 @@
-// Purpose: Test reload-time background task abort and pending completion handoff.
+// Purpose: Exercise persistence and session-specific draining of reload notifications.
+// Invariants: Distinguish absent files from corruption, preserve other sessions and retain the newest entries at capacity.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/reload/tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/reload.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 fn completion(session_id: &str) -> BackgroundTaskCompleted {

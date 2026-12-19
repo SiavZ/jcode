@@ -1,3 +1,26 @@
+// Purpose: Record the last focused session and locate live client processes and their daemon sockets.
+// Invariants: Keep per-process registration separate from focus and check process identity before window replacement.
+// Outbound module/file tree:
+// crates/jcode-base/src/client_focus.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/client_focus.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/debug_tests/transcript_routing_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-companion/src/jarvis_target.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/voice_input.rs
+// ├── crates/jcode-voice/src/dictation.rs
+// ├── crates/jcode-voice/src/dictation/clients.rs
+// └── crates/jcode-voice/src/dictation_tests.rs
 //! Which jcode session each local client is showing.
 //!
 //! TUI clients record the session they display when they gain focus. The server

@@ -1,3 +1,8 @@
+// Purpose: Inspect bytes emitted by the ratatui terminal backend for indexed and RGB colors.
+// Invariants: Indexed colors must use the 256-color sequence and RGB values must use truecolor.
+// Outbound module/file tree:
+// crates/jcode-tui/tests/glyph_safe_wire.rs
+// └── external: ratatui [test]
 //! End-to-end wire proof for the macOS glyph-atlas corruption fix (#330).
 //!
 //! Renders a colored buffer through a *real* `CrosstermBackend` (the same

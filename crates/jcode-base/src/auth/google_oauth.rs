@@ -1,3 +1,19 @@
+// Purpose: Submit a Google refresh grant and normalize the access token, expiry and optional identity token.
+// Invariants: Preserve the supplied refresh token when Google omits its replacement and report provider-specific errors.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/google_oauth.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: jcode_provider_core [runtime]
+// ├── external: reqwest [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/google_oauth.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/auth/google/refresh.rs
+// └── crates/jcode-base/src/auth/mod.rs
 //! Shared Google OAuth2 token endpoint helpers.
 //!
 //! Gemini, Antigravity, and Gmail/Google auth all refresh against the same

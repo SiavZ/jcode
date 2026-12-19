@@ -1,3 +1,24 @@
+// Purpose: Check Active ordering, streaming badges, recent window closure promotion and refresh throttling.
+// Invariants: Distinguish live readiness from streaming and exclude current, expired or future closures.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_tests/live_presence.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-storage/src/active_pids.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/rows.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// └── external: chrono [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker_tests/live_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker_search_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/actions.rs
 fn live_presence(session_id: &str, streaming: bool) -> crate::session::SessionPresence {
     crate::session::SessionPresence {
         session_id: session_id.to_string(),

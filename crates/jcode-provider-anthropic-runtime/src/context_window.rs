@@ -1,3 +1,20 @@
+// Purpose: Resolve context capacity from the current route’s persisted model metadata.
+// Invariants: Keep endpoint-specific limits separate and use provider defaults for an unknown model.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/context_window.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/context_window.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// └── crates/jcode-provider-anthropic-runtime/src/provider.rs
 //! Purpose: resolve runtime context capacity from its credential/endpoint catalog.
 //! Inbound: AnthropicProvider::context_window and focused context tests.
 //! Outbound: jcode_base::provider scoped metadata and static core fallbacks.

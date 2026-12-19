@@ -1,3 +1,20 @@
+// Purpose: Exercise compaction usage notices and a native auto-compaction event through terminal rendering.
+// Invariants: Preserve known usage and avoid reporting token counts absent from the provider response.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/compaction_notice_tests.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// ├── crates/jcode-message-types/src/stream.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

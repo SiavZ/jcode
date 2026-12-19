@@ -1,4 +1,11 @@
-// Purpose: Test that the model info widget omits connection type and keeps runtime details.
+// Purpose: Check the runtime card for a session with model, provider, upstream and transport facts.
+// Invariants: Retain the upstream detail without printing the transport type.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_runtime_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui/src/tui/info_widget_model.rs
+// └── external: ratatui [test]
 use crate::tui::info_widget::{InfoWidgetData, render_model_widget};
 use ratatui::layout::Rect;
 

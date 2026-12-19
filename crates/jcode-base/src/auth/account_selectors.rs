@@ -1,4 +1,25 @@
-//! Purpose: Capture startup account identities on their owning runtime host.
+// Purpose: Resolve host-local selectors and qualified model names into per-family pins for session startup.
+// Invariants: Reject empty or ambiguous selectors, duplicate families and conflicts between a captured login and a model prefix.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_selector_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/account_selector_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
+// └── crates/jcode-tui/src/tui/backend/startup_accounts.rs
+//! Capture startup account identities on their owning runtime host.
 //! Resolve startup choices on the host that owns the saved accounts.
 use super::{account_pins, claude, codex};
 use anyhow::{Context, Result};

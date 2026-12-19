@@ -709,6 +709,7 @@ fn soft_interrupt_persisted_cancel_failure_returns_error_without_a_verdict() {
 #[test]
 fn unreadable_store_never_confirms_a_live_or_persisted_cancel() {
     use std::os::unix::fs::PermissionsExt;
+    // SAFETY: geteuid takes no arguments and cannot fail.
     if unsafe { libc::geteuid() } == 0 {
         eprintln!("permission-denial fixture skipped: root bypasses directory permissions");
         return;

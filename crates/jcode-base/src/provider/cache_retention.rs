@@ -7,7 +7,12 @@
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/cache_retention.rs
-// └── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_cache_details.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_cache_stats.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_activity.rs
 
 use super::{anthropic, openai};
 

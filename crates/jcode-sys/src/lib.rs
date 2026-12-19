@@ -1,4 +1,58 @@
-//! Purpose: Platform layer for jcode.
+// Purpose: Expose platform-specific safe operating system wrappers under the appropriate target flags.
+// Invariants: Keep Unix exports separate from Windows and restrict framework bindings to macOS.
+// Outbound module/file tree:
+// crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-sys/src/linux.rs
+// ├── crates/jcode-sys/src/macos.rs
+// ├── crates/jcode-sys/src/macos_frameworks.rs
+// ├── crates/jcode-sys/src/unix.rs
+// ├── crates/jcode-sys/src/unix_fs.rs
+// ├── crates/jcode-sys/src/unix_io.rs
+// └── crates/jcode-sys/src/windows.rs
+// Inbound consuming file tree:
+// crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_lock.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/transfer/cloud/import.rs
+// ├── crates/jcode-base/src/auth/transfer/files.rs
+// ├── crates/jcode-base/src/browser/attestation.rs
+// ├── crates/jcode-base/src/browser_session.rs
+// ├── crates/jcode-base/src/browser_session_tests.rs
+// ├── crates/jcode-base/src/browser_update.rs
+// ├── crates/jcode-base/src/claude_live.rs
+// ├── crates/jcode-base/src/cloud_environment/private_files.rs
+// ├── crates/jcode-base/src/cloud_environment/tests.rs
+// ├── crates/jcode-base/src/inherited_children.rs
+// ├── crates/jcode-base/src/mobile_runner_process_tests.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/platform_tests.rs
+// ├── crates/jcode-base/src/power_inhibit/windows.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/process_memory/allocator.rs
+// ├── crates/jcode-base/src/process_memory/retention.rs
+// ├── crates/jcode-base/src/process_title.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_instance/process.rs
+// ├── crates/jcode-base/src/provider/models/ownership_tests.rs
+// ├── crates/jcode-base/src/session/render/image_context_tests.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-base/tests/image_preflight_probe.rs
+// ├── crates/jcode-base/tests/mobile_http_startup_probe.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-harness-api-server/src/translate/credentials.rs
+// ├── crates/jcode-sdk/src/auth/tests/processes.rs
+// ├── crates/jcode-sdk/src/launch.rs
+// ├── crates/jcode-sdk/src/launch/tests.rs
+// ├── crates/jcode-sdk/src/launch_upgrade.rs
+// ├── crates/jcode-sdk/src/shared_ssh_tests.rs
+// ├── crates/jcode-sdk/src/ssh.rs
+// ├── crates/jcode-sdk/src/ssh/tests.rs
+// ├── crates/jcode-sdk/src/ssh_integration_tests.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/git_watch.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// └── crates/jcode-tui/src/tui/cloud_git_stderr.rs
+//! Platform layer for jcode.
 //!
 //! Every raw OS call that needs `unsafe` belongs in this crate, behind a safe
 //! function whose `// SAFETY:` comment explains why callers cannot misuse it.

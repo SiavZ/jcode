@@ -1,3 +1,16 @@
+// Purpose: Cache the last applied transcript fingerprint per client and compare retained image metadata.
+// Invariants: Require matching session, payload and intact display state before skipping replacement.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/history_fingerprint.rs
+// ├── crates/jcode-protocol/src/history.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/history_fingerprint.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/history_dedup_tests.rs
 /// Fingerprint of the last fully-applied History payload for one client
 /// instance, so byte-identical bootstrap redeliveries can be dropped without
 /// rebuilding the display transcript.

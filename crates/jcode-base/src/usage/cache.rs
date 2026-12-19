@@ -1,22 +1,67 @@
+// Purpose: Read account exhaustion and publish or invalidate per-credential quota samples.
+// Invariants: Reject pre-reset OpenAI results and release cache locks before clearing availability marks.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/active.rs
+// ├── crates/jcode-base/src/usage/cache/account_snapshot_tests.rs
+// ├── crates/jcode-base/src/usage/cache_snapshot_tests.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/disk_cache.rs
+// ├── crates/jcode-base/src/usage/disk_cache/transfer.rs
+// ├── crates/jcode-base/src/usage/display.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/openai_helpers.rs
+// ├── crates/jcode-base/src/usage/remote_accounts.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-app-core/src/ambient/scheduler.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests/aliases.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/usage/account_probes.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/usage/cache/account_snapshot_tests.rs
+// ├── crates/jcode-base/src/usage/cache_snapshot_tests.rs
+// ├── crates/jcode-base/src/usage/credential_cache_tests.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/flight.rs
+// ├── crates/jcode-base/src/usage/flight_tests.rs
+// ├── crates/jcode-base/src/usage/openai_reset.rs
+// ├── crates/jcode-base/src/usage/openai_reset/tests.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage/reports.rs
+// ├── crates/jcode-base/src/usage/saved_accounts.rs
+// ├── crates/jcode-base/src/usage/subscription_cases_1_tests.rs
+// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/accounts.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+use super::active::{ANTHROPIC_USAGE_CACHE, OPENAI_ACCOUNT_USAGE_CACHE};
+pub(super) use super::active::{anthropic_usage_cache, openai_usage_cache};
 #[cfg(test)]
-use super::ModelScopedUsageWindow;
 use super::openai_helpers::classify_openai_limits;
-#[cfg(test)]
-use super::openai_helpers::usage_percent_to_ratio;
-use super::{AccountUsageSnapshot, OpenAIUsageData, ProviderUsage, UsageData, UsageLimit};
+use super::snapshots::*;
+use super::{AccountUsageSnapshot, OpenAIUsageData, UsageData};
 use std::collections::HashMap;
+#[cfg(test)]
 use std::time::Instant;
-
-/// Shared Anthropic usage cache used by the info widget, `/usage`, and
-/// multi-account fallback logic so they don't hammer the same endpoint through
-/// separate code paths.
-static ANTHROPIC_USAGE_CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<String, UsageData>>> =
-    std::sync::OnceLock::new();
 
 pub use super::credential_keys::carry_anthropic_usage_across_token_refresh;
 pub(crate) use super::credential_keys::{
     anthropic_usage_cache_key, update_anthropic_usage_credentials,
 };
+
 static OPENAI_USAGE_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn openai_usage_generation() -> u64 {
@@ -27,19 +72,6 @@ pub(crate) fn openai_usage_generation() -> u64 {
 /// Its version lets a deferred snapshot clear only observations it includes.
 pub(crate) fn note_openai_unavailability_observed() -> u64 {
     OPENAI_USAGE_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
-}
-
-/// Shared OpenAI usage cache keyed by account label/token prefix.
-static OPENAI_ACCOUNT_USAGE_CACHE: std::sync::OnceLock<
-    std::sync::Mutex<HashMap<String, OpenAIUsageData>>,
-> = std::sync::OnceLock::new();
-
-pub(super) fn anthropic_usage_cache() -> &'static std::sync::Mutex<HashMap<String, UsageData>> {
-    ANTHROPIC_USAGE_CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
-}
-
-pub(super) fn openai_usage_cache() -> &'static std::sync::Mutex<HashMap<String, OpenAIUsageData>> {
-    OPENAI_ACCOUNT_USAGE_CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
 /// Prime cold-start account routing with known exhausted quotas from the
@@ -180,331 +212,7 @@ fn openai_known_exhausted(data: &OpenAIUsageData) -> bool {
 }
 
 #[cfg(test)]
-mod account_snapshot_tests {
-    use super::*;
-    use crate::usage::{MultiAccountProviderKind, OpenAIUsageWindow};
-
-    #[test]
-    fn persisted_routing_hydration_honors_resets_and_never_replaces_live_usage() {
-        let _guard = crate::storage::lock_test_env();
-        let dir = tempfile::tempdir().unwrap();
-        struct Restore(Option<std::ffi::OsString>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                match self.0.take() {
-                    Some(value) => crate::env::set_var("JCODE_HOME", value),
-                    None => crate::env::remove_var("JCODE_HOME"),
-                }
-            }
-        }
-        let _restore = Restore(jcode_env::var_os("JCODE_HOME"));
-        crate::env::set_var("JCODE_HOME", dir.path());
-        for (label, reset) in [
-            ("hydrate-future", "2999-01-01T00:00:00Z"),
-            ("hydrate-reset", "2020-01-01T00:00:00Z"),
-            ("hydrate-invalid", "invalid"),
-            ("hydrate-live", "2999-01-01T00:00:00Z"),
-        ] {
-            super::super::disk_cache::store_success(
-                &format!("label:{label}"),
-                &UsageData {
-                    seven_day: 1.0,
-                    seven_day_resets_at: Some(reset.into()),
-                    ..Default::default()
-                },
-            );
-        }
-        let live = UsageData {
-            seven_day: 0.2,
-            fetched_at: Some(Instant::now()),
-            ..Default::default()
-        };
-        store_anthropic_usage("label:hydrate-live".into(), live.clone());
-        hydrate_persisted_account_usage();
-        let mut cache = anthropic_usage_cache().lock().unwrap();
-        assert!(anthropic_known_exhausted(&cache["label:hydrate-future"]));
-        assert!(!cache.contains_key("label:hydrate-reset"));
-        assert!(!cache.contains_key("label:hydrate-invalid"));
-        assert_eq!(cache["label:hydrate-live"].seven_day, live.seven_day);
-        for label in [
-            "hydrate-future",
-            "hydrate-reset",
-            "hydrate-invalid",
-            "hydrate-live",
-        ] {
-            cache.remove(&format!("label:{label}"));
-        }
-    }
-
-    #[test]
-    fn stale_samples_stay_exhausted_until_their_window_resets() {
-        let future = (chrono::Utc::now() + chrono::Duration::days(6)).to_rfc3339();
-        let past = (chrono::Utc::now() - chrono::Duration::minutes(1)).to_rfc3339();
-        let old = Instant::now()
-            .checked_sub(std::time::Duration::from_secs(70 * 60))
-            .unwrap();
-        let window = |ratio: f32, reset: &str| OpenAIUsageWindow {
-            name: "7d".into(),
-            usage_ratio: ratio,
-            resets_at: Some(reset.to_string()),
-        };
-        let openai = OpenAIUsageData {
-            seven_day: Some(window(1.0, &future)),
-            hard_limit_reached: true,
-            fetched_at: Some(old),
-            ..Default::default()
-        };
-        assert!(openai.is_stale());
-        assert!(openai_known_exhausted(&openai));
-        // Rolled over, rounded-but-not-enforced, and headroom are not exhausted.
-        let rolled = OpenAIUsageData {
-            seven_day: Some(window(1.0, &past)),
-            ..openai.clone()
-        };
-        assert!(!openai_known_exhausted(&rolled));
-        let soft = OpenAIUsageData {
-            hard_limit_reached: false,
-            ..openai.clone()
-        };
-        assert!(!openai_known_exhausted(&soft));
-        let headroom = OpenAIUsageData {
-            seven_day: Some(window(0.4, &future)),
-            ..openai
-        };
-        assert!(!openai_known_exhausted(&headroom));
-
-        let anthropic = UsageData {
-            five_hour: 1.0,
-            five_hour_resets_at: Some(
-                (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339(),
-            ),
-            seven_day: 0.2,
-            fetched_at: Some(old),
-            last_success_at: Some(old),
-            ..Default::default()
-        };
-        assert!(anthropic_known_exhausted(&anthropic));
-        // A later failed probe keeps the dated last-good exhaustion.
-        let errored = UsageData {
-            last_error: Some("HTTP 429".into()),
-            ..anthropic.clone()
-        };
-        assert!(anthropic_known_exhausted(&errored));
-        let reset = UsageData {
-            five_hour_resets_at: Some(past),
-            ..anthropic
-        };
-        assert!(!anthropic_known_exhausted(&reset));
-        assert!(!anthropic_known_exhausted(&UsageData::default()));
-    }
-
-    #[test]
-    fn anthropic_keys_share_saved_identity_without_exposing_token_prefixes() {
-        let token = "shared-prefix-20chars-account-a";
-        let accounts = [("saved-a", token)];
-        let key =
-            |label| anthropic_usage_cache_key_with_accounts(token, label, accounts.into_iter());
-        assert!(key(Some("saved-a")).starts_with("token:sha256:"));
-        assert!(!key(Some("saved-a")).contains(token));
-        assert_eq!(key(None), key(Some("saved-a")));
-        assert_eq!(key(Some("default")), key(None));
-        let unknown = anthropic_usage_cache_key_with_accounts(token, None, std::iter::empty());
-        let other = anthropic_usage_cache_key_with_accounts(
-            "shared-prefix-20chars-account-b",
-            None,
-            std::iter::empty(),
-        );
-        assert_ne!(unknown, other);
-        assert!(unknown.starts_with("token:sha256:"));
-        assert!(!unknown.contains("shared-prefix"));
-        assert_eq!(
-            unknown,
-            anthropic_usage_cache_key_with_accounts(token, Some("default"), std::iter::empty())
-        );
-    }
-
-    #[test]
-    fn anthropic_snapshot_either_shared_window_exhausted_and_errors_unknown() {
-        for (five_hour, seven_day, expected) in [
-            (1.0, 0.2, true),
-            (0.2, 1.0, true),
-            (1.0, 1.0, true),
-            (0.2, 0.3, false),
-        ] {
-            let mut usage = UsageData {
-                five_hour,
-                seven_day,
-                five_hour_resets_at: Some("2099-01-01T01:00:00Z".into()),
-                seven_day_resets_at: Some("2099-01-06T00:00:00Z".into()),
-                fetched_at: Some(Instant::now()),
-                ..Default::default()
-            };
-            let snapshot = anthropic_snapshot_from_usage("scope".into(), None, &usage);
-            assert_eq!(snapshot.exhausted, expected);
-            assert_eq!(snapshot.five_hour_ratio, Some(five_hour));
-            assert_eq!(snapshot.seven_day_ratio, Some(seven_day));
-            assert_eq!(snapshot.five_hour_resets_at, usage.five_hour_resets_at);
-            assert_eq!(snapshot.seven_day_resets_at, usage.seven_day_resets_at);
-            usage.last_error = Some("transport failed".into());
-            let unknown = anthropic_snapshot_from_usage("scope".into(), None, &usage);
-            assert!(!unknown.exhausted);
-            assert!(unknown.five_hour_ratio.is_none());
-            assert!(unknown.seven_day_ratio.is_none());
-            assert!(unknown.error.is_some());
-        }
-    }
-
-    #[test]
-    fn cached_account_snapshot_is_scoped_fresh_and_nonblocking() {
-        let _env_lock = crate::storage::lock_test_env();
-        let label = "router-cache-only-test";
-        let key = anthropic_usage_cache_key_with_accounts(
-            "fixture-token",
-            Some(label),
-            std::iter::empty(),
-        );
-        let provider = MultiAccountProviderKind::Anthropic;
-        update_anthropic_usage_credentials([(label, "fixture-token")].into_iter());
-        let data = UsageData {
-            five_hour: 0.42,
-            fetched_at: Some(Instant::now()),
-            ..Default::default()
-        };
-        store_anthropic_usage(key.clone(), data.clone());
-        let snapshot = cached_account_usage_snapshot(provider, label).unwrap();
-        assert_eq!(snapshot.five_hour_ratio, Some(0.42));
-        assert_eq!(snapshot.label, label);
-        assert_eq!(
-            super::super::get_anthropic_usage_for_label_sync(label)
-                .unwrap()
-                .five_hour_ratio,
-            Some(0.42)
-        );
-        assert!(cached_account_usage_snapshot(provider, "router-other-account").is_none());
-        assert!(cached_account_usage_status_snapshot(provider, "router-other-account").is_none());
-        assert!(cached_account_usage_status_snapshot(provider, " ").is_none());
-        assert!(super::super::get_anthropic_usage_for_label_sync(" ").is_none());
-        assert!(cached_account_usage_snapshot(MultiAccountProviderKind::OpenAI, label).is_none());
-        {
-            let _guard = anthropic_usage_cache().lock().unwrap();
-            assert!(cached_account_usage_snapshot(provider, label).is_none());
-            assert!(cached_account_usage_status_snapshot(provider, label).is_none());
-        }
-        {
-            let _guard = super::super::credential_keys::CREDENTIALS.write().unwrap();
-            assert!(cached_account_usage_snapshot(provider, label).is_none());
-            assert!(cached_account_usage_status_snapshot(provider, label).is_none());
-        }
-        store_anthropic_usage(
-            key.clone(),
-            UsageData {
-                fetched_at: Some(
-                    Instant::now()
-                        - super::super::ANTHROPIC_CACHE_DURATION
-                        - std::time::Duration::from_secs(1),
-                ),
-                ..data.clone()
-            },
-        );
-        assert!(cached_account_usage_snapshot(provider, label).is_none());
-        assert!(cached_account_usage_status_snapshot(provider, label).is_none());
-        store_anthropic_usage(
-            key.clone(),
-            UsageData {
-                last_error: Some("unavailable".into()),
-                last_success_at: Some(Instant::now()),
-                five_hour_resets_at: Some(
-                    (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339(),
-                ),
-                ..data
-            },
-        );
-        assert!(cached_account_usage_snapshot(provider, label).is_none());
-        let stale = cached_account_usage_status_snapshot(provider, label).unwrap();
-        assert_eq!(stale.error.as_deref(), Some("unavailable"));
-        assert_eq!(stale.five_hour_ratio, Some(0.42));
-        assert!(!stale.exhausted);
-        anthropic_usage_cache().lock().unwrap().remove(&key);
-    }
-
-    #[test]
-    fn pool_prefers_fresh_quota_within_priority_tier() {
-        let _env_lock = crate::storage::lock_test_env();
-        use crate::auth::account_pool::AccountPool;
-        let unknown = "claude:quota-order-unknown".to_string();
-        let healthy = "claude:quota-order-healthy".to_string();
-        let lower = "claude:quota-order-lower".to_string();
-        let mut pool = AccountPool {
-            members: vec![unknown.clone(), healthy.clone(), lower.clone()],
-            ..Default::default()
-        };
-        pool.set_priority(&unknown, 0);
-        pool.set_priority(&healthy, 0);
-        pool.set_priority(&lower, 1);
-        let key = anthropic_usage_cache_key_with_accounts(
-            "fixture-token",
-            Some("quota-order-healthy"),
-            std::iter::empty(),
-        );
-        let data = UsageData {
-            five_hour: 0.2,
-            fetched_at: Some(Instant::now()),
-            ..Default::default()
-        };
-        store_anthropic_usage(key.clone(), data.clone());
-        update_anthropic_usage_credentials([("quota-order-healthy", "fixture-token")].into_iter());
-        assert_eq!(
-            pool.ordered_members(),
-            vec![healthy.clone(), unknown.clone(), lower.clone()]
-        );
-        let accounts = pool
-            .members
-            .iter()
-            .map(|key| (key.clone(), true))
-            .collect::<Vec<_>>();
-        assert_eq!(pool.partition(&accounts).0[0], healthy);
-        assert_eq!(
-            pool.rotation(
-                "claude",
-                Some("quota-order-lower"),
-                &[
-                    "quota-order-unknown".into(),
-                    "quota-order-healthy".into(),
-                    "quota-order-lower".into()
-                ]
-            )[0],
-            "quota-order-healthy"
-        );
-        pool.set_priority(&healthy, 1);
-        assert_eq!(pool.ordered_members()[0], unknown);
-        pool.set_priority(&healthy, 0);
-        for data in [
-            UsageData {
-                last_error: Some("HTTP 429".into()),
-                ..data.clone()
-            },
-            UsageData {
-                fetched_at: Some(
-                    Instant::now()
-                        - super::super::ANTHROPIC_CACHE_DURATION
-                        - std::time::Duration::from_secs(1),
-                ),
-                ..data.clone()
-            },
-            UsageData {
-                five_hour: 1.0,
-                seven_day: 1.0,
-                ..data.clone()
-            },
-        ] {
-            store_anthropic_usage(key.clone(), data);
-            assert_eq!(pool.ordered_members()[0], unknown);
-        }
-        pool.excluded.push(healthy.clone());
-        assert!(!pool.ordered_members().contains(&healthy));
-        anthropic_usage_cache().lock().unwrap().remove(&key);
-    }
-}
+mod account_snapshot_tests;
 
 pub(super) fn invalidate_openai_usage_after_reset(access_token: &str, account_label: Option<&str>) {
     if let Ok(mut map) = openai_usage_cache().lock() {
@@ -541,7 +249,7 @@ pub(super) fn invalidate_anthropic_usage_after_reset(account_label: Option<&str>
         map.retain(|candidate, _| !matches(candidate));
     }
     super::disk_cache::invalidate(matches);
-    super::accessors::invalidate_active_anthropic_usage();
+    super::active::invalidate_active_anthropic_usage();
     if let Some(cache) = super::PROVIDER_USAGE_CACHE.get()
         && let Ok(mut map) = cache.lock()
     {
@@ -621,7 +329,7 @@ pub(super) fn cached_or_shared_anthropic_usage(cache_key: &str) -> Option<UsageD
         }
         // Only a removed auth failure signifies a relogin. A missing file
         // must not cancel the RAM copy of a provider's throttle deadline.
-        if super::anthropic_response::is_auth_failure(error) {
+        if super::disk_cache::is_auth_failure(error) {
             if let Ok(mut cache) = anthropic_usage_cache().lock() {
                 cache.remove(cache_key);
             }
@@ -742,323 +450,6 @@ pub(crate) fn store_openai_usage_for_generation_then(
             scope.as_deref(),
             generation,
         );
-    }
-}
-
-pub(super) fn provider_report_from_usage_data(
-    display_name: String,
-    data: &UsageData,
-) -> ProviderUsage {
-    if let Some(error) = &data.last_error {
-        return ProviderUsage {
-            provider_name: display_name,
-            error: Some(error.clone()),
-            ..Default::default()
-        };
-    }
-
-    let mut limits = Vec::new();
-    limits.push(UsageLimit {
-        name: "5-hour window".to_string(),
-        usage_percent: data.five_hour * 100.0,
-        resets_at: data.five_hour_resets_at.clone(),
-    });
-    limits.push(UsageLimit {
-        name: "7-day window".to_string(),
-        usage_percent: data.seven_day * 100.0,
-        resets_at: data.seven_day_resets_at.clone(),
-    });
-    if let Some(opus) = data.seven_day_opus {
-        limits.push(UsageLimit {
-            name: "7-day Opus window".to_string(),
-            usage_percent: opus * 100.0,
-            resets_at: data.seven_day_resets_at.clone(),
-        });
-    }
-    for window in &data.model_scoped {
-        limits.push(UsageLimit {
-            name: format!("7-day {} window", window.model_name),
-            usage_percent: window.utilization * 100.0,
-            resets_at: window.resets_at.clone(),
-        });
-    }
-
-    let mut extra_info = Vec::new();
-    extra_info.push((
-        "Extra usage (long context)".to_string(),
-        if data.extra_usage_enabled {
-            "enabled".to_string()
-        } else {
-            "disabled".to_string()
-        },
-    ));
-
-    ProviderUsage {
-        provider_name: display_name,
-        limits,
-        extra_info,
-        hard_limit_reached: false,
-        openai_reset_credits: None,
-        anthropic_limit_reset: None,
-        error: None,
-        oauth_source_key: None,
-        last_used_unix_secs: None,
-    }
-}
-
-#[cfg(test)]
-pub(super) fn usage_data_from_provider_report(report: &ProviderUsage) -> UsageData {
-    if let Some(error) = &report.error {
-        return UsageData {
-            fetched_at: Some(Instant::now()),
-            last_error: Some(error.clone()),
-            ..Default::default()
-        };
-    }
-
-    let five_hour = report
-        .limits
-        .iter()
-        .find(|limit| limit.name == "5-hour window");
-    let seven_day = report
-        .limits
-        .iter()
-        .find(|limit| limit.name == "7-day window");
-    let seven_day_opus = report
-        .limits
-        .iter()
-        .find(|limit| limit.name == "7-day Opus window");
-    let model_scoped = report
-        .limits
-        .iter()
-        .filter_map(|limit| {
-            let model_name = limit.name.strip_prefix("7-day ")?.strip_suffix(" window")?;
-            if model_name == "Opus" {
-                return None;
-            }
-            Some(ModelScopedUsageWindow {
-                model_name: model_name.to_string(),
-                utilization: usage_percent_to_ratio(limit.usage_percent),
-                resets_at: limit.resets_at.clone(),
-            })
-        })
-        .collect();
-    let extra_usage_enabled = report.extra_info.iter().find_map(|(key, value)| {
-        if key == "Extra usage (long context)" {
-            Some(value == "enabled")
-        } else {
-            None
-        }
-    });
-
-    UsageData {
-        five_hour: five_hour
-            .map(|limit| usage_percent_to_ratio(limit.usage_percent))
-            .unwrap_or(0.0),
-        five_hour_resets_at: five_hour.and_then(|limit| limit.resets_at.clone()),
-        seven_day: seven_day
-            .map(|limit| usage_percent_to_ratio(limit.usage_percent))
-            .unwrap_or(0.0),
-        seven_day_resets_at: seven_day.and_then(|limit| limit.resets_at.clone()),
-        seven_day_opus: seven_day_opus.map(|limit| usage_percent_to_ratio(limit.usage_percent)),
-        model_scoped,
-        extra_usage_enabled: extra_usage_enabled.unwrap_or(false),
-        fetched_at: Some(Instant::now()),
-        // Reports do not carry the original probe timestamp or retry deadline.
-        // Only a successful report with actual limits proves last-good quota.
-        last_success_at: (report.error.is_none() && !report.limits.is_empty()).then(Instant::now),
-        refresh_after: None,
-        last_error: report.error.clone(),
-    }
-}
-
-pub(super) fn openai_usage_data_from_provider_report(report: &ProviderUsage) -> OpenAIUsageData {
-    let mut data = classify_openai_limits(&report.limits);
-    data.hard_limit_reached = report.hard_limit_reached;
-    data.openai_reset_credits = if report.error.is_none() {
-        report.openai_reset_credits.clone()
-    } else {
-        None
-    };
-    data.fetched_at = Some(Instant::now());
-    data.last_error = report.error.clone();
-    data
-}
-
-pub(super) fn provider_report_from_openai_usage_data(
-    display_name: String,
-    data: &OpenAIUsageData,
-) -> ProviderUsage {
-    if let Some(error) = &data.last_error {
-        return ProviderUsage {
-            provider_name: display_name,
-            error: Some(error.clone()),
-            ..Default::default()
-        };
-    }
-
-    let mut limits = Vec::new();
-    if let Some(window) = &data.five_hour {
-        limits.push(UsageLimit {
-            name: window.name.clone(),
-            usage_percent: window.usage_ratio * 100.0,
-            resets_at: window.resets_at.clone(),
-        });
-    }
-    if let Some(window) = &data.seven_day {
-        limits.push(UsageLimit {
-            name: window.name.clone(),
-            usage_percent: window.usage_ratio * 100.0,
-            resets_at: window.resets_at.clone(),
-        });
-    }
-    if let Some(window) = &data.spark {
-        limits.push(UsageLimit {
-            name: window.name.clone(),
-            usage_percent: window.usage_ratio * 100.0,
-            resets_at: window.resets_at.clone(),
-        });
-    }
-
-    ProviderUsage {
-        provider_name: display_name,
-        limits,
-        extra_info: Vec::new(),
-        hard_limit_reached: data.hard_limit_reached,
-        openai_reset_credits: data.openai_reset_credits.clone(),
-        anthropic_limit_reset: None,
-        error: None,
-        oauth_source_key: None,
-        last_used_unix_secs: None,
-    }
-}
-
-pub(super) fn openai_snapshot_from_usage(
-    label: String,
-    email: Option<String>,
-    usage: &OpenAIUsageData,
-) -> AccountUsageSnapshot {
-    let five_hour_ratio = usage.five_hour.as_ref().map(|window| window.usage_ratio);
-    let seven_day_ratio = usage.seven_day.as_ref().map(|window| window.usage_ratio);
-    let exhausted = usage.exhausted();
-
-    AccountUsageSnapshot {
-        additional_windows: usage
-            .spark
-            .iter()
-            .chain(usage.additional_windows.iter())
-            .map(|window| jcode_protocol::AccountUsageWindow {
-                label: window.name.trim_end_matches(" window").to_string(),
-                usage_ratio: window.usage_ratio,
-                resets_at: window.resets_at.clone(),
-            })
-            .collect(),
-        label,
-        email,
-        exhausted,
-        primary_label: usage
-            .five_hour
-            .as_ref()
-            .map(|window| window.name.trim_end_matches(" window").to_string()),
-        five_hour_ratio,
-        secondary_label: usage
-            .seven_day
-            .as_ref()
-            .map(|window| window.name.trim_end_matches(" window").to_string()),
-        seven_day_ratio,
-        five_hour_resets_at: usage
-            .five_hour
-            .as_ref()
-            .and_then(|window| window.resets_at.clone()),
-        seven_day_resets_at: usage
-            .seven_day
-            .as_ref()
-            .and_then(|window| window.resets_at.clone()),
-        resets_at: usage
-            .five_hour
-            .as_ref()
-            .and_then(|window| window.resets_at.clone())
-            .or_else(|| {
-                usage
-                    .seven_day
-                    .as_ref()
-                    .and_then(|window| window.resets_at.clone())
-            }),
-        error: usage.last_error.clone(),
-    }
-}
-
-pub(super) fn anthropic_snapshot_from_usage(
-    label: String,
-    email: Option<String>,
-    usage: &UsageData,
-) -> AccountUsageSnapshot {
-    // Error timestamps alone are not evidence of known quota: failed first
-    // probes contain default zeroes. Only a real last-good sample with a
-    // still-open, explicitly dated window is safe to show as stale.
-    let ratio = |value: f32, reset: Option<&str>| {
-        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
-            return None;
-        }
-        let future_reset = reset
-            .and_then(|reset| chrono::DateTime::parse_from_rfc3339(reset).ok())
-            .is_some_and(|reset| reset > chrono::Utc::now());
-        if usage.last_error.is_none() {
-            // A success can remain cached across a reset while polling backs
-            // off. Never route or display the rolled-over window as current.
-            return (reset.is_none() || future_reset).then_some(value);
-        }
-        (usage.last_success_at.is_some() && usage.fetched_at.is_some() && future_reset)
-            .then_some(value)
-    };
-    let five_hour_ratio = ratio(usage.five_hour, usage.five_hour_resets_at.as_deref());
-    let seven_day_ratio = ratio(usage.seven_day, usage.seven_day_resets_at.as_deref());
-    AccountUsageSnapshot {
-        additional_windows: usage
-            .model_scoped
-            .iter()
-            .filter_map(|window| {
-                Some(jcode_protocol::AccountUsageWindow {
-                    label: format!("{} 7d", window.model_name),
-                    usage_ratio: ratio(window.utilization, window.resets_at.as_deref())?,
-                    resets_at: window.resets_at.clone(),
-                })
-            })
-            .chain(
-                usage
-                    .seven_day_opus
-                    .filter(|_| {
-                        !usage
-                            .model_scoped
-                            .iter()
-                            .any(|window| window.model_name.eq_ignore_ascii_case("opus"))
-                    })
-                    .and_then(|value| {
-                        Some(jcode_protocol::AccountUsageWindow {
-                            label: "Opus 7d".into(),
-                            usage_ratio: ratio(value, usage.seven_day_resets_at.as_deref())?,
-                            resets_at: usage.seven_day_resets_at.clone(),
-                        })
-                    }),
-            )
-            .collect(),
-        label,
-        email,
-        exhausted: usage.last_error.is_none()
-            && [five_hour_ratio, seven_day_ratio]
-                .into_iter()
-                .flatten()
-                .any(|ratio| ratio >= 0.99),
-        primary_label: Some("5h".to_string()),
-        five_hour_ratio,
-        secondary_label: Some("7d".to_string()),
-        seven_day_ratio,
-        five_hour_resets_at: five_hour_ratio.and(usage.five_hour_resets_at.clone()),
-        seven_day_resets_at: seven_day_ratio.and(usage.seven_day_resets_at.clone()),
-        resets_at: five_hour_ratio
-            .and(usage.five_hour_resets_at.clone())
-            .or_else(|| seven_day_ratio.and(usage.seven_day_resets_at.clone())),
-        error: super::usage_error_with_retry(usage.last_error.clone(), usage.refresh_after),
     }
 }
 

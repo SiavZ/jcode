@@ -1,13 +1,43 @@
-// Purpose: Preserve the onboarding serverless implementation in bounded source parts.
+// Purpose: Handle signup selection, email or browser verification, cancellation and completion.
+// Invariants: Rehearsals skip account requests and settings writes. Cancel pending work before returning to the chooser.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/onboarding_serverless_part_01.rs
+// ├── crates/jcode-base/src/account_login.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/detected_emails.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/projects.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_serverless.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/onboarding_serverless_part_01.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs
+// └── crates/jcode-tui/src/tui/app/onboarding_serverless.rs
+use super::super::{App, onboarding_flow::OnboardingPhase};
+use super::*;
+use crossterm::event::KeyCode;
 
 impl App {
     /// Whether to show the serverless page now: the user has not chosen yet,
     /// or this is a rehearsal.
-    pub(super) fn onboarding_should_offer_serverless(&self) -> bool {
+    pub(in crate::tui::app) fn onboarding_should_offer_serverless(&self) -> bool {
         self.onboarding_sim_active() || crate::config::Config::load().features.serverless.is_none()
     }
 
-    pub(super) fn onboarding_open_serverless(&mut self) {
+    pub(in crate::tui::app) fn onboarding_open_serverless(&mut self) {
         let sim = self.onboarding_sim_active();
         let signed_in_as = if sim {
             None
@@ -64,7 +94,7 @@ impl App {
     }
 
     /// Keys for the serverless page. Returns true if consumed.
-    pub(super) fn handle_onboarding_serverless_key(&mut self, code: KeyCode) -> bool {
+    pub(in crate::tui::app) fn handle_onboarding_serverless_key(&mut self, code: KeyCode) -> bool {
         let sim = self.onboarding_sim_active();
         let Some(page) = self.serverless_page_mut() else {
             return false;
@@ -328,7 +358,7 @@ impl App {
     }
 
     /// Drain background results. Returns true if the page changed.
-    pub(super) fn onboarding_tick_serverless(&mut self) -> bool {
+    pub(in crate::tui::app) fn onboarding_tick_serverless(&mut self) -> bool {
         let Some(page) = self.serverless_page_mut() else {
             return false;
         };

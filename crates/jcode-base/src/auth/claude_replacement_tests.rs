@@ -1,3 +1,19 @@
+// Purpose: Exercise pending refresh, rename and replacement with controlled account and external file fixtures.
+// Invariants: Preserve defaults, other accounts and original bytes on failure and reject writes to a removed login.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_replacement_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::refresh_cas::{commit_external_refresh, commit_refresh_account};
 use super::*;
 

@@ -6,7 +6,13 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-protocol/src/auth_identity.rs
-//! └── crates/jcode-protocol/src/lib.rs
+//! ├── crates/jcode-protocol/src/lib.rs
+//! ├── crates/jcode-protocol/src/protocol_tests/agent_control.rs
+//! ├── crates/jcode-protocol/src/protocol_tests/core_events.rs
+//! ├── crates/jcode-protocol/src/protocol_tests/history_events.rs
+//! ├── crates/jcode-protocol/src/wire/events/control_events.rs
+//! ├── crates/jcode-protocol/src/wire/events/session_events.rs
+//! └── crates/jcode-protocol/src/wire/settings_requests.rs
 
 use serde::{Deserialize, Serialize};
 

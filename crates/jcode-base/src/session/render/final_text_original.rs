@@ -1,3 +1,18 @@
+// Purpose: Provide the frozen renderer used to compare final text assembly against optimized output.
+// Invariants: Keep the reference assembly independent of the production loop while sharing classification and anchor rules.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/render/final_text_original.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/message_helpers.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session/render/history.rs
+// ├── crates/jcode-base/src/session/render/response_stats.rs
+// ├── crates/jcode-base/src/session/render/tools.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 // Frozen from dbfe72162 session/render.rs:369-726. Share unchanged helpers only.
 // Only the two parent-session paths are qualified for this child module.
 use super::*;

@@ -1,6 +1,29 @@
+// Purpose: Reuse prepared transcripts and fingerprints, update query jump targets and calculate visible item ranges.
+// Invariants: Bound parked entries and bytes, include rendering inputs in fingerprints and preserve whole-item scrolling.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/deferred.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/memory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_refresh_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/resume_canvas.rs
 //! Bounded prepared previews and transcript fingerprints for the resume hot path.
 use super::*;
-use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 
 // Additional retained previews, excluding the currently displayed preview. A
@@ -8,13 +31,6 @@ use std::hash::{Hash, Hasher};
 pub(super) const RETAINED_PREVIEW_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const RETAINED_PREVIEW_ENTRIES: usize = 8;
 const FINGERPRINT_ENTRIES: usize = 16;
-
-#[derive(Default)]
-pub(super) struct PreviewReuse {
-    parked: VecDeque<(PreviewRenderCache, usize)>,
-    bytes: usize,
-    active_bytes: usize,
-}
 
 impl PreviewReuse {
     fn park(&mut self, cache: PreviewRenderCache, bytes: usize) {
@@ -226,4 +242,57 @@ pub(super) fn visible_item_bounds(
         }
     }
     first..end
+}
+
+impl SessionPicker {
+    /// Fingerprint everything that affects the *content* of the preview pane so
+    /// the wrapped-line cache can be reused across frames (notably while
+    /// scrolling). Mirrors the main chat viewport's prepared-frame cache key.
+    #[cfg(test)]
+    pub(super) fn preview_content_hash(
+        &self,
+        session: &SessionInfo,
+        diff_mode: crate::config::DiffDisplayMode,
+    ) -> u64 {
+        self.preview_content_hash_with_transcript(session, diff_mode, transcript_hash(session))
+    }
+
+    fn preview_content_hash_with_transcript(
+        &self,
+        session: &SessionInfo,
+        diff_mode: crate::config::DiffDisplayMode,
+        transcript_hash: u64,
+    ) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        session.id.hash(&mut h);
+        session.short_name.hash(&mut h);
+        session.model.hash(&mut h);
+        session.provider_key.hash(&mut h);
+        session.server_name.hash(&mut h);
+        session.server_icon.hash(&mut h);
+        session.is_canary.hash(&mut h);
+        // Transcript and selected-session header inputs invalidate this cache.
+        let is_loading = session.messages_preview.is_empty()
+            && self
+                .pending_preview_load
+                .as_ref()
+                .is_some_and(|pending| pending.session_id == session.id);
+        (session.messages_preview.is_empty() && self.preview_load_failures.contains(&session.id))
+            .hash(&mut h);
+        is_loading.hash(&mut h);
+        diff_mode.hash(&mut h);
+        crate::config::config().display.pin_todos.hash(&mut h);
+        crate::config::config()
+            .display
+            .compact_thinking
+            .hash(&mut h);
+        crate::tui::mermaid::deferred_render_epoch().hash(&mut h);
+        if let Some(extras) = self.preview_extras.get(&session.id) {
+            extras.hidden_prompts.hash(&mut h);
+            extras.todos_payload.hash(&mut h);
+        }
+        transcript_hash.hash(&mut h);
+        h.finish()
+    }
 }

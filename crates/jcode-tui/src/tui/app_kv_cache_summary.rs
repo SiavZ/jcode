@@ -1,3 +1,18 @@
+// Purpose: Report per-call and cumulative prompt cache usage with baseline and route context.
+// Invariants: Distinguish unavailable ratios from measured zero and report the human-facing provider label.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app_kv_cache_summary.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/accounting.rs
+// ├── crates/jcode-tui/src/tui/app/cache_diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/cache_fingerprints.rs
+// └── crates/jcode-tui/src/tui/app_helpers_01.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app_kv_cache_summary.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/cache_usage.rs
 //! KV-cache usage diagnostics.
 
 use super::*;

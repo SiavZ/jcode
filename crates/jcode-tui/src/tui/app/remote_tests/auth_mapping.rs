@@ -1,3 +1,9 @@
+// Purpose: Verify provider hints and auth refresh routing for completed logins.
+// Invariants: Distinguish OAuth and key-based identities and preserve model routing where required.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_tests/auth_mapping.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// └── crates/jcode-tui/src/tui/app/auth/auth_events.rs
 #[test]
 fn auth_provider_hint_maps_openai_compatible_login_providers() {
     assert_eq!(

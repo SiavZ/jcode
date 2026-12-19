@@ -1,3 +1,22 @@
+// Purpose: Bound the wait for provider response headers and identify transient network failures for fresh-connection retries.
+// Invariants: The initial timeout ends at the response headers so it cannot impose a whole-stream deadline.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/transport.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-provider-copilot-runtime/src/routing.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-gemini-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
+// ├── crates/jcode-provider-openai/src/stream_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs
+// └── crates/jcode-provider-openrouter/src/stream_tests.rs
 //! Shared transport-level error classification for provider runtimes.
 //!
 //! Every provider (Anthropic, OpenAI, Gemini, Cursor, ...) needs to decide

@@ -11,7 +11,9 @@
 //! └── external: rand [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/ambient/manager.rs
-//! └── crates/jcode-app-core/src/ambient.rs
+//! ├── crates/jcode-app-core/src/ambient.rs
+//! ├── crates/jcode-tui/src/tui/app/helpers/widget_tests.rs
+//! └── crates/jcode-tui/src/tui/app/helpers_environment.rs
 use anyhow::Result;
 use chrono::Utc;
 

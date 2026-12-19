@@ -1,3 +1,14 @@
+// Purpose: Exercise multiplexer detection, picker policy, external image rediscovery and native protocol overrides.
+// Invariants: Distinguish half-block fallback from native graphics and restore scoped test overrides.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/mermaid_runtime/protocol_tests.rs
+// ├── crates/jcode-tui-mermaid/src/image_registration.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_cache_render.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_inline.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
+// ├── crates/jcode-tui-mermaid/src/protocol.rs
+// ├── external: image [test]
+// └── external: ratatui-image [test]
 use super::*;
 
 /// An external image (LaTeX formula PNG, `read` of an image file) must be

@@ -1,3 +1,17 @@
+// Purpose: Check grouping, totals, badges and visibility of compact agent DM rows.
+// Invariants: Incremental body builds match a full prepare, and rows never wrap at narrow widths.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
+// ├── crates/jcode-core/src/id.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-messages/src/swarm_collapse.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui/src/tui/ui_messages.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: unicode-width [test]
 use super::*;
 use unicode_width::UnicodeWidthStr;
 

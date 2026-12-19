@@ -1,3 +1,20 @@
+// Purpose: Resolve configured or automatic colors and remember terminals that ignore background queries.
+// Invariants: Respect explicit settings, bound silent-terminal cache entries and avoid competing queries on resume.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/theme_detect.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── external: tempfile [test]
+// ├── external: terminal [runtime]
+// └── external: terminal_colorsaurus [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/theme_detect.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
+// └── crates/jcode-tui/src/tui/terminal_events.rs
 //! Terminal light/dark theme detection.
 //!
 //! Resolves the initial theme before the TUI enters raw mode. Auto mode is

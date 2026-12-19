@@ -10,11 +10,29 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/model_usage.rs
+// ├── crates/jcode-base/src/model_usage/serving_route_tests.rs
 // ├── crates/jcode-base/src/provider/catalog_memo.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/full.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/openrouter.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_tests.rs
 // ├── crates/jcode-base/src/provider/chatgpt_web_tests.rs
 // ├── crates/jcode-base/src/provider/direct_profile_routes.rs
-// └── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models/availability.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_catalog.rs
+// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
+// ├── crates/jcode-base/src/provider/tests/agent_pool_priority.rs
+// ├── crates/jcode-base/src/provider/tests/automatic_reset.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/profile_catalog.rs
+// └── crates/jcode-base/src/provider_catalog/model_ranking.rs
 
 use super::pricing::{cheapness_for_route, openrouter_pricing_from_model_pricing};
 use super::{ModelRoute, RouteCostConfidence, RouteCostSource, provider_for_model};

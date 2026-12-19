@@ -1,3 +1,17 @@
+// Purpose: Compare serving-route selection with a reference implementation and probe credential attribution.
+// Invariants: Preserve ambiguous outcomes and keep timing probes opt-in.
+// Outbound module/file tree:
+// crates/jcode-base/src/model_usage/serving_route_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/model_usage.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/route_labels.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Differential oracle and paired benchmark for serving_route.
 use super::*;
 use crate::message::{Message, ToolDefinition};

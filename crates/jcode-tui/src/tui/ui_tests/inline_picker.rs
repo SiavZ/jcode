@@ -1,3 +1,15 @@
+// Purpose: Check inline picker rendering, model suggestion rows, hotkey hints and effort steps above the input.
+// Invariants: Suggestions keep the selection visible on short terminals and never move the composer.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/inline_picker.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_inline.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 use super::*;
 use ratatui::backend::TestBackend;
 use ratatui::{Terminal, layout::Rect};

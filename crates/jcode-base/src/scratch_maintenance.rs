@@ -1,3 +1,15 @@
+// Purpose: Prune stale scratch entries according to the retention setting and the last completed cleanup pass.
+// Invariants: Keep recently modified or busy entries, avoid following symlinks and stamp the pass only after completion.
+// Outbound module/file tree:
+// crates/jcode-base/src/scratch_maintenance.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/scratch_maintenance.rs
+// └── crates/jcode-base/src/lib.rs
 //! Background cleanup for `~/.jcode/scratch`.
 //!
 //! The bash tool points `TMPDIR` and `JCODE_SCRATCH_DIR` at this directory and

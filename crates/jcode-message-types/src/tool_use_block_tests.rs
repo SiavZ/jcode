@@ -1,4 +1,9 @@
-// Purpose: Preserve existing tool use block tests regression coverage outside the production module.
+// Purpose: Check conversion of streamed tool calls into persisted tool use blocks.
+// Invariants: Round-trip present Gemini thought signatures exactly and omit absent signatures from session JSON.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/tool_use_block_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// └── external: serde_json [test]
 use super::*;
 
 /// A Gemini-3 tool call's `thought_signature` must survive the trip from the

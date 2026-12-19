@@ -1,3 +1,11 @@
+// Purpose: Convert erased panic payloads to diagnostic strings.
+// Invariants: Preserve borrowed and owned strings and return a fixed fallback for other payload types.
+// Outbound module/file tree:
+// crates/jcode-core/src/panic_util.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-core/src/panic_util.rs
+// └── crates/jcode-core/src/lib.rs
 pub fn panic_payload_to_string(payload: &(dyn std::any::Any + Send)) -> String {
     if let Some(s) = payload.downcast_ref::<&str>() {
         (*s).to_string()

@@ -1,3 +1,27 @@
+// Purpose: Advertise live sessions and deliver one claimed phone message through the daemon host.
+// Invariants: Prefer busy sessions within the report cap and reject unreported targets, invalid photos and unsupported command kinds.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_runner_local.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/mobile_runner_events.rs
+// ├── crates/jcode-base/src/mobile_runner_local_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
+// ├── crates/jcode-base/src/mobile_sync/host.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── external: Jcode mobile API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_runner_local.rs
+// ├── crates/jcode-base/src/mobile_http_tests.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// └── crates/jcode-base/src/mobile_runner_local_tests.rs
 //! Delivers messages the phone sends to sessions that are running on this
 //! computer, without moving them to Jcode Cloud.
 //!

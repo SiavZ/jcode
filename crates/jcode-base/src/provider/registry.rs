@@ -8,12 +8,20 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/registry.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
+// ├── crates/jcode-base/src/provider/auth_change.rs
 // ├── crates/jcode-base/src/provider/catalog_memo.rs
 // ├── crates/jcode-base/src/provider/catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/full.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/profile_switch.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/startup/session_pool.rs
+// ├── crates/jcode-base/src/provider/tests/billing_failover.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
 // ├── crates/jcode-base/src/provider/tests/context_budget.rs
 // ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
-// └── crates/jcode-base/src/provider/tests/model_resolution_additional_tests.rs
+// ├── crates/jcode-base/src/provider/tests/model_resolution_additional_tests.rs
+// └── crates/jcode-base/src/provider/tests/startup_pool/defaults.rs
 
 use super::*;
 

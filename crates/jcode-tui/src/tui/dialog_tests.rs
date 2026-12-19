@@ -1,3 +1,17 @@
+// Purpose: Check server grouping, approval actions, tool detail, skill toggles and scrolling in a test terminal.
+// Invariants: Preserve key behavior and cell-bounded rows across filters and narrow layouts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_tests.rs
+// ├── crates/jcode-base/src/skill_overrides.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog/text.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// ├── crates/jcode-tui/src/tui/dialog_mcp.rs
+// ├── crates/jcode-tui/src/tui/dialog_rendering.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 use super::*;
 use ratatui::backend::TestBackend;
 use serde_json::json;

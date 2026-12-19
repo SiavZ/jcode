@@ -1,3 +1,18 @@
+// Purpose: Exercise bearer replacement, account email lookup and pinned forks after login changes.
+// Invariants: Isolate account storage and verify cached identity follows the serving account.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/account_binding_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 struct AccountSandbox {

@@ -1,3 +1,14 @@
+// Purpose: Send pin, default account, failover and replacement choices to the server.
+// Invariants: Keep window pins distinct from provider defaults and return the request ID for acknowledgement.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend_accounts.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend_accounts.rs
+// └── crates/jcode-tui/src/tui/backend.rs
 //! Account-control requests sent from the TUI to the server over a `RemoteConnection`.
 
 use super::*;

@@ -1,3 +1,25 @@
+// Purpose: Snapshot a closing session and emit lifecycle, todo and first-success events.
+// Invariants: Finalize the current turn first and queue superseded sessions without blocking the next session.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/lifecycle.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-telemetry-core/src/delivery.rs
+// ├── crates/jcode-telemetry-core/src/events.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib_project_profile.rs
+// ├── crates/jcode-telemetry-core/src/onboarding.rs
+// ├── crates/jcode-telemetry-core/src/provenance.rs
+// ├── crates/jcode-telemetry-core/src/session_outcome.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/lifecycle.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/session.rs
+// └── crates/jcode-telemetry-core/src/tests/todos.rs
 use super::*;
 
 pub(super) fn emit_lifecycle_event(

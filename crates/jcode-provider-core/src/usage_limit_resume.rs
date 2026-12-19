@@ -1,3 +1,16 @@
+// Purpose: Read subscription reset hints from error chains and messages and calculate bounded retry timing for stopped turns.
+// Invariants: A precise typed reset takes precedence over rounded text. Past and unknown resets receive separate waits and jitter delays the retry.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/usage_limit_resume.rs
+// ├── external: anyhow [runtime]
+// ├── external: rand [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
 //! When to resume a turn that stopped on a subscription usage limit.
 //!
 //! A provider runtime fails a request fast when the account's usage limit

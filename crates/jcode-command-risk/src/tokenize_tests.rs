@@ -1,3 +1,9 @@
+// Purpose: Check quoting, chaining, heredocs, descriptor redirection and recursive flags.
+// Invariants: Distinguish appends and descriptor duplication from truncation and retain commands after heredoc terminators.
+// Outbound module/file tree:
+// crates/jcode-command-risk/src/tokenize_tests.rs
+// ├── crates/jcode-command-risk/src/tokenize.rs
+// └── crates/jcode-command-risk/src/tokenize/heredoc.rs
 //! Tokenizer tests. The tokenizer's job is to make quoting and chaining
 //! non-bypasses, so those are the cases that matter.
 

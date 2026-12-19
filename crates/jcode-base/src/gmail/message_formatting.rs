@@ -1,3 +1,13 @@
+// Purpose: Render recipient lists, message summaries, full bodies and attachment details.
+// Invariants: Omit missing recipient fields and format attachment sizes without requiring file contents.
+// Outbound module/file tree:
+// crates/jcode-base/src/gmail/message_formatting.rs
+// └── crates/jcode-base/src/gmail/messages.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/gmail/message_formatting.rs
+// ├── crates/jcode-base/src/gmail.rs
+// ├── crates/jcode-base/src/gmail/mime_tests.rs
+// └── crates/jcode-base/src/gmail/tests.rs
 use super::*;
 
 /// "To: ...\nCc: ...\nBcc: ..." lines for whichever recipient headers are

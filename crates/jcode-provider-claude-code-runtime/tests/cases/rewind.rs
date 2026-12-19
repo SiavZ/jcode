@@ -1,3 +1,14 @@
+// Purpose: Reset active and stopped sessions and inspect subsequent resume arguments and transcript seeds.
+// Invariants: Forget discarded history and resume cursors after rewind.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 async fn collect_with_hint(

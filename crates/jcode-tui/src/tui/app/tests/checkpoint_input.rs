@@ -4,7 +4,7 @@
 // crates/jcode-tui/src/tui/app/tests/checkpoint_input.rs
 // ├── crates/jcode-base/src/todo.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
-// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
 // └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 use super::*;
 

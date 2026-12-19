@@ -1,3 +1,16 @@
+# Purpose: Project inventory metadata or a bounded recent transcript and optional telemetry from read-only session files.
+# Invariants: Validate each ASCII identifier and snapshot identity, omit away inventory entries and emit only fixed timing labels on stderr.
+# Outbound module/file tree:
+# crates/jcode-tui/src/tui/session_picker/cloud_preview/remote.py
+# ├── external: collections [runtime]
+# ├── external: json [runtime]
+# ├── external: mmap [runtime]
+# ├── external: os [runtime]
+# ├── external: pathlib [runtime]
+# ├── external: re [runtime]
+# ├── external: socket [runtime]
+# ├── external: sys [runtime]
+# └── external: time [runtime]
 # Read-only remote projection. No sidecars or canonical session writes.
 import collections
 import json

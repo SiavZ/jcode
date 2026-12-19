@@ -1,3 +1,8 @@
+// Purpose: Test byte-split Unicode and recovery of concatenated JSON events with incomplete tails.
+// Invariants: Preserve valid bytes around malformed sequences and ignore braces and escapes inside JSON strings.
+// Outbound module/file tree:
+// crates/jcode-core/src/sse_stream_integrity_tests.rs
+// └── crates/jcode-core/src/util.rs
 //! Regression coverage for #609: SSE stream data corruption.
 use super::*;
 

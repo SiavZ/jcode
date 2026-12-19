@@ -15,6 +15,7 @@
 // ├── crates/jcode-provider-core/src/reasoning.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
@@ -28,6 +29,7 @@
 // └── external: tokio-stream [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_tests.rs
 // └── crates/jcode-provider-openai-runtime/tests/tenant_wire.rs

@@ -1,0 +1,270 @@
+// Purpose: Measure transcript and tool usage and cache the resulting context snapshot.
+// Invariants: Skip replay data, respect version checks and avoid caching stale compaction reads.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_state_context.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_snapshot_policy.rs
+// └── crates/jcode-tui/src/tui/status_rows.rs
+use super::*;
+use std::sync::Mutex;
+
+impl App {
+    pub(super) fn view_context_snapshot(&self) -> crate::tui::ContextSnapshot {
+        if self.is_replay {
+            return crate::tui::ContextSnapshot {
+                info: None,
+                revision: self.context_revision,
+                fresh: true,
+            };
+        }
+        use crate::message::{ContentBlock, Role};
+        use std::time::Instant;
+
+        static CACHE: Mutex<Option<(Instant, CachedContextSnapshot)>> = Mutex::new(None);
+
+        let session_key = if self.is_remote {
+            self.remote_session_id
+                .clone()
+                .unwrap_or_else(|| self.session.id.clone())
+        } else {
+            self.session.id.clone()
+        };
+        let message_count = if self.is_remote {
+            self.display_messages.len()
+        } else {
+            self.session.messages.len()
+        };
+        let (compaction_count, compaction_summary_chars, is_compacting, compaction_fresh) =
+            if self.is_remote {
+                (0, 0, false, true)
+            } else if self.provider.uses_jcode_compaction() {
+                match self.registry.compaction().try_read() {
+                    Ok(manager) => (
+                        manager.compacted_count(),
+                        manager.summary_chars(),
+                        manager.is_compacting(),
+                        true,
+                    ),
+                    Err(_) => (0, 0, false, false),
+                }
+            } else {
+                (0, 0, false, true)
+            };
+
+        if !compaction_fresh {
+            return crate::tui::ContextSnapshot {
+                info: None,
+                revision: self.context_revision,
+                fresh: false,
+            };
+        }
+
+        if let Ok(cache) = CACHE.lock()
+            && let Some((ts, cached)) = &*cache
+            && let Some(snapshot) = reusable_context_snapshot(
+                self,
+                ts.elapsed(),
+                cached,
+                &session_key,
+                message_count,
+                (compaction_count, compaction_summary_chars, is_compacting),
+            )
+        {
+            return snapshot.clone();
+        }
+
+        let mut info = self.context_info.clone();
+        info.session_context_chars = 0;
+
+        // Compute dynamic stats from conversation
+        let mut user_chars = 0usize;
+        let mut user_count = 0usize;
+        let mut asst_chars = 0usize;
+        let mut asst_count = 0usize;
+        let mut tool_call_chars = 0usize;
+        let mut tool_call_count = 0usize;
+        let mut tool_result_chars = 0usize;
+        let mut tool_result_count = 0usize;
+
+        if self.is_remote {
+            for msg in &self.display_messages {
+                match msg.role.as_str() {
+                    "user" => {
+                        user_count += 1;
+                        user_chars += msg.content.len();
+                    }
+                    "assistant" => {
+                        asst_count += 1;
+                        asst_chars += msg.content.len();
+                    }
+                    "tool" => {
+                        tool_result_count += 1;
+                        tool_result_chars += msg.content.len();
+                        if let Some(tool) = &msg.tool_data {
+                            tool_call_count += 1;
+                            tool_call_chars += tool.name.len() + tool.input.to_string().len();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        } else {
+            let skip = if self.provider.uses_jcode_compaction() {
+                let compaction = self.registry.compaction();
+                let result = compaction
+                    .try_read()
+                    .ok()
+                    .map(|manager| (manager.compacted_count(), manager.summary_chars()));
+                if let Some((cc, sc)) = result {
+                    if cc > 0 && sc > 0 {
+                        user_count += 1;
+                        user_chars += sc;
+                    }
+                    cc
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
+
+            for msg in self.session.messages.iter().skip(skip) {
+                match msg.role {
+                    Role::User => user_count += 1,
+                    Role::Assistant => asst_count += 1,
+                }
+
+                for block in &msg.content {
+                    match block {
+                        ContentBlock::Text { text, .. } => {
+                            if msg.role == Role::User
+                                && text.starts_with("<system-reminder>\n# Session Context")
+                            {
+                                info.session_context_chars += text.len();
+                                user_count = user_count.saturating_sub(1);
+                            } else {
+                                match msg.role {
+                                    Role::User => user_chars += text.len(),
+                                    Role::Assistant => asst_chars += text.len(),
+                                }
+                            }
+                        }
+                        ContentBlock::ToolUse { name, input, .. } => {
+                            tool_call_count += 1;
+                            tool_call_chars += name.len() + input.to_string().len();
+                        }
+                        ContentBlock::ToolResult { content, .. } => {
+                            tool_result_count += 1;
+                            tool_result_chars += content.len();
+                        }
+                        ContentBlock::Reasoning { text }
+                        | ContentBlock::ReasoningTrace { text } => {
+                            asst_chars += text.len();
+                        }
+                        ContentBlock::AnthropicThinking {
+                            thinking,
+                            signature,
+                        } => {
+                            asst_chars += thinking.len() + signature.len();
+                        }
+                        ContentBlock::OpenAIReasoning {
+                            id,
+                            summary,
+                            encrypted_content,
+                            status,
+                        } => {
+                            asst_chars += id.len()
+                                + summary.iter().map(String::len).sum::<usize>()
+                                + encrypted_content.as_ref().map(String::len).unwrap_or(0)
+                                + status.as_ref().map(String::len).unwrap_or(0);
+                        }
+                        ContentBlock::Image { data, .. } => {
+                            user_chars += data.len();
+                        }
+                        ContentBlock::OpenAICompaction { encrypted_content } => {
+                            user_chars += encrypted_content.len();
+                        }
+                        ContentBlock::ToolReference { tool_name, .. } => {
+                            user_chars += tool_name.len();
+                        }
+                        ContentBlock::ProviderNative { item, .. } => {
+                            tool_result_count += 1;
+                            tool_result_chars += item.to_string().len();
+                        }
+                    }
+                }
+            }
+        }
+
+        // Use the last exact tool-definition measurement if available.
+        // Fall back to the older rough estimate only before the first tool fetch.
+        let tool_defs_count = if info.tool_defs_count > 0 {
+            info.tool_defs_count
+        } else {
+            25
+        };
+        let tool_defs_chars = if info.tool_defs_chars > 0 {
+            info.tool_defs_chars
+        } else {
+            tool_defs_count * 500
+        };
+
+        info.user_messages_chars = user_chars;
+        info.user_messages_count = user_count;
+        info.assistant_messages_chars = asst_chars;
+        info.assistant_messages_count = asst_count;
+        info.tool_calls_chars = tool_call_chars;
+        info.tool_calls_count = tool_call_count;
+        info.tool_results_chars = tool_result_chars;
+        info.tool_results_count = tool_result_count;
+        info.tool_defs_chars = tool_defs_chars;
+        info.tool_defs_count = tool_defs_count;
+
+        // Update total
+        info.total_chars = info.system_prompt_chars
+            + info.session_context_chars
+            + info.project_agents_md_chars
+            + info.global_agents_md_chars
+            + info.skills_chars
+            + info.selfdev_chars
+            + info.memory_chars
+            + info.prompt_overlay_chars
+            + info.preferred_tools_chars
+            + info.tool_defs_chars
+            + info.user_messages_chars
+            + info.assistant_messages_chars
+            + info.tool_calls_chars
+            + info.tool_results_chars;
+
+        if let Ok(mut cache) = CACHE.lock() {
+            *cache = Some((
+                Instant::now(),
+                CachedContextSnapshot {
+                    session_key,
+                    is_remote: self.is_remote,
+                    display_messages_version: self.display_messages_version,
+                    context_revision: self.context_revision,
+                    message_count,
+                    compaction_count,
+                    compaction_summary_chars,
+                    is_compacting,
+                    snapshot: crate::tui::ContextSnapshot {
+                        info: Some(info.clone()),
+                        revision: self.context_revision,
+                        fresh: true,
+                    },
+                },
+            ));
+        }
+
+        crate::tui::ContextSnapshot {
+            info: Some(info),
+            revision: self.context_revision,
+            fresh: true,
+        }
+    }
+}

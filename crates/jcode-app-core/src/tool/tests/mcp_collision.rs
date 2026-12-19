@@ -10,6 +10,7 @@
 //! ├── crates/jcode-app-core/src/tool/registry_builtins.rs
 //! ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 //! ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+//! ├── crates/jcode-app-core/src/tool/registry_mcp_surface.rs
 //! ├── crates/jcode-app-core/src/tool/sdk.rs
 //! ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
 //! ├── crates/jcode-app-core/src/tool/tests_part_01.rs

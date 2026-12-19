@@ -1,3 +1,10 @@
+// Purpose: Round-trip launch hotkeys through TOML and check absent section defaults.
+// Invariants: Retain both imported chords and distinguish an unset enabled field from explicit enablement.
+// Outbound module/file tree:
+// crates/jcode-base/tests/launch_hotkeys_roundtrip.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── external: serde [test]
+// └── external: toml [test]
 #[test]
 fn launch_hotkeys_config_round_trips_toml() {
     use jcode_config_types::{LaunchHotkeyEntry, LaunchHotkeysConfig};

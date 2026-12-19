@@ -35,6 +35,10 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-harness-api-server/src/allocator.rs
+// ├── crates/jcode-harness-api-server/src/connection.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// ├── crates/jcode-harness-api-server/src/public_acceptance_tests.rs
 // ├── crates/jcode-harness-api-server/src/translate/archive.rs
 // ├── crates/jcode-harness-api-server/src/translate/attachment.rs
 // ├── crates/jcode-harness-api-server/src/translate/creation_policy.rs

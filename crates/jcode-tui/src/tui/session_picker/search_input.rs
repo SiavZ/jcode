@@ -1,3 +1,41 @@
+// Purpose: Edit search text, display the visible query tail and settle queued Enter after progressive results.
+// Invariants: Ignore stale held rows, preserve the original follow deadline and keep unmatched searches editable.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui-render/src/lib.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/core.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/search_selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: ratatui [runtime]
+// ├── external: unicode-segmentation [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/queued_submission_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_speed_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/typing_bench.rs
+// ├── crates/jcode-tui/src/tui/session_picker_resume_setup.rs
+// ├── crates/jcode-tui/src/tui/session_picker_search_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_selection_intent_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/loading_and_benchmarks.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/search_keys.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/search_refresh.rs
 //! Search box for the session picker.
 //!
 //! Resume-style pickers open search-first: the search row is always visible
@@ -54,16 +92,6 @@ impl SessionPicker {
         } else {
             false
         }
-    }
-
-    /// Standalone picker input follows the main TUI's press/repeat policy.
-    /// Release events must not trigger navigation, editing, or selection.
-    pub(super) fn handle_key_event(&mut self, key: event::KeyEvent) -> Result<OverlayAction> {
-        if !matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
-            return Ok(OverlayAction::Continue);
-        }
-        let key = jcode_tui_core::korean_input::normalize_key_event(key);
-        self.handle_overlay_key(key.code, key.modifiers)
     }
 
     /// Delete the word immediately before the (implicit) end-of-line cursor in

@@ -1,3 +1,24 @@
+// Purpose: Expose the shared account picker and exercise each catalog action in a test terminal.
+// Invariants: Keep the shared item, action and summary types intact and verify the selected action after rendering.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/account_picker.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_actions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_overview.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
+// ├── crates/jcode-tui/src/tui/app/window_fields.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/panel_state.rs
 pub use jcode_tui_account_picker::{
     AccountPicker, AccountPickerCommand, AccountPickerItem, AccountPickerSummary,
     AccountProviderKind, OverlayAction,

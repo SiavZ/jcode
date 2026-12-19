@@ -1,3 +1,56 @@
+// Purpose: Adapt process launch, replacement, liveness, resource limits and file permissions to the host OS.
+// Invariants: Preserve explicit command environment entries over overlays and detach children using platform-specific session or process group rules.
+// Outbound module/file tree:
+// crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform_tests.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-core/src/fs.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [runtime]
+// └── external: windows-sys [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/platform.rs
+// ├── crates/jcode-app-core/src/ambient/persistence.rs
+// ├── crates/jcode-app-core/src/session_launch/windows.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-base/src/auth/copilot_login.rs
+// ├── crates/jcode-base/src/auth/grok_build.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/cancellation.rs
+// ├── crates/jcode-base/src/background/elapsed_review.rs
+// ├── crates/jcode-base/src/background/reconciliation.rs
+// ├── crates/jcode-base/src/background/responsiveness_tests.rs
+// ├── crates/jcode-base/src/background/snapshots.rs
+// ├── crates/jcode-base/src/background/tests/cancellation.rs
+// ├── crates/jcode-base/src/background/transaction_tests.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/launch.rs
+// ├── crates/jcode-base/src/browser_session.rs
+// ├── crates/jcode-base/src/browser_tests/launch.rs
+// ├── crates/jcode-base/src/client_focus.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/dispatch.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/tests.rs
+// ├── crates/jcode-base/src/hooks/process_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/platform_tests.rs
+// ├── crates/jcode-base/src/registry.rs
+// ├── crates/jcode-base/src/session/crash/scan.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/streaming.rs
+// ├── crates/jcode-base/src/skill/import.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-base/src/usage/startup_snapshot.rs
+// ├── crates/jcode-companion/src/jarvis_launch.rs
+// ├── crates/jcode-companion/src/lid_override.rs
+// ├── crates/jcode-tui/src/tui/app/auth/profile_input.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
+// ├── crates/jcode-tui/src/video_export.rs
+// ├── crates/jcode-voice/src/dictation.rs
+// └── src/cli/cloud_move/handoff.rs
 use std::path::Path;
 
 #[cfg(target_os = "macos")]

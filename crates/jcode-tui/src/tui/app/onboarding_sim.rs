@@ -1,3 +1,25 @@
+// Purpose: Start, reset and stop onboarding rehearsal from the launch flag or keyboard shortcuts.
+// Invariants: Clear stale onboarding state on reset and restore the normal session picker when leaving rehearsal.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/onboarding_sim.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/redraw.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_graph.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
 //! Onboarding rehearsal.
 //!
 //! A developer aid for experiencing first-run onboarding on a machine where
@@ -22,11 +44,6 @@ use super::App;
 use super::SessionPickerMode;
 
 impl App {
-    /// Whether an onboarding rehearsal is currently running.
-    pub(super) fn onboarding_sim_active(&self) -> bool {
-        self.onboarding_sim
-    }
-
     /// Entry point for the `jcode --onboarding-sim` CLI flag: start the
     /// rehearsal immediately at launch, before the remote session connects.
     pub fn start_onboarding_simulator_on_launch(&mut self) {

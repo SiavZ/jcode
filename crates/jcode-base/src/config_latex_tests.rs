@@ -1,3 +1,18 @@
+// Purpose: Exercise rendering mode defaults, aliases, environment precedence and persisted changes.
+// Invariants: Keep image rendering as the default and verify that targeted saves survive reloading.
+// Outbound module/file tree:
+// crates/jcode-base/src/config_latex_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/config_file.rs
+// ├── crates/jcode-base/src/config/config_preferences.rs
+// ├── crates/jcode-base/src/config/env_overrides.rs
+// ├── crates/jcode-base/src/config_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: toml [test]
 use super::*;
 
 #[test]

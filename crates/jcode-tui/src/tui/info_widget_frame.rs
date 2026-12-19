@@ -1,3 +1,34 @@
+// Purpose: Fit styled titles and footers in four border slots around a widget body.
+// Invariants: Avoid collisions by dropping the right slot first. Move a lone headline into an empty body when settling.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_background_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_cache.rs
+// ├── crates/jcode-tui/src/tui/info_widget_cloud.rs
+// ├── crates/jcode-tui/src/tui/info_widget_cloud_directories.rs
+// ├── crates/jcode-tui/src/tui/info_widget_cloud_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_commits.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_dock.rs
+// ├── crates/jcode-tui/src/tui/info_widget_git.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_render.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_model.rs
+// ├── crates/jcode-tui/src/tui/info_widget_render.rs
+// ├── crates/jcode-tui/src/tui/info_widget_runtime_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_background.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tips.rs
+// ├── crates/jcode-tui/src/tui/info_widget_usage.rs
+// └── crates/jcode-tui/src/tui/info_widget_usage_tests.rs
 //! Border chrome for info widgets.
 //!
 //! Every info widget is drawn inside a rounded border whose top and bottom

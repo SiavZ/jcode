@@ -1,11 +1,29 @@
+// Purpose: Convert visible session entries to sequenced wire rows and partition uploads by byte and message limits.
+// Invariants: Preserve stored indices, omit hidden content and restrict generated images to bounded files under the image store.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail_pipeline_tests.rs
+// ├── crates/jcode-base/src/mobile_sync/tools.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_thumbnail_cache.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// └── external: libc [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/bounded_wire_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/images.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/structured.rs
+// └── crates/jcode-base/src/mobile_sync_thumbnail_cache.rs
 use super::*;
-
-#[path = "thumbnail_identity.rs"]
-mod thumbnail_identity;
-
-#[path = "thumbnail_half.rs"]
-mod thumbnail_half;
-
 #[cfg(test)]
 #[path = "thumbnail_pipeline_tests.rs"]
 mod pipeline_tests;
@@ -216,43 +234,4 @@ pub(super) fn attached_images(blocks: &[ContentBlock]) -> Vec<WireImage> {
         }
     }
     images
-}
-
-pub(super) fn image_thumbnail(reader: impl std::io::BufRead + std::io::Seek) -> Option<WireImage> {
-    use base64::Engine;
-    let mut reader = match image::ImageReader::new(reader).with_guessed_format() {
-        Ok(reader) => reader,
-        Err(error) => {
-            crate::logging::debug(&format!("Cannot identify mobile thumbnail format: {error}"));
-            return None;
-        }
-    };
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(128 * 1024 * 1024);
-    reader.limits(limits);
-    let mut thumbnail = match reader.decode() {
-        Ok(image) => thumbnail_identity::thumbnail_rgb(image),
-        Err(error) => {
-            crate::logging::debug(&format!("Cannot decode mobile thumbnail: {error}"));
-            return None;
-        }
-    };
-    loop {
-        let mut bytes = Vec::new();
-        if let Err(error) = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 75)
-            .encode_image(&thumbnail)
-        {
-            crate::logging::debug(&format!("Cannot encode mobile thumbnail: {error}"));
-            return None;
-        }
-        if bytes.len() <= 256 * 1024 {
-            return Some(WireImage {
-                media_type: "image/jpeg".into(),
-                data: base64::engine::general_purpose::STANDARD.encode(bytes),
-            });
-        }
-        thumbnail = thumbnail_half::half(&thumbnail);
-    }
 }

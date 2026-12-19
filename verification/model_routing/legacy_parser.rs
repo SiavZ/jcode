@@ -1,4 +1,12 @@
-// Purpose: Verbatim production parser at 5e90a5ffeb5e6413ec6dcdc0634637f6ea40544d.
+// Purpose: Retain the production parser from revision 5e90a5ffeb5e6413ec6dcdc0634637f6ea40544d.
+// Invariants: Use this parser only to verify that the legacy behavior fails the named profile assertion.
+// Outbound module/file tree:
+// verification/model_routing/legacy_parser.rs
+// └── crates/jcode-base/src/auth/lifecycle/frontier.rs
+// Inbound consuming file tree:
+// verification/model_routing/legacy_parser.rs
+// └── verification/model_routing/check.py
+// Verbatim production parser at 5e90a5ffeb5e6413ec6dcdc0634637f6ea40544d.
 // Regression negative control only, never used as the implementation under test.
 fn parse_frontier_version_for_family(
     normalized_model: &str,

@@ -1,3 +1,10 @@
+// Purpose: Distinguish pre-header HTTP/2 failures and compression rejection from ordinary HTTP errors.
+// Invariants: Restrict retry to the supported transport and compression failure shapes.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
+// └── external: anyhow [test]
 //! Purpose: Regress the narrow pre-header HTTP/2 retry and compression fallback.
 use super::*;
 

@@ -1,3 +1,12 @@
+// Purpose: Describe pay-as-you-go Meta Muse and device-code Muse subscription separately.
+// Invariants: Reserve the bare muse alias for pay-as-you-go and keep subscription configuration distinct.
+// Outbound module/file tree:
+// crates/jcode-provider-metadata/src/muse.rs
+// └── crates/jcode-provider-metadata/src/types.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-metadata/src/muse.rs
+// ├── crates/jcode-provider-metadata/src/catalog.rs
+// └── crates/jcode-provider-metadata/src/lib.rs
 //! Meta Muse provider metadata: pay-as-you-go Model API and the native
 //! Muse subscription (experimental opt-in).
 //!
@@ -11,7 +20,7 @@
 //!   as the subscription credential. The local `muse` CLI is never required,
 //!   and the bare `muse` alias stays with pay-as-you-go `meta-muse`.
 
-use super::{
+use super::types::{
     LoginProviderAuthKind, LoginProviderAuthStateKey, LoginProviderDescriptor,
     LoginProviderSurfaceOrder, LoginProviderTarget, OpenAiCompatibleProfile,
 };

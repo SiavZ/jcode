@@ -1,3 +1,24 @@
+// Purpose: Combine shared transcript sections and translate local offsets to frame coordinates.
+// Invariants: Maintain separate raw and wrapped offsets and carry image regions, edit ranges and copy targets into the combined frame.
+// Outbound module/file tree:
+// crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-markdown/src/markdown_types.rs
+// ├── crates/jcode-tui-messages/src/wrapped_line_map.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-messages/src/anchor.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/cache_equivalence_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/image_regions.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/interaction_links.rs
+// └── crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
 use crate::WrappedLineMap;
 use jcode_tui_markdown::CopyTargetKind;
 use ratatui::text::Line;

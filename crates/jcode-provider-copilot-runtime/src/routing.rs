@@ -1,3 +1,15 @@
+// Purpose: Choose effort levels and API paths from catalog capabilities and classify retryable failures.
+// Invariants: Prefer an unambiguous advertised endpoint and fall back to family rules when metadata is inconclusive.
+// Outbound module/file tree:
+// crates/jcode-provider-copilot-runtime/src/routing.rs
+// ├── crates/jcode-provider-core/src/transport.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-copilot-runtime/src/routing.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/effort.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/routing_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// └── crates/jcode-provider-copilot-runtime/src/transport.rs
 //! Model routing helpers for the Copilot API: reasoning efforts, endpoint
 //! selection, and retryable error classification.
 

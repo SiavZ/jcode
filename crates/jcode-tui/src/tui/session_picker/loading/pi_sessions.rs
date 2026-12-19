@@ -1,3 +1,26 @@
+// Purpose: Read Pi headers for listing and project model changes and message records into previews.
+// Invariants: Reject missing IDs and empty full conversations while retaining message order and source classifications.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/loading/pi_sessions.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-import-core/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/candidates.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/external.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_search_text.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/loading/pi_sessions.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/benchmarks.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
+// └── crates/jcode-tui/src/tui/session_picker/preview_load.rs
 use super::*;
 
 pub(in crate::tui::session_picker) fn load_pi_external_preview(

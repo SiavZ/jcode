@@ -9,7 +9,8 @@
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/policy/management.rs
 //! ├── crates/jcode-app-core/src/tool/policy/management_tests.rs
-//! └── crates/jcode-app-core/src/tool/policy/mod.rs
+//! ├── crates/jcode-app-core/src/tool/policy/mod.rs
+//! └── crates/jcode-app-core/src/tool/tests_part_02.rs
 use super::super::*;
 
 pub(crate) enum McpManagementAction {

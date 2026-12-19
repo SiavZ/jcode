@@ -1,3 +1,14 @@
+// Purpose: Translate Claude text, thinking and tool blocks into message content blocks.
+// Invariants: Preserve call IDs and error flags while skipping empty text and unknown block variants.
+// Outbound module/file tree:
+// crates/jcode-base/src/import/content_conversion.rs
+// ├── crates/jcode-base/src/message.rs
+// └── crates/jcode-import-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/import/content_conversion.rs
+// ├── crates/jcode-base/src/import.rs
+// ├── crates/jcode-base/src/import/claude.rs
+// └── crates/jcode-base/src/import_tests.rs
 use super::*;
 
 /// Convert Claude Code content blocks to jcode ContentBlocks

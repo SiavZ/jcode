@@ -1,3 +1,10 @@
+// Purpose: Exercise history, todo and subscription timing across threads and repeated request IDs.
+// Invariants: Isolate connections, bound pending entries and consume each paint milestone once.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/cloud_latency_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/cloud_latency.rs
+// └── external: serde_json [test]
 use super::*;
 
 fn subscribe(id: u64, target: Option<&str>) -> Request {

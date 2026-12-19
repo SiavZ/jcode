@@ -1,5 +1,63 @@
+// Purpose: Attach activity timestamps and OAuth totals to fresh or cached provider reports.
+// Invariants: Replace prior local details by source key without waiting for quota expiry.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider_activity.rs
+// ├── crates/jcode-base/src/provider_activity_oauth.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/reports.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/antigravity.rs
+// ├── crates/jcode-base/src/usage/api_keys.rs
+// ├── crates/jcode-base/src/usage/claude_code.rs
+// ├── crates/jcode-base/src/usage/reports.rs
+// ├── crates/jcode-base/src/usage/saved_accounts.rs
+// ├── crates/jcode-base/src/usage/tasks.rs
+// ├── crates/jcode-base/src/usage/tests/accounts.rs
+// └── crates/jcode-base/src/usage/tests/subscriptions.rs
 //! Local usage must not inherit the quota endpoint's polling/backoff TTL.
 use super::*;
+
+/// Stamp a report with last-used recency from the activity ledger: sets the
+/// sort key and appends human-readable activity details. OAuth totals
+/// are attached after fetching (including cached/error reports), so local usage
+/// never waits for the provider quota cache to expire.
+pub(super) fn attach_activity(report: &mut ProviderUsage, source_key: &str) {
+    let oauth_details = source_key
+        .strip_prefix("openai:oauth:")
+        .map(crate::provider_activity::openai_oauth_usage_summary)
+        .or_else(|| {
+            source_key
+                .strip_prefix("claude:oauth:")
+                .map(crate::provider_activity::anthropic_oauth_usage_summary)
+        });
+    if let Some(details) = oauth_details {
+        report.oauth_source_key = Some(source_key.to_owned());
+        // Replace rather than duplicate local values if a caller reattaches.
+        report
+            .extra_info
+            .retain(|(key, _)| !details.iter().any(|(local_key, _)| local_key == key));
+        report.extra_info.extend(details);
+    }
+    report.extra_info.retain(|(key, _)| key != "Last used");
+    if let Some(used) = crate::provider_activity::last_used_unix_secs(source_key) {
+        report.last_used_unix_secs = Some(used);
+        report.extra_info.push((
+            "Last used".to_string(),
+            crate::provider_activity::format_relative_age(used),
+        ));
+    }
+}
 
 pub(super) fn refresh_cached_oauth_activity(reports: &mut [ProviderUsage]) {
     for report in reports {

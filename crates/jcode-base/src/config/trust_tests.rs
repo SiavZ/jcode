@@ -1,3 +1,14 @@
+// Purpose: Exercise trust memoization across file replacement, removal, invalid bytes and environment changes.
+// Invariants: Catch same-length edits with unchanged timestamps and fail closed on unreadable configuration.
+// Outbound module/file tree:
+// crates/jcode-base/src/config/trust_tests.rs
+// ├── crates/jcode-base/src/config/config_file.rs
+// ├── crates/jcode-base/src/config/config_trust.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::Config;
 
 struct TrustEnv {

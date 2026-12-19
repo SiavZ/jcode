@@ -1,8 +1,17 @@
+// Purpose: Compare cold and cached layout rasterization at different terminal widths.
+// Invariants: Force a fresh raster at each target and compare decoded pixels under the same aspect profile.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/tests/layout_cache_cross_width_parity.rs
+// ├── crates/jcode-tui-mermaid/src/debug.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_debug.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// └── external: image [test]
 //! Cross-width parity probe for the mermaid layout-tier cache (commit
-//! 72bd457b, see `mermaid_cache_render.rs`: `LAYOUT_CACHE`,
-//! `layout_cache_get`, `render_mermaid_sized_internal`).
+//! 72bd457b, see `layout_cache.rs`: `LAYOUT_CACHE`,
+//! `layout_cache_get`, `render_mermaid_sized_internal` in `render_pipeline.rs`).
 //!
-//! Every prior parity check (`part_02.rs`
+//! Every prior parity check (`mermaid_tests/layout.rs`
 //! `layout_cache_hit_renders_byte_identical_png` and
 //! `tests/layout_cache_pixel_parity.rs`) compares a fresh render against a
 //! cached-layout render AT THE SAME width, i.e. `raster(L)` vs `raster(L)` of

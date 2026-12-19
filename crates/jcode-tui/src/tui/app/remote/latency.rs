@@ -1,3 +1,22 @@
+// Purpose: Time remote event application for cloud latency reporting.
+// Invariants: Return the exact redraw decision and record timing only for recognized event keys.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/latency.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── crates/jcode-tui/src/tui/cloud_latency.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/latency.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/ssh_sessions_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/submission.rs
+// └── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
 use super::{App, ServerEvent};
 use crate::tui::backend::RemoteEventState;
 

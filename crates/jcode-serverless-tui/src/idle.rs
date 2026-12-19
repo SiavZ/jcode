@@ -1,4 +1,14 @@
-// Purpose: Implement idle behavior for Jcode.
+// Purpose: Estimate a session idle duration from its worker clocks, reconnects and recent turns.
+// Invariants: Prefer an explicit idle clock and qualify inferred times when the gateway history was truncated.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/idle.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// └── crates/jcode-serverless/src/gateway.rs
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/idle.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// └── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 use super::{GatewayStatusSnapshot, fmt_uptime};
 
 pub(super) fn label(snap: &GatewayStatusSnapshot, tenant: &str, session: &str, now: u64) -> String {

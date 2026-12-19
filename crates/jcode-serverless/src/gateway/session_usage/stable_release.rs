@@ -1,3 +1,21 @@
+// Purpose: Refresh the latest published stable Jcode release tag in the background.
+// Invariants: Reject drafts and prereleases, expire stale observations and keep requests independent of tenants.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/session_usage/stable_release.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage.rs
+// ├── external: GitHub releases API [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: semver [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/session_usage/stable_release.rs
+// └── crates/jcode-serverless/src/gateway/session_usage.rs
 //! Purpose: Public release metadata only. Never send tenant credentials or session data.
 use serde::Deserialize;
 use std::{

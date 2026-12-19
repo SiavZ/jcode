@@ -6,10 +6,11 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
 // ├── external: anyhow [runtime]
 // ├── external: chrono [runtime]
@@ -18,9 +19,11 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_canonical_logging_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/payloads.rs
@@ -123,7 +126,7 @@ impl OpenAIProvider {
         let api_reasoning_effort = self.api_reasoning_effort(reasoning_effort.as_deref());
         let service_tier = self.effective_service_tier(model_id);
         let native_compaction_threshold =
-            self.native_compaction_threshold_for_context_window(self.context_window());
+            self.native_compaction_threshold_for_context_window(self.model_context_window());
         Self::build_response_request(
             model_id,
             system.to_string(),

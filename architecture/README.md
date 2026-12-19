@@ -55,6 +55,16 @@ Comments use the source language. Only leading comments, optional shebang/encodi
 //! └── crates/example/src/mutate.rs
 ```
 
+Above 100 distinct consumers, each inbound branch groups explicit filenames by directory.
+For example, `├── ./src/{a.rs, b.rs} ./{build.rs}` lists `src/a.rs`, `src/b.rs` and `build.rs`.
+Visit sorted repository paths, keeping directories in first-seen order and filenames sorted
+within each directory. Each branch repeats the directory when a group wraps. Split groups
+and filenames before decoding UTF-8 percent escapes (Python `urllib.parse.quote` with
+its default safe characters). A branch fits 120 characters of payload plus up to eight
+for line comments and tree markers. An individual group that cannot fit even one filename
+fails explicitly. The checker compares the complete generated tree, and every physical
+line still counts toward the 500-line limit.
+
 The renderer only renders supplied metadata. It never invents purpose text. Header validity proves consistency with reviewed records, not semantic completeness of the whole program.
 
 ## Extraction version 1

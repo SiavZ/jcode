@@ -1,3 +1,14 @@
+// Purpose: Verify explicit source selection, canonical alias handling and snapshot reuse across directory changes.
+// Invariants: An empty allowlist excludes disk instructions while retaining harness guidance and explicit empty session prompts.
+// Outbound module/file tree:
+// crates/jcode-base/src/instruction_sources_tests.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 use super::*;
 
 fn write(path: impl AsRef<Path>, text: &str) {

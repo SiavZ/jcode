@@ -1,3 +1,13 @@
+// Purpose: Run generated shortcut commands with temporary focus and launcher substitutes.
+// Invariants: Verify exact aliases, fallback directories and absence of duplicate launches after forwarding failures.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/linux_niri_shortcut_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-setup-hints/src/keymap/chord.rs
+// ├── crates/jcode-setup-hints/src/linux_niri.rs
+// ├── external: serde_json [test]
+// ├── external: shell [test]
+// └── external: tempfile [test]
 //! Execute the rendered KDL's shell payload with a hermetic PATH. No compositor,
 //! keyboard injector, or terminal can be reached, even on a Wayland desktop.
 use super::*;

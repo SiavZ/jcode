@@ -1,3 +1,30 @@
+// Purpose: Check offline task expansion, ANSI cells, recorded cost and historical rendering.
+// Invariants: Never modify live todo files or use current startup widgets when exporting a saved session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/replay_export_tests.rs
+// ├── crates/jcode-app-core/src/replay.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-base/src/todo/snapshot.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/followups.rs
+// ├── crates/jcode-tui/src/tui/app/replay/events.rs
+// ├── crates/jcode-tui/src/tui/app/replay_export.rs
+// ├── crates/jcode-tui/src/tui/app/replay_export/todos.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::replay::{TimelineEvent, TimelineEventKind};
 

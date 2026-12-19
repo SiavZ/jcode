@@ -6,7 +6,7 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-docs-data/src/lib.rs
-// └── none
+// └── crates/jcode-app-core/src/tool/jcode_docs.rs
 //! Version-matched documentation embedded independently of application code.
 //!
 //! Keep the corpus private and access it through a non-inlined function. Docs

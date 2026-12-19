@@ -17,7 +17,8 @@
 // └── external: unicode_width [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/scroll_copy_02/math_selection.rs
-// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
 fn create_math_copy_test_app() -> (App, ratatui::Terminal<ratatui::backend::TestBackend>) {
     let mut app = create_test_app();
     app.display_messages = vec![

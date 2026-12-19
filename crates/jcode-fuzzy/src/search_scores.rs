@@ -1,3 +1,15 @@
+// Purpose: Reuse prepared token scores and near-spelling decisions within one search.
+// Invariants: Share entry and byte limits across retained hits and misses. Continue scoring eligible words after saturation.
+// Outbound module/file tree:
+// crates/jcode-fuzzy/src/search_scores.rs
+// └── crates/jcode-fuzzy/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-fuzzy/src/search_scores.rs
+// ├── crates/jcode-fuzzy/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/scan.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
 //! Bounded, query-local memoization of fuzzy word scores. Repeated words in
 //! metadata, tool output, and different transcripts must not rerun the DP.
 //! Entries include misses, never outlive a search, and never cache file results.

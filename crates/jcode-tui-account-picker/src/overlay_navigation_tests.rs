@@ -1,3 +1,14 @@
+// Purpose: Exercise account and provider submenus through keyboard navigation and terminal rendering.
+// Invariants: Check same-label accounts under different providers and require explicit confirmation before removing the chosen account.
+// Outbound module/file tree:
+// crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
 use super::*;
 
 fn key(picker: &mut AccountPicker, code: KeyCode) -> OverlayAction {

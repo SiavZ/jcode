@@ -17,7 +17,10 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/credit_failover.rs
-// └── none
+// ├── crates/jcode-base/src/provider/completion.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/tests/billing_failover.rs
+// └── crates/jcode-base/src/provider/tests/billing_siblings.rs
 
 //! Out-of-credit (HTTP 402) failover between OpenAI-compatible profiles.
 //!

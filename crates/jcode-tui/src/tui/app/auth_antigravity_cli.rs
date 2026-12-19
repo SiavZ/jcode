@@ -1,3 +1,26 @@
+// Purpose: Drive agy login through child process pipes and report progress and exit status.
+// Invariants: Send pasted codes through stdin and keep private input separate from the transcript.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_antigravity_cli.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── external: agy [runtime]
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_antigravity_cli.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
+// └── crates/jcode-tui/src/tui/app/auth/login_input.rs
 // Purpose: Drive the official agy acp --login flow from the TUI.
 //! Drive the official `agy acp --login` flow from the TUI. Antigravity chat runs
 //! through `agy`, which owns its own sign-in, so jcode feeds it the pasted code.

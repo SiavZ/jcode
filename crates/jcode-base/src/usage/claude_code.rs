@@ -1,3 +1,22 @@
+// Purpose: Register a runtime probe and collect per-instance Claude Code quota reports.
+// Invariants: Deduplicate matching accounts and throttle recovery attempts for each instance.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/claude_code.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-config-types/src/claude_code.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/claude_code.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/saved_accounts.rs
+// └── crates/jcode-base/src/usage/tasks.rs
 //! Claude Code subscription usage per configured instance.
 //!
 //! The runtime crate registers an async probe (init-only `claude` child plus

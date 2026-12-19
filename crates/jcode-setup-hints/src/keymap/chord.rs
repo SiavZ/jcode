@@ -1,3 +1,33 @@
+// Purpose: Parse modifier aliases and punctuation and render canonical and platform key labels.
+// Invariants: Keep equivalent chords comparable independently of input order and preserve literal punctuation.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/keymap/chord.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/keymap/chord.rs
+// ├── crates/jcode-setup-hints/src/cli_launch_hints/shortcut.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts/tests.rs
+// ├── crates/jcode-setup-hints/src/keymap/external.rs
+// ├── crates/jcode-setup-hints/src/keymap/macos_hotkeys.rs
+// ├── crates/jcode-setup-hints/src/keymap/mod.rs
+// ├── crates/jcode-setup-hints/src/keymap/report.rs
+// ├── crates/jcode-setup-hints/src/keymap/source.rs
+// ├── crates/jcode-setup-hints/src/keymap/terminal.rs
+// ├── crates/jcode-setup-hints/src/launch_hotkeys.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-setup-hints/src/linux.rs
+// ├── crates/jcode-setup-hints/src/linux_env.rs
+// ├── crates/jcode-setup-hints/src/linux_env/desktop.rs
+// ├── crates/jcode-setup-hints/src/linux_env/tests.rs
+// ├── crates/jcode-setup-hints/src/linux_niri.rs
+// ├── crates/jcode-setup-hints/src/linux_niri/tests.rs
+// ├── crates/jcode-setup-hints/src/linux_niri_shortcut_tests.rs
+// ├── crates/jcode-setup-hints/src/macos_listener.rs
+// ├── crates/jcode-setup-hints/src/notices.rs
+// ├── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
+// ├── crates/jcode-setup-hints/src/windows_bindings.rs
+// └── crates/jcode-setup-hints/src/windows_hotkeys.rs
 //! A normalized, platform-independent representation of a key chord.
 //!
 //! Both jcode's own bindings and the bindings we discover on the machine

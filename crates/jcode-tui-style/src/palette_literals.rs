@@ -1,3 +1,8 @@
+// Purpose: Supply the collected TUI RGB literals to the light foreground contrast sweep.
+// Invariants: Keep the array a single Rust expression of byte triples for inclusion in the test.
+// Outbound module/file tree:
+// crates/jcode-tui-style/src/palette_literals.rs
+// └── none
 // Generated from the TUI sources: every distinct `rgb(...)` literal rendered by
 // the TUI crates. Regenerate when adding widgets with new shades; the coverage
 // test in `palette.rs` uses it to check that roles actually reach real colors.

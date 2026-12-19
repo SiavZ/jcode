@@ -1,3 +1,12 @@
+// Purpose: Expose pure image metadata helpers and optional terminal protocol output.
+// Invariants: Gate both the display module and its re-exports on the display feature.
+// Outbound module/file tree:
+// crates/jcode-terminal-image/src/lib.rs
+// ├── crates/jcode-terminal-image/src/display.rs
+// └── crates/jcode-terminal-image/src/metadata.rs
+// Inbound consuming file tree:
+// crates/jcode-terminal-image/src/lib.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Low-level terminal image primitives for jcode.
 //!
 //! This crate has no dependency on the rest of jcode; it provides:

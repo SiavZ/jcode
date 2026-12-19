@@ -1,3 +1,12 @@
+// Purpose: Exercise memory mutation, tagging, directed links, legacy migration, cascade scoring and graph persistence.
+// Invariants: Check depth and result limits, supersession state and graph structure after JSON round trips.
+// Outbound module/file tree:
+// crates/jcode-memory-types/src/graph/graph_tests.rs
+// ├── crates/jcode-memory-types/src/entry.rs
+// ├── crates/jcode-memory-types/src/graph.rs
+// ├── crates/jcode-memory-types/src/graph/nodes.rs
+// ├── crates/jcode-memory-types/src/store.rs
+// └── external: serde_json [test]
 use super::*;
 use crate::{MemoryCategory, MemoryEntry, MemoryStore};
 

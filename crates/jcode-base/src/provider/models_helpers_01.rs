@@ -8,7 +8,9 @@
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/models_helpers_01.rs
-// └── none
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/availability.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs
 
 /// Detect which provider a model belongs to
 pub fn provider_for_model_with_hint(

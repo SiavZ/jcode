@@ -1,3 +1,15 @@
+// Purpose: Translate live Copilot model capabilities into shared model metadata.
+// Invariants: Drop zero limits, preserve unknown capabilities and carry supported endpoint names through unchanged.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/copilot_metadata.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// └── external: jcode_provider_core [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/copilot_metadata.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// └── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
 use super::CopilotModelInfo;
 
 impl CopilotModelInfo {

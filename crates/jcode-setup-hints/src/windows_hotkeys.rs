@@ -1,3 +1,14 @@
+// Purpose: Map launch chords to Win32 keys, display labels and PowerShell listener commands.
+// Invariants: Retain native Copilot handling, reject unmodified or unmappable keys and quote script values.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/windows_hotkeys.rs
+// └── crates/jcode-setup-hints/src/keymap/chord.rs
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/windows_hotkeys.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-setup-hints/src/windows_bindings.rs
+// ├── crates/jcode-setup-hints/src/windows_listener.rs
+// └── crates/jcode-setup-hints/src/windows_setup.rs
 //! Config-driven global launch hotkeys on Windows.
 //!
 //! Windows registers normal global hotkeys through `RegisterHotKey`. Because

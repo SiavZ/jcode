@@ -1,3 +1,27 @@
+// Purpose: Select gzip, zstd or plain JSON for provider requests and estimate uplink speed from large streamed uploads.
+// Invariants: Compression requires an eligible endpoint and sufficient size. Expanded or unsafe-ratio payloads fall back to raw bytes and short bursts cannot dominate the estimate.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/request_compression.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-provider-core/src/request_compression_tests.rs
+// ├── external: anyhow [runtime]
+// ├── external: bytes [runtime]
+// ├── external: flate2 [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: zstd [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/request_compression.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/request_compression/allocation_tests.rs
+// ├── crates/jcode-provider-core/src/request_compression_tests.rs
+// ├── crates/jcode-provider-core/src/ws_deflate/stream.rs
+// ├── crates/jcode-provider-core/src/ws_deflate_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
 //! Adaptive request-body compression for LLM provider calls.
 //!
 //! Every turn re-sends the whole conversation, so request bodies routinely

@@ -1,3 +1,18 @@
+// Purpose: Expose the same path locks used by tracked file history to all editing tools.
+// Invariants: Acquire the common lock before reading a preimage and retain the guard through the mutation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/file_lock.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/file_lock.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/edit.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/patch.rs
+// └── crates/jcode-app-core/src/tool/write.rs
 //! Per-path locks for file-editing tools.
 //!
 //! `batch` runs subcalls concurrently, so two edits to the same file could

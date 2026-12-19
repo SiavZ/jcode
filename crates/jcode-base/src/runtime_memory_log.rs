@@ -1,3 +1,35 @@
+// Purpose: Define client and server memory samples, forward process events and derive memory diagnostics.
+// Invariants: Keep unavailable counters optional and bound derived differences and retained resident estimates.
+// Outbound module/file tree:
+// crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/runtime_memory_log/journal.rs
+// ├── crates/jcode-base/src/runtime_memory_log/sampling.rs
+// ├── crates/jcode-base/src/runtime_memory_log_tests.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-app-core/src/agent/compaction/image_recovery.rs
+// ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/incident.rs
+// ├── crates/jcode-base/src/embedding.rs
+// ├── crates/jcode-base/src/embedding_stub.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/runtime_memory_log/journal.rs
+// ├── crates/jcode-base/src/runtime_memory_log/sampling.rs
+// ├── crates/jcode-base/src/runtime_memory_log_tests.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/debug_profile/summary.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_memory.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_memory/totals.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// └── crates/jcode-tui/src/tui/app/window_fields.rs
 use anyhow::Result;
 use chrono::Utc;
 use serde::Serialize;
@@ -6,30 +38,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
-const DEFAULT_PROCESS_INTERVAL_SECS: u64 = 60;
-const MIN_PROCESS_INTERVAL_SECS: u64 = 15;
-const DEFAULT_ATTRIBUTION_INTERVAL_SECS: u64 = 15 * 60;
-const MIN_ATTRIBUTION_INTERVAL_SECS: u64 = 60;
-const DEFAULT_ATTRIBUTION_MIN_SPACING_SECS: u64 = 30;
-const MIN_ATTRIBUTION_MIN_SPACING_SECS: u64 = 5;
-const DEFAULT_EVENT_PROCESS_MIN_SPACING_SECS: u64 = 5;
-const MIN_EVENT_PROCESS_MIN_SPACING_SECS: u64 = 1;
-const DEFAULT_PSS_DELTA_THRESHOLD_MB: u64 = 16;
-const DEFAULT_ATTRIBUTION_JSON_DELTA_THRESHOLD_MB: u64 = 4;
-const MAX_SERVER_LOG_FILES: usize = 90;
-const SERVER_LOG_FILE_PREFIX: &str = "server-runtime-memory-";
-const SERVER_LOG_FILE_SUFFIX: &str = ".jsonl";
-const DEFAULT_CLIENT_PROCESS_INTERVAL_SECS: u64 = 5 * 60;
-const DEFAULT_CLIENT_ATTRIBUTION_INTERVAL_SECS: u64 = 15 * 60;
-const DEFAULT_CLIENT_ATTRIBUTION_MIN_SPACING_SECS: u64 = 30;
-const DEFAULT_CLIENT_EVENT_PROCESS_MIN_SPACING_SECS: u64 = 15;
-const DEFAULT_CLIENT_PSS_DELTA_THRESHOLD_MB: u64 = 8;
-const DEFAULT_CLIENT_ATTRIBUTION_JSON_DELTA_THRESHOLD_MB: u64 = 2;
-const MAX_CLIENT_LOG_FILES: usize = 90;
-const CLIENT_LOG_FILE_PREFIX: &str = "client-runtime-memory-";
-const CLIENT_LOG_FILE_SUFFIX: &str = ".jsonl";
-const MAX_PENDING_EVENTS: usize = 64;
-const MAX_PENDING_CATEGORIES: usize = 8;
+mod journal;
+mod sampling;
+pub use journal::*;
+pub use sampling::RuntimeMemoryLogController;
 
 static EVENT_SINK: OnceLock<Mutex<Option<mpsc::UnboundedSender<RuntimeMemoryLogEvent>>>> =
     OnceLock::new();
@@ -204,7 +216,27 @@ pub struct ServerRuntimeMemoryBackground {
 pub struct ServerRuntimeMemoryEmbeddings {
     pub model_available: bool,
     #[serde(flatten)]
-    pub stats: crate::embedding::EmbedderStats,
+    pub stats: EmbedderStats,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EmbedderStats {
+    pub loaded: bool,
+    pub model_artifact_bytes: u64,
+    pub tokenizer_artifact_bytes: u64,
+    pub total_artifact_bytes: u64,
+    pub load_count: u64,
+    pub unload_count: u64,
+    pub embed_calls: u64,
+    pub embed_failures: u64,
+    pub total_embed_ms: u64,
+    pub avg_embed_ms: Option<f64>,
+    pub idle_secs: Option<u64>,
+    pub loaded_secs: Option<u64>,
+    pub cache_hits: u64,
+    pub cache_size: usize,
+    pub cache_bytes_estimate: u64,
+    pub embedding_dim: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -288,312 +320,6 @@ impl RuntimeMemoryLogEvent {
     }
 }
 
-#[derive(Debug)]
-pub struct RuntimeMemoryLogController {
-    config: RuntimeMemoryLogConfig,
-    last_process_sample_at: Option<Instant>,
-    last_attribution_at: Option<Instant>,
-    last_attribution_pss_bytes: Option<u64>,
-    last_attribution_total_json_bytes: Option<u64>,
-    pending_events: Vec<RuntimeMemoryLogEvent>,
-    pending_attribution_heartbeat: bool,
-}
-
-impl RuntimeMemoryLogController {
-    pub fn new(config: RuntimeMemoryLogConfig) -> Self {
-        Self {
-            config,
-            last_process_sample_at: None,
-            last_attribution_at: None,
-            last_attribution_pss_bytes: None,
-            last_attribution_total_json_bytes: None,
-            pending_events: Vec::new(),
-            pending_attribution_heartbeat: false,
-        }
-    }
-
-    pub fn config(&self) -> &RuntimeMemoryLogConfig {
-        &self.config
-    }
-
-    pub fn process_heartbeat_due(&self, now: Instant) -> bool {
-        self.last_process_sample_at
-            .map(|last| now.duration_since(last) >= self.config.process_interval)
-            .unwrap_or(true)
-    }
-
-    pub fn attribution_heartbeat_due(&self, now: Instant) -> bool {
-        self.last_attribution_at
-            .map(|last| now.duration_since(last) >= self.config.attribution_interval)
-            .unwrap_or(true)
-    }
-
-    pub fn should_write_process_for_event(
-        &self,
-        now: Instant,
-        event: &RuntimeMemoryLogEvent,
-    ) -> bool {
-        event.force_attribution
-            || self
-                .last_process_sample_at
-                .map(|last| {
-                    now.saturating_duration_since(last) >= self.config.event_process_min_spacing
-                })
-                .unwrap_or(true)
-    }
-
-    pub fn record_process_sample(&mut self, now: Instant) {
-        self.last_process_sample_at = Some(now);
-    }
-
-    pub fn defer_event(&mut self, event: RuntimeMemoryLogEvent) {
-        if self.pending_events.len() >= MAX_PENDING_EVENTS {
-            let overflow = self.pending_events.len() + 1 - MAX_PENDING_EVENTS;
-            self.pending_events.drain(0..overflow);
-        }
-        self.pending_events.push(event);
-    }
-
-    pub fn can_write_attribution(&self, now: Instant) -> bool {
-        self.last_attribution_at
-            .map(|last| now.saturating_duration_since(last) >= self.config.attribution_min_spacing)
-            .unwrap_or(true)
-    }
-
-    pub fn mark_attribution_heartbeat_pending(&mut self) {
-        self.pending_attribution_heartbeat = true;
-    }
-
-    pub fn build_sampling_for_process(
-        &self,
-        event: Option<&RuntimeMemoryLogEvent>,
-    ) -> RuntimeMemoryLogSampling {
-        let mut pending_categories = pending_categories(&self.pending_events);
-        if let Some(event) = event
-            && !pending_categories
-                .iter()
-                .any(|value| value == &event.category)
-            && pending_categories.len() < MAX_PENDING_CATEGORIES
-        {
-            pending_categories.push(event.category.clone());
-        }
-        RuntimeMemoryLogSampling {
-            forced: event.map(|value| value.force_attribution).unwrap_or(false),
-            threshold_reasons: Vec::new(),
-            pending_event_count: self.pending_events.len(),
-            pending_categories,
-        }
-    }
-
-    pub fn build_sampling_for_attribution(
-        &self,
-        now: Instant,
-        process: &crate::process_memory::ProcessMemorySnapshot,
-        event: Option<&RuntimeMemoryLogEvent>,
-        heartbeat_reason: Option<&str>,
-    ) -> Option<RuntimeMemoryLogSampling> {
-        if !self.can_write_attribution(now) {
-            return None;
-        }
-
-        let mut threshold_reasons = Vec::new();
-        let mut forced = false;
-        if let Some(event) = event
-            && event.force_attribution
-        {
-            forced = true;
-            threshold_reasons.push(format!("event:{}", event.category));
-        }
-        if !self.pending_events.is_empty() {
-            threshold_reasons.push("pending_events".to_string());
-            if self
-                .pending_events
-                .iter()
-                .any(|value| value.force_attribution)
-            {
-                forced = true;
-            }
-        }
-        if self.pending_attribution_heartbeat || heartbeat_reason.is_some() {
-            threshold_reasons.push(
-                heartbeat_reason
-                    .unwrap_or("attribution_heartbeat")
-                    .to_string(),
-            );
-        }
-        if self.last_attribution_at.is_none() {
-            threshold_reasons.push("initial_attribution".to_string());
-        }
-        if let Some(pss_reason) = self.pss_delta_reason(process) {
-            threshold_reasons.push(pss_reason);
-        }
-
-        if threshold_reasons.is_empty() {
-            return None;
-        }
-
-        Some(RuntimeMemoryLogSampling {
-            forced,
-            threshold_reasons,
-            pending_event_count: self.pending_events.len(),
-            pending_categories: pending_categories(&self.pending_events),
-        })
-    }
-
-    pub fn finalize_attribution_sample(
-        &mut self,
-        now: Instant,
-        sample: &mut ServerRuntimeMemorySample,
-    ) {
-        let pss_bytes = sample.process.os.as_ref().and_then(|os| os.pss_bytes);
-        if let Some(sessions) = sample.sessions.as_ref() {
-            self.finalize_attribution_totals(
-                now,
-                pss_bytes,
-                Some(sessions.total_json_bytes),
-                &mut sample.sampling.threshold_reasons,
-            );
-            return;
-        }
-        self.finalize_attribution_totals(
-            now,
-            pss_bytes,
-            None,
-            &mut sample.sampling.threshold_reasons,
-        );
-    }
-
-    pub fn finalize_attribution_totals(
-        &mut self,
-        now: Instant,
-        pss_bytes: Option<u64>,
-        total_json_bytes: Option<u64>,
-        threshold_reasons: &mut Vec<String>,
-    ) {
-        if let Some(total_json_bytes) = total_json_bytes {
-            if let Some(last_total_json_bytes) = self.last_attribution_total_json_bytes {
-                let delta = total_json_bytes.abs_diff(last_total_json_bytes);
-                if delta >= self.config.attribution_json_delta_threshold_bytes {
-                    threshold_reasons.push(format!(
-                        "attributed_json_delta>= {} MB",
-                        bytes_to_mb_string(delta)
-                    ));
-                }
-            }
-            self.last_attribution_total_json_bytes = Some(total_json_bytes);
-        }
-        self.last_attribution_pss_bytes = pss_bytes;
-        self.last_attribution_at = Some(now);
-        self.pending_events.clear();
-        self.pending_attribution_heartbeat = false;
-    }
-
-    fn pss_delta_reason(
-        &self,
-        process: &crate::process_memory::ProcessMemorySnapshot,
-    ) -> Option<String> {
-        let current_pss = process.os.as_ref()?.pss_bytes?;
-        let last_pss = self.last_attribution_pss_bytes?;
-        let delta = current_pss.abs_diff(last_pss);
-        if delta >= self.config.pss_delta_threshold_bytes {
-            Some(format!("pss_delta>= {} MB", bytes_to_mb_string(delta)))
-        } else {
-            None
-        }
-    }
-}
-
-pub fn server_logging_enabled() -> bool {
-    match jcode_env::var("JCODE_RUNTIME_MEMORY_LOG") {
-        Ok(value) => !matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "0" | "false" | "no" | "off"
-        ),
-        Err(_) => true,
-    }
-}
-
-pub fn server_logging_config() -> RuntimeMemoryLogConfig {
-    let legacy_interval_secs = env_u64("JCODE_RUNTIME_MEMORY_LOG_INTERVAL_SECS");
-    let process_interval_secs = env_u64("JCODE_RUNTIME_MEMORY_LOG_PROCESS_INTERVAL_SECS")
-        .or(legacy_interval_secs)
-        .filter(|value| *value >= MIN_PROCESS_INTERVAL_SECS)
-        .unwrap_or(DEFAULT_PROCESS_INTERVAL_SECS);
-    let attribution_interval_secs = env_u64("JCODE_RUNTIME_MEMORY_LOG_ATTRIBUTION_INTERVAL_SECS")
-        .or_else(|| legacy_interval_secs.map(|value| value.saturating_mul(3)))
-        .filter(|value| *value >= MIN_ATTRIBUTION_INTERVAL_SECS)
-        .unwrap_or(DEFAULT_ATTRIBUTION_INTERVAL_SECS);
-    let attribution_min_spacing_secs =
-        env_u64("JCODE_RUNTIME_MEMORY_LOG_ATTRIBUTION_MIN_SPACING_SECS")
-            .filter(|value| *value >= MIN_ATTRIBUTION_MIN_SPACING_SECS)
-            .unwrap_or(DEFAULT_ATTRIBUTION_MIN_SPACING_SECS);
-    let event_process_min_spacing_secs =
-        env_u64("JCODE_RUNTIME_MEMORY_LOG_EVENT_PROCESS_MIN_SPACING_SECS")
-            .filter(|value| *value >= MIN_EVENT_PROCESS_MIN_SPACING_SECS)
-            .unwrap_or(DEFAULT_EVENT_PROCESS_MIN_SPACING_SECS);
-    let pss_delta_threshold_bytes = env_u64("JCODE_RUNTIME_MEMORY_LOG_PSS_DELTA_THRESHOLD_MB")
-        .unwrap_or(DEFAULT_PSS_DELTA_THRESHOLD_MB)
-        .saturating_mul(1024 * 1024);
-    let attribution_json_delta_threshold_bytes =
-        env_u64("JCODE_RUNTIME_MEMORY_LOG_ATTRIBUTION_JSON_DELTA_THRESHOLD_MB")
-            .unwrap_or(DEFAULT_ATTRIBUTION_JSON_DELTA_THRESHOLD_MB)
-            .saturating_mul(1024 * 1024);
-
-    RuntimeMemoryLogConfig {
-        process_interval: Duration::from_secs(process_interval_secs),
-        attribution_interval: Duration::from_secs(attribution_interval_secs),
-        attribution_min_spacing: Duration::from_secs(attribution_min_spacing_secs),
-        event_process_min_spacing: Duration::from_secs(event_process_min_spacing_secs),
-        pss_delta_threshold_bytes,
-        attribution_json_delta_threshold_bytes,
-    }
-}
-
-pub fn client_logging_enabled() -> bool {
-    match jcode_env::var("JCODE_CLIENT_RUNTIME_MEMORY_LOG") {
-        Ok(value) => !matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "0" | "false" | "no" | "off"
-        ),
-        Err(_) => server_logging_enabled(),
-    }
-}
-
-pub fn client_logging_config() -> RuntimeMemoryLogConfig {
-    let process_interval_secs = env_u64("JCODE_CLIENT_RUNTIME_MEMORY_LOG_PROCESS_INTERVAL_SECS")
-        .filter(|value| *value >= MIN_PROCESS_INTERVAL_SECS)
-        .unwrap_or(DEFAULT_CLIENT_PROCESS_INTERVAL_SECS);
-    let attribution_interval_secs =
-        env_u64("JCODE_CLIENT_RUNTIME_MEMORY_LOG_ATTRIBUTION_INTERVAL_SECS")
-            .filter(|value| *value >= MIN_ATTRIBUTION_INTERVAL_SECS)
-            .unwrap_or(DEFAULT_CLIENT_ATTRIBUTION_INTERVAL_SECS);
-    let attribution_min_spacing_secs =
-        env_u64("JCODE_CLIENT_RUNTIME_MEMORY_LOG_ATTRIBUTION_MIN_SPACING_SECS")
-            .filter(|value| *value >= MIN_ATTRIBUTION_MIN_SPACING_SECS)
-            .unwrap_or(DEFAULT_CLIENT_ATTRIBUTION_MIN_SPACING_SECS);
-    let event_process_min_spacing_secs =
-        env_u64("JCODE_CLIENT_RUNTIME_MEMORY_LOG_EVENT_PROCESS_MIN_SPACING_SECS")
-            .filter(|value| *value >= MIN_EVENT_PROCESS_MIN_SPACING_SECS)
-            .unwrap_or(DEFAULT_CLIENT_EVENT_PROCESS_MIN_SPACING_SECS);
-    let pss_delta_threshold_bytes =
-        env_u64("JCODE_CLIENT_RUNTIME_MEMORY_LOG_PSS_DELTA_THRESHOLD_MB")
-            .unwrap_or(DEFAULT_CLIENT_PSS_DELTA_THRESHOLD_MB)
-            .saturating_mul(1024 * 1024);
-    let attribution_json_delta_threshold_bytes =
-        env_u64("JCODE_CLIENT_RUNTIME_MEMORY_LOG_ATTRIBUTION_JSON_DELTA_THRESHOLD_MB")
-            .unwrap_or(DEFAULT_CLIENT_ATTRIBUTION_JSON_DELTA_THRESHOLD_MB)
-            .saturating_mul(1024 * 1024);
-
-    RuntimeMemoryLogConfig {
-        process_interval: Duration::from_secs(process_interval_secs),
-        attribution_interval: Duration::from_secs(attribution_interval_secs),
-        attribution_min_spacing: Duration::from_secs(attribution_min_spacing_secs),
-        event_process_min_spacing: Duration::from_secs(event_process_min_spacing_secs),
-        pss_delta_threshold_bytes,
-        attribution_json_delta_threshold_bytes,
-    }
-}
-
 pub fn install_event_sink(sender: mpsc::UnboundedSender<RuntimeMemoryLogEvent>) {
     if let Ok(mut guard) = event_sink().lock() {
         *guard = Some(sender);
@@ -606,84 +332,6 @@ pub fn emit_event(event: RuntimeMemoryLogEvent) {
     {
         let _ = sender.send(event);
     }
-}
-
-pub fn server_logs_dir() -> Result<PathBuf> {
-    Ok(crate::storage::logs_dir()?.join("memory"))
-}
-
-pub fn current_server_log_path() -> Result<PathBuf> {
-    server_log_path_for(Utc::now())
-}
-
-pub fn current_client_log_path() -> Result<PathBuf> {
-    client_log_path_for(Utc::now())
-}
-
-pub fn append_server_sample(sample: &ServerRuntimeMemorySample) -> Result<PathBuf> {
-    let path = current_server_log_path()?;
-    crate::storage::append_json_line_fast(&path, sample)?;
-    Ok(path)
-}
-
-pub fn append_client_sample(sample: &ClientRuntimeMemorySample) -> Result<PathBuf> {
-    let path = current_client_log_path()?;
-    crate::storage::append_json_line_fast(&path, sample)?;
-    Ok(path)
-}
-
-pub fn prune_old_server_logs() -> Result<usize> {
-    let dir = server_logs_dir()?;
-    if !dir.exists() {
-        return Ok(0);
-    }
-
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| is_server_log_file(path))
-        .collect();
-    files.sort();
-
-    if files.len() <= MAX_SERVER_LOG_FILES {
-        return Ok(0);
-    }
-
-    let remove_count = files.len() - MAX_SERVER_LOG_FILES;
-    let mut removed = 0;
-    for path in files.into_iter().take(remove_count) {
-        if std::fs::remove_file(&path).is_ok() {
-            removed += 1;
-        }
-    }
-    Ok(removed)
-}
-
-pub fn prune_old_client_logs() -> Result<usize> {
-    let dir = server_logs_dir()?;
-    if !dir.exists() {
-        return Ok(0);
-    }
-
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| is_client_log_file(path))
-        .collect();
-    files.sort();
-
-    if files.len() <= MAX_CLIENT_LOG_FILES {
-        return Ok(0);
-    }
-
-    let remove_count = files.len() - MAX_CLIENT_LOG_FILES;
-    let mut removed = 0;
-    for path in files.into_iter().take(remove_count) {
-        if std::fs::remove_file(&path).is_ok() {
-            removed += 1;
-        }
-    }
-    Ok(removed)
 }
 
 pub fn build_process_diagnostics(
@@ -751,26 +399,8 @@ pub fn thread_stack_estimate(
     Some(main_stack.saturating_add(aux_threads * AUX_THREAD_STACK_RESIDENT_ESTIMATE_BYTES))
 }
 
-fn env_u64(name: &str) -> Option<u64> {
-    jcode_env::var(name).ok()?.parse::<u64>().ok()
-}
-
 fn event_sink() -> &'static Mutex<Option<mpsc::UnboundedSender<RuntimeMemoryLogEvent>>> {
     EVENT_SINK.get_or_init(|| Mutex::new(None))
-}
-
-fn pending_categories(events: &[RuntimeMemoryLogEvent]) -> Vec<String> {
-    let mut categories = Vec::new();
-    for event in events {
-        if categories.iter().any(|value| value == &event.category) {
-            continue;
-        }
-        categories.push(event.category.clone());
-        if categories.len() >= MAX_PENDING_CATEGORIES {
-            break;
-        }
-    }
-    categories
 }
 
 fn delta_i64(left: Option<u64>, right: Option<u64>) -> Option<i64> {
@@ -778,44 +408,6 @@ fn delta_i64(left: Option<u64>, right: Option<u64>) -> Option<i64> {
     let right = right? as i128;
     let delta = left - right;
     Some(delta.clamp(i64::MIN as i128, i64::MAX as i128) as i64)
-}
-
-fn bytes_to_mb_string(bytes: u64) -> String {
-    format!("{:.1}", bytes as f64 / (1024.0 * 1024.0))
-}
-
-fn server_log_path_for(now: chrono::DateTime<Utc>) -> Result<PathBuf> {
-    let dir = server_logs_dir()?;
-    let date = now.format("%Y-%m-%d");
-    Ok(dir.join(format!(
-        "{SERVER_LOG_FILE_PREFIX}{date}{SERVER_LOG_FILE_SUFFIX}"
-    )))
-}
-
-fn client_log_path_for(now: chrono::DateTime<Utc>) -> Result<PathBuf> {
-    let dir = server_logs_dir()?;
-    let date = now.format("%Y-%m-%d");
-    Ok(dir.join(format!(
-        "{CLIENT_LOG_FILE_PREFIX}{date}{CLIENT_LOG_FILE_SUFFIX}"
-    )))
-}
-
-fn is_server_log_file(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|value| value.to_str())
-        .map(|name| {
-            name.starts_with(SERVER_LOG_FILE_PREFIX) && name.ends_with(SERVER_LOG_FILE_SUFFIX)
-        })
-        .unwrap_or(false)
-}
-
-fn is_client_log_file(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|value| value.to_str())
-        .map(|name| {
-            name.starts_with(CLIENT_LOG_FILE_PREFIX) && name.ends_with(CLIENT_LOG_FILE_SUFFIX)
-        })
-        .unwrap_or(false)
 }
 
 #[cfg(test)]

@@ -1,3 +1,8 @@
+// Purpose: Compare cached donut and orbit samplers with their original trigonometric loops.
+// Invariants: Time the same frame and buffer dimensions for each pair and retain observable sample output.
+// Outbound module/file tree:
+// crates/jcode-tui-anim/examples/bench_anim.rs
+// └── crates/jcode-tui-anim/src/lib.rs
 // Throughput benchmark: old "trig every iteration" samplers vs the new
 // precomputed-angle-table samplers. Run with:
 //   cargo run --profile selfdev --example bench_anim -p jcode-tui-anim

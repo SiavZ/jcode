@@ -1,3 +1,12 @@
+// Purpose: Handle help and version flags or launch the standalone bridge on the selected socket pair.
+// Invariants: Resolve flags before listening and bound Tokio workers and idle blocking threads.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/bin/bridge.rs
+// ├── crates/jcode-harness-api-server/src/allocator.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 //! Standalone harness API bridge daemon.
 //!
 //! Usage: jcode-harness-api-bridge [api_socket] [legacy_socket]

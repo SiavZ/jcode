@@ -1,3 +1,13 @@
+// Purpose: Encode summary and body text with an expansion flag and derive single-line previews for long notifications.
+// Invariants: Preserve existing encodings and full bodies when toggling and leave short single-line messages plain.
+// Outbound module/file tree:
+// crates/jcode-tui-messages/src/swarm_collapse.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui-messages/src/swarm_collapse.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/interrupt_delivery.rs
+// └── crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
 /// Collapsible swarm notification content.
 ///
 /// When a swarm message/report arrives with a sender-provided `tldr`, the TUI

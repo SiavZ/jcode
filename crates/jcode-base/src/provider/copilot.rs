@@ -7,8 +7,13 @@
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-base/src/auth/lifecycle/selection.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
-// └── crates/jcode-base/src/provider/jcode.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
+// ├── crates/jcode-base/src/provider/jcode.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// └── crates/jcode-tui/src/tui/app/auth_provider_settings.rs
 
 //! Copilot pure model-catalog data (compatibility shim).
 //!

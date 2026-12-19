@@ -1,3 +1,29 @@
+// Purpose: Synchronize saved API key bindings, invalidate cached status and apply runtime identity after login.
+// Invariants: Avoid overwriting OAuth or preseeded credentials and honor preserve-model requests when applying the runtime.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/lifecycle_activation.rs
+// ├── crates/jcode-base/src/auth/azure.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/lifecycle/identity.rs
+// ├── crates/jcode-base/src/auth/lifecycle/types.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/lifecycle_activation.rs
+// ├── crates/jcode-base/src/auth/copilot_enterprise_tests.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/activation_matrix.rs
+// └── crates/jcode-base/src/auth/lifecycle_tests/mod.rs
 use super::*;
 
 pub fn activate_auth_change(request: &AuthActivationRequest) -> AuthActivationResult {

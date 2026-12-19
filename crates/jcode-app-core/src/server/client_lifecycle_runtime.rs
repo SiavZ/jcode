@@ -112,12 +112,11 @@ impl Connection<'_> {
                                 .await;
                                 self.provisional_session = false;
                             }
-                            if !self.client_is_processing {
-                                if self.continue_on_disconnect
-                                    && let Ok(mut guard) = self.agent.try_lock()
-                                {
-                                    guard.set_stdin_request_tx(self.stdin_req_tx.clone());
-                                }
+                            if !self.client_is_processing
+                                && self.continue_on_disconnect
+                                && let Ok(mut guard) = self.agent.try_lock()
+                            {
+                                guard.set_stdin_request_tx(self.stdin_req_tx.clone());
                             }
                             let accepted = start_processing_message(
                                 ProcessingMessage {

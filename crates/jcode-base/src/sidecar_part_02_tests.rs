@@ -1,5 +1,70 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise provider forks and session overrides and verify Claude system blocks and credential mode.
+// Invariants: Use stub completions and ensure a later active provider switch cannot redirect an existing client.
+// Outbound module/file tree:
+// crates/jcode-base/src/sidecar_part_02_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/sidecar.rs
+// ├── crates/jcode-base/src/sidecar/client.rs
+// ├── crates/jcode-base/src/sidecar/response_helpers.rs
+// ├── crates/jcode-base/src/sidecar_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+use super::*;
+// ---- Provider-backed sidecar (works on ALL providers) -------------------
 
+/// Minimal provider stub that echoes a fixed reply for `complete`, so the
+/// default `complete_simple` path the sidecar uses can be exercised without
+/// network access. Stands in for any of the 8 real providers.
+struct StubProvider {
+    name: &'static str,
+    reply: String,
+}
+
+#[async_trait::async_trait]
+impl crate::provider::Provider for StubProvider {
+    async fn complete(
+        &self,
+        _messages: &[crate::message::Message],
+        _tools: &[crate::message::ToolDefinition],
+        _system: &str,
+        _resume_session_id: Option<&str>,
+    ) -> Result<crate::provider::EventStream> {
+        let reply = self.reply.clone();
+        let stream =
+            futures::stream::once(
+                async move { Ok(jcode_message_types::StreamEvent::TextDelta(reply)) },
+            );
+        Ok(Box::pin(stream))
+    }
+
+    fn name(&self) -> &str {
+        self.name
+    }
+
+    fn model(&self) -> String {
+        format!("{}-model", self.name)
+    }
+
+    fn fork(&self) -> std::sync::Arc<dyn crate::provider::Provider> {
+        std::sync::Arc::new(StubProvider {
+            name: self.name,
+            reply: self.reply.clone(),
+        })
+    }
+}
+
+/// Stub that records the model it was switched to.
+struct SwitchableProvider(std::sync::Mutex<String>);
 #[async_trait::async_trait]
 impl crate::provider::Provider for SwitchableProvider {
     async fn complete(

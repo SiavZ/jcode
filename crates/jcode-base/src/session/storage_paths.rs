@@ -1,3 +1,45 @@
+// Purpose: Derive canonical snapshot and adjacent journal paths and report vector persistence modes.
+// Invariants: Keep the snapshot stem when naming the journal and use zero for unavailable file lengths.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/session/journal.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
+// ├── crates/jcode-base/src/recent_session_index.rs
+// ├── crates/jcode-base/src/recent_session_index/fingerprint.rs
+// ├── crates/jcode-base/src/recent_session_index/resume_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/session/crash.rs
+// ├── crates/jcode-base/src/session/crash/batch_crash_tests/resume.rs
+// ├── crates/jcode-base/src/session/lookup.rs
+// ├── crates/jcode-base/src/session/metadata_tests.rs
+// ├── crates/jcode-base/src/session/persistence.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/prewarm.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/reload_handoff.rs
+// ├── crates/jcode-base/src/session/resume_cache.rs
+// ├── crates/jcode-base/src/session_tests/cases/images.rs
+// ├── crates/jcode-base/src/session_tests/cases/journal_compaction.rs
+// ├── crates/jcode-base/src/session_tests/cases/journal_metadata.rs
+// ├── crates/jcode-base/src/session_tests/cases/journal_recovery.rs
+// ├── crates/jcode-base/src/session_tests/cases/snapshots.rs
+// ├── crates/jcode-base/src/session_tests/cases_additional_tests.rs
+// ├── crates/jcode-base/src/session_tests/shared_compaction.rs
+// ├── crates/jcode-base/src/session_tests/tool_image_decay.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/candidates.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/native.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/native.rs
+// └── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 

@@ -1,4 +1,20 @@
+// Purpose: Drive callback levels, queue wakeups and startup races with synthetic PCM and WebSocket responses.
+// Invariants: Exercise cancellation before device access, late workers and bounded chunks across native feature gates.
+// Outbound module/file tree:
+// crates/jcode-voice/src/streaming_capture/tests.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/nari.rs
+// ├── crates/jcode-voice/src/pcm.rs
+// ├── crates/jcode-voice/src/resample.rs
+// ├── crates/jcode-voice/src/streaming_capture.rs
+// ├── crates/jcode-voice/src/streaming_capture/tests/fixtures.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: tokio [test]
+// └── external: tokio-tungstenite [test]
+mod fixtures;
 use super::*;
+use fixtures::*;
 
 #[tokio::test]
 async fn poisoned_event_queue_preserves_original_wakeup_and_finished_event() {
@@ -22,24 +38,6 @@ async fn poisoned_event_queue_preserves_original_wakeup_and_finished_event() {
         Events::lock(&events).queue.pop_front(),
         Some(NariEvent::Finished(Err(VoiceError::CaptureFailed)))
     ));
-}
-#[cfg(feature = "voice-capture")]
-fn level_chunker() -> Chunker {
-    let (tx, _rx) = nari_pcm_channel();
-    Chunker {
-        level: Arc::new(AtomicU32::new(0)),
-        resampler: Resampler::new(48000).unwrap(),
-        chunk: Vec::new(),
-        tx,
-        failed: false,
-        samples: 0,
-        first_callback: false,
-        first_voice: false,
-    }
-}
-#[cfg(feature = "voice-capture")]
-fn level(c: &Chunker) -> f32 {
-    f32::from_bits(c.level.load(Ordering::Relaxed))
 }
 #[cfg(feature = "voice-capture")]
 #[test]
@@ -156,37 +154,14 @@ fn bounded_chunks_downmix_and_fail_on_backpressure() {
 }
 #[test]
 fn stop_unparks_capture_thread_immediately() {
-    // A long park stands in for the capture loop. stop() must wake it
-    // rather than waiting out the timeout.
-    let stop = Arc::new(AtomicBool::new(false));
-    let s = stop.clone();
-    let worker = thread::spawn(move || {
-        while !s.load(Ordering::SeqCst) {
-            thread::park_timeout(Duration::from_secs(5));
-        }
-        Ok(())
-    });
-    let recording = PcmRecording {
-        level: Arc::new(AtomicU32::new(0)),
-        stop,
-        cancel: Arc::new(AtomicBool::new(false)),
-        worker: Some(worker),
-    };
+    let recording = parked_capture();
     let started = std::time::Instant::now();
     recording.finish().unwrap();
     assert!(started.elapsed() < Duration::from_secs(1));
 }
 #[tokio::test]
 async fn event_ready_wakes_on_push_and_keeps_early_permit() {
-    let events = Arc::new(Mutex::new(Events::default()));
-    let recording = NariRecording {
-        cancel: Arc::new(AtomicBool::new(false)),
-        stop: Arc::new(AtomicBool::new(false)),
-        level: Arc::new(std::sync::OnceLock::new()),
-        events: events.clone(),
-        worker: thread::spawn(|| {}),
-        mic_stop: Arc::new(Mutex::new(None)),
-    };
+    let (events, recording) = event_recording();
     // Pushed before anyone waits: the permit must not be lost.
     events.lock().unwrap().push(NariEvent::Started);
     tokio::time::timeout(Duration::from_millis(200), recording.event_ready())
@@ -251,35 +226,9 @@ fn stop_preserves_token_drop_cancels_without_joining() {
     });
     assert!(cancel.load(Ordering::SeqCst));
 }
-fn fake_capture(
-    cancel: Arc<AtomicBool>,
-    released: Arc<AtomicBool>,
-) -> (PcmRecording, tokio::sync::mpsc::Receiver<Vec<i16>>) {
-    let (tx, rx) = nari_pcm_channel();
-    let stop = Arc::new(AtomicBool::new(false));
-    let s = stop.clone();
-    let c = cancel.clone();
-    let worker = thread::spawn(move || {
-        while !s.load(Ordering::SeqCst) && !c.load(Ordering::SeqCst) {
-            thread::sleep(Duration::from_millis(1));
-        }
-        drop(tx);
-        released.store(true, Ordering::SeqCst);
-        Ok(())
-    });
-    (
-        PcmRecording {
-            level: Arc::new(AtomicU32::new(0)),
-            stop,
-            cancel,
-            worker: Some(worker),
-        },
-        rx,
-    )
-}
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn orchestration_opens_capture_during_handshake_then_releases_on_network_error() {
-    use futures::{SinkExt, StreamExt};
+    use futures::SinkExt;
     use tokio_tungstenite::tungstenite::Message;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
@@ -300,19 +249,13 @@ async fn orchestration_opens_capture_during_handshake_then_releases_on_network_e
             },
         )
     });
-    let (tcp, _) = listener.accept().await.unwrap();
-    let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
-    ws.next().await.unwrap().unwrap();
+    let mut ws = accept_configure(listener).await;
     // Speech during the handshake must be captured, so the microphone and
     // the recording handle are both live before session.configured.
     let recording = starting.await.unwrap().unwrap();
     assert!(opened.load(Ordering::SeqCst));
     assert!(!recording.is_finished());
-    ws.send(Message::Text(
-        serde_json::json!({"type":"session.configured"}).to_string(),
-    ))
-    .await
-    .unwrap();
+    configure(&mut ws).await;
     assert_eq!(recording.audio_level(), 0.375);
     ws.send(Message::Text(
         serde_json::json!({"type":"error","error":{"message":"never expose this"}}).to_string(),
@@ -339,7 +282,7 @@ async fn orchestration_opens_capture_during_handshake_then_releases_on_network_e
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn orchestration_setup_error_releases_capture_and_reports_provider_error() {
-    use futures::{SinkExt, StreamExt};
+    use futures::SinkExt;
     use tokio_tungstenite::tungstenite::Message;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
@@ -350,9 +293,7 @@ async fn orchestration_setup_error_releases_capture_and_reports_provider_error()
             Ok(fake_capture(c, r))
         })
     });
-    let (tcp, _) = listener.accept().await.unwrap();
-    let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
-    ws.next().await.unwrap().unwrap();
+    let mut ws = accept_configure(listener).await;
     ws.send(Message::Text(
         serde_json::json!({"type":"error","error":{"code":"INSUFFICIENT_CREDITS"}}).to_string(),
     ))
@@ -447,8 +388,6 @@ fn construction_returns_before_microphone_or_network_are_ready() {
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelled_slow_factory_finishes_cancelled_without_starting_stale_capture() {
-    use futures::{SinkExt, StreamExt};
-    use tokio_tungstenite::tungstenite::Message;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
     let cancel = Arc::new(AtomicBool::new(false));
@@ -466,14 +405,8 @@ async fn cancelled_slow_factory_finishes_cancelled_without_starting_stale_captur
             Err(VoiceError::Cancelled)
         })
     });
-    let (tcp, _) = listener.accept().await.unwrap();
-    let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
-    ws.next().await.unwrap().unwrap();
-    ws.send(Message::Text(
-        serde_json::json!({"type":"session.configured"}).to_string(),
-    ))
-    .await
-    .unwrap();
+    let mut ws = accept_configure(listener).await;
+    configure(&mut ws).await;
     tokio::time::timeout(Duration::from_secs(1), async {
         while !entered.load(Ordering::SeqCst) {
             tokio::time::sleep(Duration::from_millis(2)).await;
@@ -522,14 +455,8 @@ async fn unified_stop_finalizes_and_drop_after_finished_preserves_token() {
     let starting = tokio::task::spawn_blocking(move || {
         NariRecording::start_with(c, "test", &url, move |c| Ok(fake_capture(c, r)))
     });
-    let (tcp, _) = listener.accept().await.unwrap();
-    let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
-    ws.next().await.unwrap().unwrap();
-    ws.send(Message::Text(
-        serde_json::json!({"type":"session.configured"}).to_string(),
-    ))
-    .await
-    .unwrap();
+    let mut ws = accept_configure(listener).await;
+    configure(&mut ws).await;
     let recording = starting.await.unwrap().unwrap();
     recording.stop();
     let message = tokio::time::timeout(Duration::from_secs(1), ws.next())

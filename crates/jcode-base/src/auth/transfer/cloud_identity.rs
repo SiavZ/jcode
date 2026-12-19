@@ -1,4 +1,16 @@
-//! Purpose: Compare public account identities and expiry during credential handoff.
+// Purpose: Compare stored identity hints and resolve access expiry for cloud merge decisions.
+// Invariants: Reject conflicting shared hints and fall back to OpenAI token expiry only when stored expiry is absent.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/transfer/cloud_identity.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/transfer.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/transfer/cloud_identity.rs
+// ├── crates/jcode-base/src/auth/transfer.rs
+// └── crates/jcode-base/src/auth/transfer/cloud/import.rs
+//! Compare public account identities and expiry during credential handoff.
 use super::*;
 pub(super) fn identity_hints_match(
     provider: TransferProvider,

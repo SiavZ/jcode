@@ -1,3 +1,13 @@
+// Purpose: Model painted cell area and neighboring role contacts to measure hue concentration, chroma and separation.
+// Invariants: Weight contributions by observed counts and keep adjacency neutral for topologies without measured edges.
+// Outbound module/file tree:
+// crates/jcode-tui-style/src/harmony/graph.rs
+// ├── crates/jcode-tui-style/src/harmony/oklab.rs
+// └── crates/jcode-tui-style/src/palette.rs
+// Inbound consuming file tree:
+// crates/jcode-tui-style/src/harmony/graph.rs
+// ├── crates/jcode-tui-style/src/harmony.rs
+// └── crates/jcode-tui-style/src/harmony/measured.rs
 //! Adjacency- and area-aware palette structure, derived from real frames.
 //!
 //! # Why a graph
@@ -29,7 +39,7 @@
 //! would encode what someone thinks the UI looks like; measuring it encodes what
 //! it does look like.
 
-use crate::harmony::Oklab;
+use super::oklab::Oklab;
 use crate::palette::{ALL_ROLES, Palette, Role};
 
 /// One role's share of the rendered frame, in cells.

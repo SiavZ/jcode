@@ -1,3 +1,26 @@
+// Purpose: Share immutable content vectors and cache serialized length and metadata-keyed hashes.
+// Invariants: Detach on mutation, invalidate cached measurements even for unique owners and serialize only the legacy block array.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/shared_content.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/shared_content_bench_tests.rs
+// ├── external: chrono [test]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-message-types/src/shared_content.rs
+// ├── crates/jcode-compaction-core/src/recovery.rs
+// ├── crates/jcode-compaction-core/src/tests.rs
+// ├── crates/jcode-message-types/src/content_capacity.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/lib_tests.rs
+// ├── crates/jcode-message-types/src/message_hash_tests.rs
+// ├── crates/jcode-message-types/src/message_metadata_tests.rs
+// ├── crates/jcode-message-types/src/shared_content_bench_tests.rs
+// └── crates/jcode-session-types/src/lib.rs
 use crate::ContentBlock;
 use std::sync::{Arc, Mutex, OnceLock};
 

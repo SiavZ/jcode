@@ -1,4 +1,22 @@
+// Purpose: Describe the authentication method and selected account behind each login target.
+// Invariants: Keep subscription, API key and OAuth rows distinct and consult the selected compatible profile for its own method.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/status_detail.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/auth/status_lookup.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/status_detail.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// └── crates/jcode-base/src/auth/status_assessment.rs
 use super::*;
+use crate::provider_catalog::{LoginProviderAuthStateKey, LoginProviderDescriptor};
 
 impl AuthStatus {
     pub fn method_detail_for_provider(&self, provider: LoginProviderDescriptor) -> String {

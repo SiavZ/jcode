@@ -13,11 +13,17 @@
 // └── crates/jcode-usage-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/pricing.rs
-// ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
 // ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
+// ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/pricing/tests.rs
+// ├── crates/jcode-base/src/provider/request.rs
 // ├── crates/jcode-base/src/provider/route_builders.rs
-// └── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/startup/session_pool.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// └── crates/jcode-base/src/provider/tests/fork_identity.rs
 
 mod auth_memo;
 pub(crate) use auth_memo::{

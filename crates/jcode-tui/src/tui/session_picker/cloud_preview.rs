@@ -1,62 +1,46 @@
+// Purpose: Read a leased transcript from a scoped cache or bounded SSH projection and hydrate it in a temporary directory.
+// Invariants: Check target and returned identity, serve stale data during refresh and keep remote telemetry separate from local state.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/session_lease.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/projection_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/remote.py
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/timing.rs
+// ├── external: python3 [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: tempfile [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/cloud_git_stderr_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/projection_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/preview_load.rs
 //! Bounded, read-only cloud transcript reads. Never runs on the render thread.
 use super::*;
 
 mod cache;
+mod timing;
+#[cfg(test)]
+use timing::STAGE_TIMINGS;
+pub(super) use timing::StageTimer;
+use timing::stage_result;
 #[cfg(test)]
 #[path = "cloud_preview/projection_tests.rs"]
 mod projection_tests;
 
 type CloudSnapshot = (Session, Option<crate::session_telemetry::SessionTelemetry>);
-
-/// Static labels only: never attach hostnames, session IDs, paths or errors.
-pub(super) struct StageTimer {
-    stage: &'static str,
-    outcome: &'static str,
-    started: std::time::Instant,
-}
-
-impl StageTimer {
-    pub(super) fn new(stage: &'static str) -> Self {
-        Self {
-            stage,
-            outcome: "error",
-            started: std::time::Instant::now(),
-        }
-    }
-
-    pub(super) fn outcome(&mut self, outcome: &'static str) {
-        self.outcome = outcome;
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    static STAGE_TIMINGS: std::cell::RefCell<Vec<(&'static str, std::time::Duration)>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-impl Drop for StageTimer {
-    fn drop(&mut self) {
-        #[cfg(test)]
-        STAGE_TIMINGS.with_borrow_mut(|events| events.push((self.stage, self.started.elapsed())));
-        crate::logging::info(&format!(
-            "[CLOUD_TIMING] stage={} outcome={} duration_ms={}",
-            self.stage,
-            self.outcome,
-            self.started.elapsed().as_millis()
-        ));
-    }
-}
-
-fn stage_result<T, E>(operation: impl FnOnce() -> Result<T, E>, stage: &'static str) -> Option<T> {
-    let mut timer = StageTimer::new(stage);
-    match operation() {
-        Ok(value) => {
-            timer.outcome("success");
-            Some(value)
-        }
-        Err(_) => None,
-    }
-}
 
 pub(in crate::tui::session_picker) const REMOTE_PROJECTOR: &str =
     include_str!("cloud_preview/remote.py");
@@ -242,264 +226,4 @@ fn parse_transcript(bytes: &[u8]) -> Option<Session> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stage_result_times_the_operation_not_only_result_conversion() {
-        STAGE_TIMINGS.with_borrow_mut(Vec::clear);
-        let value = stage_result(
-            || {
-                std::thread::sleep(Duration::from_millis(10));
-                Ok::<_, ()>(42)
-            },
-            "test_operation",
-        );
-        assert_eq!(value, Some(42));
-        STAGE_TIMINGS.with_borrow(|events| {
-            assert!(
-                events
-                    .iter()
-                    .any(|(stage, elapsed)| *stage == "test_operation"
-                        && *elapsed >= Duration::from_millis(10))
-            );
-        });
-    }
-
-    fn wire(id: &str, title: &str) -> Vec<u8> {
-        let session = Session::create_with_id(id.into(), None, Some(title.into()));
-        let mut bytes = serde_json::to_vec(&session).unwrap();
-        bytes.extend_from_slice(b"\0\0");
-        bytes
-    }
-
-    fn make_stale(path: &std::path::Path) {
-        std::fs::File::options()
-            .write(true)
-            .open(path)
-            .unwrap()
-            .set_times(
-                std::fs::FileTimes::new()
-                    .set_modified(std::time::SystemTime::now() - Duration::from_secs(60)),
-            )
-            .unwrap();
-    }
-
-    #[test]
-    fn fresh_cloud_cache_never_waits_for_or_starts_network_io() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("cloud.preview");
-        cache::write(&path, &wire("cached", "Cloud copy")).unwrap();
-        let (session, _) = load_cached_or_fetch("cached", Some(path), || {
-            panic!("fresh cloud preview must be disk-only")
-        })
-        .unwrap();
-        assert_eq!(session.title.as_deref(), Some("Cloud copy"));
-    }
-
-    #[test]
-    fn stale_cloud_cache_is_immediate_and_single_flight_refreshes_in_background() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("cloud.preview");
-        let old = wire("cached", "Old cloud copy");
-        let new = wire("cached", "New cloud copy");
-        cache::write(&path, &old).unwrap();
-        make_stale(&path);
-        let (started_tx, started_rx) = std::sync::mpsc::channel();
-        let (release_tx, release_rx) = std::sync::mpsc::channel();
-        let (session, _) = load_cached_or_fetch("cached", Some(path.clone()), move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-            Some(new)
-        })
-        .unwrap();
-        assert_eq!(session.title.as_deref(), Some("Old cloud copy"));
-        started_rx.recv_timeout(Duration::from_secs(3)).unwrap();
-        let (session, _) = load_cached_or_fetch("cached", Some(path.clone()), || {
-            panic!("must not duplicate a pending refresh")
-        })
-        .unwrap();
-        assert_eq!(session.title.as_deref(), Some("Old cloud copy"));
-        release_tx.send(()).unwrap();
-        let started = std::time::Instant::now();
-        while !cache::fresh(&path) {
-            assert!(started.elapsed() < Duration::from_secs(3));
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let (session, _) = load_cached_or_fetch("cached", Some(path), || {
-            panic!("refreshed cloud preview must be disk-only")
-        })
-        .unwrap();
-        assert_eq!(session.title.as_deref(), Some("New cloud copy"));
-    }
-
-    #[test]
-    fn failed_cloud_refresh_preserves_last_good_transcript() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("cloud.preview");
-        let old = wire("cached", "Last good cloud copy");
-        cache::write(&path, &old).unwrap();
-        // Exercise refresh validation directly, including network and identity failures.
-        assert!(fetch_and_cache("cached", Some(&path), || None).is_none());
-        assert!(fetch_and_cache("cached", Some(&path), || Some(b"broken".to_vec())).is_none());
-        assert!(
-            fetch_and_cache("cached", Some(&path), || Some(wire(
-                "other",
-                "Wrong session"
-            )))
-            .is_none()
-        );
-        assert_eq!(cache::read(&path).unwrap(), old);
-    }
-
-    #[test]
-    fn corrupt_cloud_cache_is_repaired_and_cold_fetch_is_persisted() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("cloud.preview");
-        cache::write(&path, b"broken").unwrap();
-        let expected = wire("cached", "Repaired cloud copy");
-        let copy = expected.clone();
-        let (session, _) =
-            load_cached_or_fetch("cached", Some(path.clone()), move || Some(copy)).unwrap();
-        assert_eq!(session.title.as_deref(), Some("Repaired cloud copy"));
-        assert_eq!(cache::read(&path).unwrap(), expected);
-    }
-
-    /// Needs the local SSH identity and an explicitly selected real cloud session.
-    /// Run locally with --ignored --nocapture --test-threads=1, never on hosted CI.
-    #[test]
-    #[ignore = "requires explicit live cloud host/session and local SSH credentials"]
-    fn live_cloud_preview_benchmark() {
-        let id = jcode_env::var("JCODE_CLOUD_PREVIEW_BENCH_SESSION")
-            .expect("set JCODE_CLOUD_PREVIEW_BENCH_SESSION");
-        let host = jcode_env::var("JCODE_CLOUD_PREVIEW_BENCH_HOST")
-            .expect("set JCODE_CLOUD_PREVIEW_BENCH_HOST");
-        let template = load_sessions()
-            .expect("load picker rows")
-            .into_iter()
-            .find(|session| session.id == id)
-            .expect("cloud session row");
-        for iteration in 0..3 {
-            let started = std::time::Instant::now();
-            let (session, snapshot) = load(&id, &host).expect("load real cloud transcript");
-            let fetched = started.elapsed();
-            let render = std::time::Instant::now();
-            let (messages, hidden) = build_messages_preview_with_offset(&session);
-            let projected = render.elapsed();
-            let preview_count = messages.len();
-            let first_frame = std::time::Instant::now();
-            let mut picker = SessionPicker::new(vec![template.clone()]);
-            picker.apply_session_preview(&id, messages);
-            picker.preview_extras.insert(
-                id.clone(),
-                PreviewExtras {
-                    hidden_prompts: hidden,
-                    info_data: Some(preview_chrome::persisted_info_from_snapshot(
-                        &session, snapshot,
-                    )),
-                    loaded_at: Some(std::time::Instant::now()),
-                    ..Default::default()
-                },
-            );
-            let mut terminal =
-                ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
-            terminal
-                .draw(|frame| picker.render_preview(frame, Rect::new(0, 0, 120, 40)))
-                .unwrap();
-            let frame_elapsed = first_frame.elapsed();
-            let text: String = terminal
-                .backend()
-                .buffer()
-                .content
-                .iter()
-                .map(|cell| cell.symbol())
-                .collect();
-            assert!(
-                text.contains('☁'),
-                "cloud marker missing from cached preview"
-            );
-            assert!(!text.contains("Loading preview"));
-            eprintln!(
-                "cloud-preview-bench iteration={iteration} load_ms={:.2} messages_ms={:.2} frame_ms={:.2} total_ms={:.2} stored_messages={} preview_messages={} hidden_prompts={hidden}",
-                fetched.as_secs_f64() * 1000.0,
-                projected.as_secs_f64() * 1000.0,
-                frame_elapsed.as_secs_f64() * 1000.0,
-                started.elapsed().as_secs_f64() * 1000.0,
-                session.messages.len(),
-                preview_count,
-            );
-            assert!(preview_count > 0);
-        }
-    }
-
-    #[test]
-    fn cloud_preview_hydrates_only_its_remote_telemetry() {
-        let session = Session::create_with_id("remote_telemetry_preview".into(), None, None);
-        let mut bytes = serde_json::to_vec(&session).unwrap();
-        bytes.extend_from_slice(b"\0\0");
-        let telemetry = serde_json::json!({
-            "session_id": session.id,
-            "model": session.model,
-            "provider": session.provider_key,
-            "measured_at": chrono::Utc::now(),
-            "context_tokens": 12_345,
-            "context_limit": 100_000,
-            "compaction": null
-        });
-        bytes.extend_from_slice(&serde_json::to_vec(&telemetry).unwrap());
-        let (loaded, snapshot) = parse_preview(&bytes).unwrap();
-        let data = preview_chrome::persisted_info_from_snapshot(&loaded, snapshot);
-        assert_eq!(data.observed_context_tokens, Some(12_345));
-        assert_eq!(data.context_limit, Some(100_000));
-        assert!(data.historical_context);
-
-        let end = bytes.iter().rposition(|b| *b == 0).unwrap() + 1;
-        bytes.truncate(end);
-        bytes.extend_from_slice(b"malformed optional telemetry");
-        let (loaded, snapshot) = parse_preview(&bytes).unwrap();
-        assert!(snapshot.is_none());
-        let data = preview_chrome::persisted_info_from_snapshot(&loaded, snapshot);
-        assert!(data.observed_context_tokens.is_none());
-    }
-
-    #[test]
-    fn invalid_targets_are_rejected_before_remote_io() {
-        for (session, host) in [
-            ("", "host"),
-            ("../private", "host"),
-            ("session", ""),
-            ("session", "-oProxyCommand=bad"),
-        ] {
-            assert!(load(session, host).is_none());
-        }
-    }
-
-    #[test]
-    fn cloud_snapshot_is_loaded_without_persisting_locally() {
-        let session = Session::create_with_id("session_cloudpreview_123".into(), None, None);
-        let mut bytes = serde_json::to_vec(&session).unwrap();
-        bytes.push(0);
-        let mut meta = serde_json::to_value(&session).unwrap();
-        meta["title"] = serde_json::json!("Latest cloud title");
-        let entry = serde_json::json!({
-            "meta": meta,
-            "append_messages": [{
-                "id": "cloud-message", "role": "user",
-                "content": [{"type": "text", "text": "Latest cloud prompt"}]
-            }]
-        });
-        bytes.extend_from_slice(&serde_json::to_vec(&entry).unwrap());
-        bytes.push(b'\n');
-        let loaded = parse_transcript(&bytes).unwrap();
-        assert_eq!(loaded.id, session.id);
-        assert_eq!(loaded.title.as_deref(), Some("Latest cloud title"));
-        let preview = build_messages_preview(&loaded);
-        assert!(
-            preview
-                .iter()
-                .any(|message| message.content.contains("Latest cloud prompt"))
-        );
-        assert!(parse_transcript(b"invalid\0").is_none());
-        assert!(parse_transcript(b"{}").is_none());
-    }
-}
+mod tests;

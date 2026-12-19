@@ -13,7 +13,8 @@
 //! crates/jcode-base/src/config/config_migrations.rs
 //! ├── crates/jcode-base/src/config/config_file.rs
 //! ├── crates/jcode-base/src/config/config_preference_tests.rs
-//! └── crates/jcode-base/src/config/role_transaction_tests.rs
+//! ├── crates/jcode-base/src/config/role_transaction_tests.rs
+//! └── crates/jcode-base/src/config_tests/persistence.rs
 use super::{Config, transaction::RawConfigUpdate};
 use anyhow::{Context, Result};
 use toml_edit::{Document, Item, Value};

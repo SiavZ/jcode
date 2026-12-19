@@ -1,3 +1,15 @@
+// Purpose: Exercise hibernation duration overrides, Gemini reloads and default reasoning and swarm behavior.
+// Invariants: Accept zero idle seconds and prevent file-derived Gemini choices from persisting in the environment.
+// Outbound module/file tree:
+// crates/jcode-base/src/config_tests_additional_tests.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/config_file.rs
+// ├── crates/jcode-base/src/config/env_overrides.rs
+// ├── crates/jcode-base/src/config_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// └── crates/jcode-env/src/lib.rs
 use super::*;
 
 #[test]

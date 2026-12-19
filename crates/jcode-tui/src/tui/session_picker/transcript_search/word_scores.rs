@@ -1,3 +1,22 @@
+// Purpose: Expose the optimized fuzzy word cache to picker scoring and compare it with uncached token queries.
+// Invariants: Keep memoization equivalent for repeated words, Unicode, punctuation and absent terms.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// ├── crates/jcode-fuzzy/src/lib.rs
+// ├── crates/jcode-fuzzy/src/search_scores.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// ├── crates/jcode-tui/src/tui/session_picker/prompt_relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/paths.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/scan.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/token_cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/token_cache/tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search_tests.rs
 //! Keep the hot word-scoring loop in the already optimized fuzzy leaf crate.
 pub(super) use jcode_fuzzy::CachedWordScores as WordScores;
 

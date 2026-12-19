@@ -1,8 +1,18 @@
+// Purpose: Compare current search scores and match decisions against a frozen implementation using custom query profiles.
+// Invariants: Check score bits, snippets and terms with duplicate or empty terms and invalid bytes. Restrict CPU profiling to an ignored optimized Linux run.
+// Outbound module/file tree:
+// crates/jcode-session-types/tests/search_traversals.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-session-types/src/search.rs
+// ├── crates/jcode-session-types/tests/search_traversals/legacy.rs
+// ├── crates/jcode-sys/src/unix_io.rs
+// └── external: std [test]
 //! Exact legacy oracle plus an isolated single-allocator optimized Linux probe.
 use jcode_session_types::*;
 mod legacy {
     use super::*;
-    include!("search_traversal_legacy.inc");
+    include!("search_traversals/legacy.rs");
 }
 #[cfg(target_os = "linux")]
 use std::hint::black_box;

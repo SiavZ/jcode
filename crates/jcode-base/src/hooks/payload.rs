@@ -1,4 +1,11 @@
-//! Purpose: Build bounded Claude-compatible JSON observer payloads from captured session identity.
+// Purpose: Build common Claude event fields and a nested jcode object for stdin payloads.
+// Invariants: Omit missing working directories and mark truncation at a valid UTF-8 byte boundary.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/payload.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/hooks/payload.rs
+// └── crates/jcode-base/src/hooks.rs
 //! Claude-shaped JSON payloads for hooks that receive a document on stdin.
 //!
 //! Field names follow Claude Code (`hook_event_name`, `session_id`, `cwd`) so

@@ -1,3 +1,14 @@
+// Purpose: Format model names and full or shortened directory labels across compact session surfaces.
+// Invariants: Strip a redundant Claude prefix only when a name remains. Abbreviate HOME at path boundaries and preserve root.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_facts.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_names/families.rs
+// └── crates/jcode-tui/src/tui/app/helpers/model_names.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_facts.rs
+// ├── crates/jcode-tui/src/tui/info_widget_identity.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Centralized session "facts" formatting.
 //!
 //! Several surfaces (info widgets, the overscroll status line, and the compact

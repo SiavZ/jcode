@@ -1,3 +1,15 @@
+// Purpose: Compare copy-on-write export to eager redaction for every content variant and nested JSON.
+// Invariants: Retain shared safe payloads and isolate subsequent changes on either side of the export.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/export_sharing.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session_redaction.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

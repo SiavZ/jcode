@@ -1,3 +1,15 @@
+# Purpose: Dispatch a Linux snapshot of the opted-in master commit through GitHub CLI.
+# Invariants: Recheck the local branch and commit after confirming the remote tip and pass notes as a single argument.
+# Outbound module/file tree:
+# crates/jcode-build-support/src/linux_prerelease.sh
+# ├── .github/workflows/selfdev-snapshot.yml
+# ├── external: gh [runtime]
+# ├── external: git [runtime]
+# ├── external: python3 [runtime]
+# └── scripts/monitor_selfdev_release.py
+# Inbound consuming file tree:
+# crates/jcode-build-support/src/linux_prerelease.sh
+# └── crates/jcode-build-support/src/linux_prerelease.rs
 # Publish the pushed commit, never the developer's checkout or local binary.
 set -eu
 sha=$1

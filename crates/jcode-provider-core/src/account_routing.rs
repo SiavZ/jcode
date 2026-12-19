@@ -1,4 +1,13 @@
-//! Purpose: Credential-free account routing shared by local and serverless runtimes.
+// Purpose: Rank and rotate explicitly enrolled vault accounts using priority, health and stable caller order.
+// Invariants: Unsupported manifests and disabled pools yield no candidates. Cooldowns and known exhaustion exclude otherwise enrolled accounts.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/account_routing.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/account_routing.rs
+// └── crates/jcode-provider-core/src/lib.rs
+//! Credential-free account routing shared by local and serverless runtimes.
 //!
 //! Membership is an explicit input. Sorting must never enroll a manual account
 //! or infer consent to use a metered API credential from its provider name.

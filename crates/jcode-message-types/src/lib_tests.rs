@@ -1,4 +1,13 @@
-// Purpose: Preserve existing tests regression coverage outside the production module.
+// Purpose: Check suffix correction, dynamic reminder placement across tool rounds and provider cache projections.
+// Invariants: Preserve Unicode prefixes and cached history. Distinguish real text edits from volatile metadata changes.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/lib_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/shared_content.rs
+// ├── crates/jcode-message-types/src/stream.rs
+// └── external: chrono [test]
 use super::*;
 
 #[test]

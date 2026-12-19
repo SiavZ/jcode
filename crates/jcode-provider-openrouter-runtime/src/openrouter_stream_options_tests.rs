@@ -1,3 +1,19 @@
+// Purpose: Inspect compatible requests for usage reporting and stream option overrides.
+// Invariants: The default requests usage and explicit options retain precedence.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_stream_options_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/request_headers.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+use super::*;
+
 // Issue #533: direct OpenAI-compatible chat streams must request the terminal
 // usage chunk, and extra_body must be able to override generated options.
 

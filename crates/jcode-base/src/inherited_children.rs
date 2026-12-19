@@ -1,3 +1,16 @@
+// Purpose: Reap inherited processes and stop children registered for cleanup before daemon replacement.
+// Invariants: Limit the inherited reaper to its startup snapshot and recheck ownership before signaling registered children.
+// Outbound module/file tree:
+// crates/jcode-base/src/inherited_children.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// └── external: libc [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/inherited_children.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/mcp/client/stdio.rs
+// └── crates/jcode-provider-antigravity-runtime/src/transport.rs
 //! Reap child processes inherited across an `exec` reload.
 //!
 //! The daemon reloads itself with `exec`, which keeps the PID. Children the
@@ -291,13 +304,9 @@ mod reload_stop_tests {
             super::stop_registered_children_before_exec(std::time::Duration::from_millis(300));
         assert_eq!(stopped, 1);
         // Reaped: the PID is no longer our child, and its group is gone.
-        let mut status = 0;
-        assert_eq!(
-            unsafe { libc::waitpid(pid as i32, &mut status, libc::WNOHANG) },
-            -1
-        );
+        assert!(jcode_sys::waitpid_nohang(pid as i32).is_err());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-        while unsafe { libc::kill(-(pid as i32), 0) } == 0 {
+        while jcode_sys::kill_group(pid as i32, 0).is_ok() {
             assert!(
                 std::time::Instant::now() < deadline,
                 "process group survived"

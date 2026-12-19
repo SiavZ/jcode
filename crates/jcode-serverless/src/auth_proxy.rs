@@ -1,4 +1,34 @@
-// Purpose: Out-of-process auth proxy that verifies tenant grants and injects tenant credentials into upstream requests.
+// Purpose: Verify tenant grants and dispatch vault operations or forward requests with tenant credentials.
+// Invariants: Strip the incoming grant before forwarding and abort the listener when its owner drops.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/auth_proxy/grants.rs
+// ├── crates/jcode-serverless/src/auth_proxy/oauth.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence_tests.rs
+// ├── crates/jcode-serverless/src/auth_proxy/routing.rs
+// ├── crates/jcode-serverless/src/auth_proxy/vault.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: TCP upstream [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+// ├── crates/jcode-serverless/src/auth_proxy/routing.rs
+// ├── crates/jcode-serverless/src/bin/jcode-auth-proxy.rs
+// ├── crates/jcode-serverless/src/bin/jcode-serverless-gateway.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/exchange.rs
+// ├── crates/jcode-serverless/src/gateway/request.rs
+// ├── crates/jcode-serverless/src/gateway/startup.rs
+// ├── crates/jcode-serverless/src/gateway/tests.rs
+// ├── crates/jcode-serverless/src/gateway/tests/tenants.rs
+// ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
+// └── crates/jcode-serverless/src/lib.rs
 //! Out-of-process Auth Proxy for multi-tenant serverless Jcode.
 //!
 //! The shared runtime never holds raw user API keys or OAuth tokens. Instead,
@@ -9,174 +39,23 @@
 
 use crate::{SecretString, TenantId};
 use anyhow::{Context, Result, bail};
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::{Arc, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
+mod grants;
 mod oauth;
 mod persistence;
 #[cfg(test)]
 mod persistence_tests;
 mod routing;
-use routing::{VaultImport, VaultState};
-
+mod vault;
+pub use grants::TenantGrantSigner;
+pub use persistence::TenantSecretVault;
+use vault::{VaultImport, VaultState};
 pub const GRANT_HEADER: &str = "x-jcode-tenant-grant";
 pub const PROVIDER_HEADER: &str = "x-jcode-provider";
-
-fn now_unix_s() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
-fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
-}
-
-/// Signs and verifies short-lived grants bound to `(tenant_id, provider, exp)`.
-#[derive(Clone)]
-pub struct TenantGrantSigner {
-    signing_key: SecretString,
-}
-
-impl TenantGrantSigner {
-    pub fn new(signing_key: SecretString) -> Self {
-        Self { signing_key }
-    }
-
-    fn mac_hex(&self, payload: &str) -> String {
-        let mut hasher = Sha256::new();
-        hasher.update(self.signing_key.expose().as_bytes());
-        hasher.update(b":");
-        hasher.update(payload.as_bytes());
-        hex::encode(hasher.finalize())
-    }
-
-    pub fn issue(&self, tenant_id: &TenantId, provider: &str, ttl_s: u64) -> SecretString {
-        let exp = now_unix_s().saturating_add(ttl_s);
-        let payload = format!("{}:{}:{}", tenant_id.as_key(), provider, exp);
-        let sig = self.mac_hex(&payload);
-        SecretString::new(format!("{payload}.{sig}"))
-    }
-
-    /// Verify a grant token and return `(tenant_key, provider)`.
-    pub fn verify(&self, token: &str) -> Result<(String, String)> {
-        let Some((payload, sig)) = token.rsplit_once('.') else {
-            bail!("malformed tenant grant");
-        };
-        let expected = self.mac_hex(payload);
-        if !ct_eq(sig.as_bytes(), expected.as_bytes()) {
-            bail!("invalid tenant grant signature");
-        }
-        let mut parts = payload.splitn(3, ':');
-        let tenant = parts.next().context("missing tenant")?;
-        let provider = parts.next().context("missing provider")?;
-        let exp: u64 = parts
-            .next()
-            .context("missing expiry")?
-            .parse()
-            .context("invalid expiry")?;
-        if now_unix_s() > exp {
-            bail!("tenant grant expired");
-        }
-        Ok((tenant.to_string(), provider.to_string()))
-    }
-}
-
-type RefreshLocks = HashMap<(String, String), Arc<tokio::sync::Mutex<()>>>;
-
-/// Secret vault held exclusively inside the Auth Proxy process.
-#[derive(Default, Clone)]
-pub struct TenantSecretVault {
-    state: Arc<RwLock<VaultState>>,
-    refresh_locks: Arc<std::sync::Mutex<RefreshLocks>>,
-    persistence: Option<Arc<persistence::VaultFile>>,
-}
-
-impl TenantSecretVault {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn insert(&self, tenant_id: &TenantId, provider: &str, secret: SecretString) {
-        let mut map = self.state.write().unwrap_or_else(|e| e.into_inner());
-        let mut next = map.clone();
-        next.secrets.insert(
-            (tenant_id.as_key().to_string(), provider.to_string()),
-            secret,
-        );
-        // Only an atomic snapshot can authorize alternate identities. A legacy
-        // mutation must revoke policy rather than reuse stale slot metadata.
-        next.oauth
-            .remove(&(tenant_id.as_key().to_string(), provider.to_string()));
-        next.routing.remove(tenant_id.as_key());
-        let revision = next
-            .revisions
-            .entry(tenant_id.as_key().to_string())
-            .or_default();
-        *revision = revision.saturating_add(1);
-        if self.persist_state(&next).is_ok() {
-            *map = next;
-        } else {
-            eprintln!("auth proxy vault update could not be persisted");
-        }
-    }
-
-    pub fn get(&self, tenant_key: &str, provider: &str) -> Option<SecretString> {
-        if let Err(err) = self.flush_pending() {
-            eprintln!("auth proxy vault flush failed: {err}");
-            return None;
-        }
-        let map = self.state.read().unwrap_or_else(|e| e.into_inner());
-        if !self.persistence_ready() {
-            return None;
-        }
-        map.secrets
-            .get(&(tenant_key.to_string(), provider.to_string()))
-            .cloned()
-    }
-
-    pub fn providers_for(&self, tenant_key: &str) -> Vec<String> {
-        let map = self.state.read().unwrap_or_else(|e| e.into_inner());
-        let mut out: Vec<String> = map
-            .secrets
-            .keys()
-            .filter(|(t, _)| t == tenant_key)
-            .map(|(_, p)| p.clone())
-            .collect();
-        out.sort();
-        out
-    }
-
-    /// Non-secret summary of tenants and their stored provider names.
-    pub fn summary(&self) -> Vec<(String, Vec<String>)> {
-        let map = self.state.read().unwrap_or_else(|e| e.into_inner());
-        let mut grouped: std::collections::BTreeMap<String, Vec<String>> =
-            std::collections::BTreeMap::new();
-        for (t, p) in map.secrets.keys() {
-            grouped.entry(t.clone()).or_default().push(p.clone());
-        }
-        grouped
-            .into_iter()
-            .map(|(t, mut ps)| {
-                ps.sort();
-                (t, ps)
-            })
-            .collect()
-    }
-}
 
 /// Minimal HTTP/1.1 Auth Proxy server that injects per-tenant `Authorization`
 /// headers on the wire and forwards to `upstream_addr`.

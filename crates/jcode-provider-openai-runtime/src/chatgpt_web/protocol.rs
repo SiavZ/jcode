@@ -5,6 +5,7 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/markup.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── external: anyhow [runtime]
 // ├── external: serde_json [runtime]
 // ├── external: std [runtime]

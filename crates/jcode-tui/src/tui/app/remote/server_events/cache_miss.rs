@@ -1,3 +1,16 @@
+// Purpose: Merge authoritative cache miss reasons into the current call sample.
+// Invariants: Correct provisional causes in place without duplicating notices or resetting local counters.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/cache_miss.rs
+// ├── crates/jcode-tui/src/tui/app/accounting.rs
+// ├── crates/jcode-tui/src/tui/app/cache_misses.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/app/turn_fields.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/cache_miss.rs
+// ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
 use super::*;
 
 pub(super) fn handle_kv_cache_miss(

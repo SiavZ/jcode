@@ -1,3 +1,16 @@
+// Purpose: Exercise Unicode editing, waiting, cancellation, sensitive presentation and exact replacement targets.
+// Invariants: Keep the underlying list stationary during prompt interaction and exclude sensitive values from debug output.
+// Outbound module/file tree:
+// crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/profile.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_prompt.rs
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
 use super::*;
 
 fn picker() -> AccountPicker {

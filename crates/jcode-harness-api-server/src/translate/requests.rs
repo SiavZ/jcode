@@ -17,6 +17,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-harness-api-server/src/translate/requests.rs
+// ├── crates/jcode-harness-api-server/src/connection.rs
 // ├── crates/jcode-harness-api-server/src/translate.rs
 // ├── crates/jcode-harness-api-server/src/translate/creation_policy.rs
 // ├── crates/jcode-harness-api-server/src/translate_attachment_recovery_tests.rs

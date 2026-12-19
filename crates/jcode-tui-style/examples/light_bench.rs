@@ -1,3 +1,12 @@
+// Purpose: Print and compare flipped, hand-tuned, generated and locally optimized palette scores.
+// Invariants: Use the same white background and break overall score ties with the sum of criterion scores.
+// Outbound module/file tree:
+// crates/jcode-tui-style/examples/light_bench.rs
+// ├── crates/jcode-tui-style/src/harmony.rs
+// ├── crates/jcode-tui-style/src/harmony/generate.rs
+// ├── crates/jcode-tui-style/src/harmony/oklab.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// └── crates/jcode-tui-style/src/palette.rs
 //! Bench harness: score light-background palette candidates with the harmony
 //! analyzer. Run with:
 //!   cargo run -p jcode-tui-style --example light_bench

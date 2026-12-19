@@ -1,3 +1,24 @@
+// Purpose: Track fast and slow action use and choose a shortcut hint to display.
+// Invariants: Only suggest bound, unlearned actions within the hint cap and cooldown.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/shortcut_hints.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── external: serde [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/shortcut_hints.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/display.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/shortcuts.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
 //! Learned-keybinding nudges.
 //!
 //! jcode tracks, per action, how often the user reaches a result via its

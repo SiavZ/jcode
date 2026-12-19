@@ -5,6 +5,21 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tool-types/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep_helpers_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/read/pdf.rs
+// ├── crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/background/adopted_output_tests.rs
+// ├── crates/jcode-base/src/background/adoption.rs
+// ├── crates/jcode-base/src/background/claim_tests.rs
+// ├── crates/jcode-base/src/background/handoff_exit_tests.rs
+// ├── crates/jcode-base/src/background/live_output_tests.rs
+// ├── crates/jcode-base/src/background/tests.rs
+// ├── crates/jcode-base/src/background/tests/cancellation.rs
+// ├── crates/jcode-base/src/background/tests/recovery.rs
+// ├── crates/jcode-base/src/config/tools.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs
+// ├── crates/jcode-provider-core/src/native_tool.rs
 // └── crates/jcode-tool-core/src/lib.rs
 #![deny(unsafe_code)]
 #[derive(Debug, Clone)]

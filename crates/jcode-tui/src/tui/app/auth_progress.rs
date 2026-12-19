@@ -1,3 +1,30 @@
+// Purpose: Encode browser and device instructions, update exchange progress and finish the corresponding transcript card.
+// Invariants: Match the provider title when replacing a card and retain retry guidance on failure.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/ui.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+// ├── crates/jcode-tui/src/tui/app/auth/claude_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/grok_build.rs
+// ├── crates/jcode-tui/src/tui/app/auth/jcode_account.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/openai_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_antigravity_cli.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_fixtures.rs
+// ├── crates/jcode-tui/src/tui/app/tests/oauth_login_link_tests.rs
+// └── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
 use super::*;
 use crate::tui::ui::OAUTH_LOGIN_DETAILS_MARKER;
 

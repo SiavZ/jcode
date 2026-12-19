@@ -1,4 +1,16 @@
-//! Purpose: check journal cache eviction without losing pending prompts.
+// Purpose: Exercise session and byte limits during active prompt and backfill writes.
+// Invariants: Keep the target history and pending submissions recoverable across eviction.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_cache_tests.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// └── external: tempfile [test]
+//! check journal cache eviction without losing pending prompts.
 use super::*;
 
 #[test]

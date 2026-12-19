@@ -1,4 +1,17 @@
-//! Purpose: Verify shared MCP startup directories and session-local configuration isolation.
+// Purpose: Compare project-local managers with the shared startup configuration and directory.
+// Invariants: Identical stdio definitions in different bound directories cannot share a process.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/manager/scope_tests.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/pool/sessions.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 fn configuration(root: &std::path::Path, tag: &str) -> McpConfig {

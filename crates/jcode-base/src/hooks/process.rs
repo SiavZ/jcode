@@ -9,6 +9,7 @@
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/hooks/process.rs
 //! ├── crates/jcode-base/src/hooks.rs
+//! ├── crates/jcode-base/src/hooks/feedback.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks.rs
 //! └── crates/jcode-base/src/hooks/process_tests.rs
 use std::io;

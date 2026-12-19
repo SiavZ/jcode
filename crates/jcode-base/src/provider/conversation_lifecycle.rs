@@ -9,7 +9,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/conversation_lifecycle.rs
-// └── none
+// ├── crates/jcode-base/src/provider/mod.rs
+// └── crates/jcode-base/src/provider/provider_impl.rs
 
 //! Conversation lifecycle operations shared by all instantiated runtime slots.
 use super::*;

@@ -1,3 +1,16 @@
+// Purpose: Run one-shot sidecar completion through a MultiProvider with a pinned CLI instance.
+// Invariants: Send the request under the selected account and restore the temporary environment.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/sidecar.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Sidecar integration uses its own process because CLI routing reads environment overrides.
 #![cfg(unix)]
 #![allow(clippy::await_holding_lock)]

@@ -1,30 +1,46 @@
-//! Purpose: Select and initialize MCP transports, route channel notifications and own backend shutdown.
-//! Invariants: MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.
-//! Outbound module/file tree:
-//! crates/jcode-base/src/mcp/client.rs
-//! ├── crates/jcode-base/src/bus.rs
-//! ├── crates/jcode-base/src/logging.rs
-//! ├── crates/jcode-base/src/mcp/channel_project_tests.rs
-//! ├── crates/jcode-base/src/mcp/child_env.rs
-//! ├── crates/jcode-base/src/mcp/client/handle.rs
-//! ├── crates/jcode-base/src/mcp/client/stdio.rs
-//! ├── crates/jcode-base/src/mcp/client_pagination_tests.rs
-//! ├── crates/jcode-base/src/mcp/client_unit_tests.rs
-//! ├── crates/jcode-base/src/mcp/process_isolation_tests.rs
-//! ├── crates/jcode-base/src/mcp/protocol.rs
-//! ├── crates/jcode-base/src/mcp/remote.rs
-//! ├── external: anyhow [runtime]
-//! ├── external: jcode_build_meta [runtime]
-//! ├── external: jcode_sys [runtime]
-//! ├── external: libc [runtime]
-//! ├── external: serde_json [runtime]
-//! ├── external: std [runtime]
-//! └── external: tokio [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-base/src/mcp/client.rs
-//! ├── crates/jcode-base/src/mcp/client/handle.rs
-//! ├── crates/jcode-base/src/mcp/client/stdio.rs
-//! └── crates/jcode-base/src/mcp/process_isolation_tests.rs
+// Purpose: Select and initialize MCP transports, route channel notifications and own backend shutdown.
+// Invariants: MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/channel_project_tests.rs
+// ├── crates/jcode-base/src/mcp/child_env.rs
+// ├── crates/jcode-base/src/mcp/client/handle.rs
+// ├── crates/jcode-base/src/mcp/client/stdio.rs
+// ├── crates/jcode-base/src/mcp/client_pagination_tests.rs
+// ├── crates/jcode-base/src/mcp/client_unit_tests.rs
+// ├── crates/jcode-base/src/mcp/process_isolation_tests.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── crates/jcode-base/src/mcp/protocol/rpc.rs
+// ├── crates/jcode-base/src/mcp/remote.rs
+// ├── crates/jcode-base/src/mcp/remote/connection.rs
+// ├── external: anyhow [runtime]
+// ├── external: jcode_build_meta [runtime]
+// ├── external: jcode_sys [runtime]
+// ├── external: libc [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/channel_project_tests.rs
+// ├── crates/jcode-base/src/mcp/client/handle.rs
+// ├── crates/jcode-base/src/mcp/client/stdio.rs
+// ├── crates/jcode-base/src/mcp/client_pagination_tests.rs
+// ├── crates/jcode-base/src/mcp/client_unit_tests.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/manager/guidance.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/pool/sessions.rs
+// ├── crates/jcode-base/src/mcp/process_isolation_tests.rs
+// ├── crates/jcode-base/src/mcp/remote/transport_tests.rs
+// └── crates/jcode-base/src/mcp/remote_tests.rs
 
 mod handle;
 mod stdio;
@@ -168,20 +184,10 @@ fn handle_server_notification(
     }
 }
 
-/// Default reply timeout when a server config does not set `timeout_secs`.
-pub const DEFAULT_MCP_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+pub use super::protocol::{DEFAULT_MCP_REQUEST_TIMEOUT, request_timeout_for};
 
 /// A separate budget for the complete remote connection, including OAuth refresh.
 const REMOTE_MCP_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Resolve the per-request reply timeout for a server config.
-pub fn request_timeout_for(config: &McpServerConfig) -> std::time::Duration {
-    config
-        .timeout_secs
-        .filter(|secs| *secs > 0)
-        .map(std::time::Duration::from_secs)
-        .unwrap_or(DEFAULT_MCP_REQUEST_TIMEOUT)
-}
 
 /// MCP Client - owns the child process and provides shared handles.
 /// Only one McpClient exists per MCP server process, but many McpHandle

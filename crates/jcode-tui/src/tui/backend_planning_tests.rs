@@ -1,3 +1,14 @@
+// Purpose: Exercise matching replies, disconnects and absent attachments using dummy connections.
+// Invariants: Require matching IDs, retain unrelated events in FIFO order and send nothing without a session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend_planning_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/connection_state.rs
+// ├── crates/jcode-tui/src/tui/backend_planning.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Socket-level planning acknowledgements, unrelated FIFO replay and disconnect failure.
 //! Inbound: backend_planning tests. Outbound: RemoteConnection wire transport and protocol events.
 use super::*;

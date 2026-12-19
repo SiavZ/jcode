@@ -1,3 +1,11 @@
+// Purpose: Represent diagram occurrences, rendering profiles, request priorities and artifact outcomes.
+// Invariants: Separate occurrence identity from reusable render keys and retain legacy aspect normalization.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/mermaid_model.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui-mermaid/src/mermaid_model.rs
+// └── crates/jcode-tui-mermaid/src/lib.rs
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,7 +38,7 @@ pub struct DiagramBlock {
 /// Explicit render profile for the next Mermaid pipeline.
 ///
 /// This is intentionally independent from the legacy thread-local profile in
-/// `lib.rs`. New code should pass this through request objects instead of using
+/// `render_profile.rs`. New code should pass this through request objects instead of using
 /// ambient context.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct DiagramRenderProfile {

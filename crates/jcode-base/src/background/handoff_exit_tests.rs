@@ -1,4 +1,16 @@
-//! Purpose: Verify an adopted call records a failed exit only for native shells, including a missing exit code.
+// Purpose: Verify exit metadata when promoting native shells and other tool calls.
+// Invariants: A missing shell exit code cannot imply success and non-shell results keep their own semantics.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/handoff_exit_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/adoption.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

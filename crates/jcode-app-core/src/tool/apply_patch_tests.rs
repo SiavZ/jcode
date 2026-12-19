@@ -1,3 +1,16 @@
+// Purpose: Exercise patch envelopes, chunk search, moves, deletion guards and compact summaries.
+// Invariants: Use temporary targets and verify malformed directives leave earlier files and move sources intact.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/apply_patch_tests.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch/hunks.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch/report.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use std::io::Write;
 use tempfile::NamedTempFile;

@@ -1,4 +1,20 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Check reported token costs, repeated call acceptance and batch output limits.
+// Invariants: Require distinct requests to remain withheld and enforce the single-output ceiling even with large windows.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/tests_part_04.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_output.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 async fn test_context_guard_never_spends_more_than_it_reports() {

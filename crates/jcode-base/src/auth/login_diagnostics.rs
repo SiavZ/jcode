@@ -1,3 +1,17 @@
+// Purpose: Classify login errors and attach recovery instructions for the failing step.
+// Invariants: Use ordered message matching and retain the original failure when adding actionable guidance.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/login_diagnostics.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/login_diagnostics.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/profile_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuthFailureReason {
     BrowserOpenFailed,

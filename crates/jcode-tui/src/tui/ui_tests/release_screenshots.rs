@@ -1,6 +1,20 @@
-//! Purpose: Renders one real TUI frame per release "Visual & UI" bullet and dumps it as
-//! `client:cells` JSON for `scripts/compose_before_after.py --cells`.
-//! Run: scripts/render_release_screenshots.sh <out-dir>
+// Purpose: Render one real frame per release visual bullet and print its cells as JSON for the screenshot composer.
+// Invariants: Stay ignored by default, print rows to stdout instead of writing files and use fixed example accounts only.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs
+// ├── crates/jcode-auth-types/src/lib.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/usage/remote_accounts.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-todo-policy/src/followup/state.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// └── external: unicode-width [test]
+// Run: scripts/render_release_screenshots.sh <out-dir> (cells feed scripts/compose_before_after.py --cells)
 use super::*;
 use ratatui::style::{Color, Modifier};
 

@@ -5,6 +5,7 @@
 // ├── crates/jcode-alloc-counter/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_input.rs
@@ -13,6 +14,7 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_fresh_ws_wire_tests.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_full_replay_tests.rs
 

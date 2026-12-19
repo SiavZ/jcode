@@ -1,3 +1,16 @@
+// Purpose: Exercise runtime replies, registration failures and stale terminal messages during live turns.
+// Invariants: Control replies must settle their own request without replacing or ending active work.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/runtime_command_tests.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 use crate::tui::app::tests::create_test_app;
 use crate::tui::backend::RemoteConnection;

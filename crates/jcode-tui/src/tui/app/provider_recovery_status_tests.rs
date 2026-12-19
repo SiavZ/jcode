@@ -1,3 +1,16 @@
+// Purpose: Check relayed HTTP status classification and recovery holds in the remote error handler.
+// Invariants: Permanent errors and metadata digits must not be interpreted as overload responses.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/provider_recovery_status_tests.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 //! F3: relayed provider statuses must drive the real remote error handler.
 use super::is_provider_overload_error;
 use crate::protocol::ServerEvent;

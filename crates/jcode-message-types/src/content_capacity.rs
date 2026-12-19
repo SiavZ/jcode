@@ -1,3 +1,13 @@
+// Purpose: Estimate a lower bound for retained string and vector storage across message snapshots.
+// Invariants: Count each shared backing once per pass and track object entries separately from measured capacity.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/content_capacity.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/shared_content.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-message-types/src/content_capacity.rs
+// └── crates/jcode-message-types/src/lib.rs
 //! Diagnostic-only lower-bound accounting of retained transcript allocations.
 //!
 //! String and Vec capacities are their actual requested backing sizes, not

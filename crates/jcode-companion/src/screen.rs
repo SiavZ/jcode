@@ -1,3 +1,19 @@
+// Purpose: Publish bounded Niri window and output metadata to a watch channel.
+// Invariants: Bound IPC frames and snapshots, debounce bursts and stop when the receiver disconnects.
+// Outbound module/file tree:
+// crates/jcode-companion/src/screen.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: Niri [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-companion/src/screen.rs
+// ├── crates/jcode-companion/src/lib.rs
+// └── crates/jcode-tui/src/tui/screen_context.rs
 //! Explicitly opted-in, metadata-only local Niri observation.
 //! Wire schema: https://docs.rs/niri-ipc/latest/niri_ipc/enum.Request.html
 //! No screenshots, OCR, input monitoring, focus changes, or compositor actions.

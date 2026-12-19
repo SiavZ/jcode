@@ -1,3 +1,16 @@
+// Purpose: Exercise environment and file key parsing, sandbox paths, permissions and local SQLite lookups.
+// Invariants: Use temporary databases and reject missing, empty or malformed values without changing external permissions.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/cursor_tests.rs
+// ├── crates/jcode-base/src/auth/cursor.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [test]
+// ├── external: jcode_env [test]
+// ├── external: rusqlite [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use tempfile::TempDir;
 

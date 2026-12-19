@@ -1,3 +1,29 @@
+// Purpose: Authenticate and parse model listings and enrich Ollama context before updating caches.
+// Invariants: Native Muse requires its own profile and official base. Failed requests and invalid catalogs leave cached models intact.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/models_catalog_parse.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/ollama_context.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/profile_config.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/request_headers.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/background_refresh.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_auth_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/model_catalog.rs
+// └── crates/jcode-provider-openrouter-runtime/src/profile_refresh.rs
 //! Model catalog request authentication, fetching, and cache updates.
 
 use super::*;

@@ -1,3 +1,16 @@
+// Purpose: Parse release channels and cross-provider resend preferences with their accepted aliases.
+// Invariants: Unknown stored channels fall back to stable. Manual failover aliases remain distinct from countdown mode.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/update_policy.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/update_policy.rs
+// ├── crates/jcode-config-types/src/exhausted_usage_failover_tests.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-config-types/src/provider.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
 //! Update-channel and cross-provider failover preferences.
 
 use serde::{Deserialize, Serialize};

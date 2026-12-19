@@ -7,10 +7,12 @@
 // ├── crates/jcode-base/src/auth/oauth.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── external: chrono [test]
 // ├── external: serde_json [test]
 // ├── external: std [test]

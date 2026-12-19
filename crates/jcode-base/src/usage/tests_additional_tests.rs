@@ -1,3 +1,9 @@
+// Purpose: Check empty quota defaults, percentage formatting and humanized names.
+// Invariants: Keep initial usage unknown and percentages consistently formatted.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/tests_additional_tests.rs
+// ├── crates/jcode-base/src/usage/display.rs
+// └── crates/jcode-base/src/usage/model.rs
 use super::*;
 
 #[test]

@@ -7,7 +7,10 @@
 //! └── external: ratatui [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-tui-workspace/src/workspace_map_widget.rs
-//! └── crates/jcode-tui-workspace/src/lib.rs
+//! ├── crates/jcode-tui-workspace/src/lib.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_content.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_render.rs
+//! └── crates/jcode-tui/src/tui/mod.rs
 use crate::color_support::rgb;
 use crate::workspace_map::{VisibleWorkspaceRow, WorkspaceSessionVisualState};
 use ratatui::{

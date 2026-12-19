@@ -1,3 +1,17 @@
+// Purpose: Submit queued interrupts and request cancellation of all or selected client IDs.
+// Invariants: Derive the client ID from the wire request and preserve urgency, images and voice origin.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/soft_interrupts.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend/soft_interrupts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel.rs
+// ├── crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel/clear_ack.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05.rs
+// └── crates/jcode-tui/src/tui/backend.rs
 use super::*;
 
 /// Caller id attached to a TUI soft interrupt, derived from its request id.

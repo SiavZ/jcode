@@ -1,3 +1,11 @@
+// Purpose: Check legacy omission, extensible status values and local ownership recovery.
+// Invariants: Prefer the newest snapshot and existing API fields without deriving ownership from a fork.
+// Outbound module/file tree:
+// crates/jcode-harness-api/src/harness_api_tests/swarm_metadata.rs
+// ├── crates/jcode-harness-api/src/events/payloads.rs
+// ├── crates/jcode-harness-api/src/swarm_metadata.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use serde_json::json;
 

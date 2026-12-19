@@ -1,3 +1,19 @@
+// Purpose: Report untyped properties, unsupported provider constructs and lost tool meaning with schema paths.
+// Invariants: Validate a plain object root and traverse subschemas by keyword role without interpreting literal data as schema declarations.
+// Outbound module/file tree:
+// crates/jcode-schema-dialect/src/conformance.rs
+// ├── crates/jcode-schema-dialect/src/dialect.rs
+// ├── crates/jcode-schema-dialect/src/keyword.rs
+// ├── crates/jcode-schema-dialect/src/registry.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-schema-dialect/src/conformance.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/schema.rs
+// ├── crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs
+// ├── crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// └── crates/jcode-schema-dialect/src/tests.rs
 //! Checking that a normalized schema is actually safe to send.
 //!
 //! Normalization is only half the guarantee: it is easy to write a dialect that

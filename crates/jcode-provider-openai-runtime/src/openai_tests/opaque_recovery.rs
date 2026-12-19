@@ -6,8 +6,9 @@
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs

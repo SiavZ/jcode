@@ -1,3 +1,22 @@
+// Purpose: Resolve terminal preferences and produce escaped shell, AppleScript and direct launch commands.
+// Invariants: Honor explicit preferences and keep failed launches visible with their original exit status.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/macos_terminal.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: toml [runtime]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/macos_terminal.rs
+// ├── crates/jcode-setup-hints/src/commands.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-setup-hints/src/macos_install.rs
+// ├── crates/jcode-setup-hints/src/notices.rs
+// ├── crates/jcode-setup-hints/src/setup_hints_tests.rs
+// ├── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
+// └── crates/jcode-setup-hints/src/startup.rs
 use anyhow::Result;
 use jcode_storage as storage;
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,14 @@
+// Purpose: Convert daemon progress and completion Markdown into typed background task events.
+// Invariants: Match progress before completion, preserve indeterminate progress and ignore unrelated notifications.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/background_progress.rs
+// ├── crates/jcode-harness-api-server/src/background_progress_tests.rs
+// └── crates/jcode-harness-api/src/events.rs
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/background_progress.rs
+// ├── crates/jcode-harness-api-server/src/background_progress_tests.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// └── crates/jcode-harness-api-server/src/translate/events.rs
 //! Parsing background-task notifications into a typed progress event.
 //!
 //! The daemon's only channel for background work is a `notification` carrying

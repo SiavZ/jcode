@@ -1,3 +1,37 @@
+// Purpose: Store distinct composer snapshots and maintain attachment ownership across eviction.
+// Invariants: Trim image counts with their snapshots and reindex cleared drafts at the undo limit.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft_types.rs
+// └── crates/jcode-tui/src/tui/app/retry_policy.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/private_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/start.rs
+// ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/drops.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/history.rs
+// ├── crates/jcode-tui/src/tui/app/input/modal.rs
+// ├── crates/jcode-tui/src/tui/app/input/newline.rs
+// ├── crates/jcode-tui/src/tui/app/input/queue.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/rewind/drafts.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
 impl App {
     pub(super) fn remember_input_undo_state(&mut self) {
         self.ensure_input_image_markers();

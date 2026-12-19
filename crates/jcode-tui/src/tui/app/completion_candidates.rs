@@ -14,7 +14,9 @@
 //! ├── crates/jcode-tui/src/tui/app/completion_arguments_presentation.rs
 //! ├── crates/jcode-tui/src/tui/app/completion_arguments_session.rs
 //! ├── crates/jcode-tui/src/tui/app/completion_arguments_settings.rs
-//! └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+//! ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+//! ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+//! └── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
 
 use crate::protocol::command::native::native_command_entries;
 use crate::tui::app::{App, CommandCandidatesCache};

@@ -1,3 +1,11 @@
+// Purpose: Resolve active modifiers, key pulses and copy feedback at the supplied instant.
+// Invariants: Require active Alt for Shift and match badge letters without ASCII case sensitivity.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/copy_badge_state.rs
+// └── crates/jcode-tui/src/tui/app/runtime_types.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/copy_badge_state.rs
+// └── crates/jcode-tui/src/tui/app.rs
 use super::*;
 
 impl CopyBadgeUiState {

@@ -1,3 +1,18 @@
+// Purpose: Validate route fields and API methods in remote model snapshots.
+// Invariants: Reject controls, oversized fields and unsupported transports before accepting the catalog.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_catalog_validation.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/route_method.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_catalog_validation.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/catalog_tests.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive_tests.rs
 // Purpose: Validate remote model catalog text, API methods and snapshots before the picker uses them.
 use super::*;
 

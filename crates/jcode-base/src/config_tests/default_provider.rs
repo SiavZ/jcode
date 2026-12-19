@@ -1,3 +1,16 @@
+// Purpose: Simulate a manual provider change followed by an unrelated reasoning edit.
+// Invariants: Reorder the account pool on a route change only and preserve deliberate ordering across unrelated reloads.
+// Outbound module/file tree:
+// crates/jcode-base/src/config_tests/default_provider.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/config/config_file.rs
+// ├── crates/jcode-base/src/config_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Synchronization of externally edited provider preferences and account pools.
 
 use super::*;

@@ -1,3 +1,14 @@
+// Purpose: Compare synchronous wait time with thinking and editing time and format warning rows.
+// Invariants: Cap sample gaps, exclude idle time and require minimum observations before warning.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/sync_wait_ratio.rs
+// └── crates/jcode-tui/src/tui/app/runtime_types.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/sync_wait_ratio.rs
+// ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/render_state.rs
 // Purpose: Track the synchronous-wait to think/edit time ratio and surface a warning row.
 use std::time::{Duration, Instant};
 

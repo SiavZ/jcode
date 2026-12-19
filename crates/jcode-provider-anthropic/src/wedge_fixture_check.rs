@@ -1,3 +1,13 @@
+// Purpose: Validate result uniqueness and adjacency in a supplied wedged session fixture.
+// Invariants: Skip absent JCODE_WEDGE_FIXTURE and require every result to follow the assistant call with its ID.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/wedge_fixture_check.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/messages.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use jcode_message_types::Message;
 

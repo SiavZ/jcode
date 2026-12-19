@@ -1,3 +1,146 @@
+// Purpose: Define backend events, connection state, remote read outcomes and the replay event contract.
+// Invariants: Retain partially read frames across cancellations and abort the passive screen task when its feed drops.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-tui/src/tui/backend/connection_state.rs
+// ├── crates/jcode-tui/src/tui/backend/controls.rs
+// ├── crates/jcode-tui/src/tui/backend/conversation.rs
+// ├── crates/jcode-tui/src/tui/backend/debug_events.rs
+// ├── crates/jcode-tui/src/tui/backend/event_state.rs
+// ├── crates/jcode-tui/src/tui/backend/settings.rs
+// ├── crates/jcode-tui/src/tui/backend/soft_interrupts.rs
+// ├── crates/jcode-tui/src/tui/backend/ssh_sessions.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_accounts.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
+// ├── crates/jcode-tui/src/tui/backend/writer.rs
+// ├── crates/jcode-tui/src/tui/backend_accounts.rs
+// ├── crates/jcode-tui/src/tui/backend_auth.rs
+// ├── crates/jcode-tui/src/tui/backend_cloud.rs
+// ├── crates/jcode-tui/src/tui/backend_planning.rs
+// ├── crates/jcode-tui/src/tui/backend_poll_policy.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── crates/jcode-tui/src/tui/backend_screen.rs
+// ├── crates/jcode-tui/src/tui/backend_tests.rs
+// ├── crates/jcode-tui/src/tui/cloud_latency.rs
+// ├── crates/jcode-tui/src/tui/remote_diff.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend.rs
+// ├── ./crates/jcode-tui/src/tui/app/{agent_profiles.rs, auth_claude_cli_control.rs, auth_claude_cli_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{cloud_environment.rs, compaction_notice_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, input_helpers_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{prompt_history_switch.rs, provider_recovery_status_tests.rs, remote.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{remote_effort_tests.rs, remote_followups.rs, remote_stall_guard_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{remote_tests.rs, replay.rs, replay_export.rs, replay_export_tests.rs, replay_live.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{retained_contract_tests.rs, rewind.rs, run_shell_remote_execution.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tasks_dialog_stop.rs, tui_lifecycle.rs, usage_reset_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/agent_profiles/{sources.rs} ./crates/jcode-tui/src/tui/app/auth_account_commands/{ssh.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_remote/{poll.rs, tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_remote/tests/{imports.rs}
+// ├── ./crates/jcode-tui/src/tui/app/cloud_environment/{tests.rs} ./crates/jcode-tui/src/tui/app/idle_hibernation/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{terminal_control_sequence_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/jarvis_listen/{poll.rs} ./crates/jcode-tui/src/tui/app/remote/{debug.rs, dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{effort.rs, input_dispatch.rs, kv_cache_miss_tests.rs, latency.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{login_completion.rs, queue_recovery.rs, queued.rs, reconnect.rs, retry.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{server_event_handlers.rs, server_events.rs, server_events_event_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{ssh_sessions.rs, ssh_sessions_tests.rs, terminal.rs, tick.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{turn_identity_tests.rs, watchdog.rs, workspace.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/effort/{tests.rs} ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{split.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{ssh_slash_tests.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{accounts.rs, client_commands.rs, enter.rs, key_events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{model_commands.rs, planning_commands.rs, review_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{rewind.rs, session_commands.rs, tiers.rs, update.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{workflow_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/key_events/{overlays.rs, shortcuts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{attach.rs, connect.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{errors.rs, history.rs, progress.rs, runtime_command_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{session.rs, stream.rs, terminal.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{session.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/tick/{idle.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/turn_identity_tests/{rejections.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote_followups/{idle_send.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote_tests/{client_reload_safety.rs, history.rs, korean_input.rs, prepared_command.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote_tests/{recall_cancellation.rs, reload.rs, submission.rs, swarm_delivery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/replay/{events.rs, tests.rs} ./crates/jcode-tui/src/tui/app/run_shell/{execution.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tasks_dialog_stop/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{agent_profile_commands.rs, attachment_redirect.rs, cache_prompt_accounting.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{chatgpt_web_efforts.rs, clear_runtime_state.rs, credentials_changed_resend.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{daemon_poke.rs, final_response_followup.rs, held_retry_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{idle_soft_interrupt_cancel.rs, input_image_provenance.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{input_image_selection.rs, interleave_images_guard.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{issue_1685_bounded_auto_resume.rs, issue_497_copy_ctrl_c.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{issue_699_ctrl_d_delete.rs, issue_832_remote_ctrl_k.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{issue_998_model_status_overlay.rs, jump_to_bottom.rs, merge_command.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{native_citations.rs, plugin_commands.rs, prompt_history_peer_owner.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{queued_commands.rs, recent_history.rs, reload_recovery_replay.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_events_reload_04.rs, remote_events_reload_04_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_events_reload_04_helpers_01.rs, remote_events_reload_05.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes.rs, remote_failover_routes_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes_helpers_01.rs, remote_feedback_roles.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_header_hint_facts.rs, remote_model_picker_hotkeys.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_startup_input_04.rs, rewind_checkpoint.rs, service_tier_dedup.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{skill_startup.rs, smoothness_benchmark.rs, ssh_remote.rs, state_model_poke_03.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{swarm_plan_graph_inline.rs, swarm_plan_no_inline_graph.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{swarm_plan_reset_tests.rs, todo_card.rs, tool_duration.rs, usage_limit_resume.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{voice_input.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/agent_profile_commands/{profile_picker.rs, profile_sources.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/attachment_redirect/{redirect_recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/{cache_yield.rs, provider_usage.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{accounts_overlay_regressions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{accounts_persistent_workflow.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{remote_account_switch_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/{account_switch_retry.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel/{clear_ack.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/input_image_provenance/{image_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/input_text_selection/{remote_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/reasoning_region/{reasoning_anchors.rs, reasoning_integrity.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/{reload_delivery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{history_previews.rs, interrupted_followups.rs, part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{part_01_additional_tests.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{post_connect_recovery.rs, remote_live_status.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{remote_rewind.rs, token_usage_streaming.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{interrupt_delivery.rs, observe_tools.rs, part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{part_02.rs, tool_stream_rollback.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{compacted_windows.rs, history_panel_authority.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{invalid_tool_resumes.rs, overload_replay.rs, part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{part_02.rs, recovery_directives.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{restored_session_state.rs, tier_reports.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{credential_breaker.rs, external_turns.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{guardrail_reroute.rs, remote_debug_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{remote_retry_policy.rs, split_requests.rs, token_cost.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/{completion_gates.rs, ownership_followups.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_failover_routes/{fallback_offers.rs, route_confirmation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{catalog_activity.rs, detailed_catalog.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{pending_model_switch.rs, picker_catalog_updates.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{spawn_restoration.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{composer_editing.rs, part_02.rs, speed_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/rewind_recovery/{remote_reconciliation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/{panel_shortcuts.rs, typing_scroll.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/{draft_undo.rs, remote_prompt_keys.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/{edit_expansion.rs, panel_close.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_03/{reasoning_scroll.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/{panel_image_preview.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{command_navigation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{prompt_history_keys.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{out_of_credit_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_clear.rs, plan_events.rs, plan_margin.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_registry.rs, plan_replacement.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{todo_snapshots.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/voice_input/{voice_history.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs, account_responses.rs}
+// ├── ./crates/jcode-tui/src/tui/app/window_account/{remote.rs} ./crates/jcode-tui/src/tui/backend/{connection_state.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{controls.rs, conversation.rs, event_state.rs, settings.rs, soft_interrupts.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{ssh_sessions.rs, startup_accounts.rs, startup_accounts_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/tests/{controls.rs, frames.rs} ./crates/jcode-tui/src/tui/{backend_accounts.rs}
+// ├── ./crates/jcode-tui/src/tui/{backend_auth.rs, backend_cloud.rs, backend_planning.rs, backend_planning_tests.rs}
+// └── ./crates/jcode-tui/src/tui/{backend_poll_policy.rs, backend_protocol_io.rs, backend_screen.rs, backend_tests.rs, mod.rs}
 //! Backend abstraction for TUI runtime transports.
 //!
 //! This module provides a unified interface for message processing across
@@ -17,7 +160,11 @@ mod screen;
 mod settings;
 mod startup_accounts;
 mod startup_connection;
-pub use startup_accounts::StartupAccounts;
+
+pub use startup_accounts::{
+    StartupAccounts, set_startup_account_pins, set_startup_accounts, take_startup_accounts,
+};
+
 mod soft_interrupts;
 mod ssh_sessions;
 pub(crate) use soft_interrupts::soft_interrupt_client_id;
@@ -170,7 +317,7 @@ pub struct RemoteConnection {
     _dummy_peer: Option<Stream>,
     session_id: Option<String>,
     cloud_authority: Option<std::sync::Weak<std::sync::atomic::AtomicBool>>,
-    screen_feed: Option<screen::ScreenFeed>,
+    screen_feed: Option<ScreenFeed>,
     pub(crate) jarvis_tools_configured: bool,
     pub(crate) local_tools_request: Option<u64>,
     cloud_callbacks: Vec<tokio::task::AbortHandle>,
@@ -271,23 +418,24 @@ pub(crate) struct ReplayRemoteState {
     call_output_tokens_seen: u64,
 }
 
-static STARTUP_ACCOUNTS: std::sync::Mutex<Option<Arc<StartupAccounts>>> =
-    std::sync::Mutex::new(None);
-pub fn set_startup_accounts(selectors: Vec<String>, model: Option<String>) {
-    *STARTUP_ACCOUNTS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) =
-        (!selectors.is_empty()).then(|| Arc::new(StartupAccounts::new(selectors, model)));
+struct ScreenFeed {
+    session: String,
+    task: tokio::task::JoinHandle<()>,
+    latest: tokio::sync::watch::Receiver<Option<crate::protocol::ScreenSnapshot>>,
+    acknowledged: tokio::sync::watch::Sender<u64>,
 }
-pub fn set_startup_account_pins(pins: Vec<(String, String)>) {
-    set_startup_accounts(pins.into_iter().map(|(_, label)| label).collect(), None);
+impl Drop for ScreenFeed {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
-pub fn take_startup_accounts() -> Option<Arc<StartupAccounts>> {
-    STARTUP_ACCOUNTS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take()
+
+impl RemoteConnection {
+    pub(crate) fn stop_screen_context(&mut self) {
+        self.screen_feed = None;
+    }
 }
+
 pub(crate) fn take_subscribe_account_fields() -> (Vec<(String, String)>, bool) {
     (Vec::new(), true)
 }
@@ -296,1109 +444,10 @@ mod auth;
 #[path = "backend_cloud.rs"]
 mod cloud;
 
-impl RemoteConnection {
-    async fn verify_ssh_ready(&mut self, deadline: Duration) -> Result<()> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        tokio::time::timeout(deadline, async {
-            self.send_request(Request::Ping { id }).await?;
-            // Before Subscribe, only our Pong is valid. Bound the frame and
-            // preserve bytes buffered after its newline for the event reader.
-            let mut frame = Vec::new();
-            loop {
-                let available = self.reader.fill_buf().await?;
-                if available.is_empty() {
-                    anyhow::bail!("SSH transport closed before the remote daemon was ready");
-                }
-                let newline = available.iter().position(|byte| *byte == b'\n');
-                let count = newline.map_or(available.len(), |index| index + 1);
-                if frame.len() + count > 8192 {
-                    anyhow::bail!("SSH readiness reply exceeds 8192 bytes");
-                }
-                frame.extend_from_slice(&available[..count]);
-                self.reader.consume(count);
-                if newline.is_some() {
-                    break;
-                }
-            }
-            match serde_json::from_slice::<ServerEvent>(&frame)? {
-                ServerEvent::Pong {
-                    id: reply_id,
-                    native_ssh_protocol: Some(1),
-                    ..
-                } if reply_id == id => Ok(()),
-                _ => anyhow::bail!("invalid SSH daemon readiness reply"),
-            }
-        })
-        .await
-        .map_err(|_| anyhow::anyhow!("SSH daemon readiness timed out"))?
-    }
-
-    /// Connect to the server
-    pub async fn connect() -> Result<Self> {
-        Self::connect_with_session(None, None, false, None, false, None).await
-    }
-
-    /// Connect to the server and optionally resume a specific session.
-    ///
-    /// When `client_has_local_history` is true, the client already restored the
-    /// transcript locally and only needs lightweight session metadata from the server.
-    pub async fn connect_with_session(
-        resume_session: Option<&str>,
-        client_instance_id: Option<&str>,
-        client_has_local_history: bool,
-        history_base: Option<crate::protocol::HistoryBase>,
-        allow_session_takeover: bool,
-        remote_working_dir: Option<&str>,
-    ) -> Result<Self> {
-        Self::connect_with_session_and_profile(
-            resume_session,
-            client_instance_id,
-            client_has_local_history,
-            history_base,
-            allow_session_takeover,
-            remote_working_dir,
-            None,
-        )
-        .await
-    }
-
-    pub async fn connect_with_session_and_profile(
-        resume_session: Option<&str>,
-        client_instance_id: Option<&str>,
-        client_has_local_history: bool,
-        history_base: Option<crate::protocol::HistoryBase>,
-        allow_session_takeover: bool,
-        remote_working_dir: Option<&str>,
-        agent_profile_name: Option<&str>,
-    ) -> Result<Self> {
-        Self::connect_with_startup_profile(
-            resume_session,
-            client_instance_id,
-            client_has_local_history,
-            history_base,
-            allow_session_takeover,
-            remote_working_dir,
-            agent_profile_name,
-            None,
-        )
-        .await
-    }
-
-    /// Advisory disk snapshots must not delay Subscribe/History or block the
-    /// async runtime. The generation check in the importer gives live replies
-    /// and subsequent connections precedence over a late disk read.
-    fn spawn_usage_hydration(
-        hydrate: impl FnOnce() -> bool + Send + 'static,
-    ) -> tokio::task::JoinHandle<()> {
-        super::cloud_latency::spawn_usage_hydration(hydrate)
-    }
-
-    fn interrupt_request_log_fields(
-        &self,
-        request: &Request,
-        trigger: Option<&str>,
-    ) -> Option<String> {
-        let trigger = trigger.unwrap_or("unspecified");
-        let base = |kind: &str, id: u64| {
-            format!(
-                "kind={} id={} trigger={} session={:?} client_instance={:?}",
-                kind, id, trigger, self.session_id, self.client_instance_id
-            )
-        };
-
-        match request {
-            Request::Cancel { id } => Some(base("cancel", *id)),
-            Request::SoftInterrupt {
-                id,
-                content,
-                urgent,
-                ..
-            } => Some(format!(
-                "{} urgent={} content_bytes={} content_chars={}",
-                base("soft_interrupt", *id),
-                urgent,
-                content.len(),
-                content.chars().count()
-            )),
-            Request::CancelSoftInterrupts { id, .. } => Some(base("cancel_soft_interrupts", *id)),
-            Request::BackgroundTool { id } => Some(base("background_tool", *id)),
-            _ => None,
-        }
-    }
-
-    /// Queue bytes for the connection writer task, spawning it on first use.
-    /// Never waits on the socket, so the caller keeps draining server events.
-    /// The returned receiver resolves with the write result.
-    fn enqueue_outbound(
-        &self,
-        bytes: Vec<u8>,
-    ) -> Result<tokio::sync::oneshot::Receiver<std::result::Result<(), String>>> {
-        let mut slot = self.outbound.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.as_ref().is_none_or(|tx| tx.is_closed()) {
-            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<OutboundWrite>();
-            let writer = Arc::clone(&self.writer);
-            // Writes dropped with a dead writer task never flushed.
-            self.outbound_pending
-                .store(0, std::sync::atomic::Ordering::Release);
-            let pending = Arc::clone(&self.outbound_pending);
-            tokio::spawn(async move {
-                while let Some((bytes, done)) = rx.recv().await {
-                    let mut w = writer.lock().await;
-                    let result = w.write_all(&bytes).await;
-                    drop(w);
-                    pending.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-                    let failed = result.is_err();
-                    if done
-                        .send(result.map_err(|error| error.to_string()))
-                        .is_err()
-                    {
-                        crate::logging::debug("Remote write acknowledgement receiver closed");
-                    }
-                    if failed {
-                        crate::logging::warn("Remote writer task stopped after write error");
-                        break;
-                    }
-                }
-            });
-            *slot = Some(tx);
-        }
-        let sender = slot
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("remote connection writer unavailable"))?;
-        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
-        self.outbound_pending
-            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        sender.send((bytes, done_tx)).map_err(|_| {
-            self.outbound_pending
-                .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-            anyhow::anyhow!("remote connection writer closed")
-        })?;
-        Ok(done_rx)
-    }
-
-    async fn send_request(&self, request: Request) -> Result<()> {
-        self.send_request_with_interrupt_trigger(request, None)
-            .await
-    }
-
-    fn send_request_detached(&self, request: Request, label: &'static str) {
-        let writer = Arc::clone(&self.writer);
-        tokio::spawn(async move {
-            let json = match serde_json::to_string(&request) {
-                Ok(json) => json + "\n",
-                Err(error) => {
-                    crate::logging::warn(&format!(
-                        "Failed to serialize detached remote request {}: {}",
-                        label, error
-                    ));
-                    return;
-                }
-            };
-
-            let write_future = async {
-                let mut w = writer.lock().await;
-                w.write_all(json.as_bytes()).await
-            };
-
-            match tokio::time::timeout(DETACHED_REQUEST_TIMEOUT, write_future).await {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => {
-                    crate::logging::warn(&format!(
-                        "Detached remote request {} failed: {}",
-                        label, error
-                    ));
-                }
-                Err(_) => {
-                    crate::logging::warn(&format!(
-                        "Detached remote request {} timed out after {:?}",
-                        label, DETACHED_REQUEST_TIMEOUT
-                    ));
-                }
-            }
-        });
-    }
-
-    /// Send a message to the server
-    /// Send a message to the server and return the request ID
-    pub async fn send_message(&mut self, content: String) -> Result<u64> {
-        self.send_message_with_images_and_reminder(content, vec![], None)
-            .await
-    }
-
-    /// Execute a daemon-owned command without submitting a conversation turn.
-    pub async fn runtime_command(&mut self, command: &str, args: Vec<String>) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::RuntimeCommand {
-            id,
-            command: command.to_string(),
-            args,
-        })
-        .await?;
-        self.pending_runtime_commands.insert(id);
-        Ok(id)
-    }
-
-    /// Stop a spawned agent with the swarm tool's request. The reply is
-    /// settled like a runtime command so it never ends a turn.
-    pub async fn stop_swarm_member(&mut self, target_session: String) -> Result<u64> {
-        let session_id = self
-            .session_id()
-            .ok_or_else(|| anyhow::anyhow!("no session yet"))?
-            .to_string();
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::CommStop {
-            id,
-            session_id,
-            target_session,
-            force: None,
-        })
-        .await?;
-        self.pending_runtime_commands.insert(id);
-        Ok(id)
-    }
-
-    /// Deliver directly to a worker while the parent keeps processing.
-    pub async fn message_swarm_member(&mut self, target: String, message: String) -> Result<u64> {
-        let from_session = self
-            .session_id()
-            .ok_or_else(|| anyhow::anyhow!("no session yet"))?
-            .to_string();
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::CommMessage {
-            id,
-            from_session,
-            message,
-            to_session: Some(target),
-            channel: None,
-            delivery: Some(crate::protocol::CommDeliveryMode::Wake),
-            wake: None,
-            tldr: None,
-            to_swarm: None,
-            require_target: true,
-        })
-        .await?;
-        self.pending_runtime_commands.insert(id);
-        Ok(id)
-    }
-
-    /// Runtime failures share the Error wire variant with chat failures. Keep
-    /// request ownership so the client can render them without ending a turn.
-    pub fn finish_runtime_command(&mut self, id: u64) -> bool {
-        self.pending_runtime_commands.remove(&id)
-    }
-
-    /// Clear the server-side conversation and replace it with a fresh session.
-    pub async fn clear(&mut self) -> Result<u64> {
-        let had_cloud_authority = self.cloud_authority.is_some()
-            || self.jarvis_tools_configured
-            || self.local_tools_request.is_some();
-        self.revoke_cloud_authority();
-        if had_cloud_authority {
-            self.clear_local_tools().await?;
-        }
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::Clear { id }).await?;
-        Ok(id)
-    }
-
-    /// Send a message with images to the server and return the request ID
-    pub async fn send_message_with_images(
-        &mut self,
-        content: String,
-        images: Vec<(String, String)>,
-    ) -> Result<u64> {
-        self.send_message_with_images_and_reminder(content, images, None)
-            .await
-    }
-
-    pub async fn send_message_with_images_and_reminder(
-        &mut self,
-        content: String,
-        images: Vec<(String, String)>,
-        system_reminder: Option<String>,
-    ) -> Result<u64> {
-        self.send_message_with_images_reminder_and_skill(content, images, system_reminder, None)
-            .await
-    }
-
-    pub async fn send_message_with_images_reminder_and_skill(
-        &mut self,
-        content: String,
-        images: Vec<(String, String)>,
-        system_reminder: Option<String>,
-        active_skill: Option<String>,
-    ) -> Result<u64> {
-        self.send_message_with_origin(content, images, system_reminder, active_skill, false)
-            .await
-    }
-
-    pub(crate) async fn send_message_with_origin(
-        &mut self,
-        content: String,
-        images: Vec<(String, String)>,
-        system_reminder: Option<String>,
-        active_skill: Option<String>,
-        jarvis_voice: bool,
-    ) -> Result<u64> {
-        // Output token usage snapshots are cumulative within a single API call.
-        // Reset per-call watermark before sending the next user request.
-        self.reset_call_output_tokens_seen();
-
-        let id = self.next_request_id;
-        let request = Request::Message {
-            id,
-            jarvis_voice,
-            content,
-            images,
-            system_reminder,
-            active_skill,
-            no_reply: false,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Request server reload
-    pub async fn reload(&mut self) -> Result<()> {
-        let request = Request::Reload {
-            id: self.next_request_id,
-            force: true,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Ask the server to continue every live session that was interrupted and
-    /// would auto-resume on a reload. Returns the request id so the client can
-    /// correlate the `ResumeAllResult` event.
-    pub async fn resume_all_sessions(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::ResumeAllSessions { id }).await?;
-        Ok(id)
-    }
-
-    /// Refresh daemon usage after a client-side banked reset attempt.
-    pub async fn invalidate_openai_usage(&mut self, account_label: Option<String>) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::InvalidateOpenAiUsage { id, account_label })
-            .await?;
-        Ok(id)
-    }
-
-    /// Refresh daemon usage and Claude cooldowns after a session-limit reset attempt.
-    pub async fn invalidate_anthropic_usage(
-        &mut self,
-        account_label: Option<String>,
-    ) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::InvalidateAnthropicUsage { id, account_label })
-            .await?;
-        Ok(id)
-    }
-
-    /// Re-request the session history payload from the server.
-    ///
-    /// Used by the client-side history-recovery watchdog: if the bootstrap
-    /// `History` event never arrives after a (re)connect (e.g. it was dropped
-    /// during a reload handoff, or the server was momentarily busy), the client
-    /// would otherwise be stuck forever on "loading session…" with every prompt
-    /// gated behind `has_loaded_history()`. Sending a fresh `GetHistory` lets the
-    /// server resend the payload so the session can recover without a `/restart`.
-    pub async fn request_history(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::GetHistory { id }).await?;
-        Ok(id)
-    }
-
-    /// Fetch the attached session's current todo card from the daemon.
-    pub async fn request_todos(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::GetTodos { id }).await?;
-        Ok(id)
-    }
-
-    /// Ask the server what it supports. Its Pong carries the capability list.
-    pub async fn request_capabilities(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::Ping { id }).await?;
-        Ok(id)
-    }
-
-    /// Record the capability list from a Pong. Stream keepalive Pongs carry
-    /// none and must not clear what the server already advertised.
-    pub fn note_server_capabilities(&mut self, capabilities: &[String]) {
-        if capabilities
-            .iter()
-            .any(|capability| capability == crate::protocol::CLIENT_FOCUS_CAPABILITY)
-        {
-            self.server_accepts_focus = true;
-        }
-        self.server_accepts_compact_focus |= capabilities
-            .iter()
-            .any(|capability| capability == crate::protocol::COMPACT_FOCUS_CAPABILITY);
-        self.server_accepts_rewind |= capabilities
-            .iter()
-            .any(|capability| capability == "rewind_checkpoints");
-    }
-
-    pub fn supports_rewind_checkpoints(&self) -> bool {
-        self.server_accepts_rewind
-    }
-
-    /// Tell the server whether this window has focus, and whether an
-    /// unfocused window is out of sight, once per change, so it can batch
-    /// streamed text for sessions nobody is looking at. A no-op until the
-    /// server has advertised support.
-    pub async fn sync_focus(&mut self, focused: bool, hidden: bool) {
-        let hidden = hidden && !focused;
-        if !self.server_accepts_focus || self.reported_focus == Some((focused, hidden)) {
-            return;
-        }
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        if self
-            .send_request(Request::ClientFocus {
-                id,
-                focused,
-                hidden,
-            })
-            .await
-            .is_ok()
-        {
-            self.reported_focus = Some((focused, hidden));
-        }
-    }
-
-    /// Ask the server for the fully route-expanded model catalog.
-    ///
-    /// The bootstrap `History` payload deliberately ships model *names* only
-    /// (route expansion is expensive), and live bus catalog pushes are
-    /// downgraded to names-only above a size cap. Without this request a client
-    /// whose persisted catalog cache is missing or stale has nothing but
-    /// placeholder "remote-catalog" rows in `/model`.
-    pub async fn request_model_catalog(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::GetModelCatalog {
-            id,
-            subscribe_usage_updates: true,
-        })
-        .await?;
-        Ok(id)
-    }
-
-    /// Request account quotas from the daemon, never from the render thread.
-    /// The daemon shares in-flight fetches and applies provider retry backoff.
-    pub async fn poll_account_usage(&mut self) -> Result<()> {
-        self.poll_account_usage_for_focus(true, false).await
-    }
-
-    /// Periodic poll from the tick loop, paced by whether the window is focused.
-    pub async fn poll_account_usage_for_focus(
-        &mut self,
-        focused: bool,
-        recovery: bool,
-    ) -> Result<()> {
-        let now = Instant::now();
-        let interval = account_usage_poll_interval(focused || recovery);
-        if !account_usage_poll_due(self.last_account_usage_poll, now, interval) {
-            return Ok(());
-        }
-        self.request_account_usage_now(recovery).await
-    }
-
-    /// Immediately request account quotas from the daemon (e.g. after `/usage`).
-    pub async fn request_account_usage_now(&mut self, recovery: bool) -> Result<()> {
-        // Throttle failed sends too, so a slow connection cannot flood retries.
-        self.last_account_usage_poll = Some(Instant::now());
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::AccountUsage { id, recovery })
-            .await
-    }
-
-    /// Resume a specific session by ID
-    pub async fn resume_session(&mut self, session_id: &str) -> Result<u64> {
-        if self.session_id.as_deref() != Some(session_id) {
-            let had_cloud_authority = self.cloud_authority.is_some()
-                || self.jarvis_tools_configured
-                || self.local_tools_request.is_some();
-            self.revoke_cloud_authority();
-            if had_cloud_authority {
-                self.clear_local_tools().await?;
-            }
-        }
-        let id = self.next_request_id;
-        let request = Request::ResumeSession {
-            id,
-            session_id: session_id.to_string(),
-            client_instance_id: self.client_instance_id.clone(),
-            client_has_local_history: false,
-            allow_session_takeover: false,
-            client_name: None,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        // An explicit picker/workspace switch must accept the target's History
-        // even when a SessionId event (or reload-time local restore) associated
-        // this connection with the target before History arrived. Otherwise
-        // `has_loaded_history` still describes the source session and the TUI
-        // drops the target replay as a duplicate, leaving an orphan resume with
-        // an empty transcript despite its intact persisted messages (#753).
-        // History application replaces the display vector, so repeated payloads
-        // remain idempotent rather than appending duplicate messages.
-        self.has_loaded_history = false;
-        Ok(id)
-    }
-
-    /// Request a wider compacted-history window for the active session.
-    pub async fn get_compacted_history(
-        &mut self,
-        visible_messages: usize,
-        recent_history: bool,
-    ) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::GetCompactedHistory {
-            id,
-            visible_messages,
-            recent_history,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    pub async fn list_rewind_checkpoints(&mut self) -> Result<u64> {
-        anyhow::ensure!(
-            self.server_accepts_rewind,
-            "Server does not support checkpoint rewind"
-        );
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::ListRewindCheckpoints { id })
-            .await?;
-        Ok(id)
-    }
-
-    pub async fn rewind_checkpoint(
-        &mut self,
-        checkpoint_id: String,
-        mode: crate::protocol::RewindMode,
-    ) -> Result<u64> {
-        anyhow::ensure!(
-            self.server_accepts_rewind,
-            "Server does not support checkpoint rewind"
-        );
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::RewindCheckpoint {
-            id,
-            checkpoint_id,
-            mode,
-        })
-        .await?;
-        // Conversation restores redeliver History before their completion.
-        if mode.restores_conversation() {
-            self.has_loaded_history = false;
-        }
-        Ok(id)
-    }
-
-    /// Ask the server to truncate the active session to a 1-based message index.
-    pub async fn rewind(&mut self, message_index: usize) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::Rewind { id, message_index };
-        self.next_request_id += 1;
-
-        // The server responds by sending a fresh History payload for the same
-        // session. Allow that payload to replace the current display state even
-        // though this connection has already completed its initial bootstrap.
-        self.has_loaded_history = false;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Ask the server to undo the most recent rewind for the active session.
-    pub async fn rewind_undo(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-
-        // The server responds by sending a fresh History payload for the same
-        // session. Allow that payload to replace the current display state.
-        self.has_loaded_history = false;
-        self.send_request(Request::RewindUndo { id }).await?;
-        Ok(id)
-    }
-
-    /// Cycle the active model on the server
-    pub async fn cycle_model(&mut self, direction: i8) -> Result<()> {
-        let request = Request::CycleModel {
-            id: self.next_request_id,
-            direction,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Trigger a background refresh of available models on the server.
-    pub async fn refresh_models(&mut self) -> Result<()> {
-        let request = Request::RefreshModels {
-            id: self.next_request_id,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Set the active model on the server
-    pub async fn set_model(&mut self, model: &str) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::SetModel {
-            id,
-            model: model.to_string(),
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    pub async fn set_route_selection(
-        &mut self,
-        selection: crate::provider::RouteSelection,
-    ) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::SetRoute {
-            id,
-            selection,
-            automatic_failover: false,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Apply an automatic target only if the daemon still approves its pool membership.
-    pub async fn set_route_selection_for_failover(
-        &mut self,
-        selection: crate::provider::RouteSelection,
-    ) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::SetRoute {
-            id,
-            selection,
-            automatic_failover: true,
-        })
-        .await?;
-        Ok(id)
-    }
-
-    /// Set or clear the session-scoped subagent model on the server.
-    pub async fn set_subagent_model(&mut self, model: Option<String>) -> Result<()> {
-        let request = Request::SetSubagentModel {
-            id: self.next_request_id,
-            model,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Set a worker model on the server, for this session or (with `global`)
-    /// as the server's own default.
-    pub async fn set_agent_model(
-        &mut self,
-        target: String,
-        model: Option<String>,
-        global: bool,
-    ) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::SetAgentModel {
-            id,
-            target,
-            model,
-            global,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Launch a subagent immediately on the active remote session.
-    pub async fn run_subagent(
-        &mut self,
-        prompt: String,
-        subagent_type: String,
-        model: Option<String>,
-        session_id: Option<String>,
-    ) -> Result<()> {
-        let request = Request::RunSubagent {
-            id: self.next_request_id,
-            prompt,
-            subagent_type,
-            model,
-            session_id,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Set Copilot premium request conservation mode on the server
-    pub async fn set_premium_mode(&mut self, mode: u8) -> Result<()> {
-        let request = Request::SetPremiumMode {
-            id: self.next_request_id,
-            mode,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Set connection transport on the server (for OpenAI models).
-    pub async fn set_transport(&mut self, transport: &str) -> Result<()> {
-        let request = Request::SetTransport {
-            id: self.next_request_id,
-            transport: transport.to_string(),
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Toggle a runtime feature on the server for this session
-    pub async fn set_feature(&mut self, feature: FeatureToggle, enabled: bool) -> Result<()> {
-        let request = Request::SetFeature {
-            id: self.next_request_id,
-            feature,
-            enabled,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Set compaction mode on the server for this session.
-    pub async fn set_compaction_mode(&mut self, mode: crate::config::CompactionMode) -> Result<()> {
-        let request = Request::SetCompactionMode {
-            id: self.next_request_id,
-            mode,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Set or clear the custom session display title on the server.
-    pub async fn set_session_saved(&mut self, saved: bool, label: Option<String>) -> Result<()> {
-        let request = Request::SetSessionSaved {
-            id: self.next_request_id,
-            saved,
-            label,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Ask the daemon to write the active session to disk now.
-    pub async fn persist_session(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::PersistSession { id }).await?;
-        Ok(id)
-    }
-
-    pub async fn rename_session(&mut self, title: Option<String>) -> Result<()> {
-        let request = Request::RenameSession {
-            id: self.next_request_id,
-            title,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Inject externally transcribed text into the active remote TUI session.
-    pub async fn send_transcript(
-        &mut self,
-        text: String,
-        mode: crate::protocol::TranscriptMode,
-    ) -> Result<()> {
-        let request = Request::Transcript {
-            id: self.next_request_id,
-            text,
-            mode,
-            session_id: self.session_id.clone(),
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Execute a `!cmd` shell command in the active remote session.
-    pub async fn send_input_shell(&mut self, command: String) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::InputShell { id, command };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Send stdin input back to a running command
-    pub async fn send_stdin_response(&mut self, request_id: &str, input: &str) -> Result<()> {
-        let request = Request::StdinResponse {
-            id: self.next_request_id,
-            request_id: request_id.to_string(),
-            input: input.to_string(),
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Answer an `ask_user` request; `None` means the user dismissed it.
-    pub async fn send_ask_user_response(
-        &mut self,
-        request_id: String,
-        answers: Option<Vec<crate::protocol::AskUserAnswer>>,
-    ) -> Result<()> {
-        let request = Request::AskUserResponse {
-            id: self.next_request_id,
-            request_id,
-            answers,
-        };
-        self.next_request_id += 1;
-        self.send_request(request).await
-    }
-
-    /// Cancel the current generation on the server
-    pub async fn cancel(&mut self) -> Result<()> {
-        self.cancel_with_reason("remote.cancel").await
-    }
-
-    /// Cancel the current generation on the server, tagging logs with the UI trigger.
-    pub async fn cancel_with_reason(&mut self, reason: &'static str) -> Result<()> {
-        let request = Request::Cancel {
-            id: self.next_request_id,
-        };
-        self.next_request_id += 1;
-        self.send_request_with_interrupt_trigger(request, Some(reason))
-            .await
-    }
-
-    /// Move the currently executing tool to background
-    pub async fn background_tool(&mut self) -> Result<()> {
-        let request = Request::BackgroundTool {
-            id: self.next_request_id,
-        };
-        self.next_request_id += 1;
-        self.send_request_with_interrupt_trigger(request, Some("background_tool"))
-            .await
-    }
-
-    /// Split the current session - ask server to clone conversation into a new session
-    pub async fn split(&mut self) -> Result<u64> {
-        self.split_feedback(None).await
-    }
-
-    pub async fn split_feedback(&mut self, feedback_role: Option<String>) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::Split { id, feedback_role };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Transfer the current session into a compacted handoff session
-    pub async fn transfer(&mut self) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::Transfer { id };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Trigger manual context compaction on the server, optionally focused.
-    pub async fn compact(&mut self, focus: Option<String>) -> Result<u64> {
-        let id = self.next_request_id;
-        let request = Request::Compact { id, focus };
-        self.next_request_id += 1;
-        self.send_request(request).await?;
-        Ok(id)
-    }
-
-    /// Trigger immediate memory extraction on the server for the active session.
-    pub async fn trigger_memory_extraction(&mut self) -> Result<()> {
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-        self.send_request(Request::TriggerMemoryExtraction { id })
-            .await
-    }
-
-    /// Notify the server that auth credentials changed (e.g., after login)
-    /// Send a response for a client debug request
-    pub async fn send_client_debug_response(&mut self, id: u64, output: String) -> Result<()> {
-        self.send_request(Request::ClientDebugResponse { id, output })
-            .await
-    }
-
-    /// Get writer for sending requests
-    pub fn writer(&self) -> Arc<Mutex<WriteHalf>> {
-        Arc::clone(&self.writer)
-    }
-
-    /// Get session ID
-    pub fn session_id(&self) -> Option<&str> {
-        self.session_id.as_deref()
-    }
-
-    /// Create a dummy RemoteConnection for replay mode (no real server)
-    #[cfg(test)]
-    pub fn dummy() -> Self {
-        let (a, b) = crate::transport::Stream::pair()
-            .unwrap_or_else(|err| panic!("failed to create dummy socketpair for tests: {}", err));
-        let (reader, writer) = a.into_split();
-        Self {
-            reader: BufReader::new(reader),
-            writer: Arc::new(Mutex::new(writer)),
-            outbound: std::sync::Mutex::new(None),
-            outbound_pending: Default::default(),
-            _dummy_peer: Some(b),
-            session_id: None,
-            cloud_authority: None,
-            screen_feed: None,
-            jarvis_tools_configured: false,
-            local_tools_request: None,
-            cloud_callbacks: Vec::new(),
-            client_instance_id: None,
-            next_request_id: 1,
-            pending_runtime_commands: Default::default(),
-            control_done_ids: Default::default(),
-            deferred_events: Default::default(),
-            request_timings: Default::default(),
-            tool_diff: RemoteDiffTracker::default(),
-            read_buffer: Vec::new(),
-            read_buffer_scan_start: 0,
-            #[cfg(test)]
-            protocol_bytes_scanned: 0,
-            has_loaded_history: false,
-            server_accepts_focus: false,
-            server_accepts_rewind: false,
-            server_accepts_compact_focus: false,
-            reported_focus: None,
-            last_account_usage_poll: None,
-            call_output_tokens_seen: 0,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn take_dummy_peer(&mut self) -> Option<Stream> {
-        self._dummy_peer.take()
-    }
-
-    /// Drop the dummy peer and wait until this end reads EOF, so the next write
-    /// fails. A process another test thread is spawning holds a copy of the
-    /// peer's descriptor until its exec, and until then writes still succeed.
-    #[cfg(test)]
-    pub(crate) fn close_dummy_peer(&mut self) {
-        drop(self._dummy_peer.take().expect("dummy peer"));
-        #[cfg(unix)]
-        {
-            use std::os::fd::AsRawFd;
-            let fd = self.reader.get_ref().as_ref().as_raw_fd();
-            let deadline = Instant::now() + Duration::from_secs(1);
-            let mut byte = 0u8;
-            // SAFETY: peeks at most one byte into a local on a descriptor this connection owns.
-            while unsafe {
-                libc::recv(
-                    fd,
-                    (&raw mut byte).cast(),
-                    1,
-                    libc::MSG_PEEK | libc::MSG_DONTWAIT,
-                )
-            } != 0
-                && Instant::now() < deadline
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn next_request_id_for_test(&self) -> u64 {
-        self.next_request_id
-    }
-
-    /// Set session ID
-    pub fn set_session_id(&mut self, id: String) {
-        if self.session_id.as_deref() != Some(id.as_str()) {
-            self.stop_screen_context();
-            self.jarvis_tools_configured = false;
-            self.local_tools_request = None;
-        }
-        self.session_id = Some(id);
-    }
-
-    /// Check if history has been loaded
-    pub fn has_loaded_history(&self) -> bool {
-        self.has_loaded_history
-    }
-
-    /// Whether the socket reader already holds part of an inbound protocol
-    /// frame. A history recovery request must not be sent in this state: the
-    /// original response is in flight, and another request only queues another
-    /// full copy behind it.
-    pub fn has_buffered_inbound_frame(&self) -> bool {
-        !self.read_buffer.is_empty()
-    }
-
-    /// Mark history as loaded
-    pub fn mark_history_loaded(&mut self) {
-        self.has_loaded_history = true;
-    }
-
-    /// Handle tool start - begin tracking for diff generation
-    pub fn handle_tool_start(&mut self, id: &str, name: &str) {
-        self.tool_diff.handle_tool_start(id, name);
-    }
-
-    /// Handle tool input delta
-    pub fn handle_tool_input(&mut self, id: Option<&str>, delta: &str) {
-        self.tool_diff.handle_tool_input(id, delta);
-    }
-
-    /// Get parsed input for this call (before handle_tool_exec clears it)
-    pub fn get_tool_input(&self, id: &str) -> serde_json::Value {
-        self.tool_diff.tool_input_json(id)
-    }
-
-    /// Handle tool exec - cache file content if edit/write
-    pub fn handle_tool_exec(&mut self, id: &str, name: &str) {
-        self.tool_diff.handle_tool_exec(id, name);
-    }
-
-    /// Handle tool done - generate diff if we have pending data
-    pub fn handle_tool_done(&mut self, id: &str, name: &str, output: &str) -> String {
-        self.tool_diff.finish_tool(id, name, output)
-    }
-
-    /// Clear pending diff state
-    pub fn clear_pending(&mut self) {
-        self.tool_diff.clear();
-    }
-
-    /// Per-API-call output token watermark (for TPS delta accumulation).
-    pub fn call_output_tokens_seen(&mut self) -> &mut u64 {
-        &mut self.call_output_tokens_seen
-    }
-
-    /// Reset per-call output token watermark.
-    pub fn reset_call_output_tokens_seen(&mut self) {
-        self.call_output_tokens_seen = 0;
-    }
-}
+mod connection_state;
+mod controls;
+mod conversation;
+mod writer;
 
 #[path = "backend/event_state.rs"]
 mod event_state;

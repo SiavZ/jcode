@@ -5,7 +5,11 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-auth-types/src/lib.rs
-// └── none
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// └── crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 

@@ -1,3 +1,13 @@
+// Purpose: Choose phase and next prompt labels and compose coordinator, handoff, morning and wrap-up instructions.
+// Invariants: Honor run status, target time, posted report and grace period before selecting the next action.
+// Outbound module/file tree:
+// crates/jcode-overnight-core/src/prompts.rs
+// ├── crates/jcode-overnight-core/src/model.rs
+// ├── crates/jcode-overnight-core/src/summary.rs
+// └── external: chrono [runtime]
+// Inbound consuming file tree:
+// crates/jcode-overnight-core/src/prompts.rs
+// └── crates/jcode-overnight-core/src/lib.rs
 use chrono::{DateTime, Utc};
 
 use super::{

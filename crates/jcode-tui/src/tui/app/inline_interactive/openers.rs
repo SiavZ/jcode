@@ -1,3 +1,28 @@
+// Purpose: Construct agent targets and authentication provider menus.
+// Invariants: Keep logout choices tied to available accounts and guard local actions over SSH.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/openers.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/agent_profiles.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/provider_scopes.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// └── crates/jcode-tui/src/tui/inline_picker.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/openers.rs
+// ├── crates/jcode-tui/src/tui/app/auth/providers.rs
+// ├── crates/jcode-tui/src/tui/app/commands/agents.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch/tests.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/keys.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview_request.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs
+// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_preview.rs
 use super::helpers::{
     agent_model_default_summary, agent_model_target_config_path, agent_model_target_label,
     agent_model_target_slug, load_agent_model_override,

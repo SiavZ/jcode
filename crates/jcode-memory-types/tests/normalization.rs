@@ -1,3 +1,10 @@
+// Purpose: Compare memory search normalization with reference implementations over Unicode scalars and tagged text.
+// Invariants: Keep component boundaries and context-sensitive case conversions observable and leave timing comparisons opt-in.
+// Outbound module/file tree:
+// crates/jcode-memory-types/tests/normalization.rs
+// ├── crates/jcode-memory-types/src/entry.rs
+// ├── crates/jcode-memory-types/src/lib.rs
+// └── external: std [test]
 use jcode_memory_types::{normalize_memory_search_text, normalize_search_text};
 
 // Original implementation retained as an independent semantic oracle and paired

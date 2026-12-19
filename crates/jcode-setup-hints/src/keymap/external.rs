@@ -1,3 +1,14 @@
+// Purpose: Read OmniWM, AeroSpace and skhd configuration into external binding records.
+// Invariants: Skip malformed or unsupported entries and preserve each tool's modifier conventions.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/keymap/external.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-setup-hints/src/keymap/chord.rs
+// ├── crates/jcode-setup-hints/src/keymap/source.rs
+// └── external: toml [runtime]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/keymap/external.rs
+// └── crates/jcode-setup-hints/src/keymap/mod.rs
 //! Discover global key bindings declared by third-party apps that grab hotkeys
 //! *before* the terminal (and therefore jcode) ever sees them.
 //!

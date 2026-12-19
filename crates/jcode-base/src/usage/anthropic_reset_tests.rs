@@ -1,3 +1,12 @@
+// Purpose: Verify offer eligibility, organization pinning and claim outcomes using a local responder.
+// Invariants: Never claim spent or missing offers or prepare a login without an organization.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/anthropic_reset_tests.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

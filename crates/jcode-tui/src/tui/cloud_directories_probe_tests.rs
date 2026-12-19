@@ -1,3 +1,12 @@
+// Purpose: Run the exact embedded directory probe and its Python tests in a temporary directory.
+// Invariants: Prevent bytecode writes and propagate captured failures from the child process.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/cloud_directories_probe_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/cloud_directories_probe.py
+// ├── crates/jcode-tui/src/tui/cloud_directories_probe_test.py
+// ├── external: python3 [test]
+// └── external: tempfile [test]
 //! Synthetic-only regression harness for the embedded directory probe.
 
 #[test]

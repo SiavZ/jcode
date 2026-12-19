@@ -14,13 +14,15 @@
 //! └── crates/jcode-base/src/artifacts/transfer_tests.rs
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/artifacts/mod.rs
+//! ├── crates/jcode-base/src/applets.rs
 //! ├── crates/jcode-base/src/artifacts/migration.rs
 //! ├── crates/jcode-base/src/artifacts/migration_tests.rs
 //! ├── crates/jcode-base/src/artifacts/recovery.rs
 //! ├── crates/jcode-base/src/artifacts/tests.rs
 //! ├── crates/jcode-base/src/artifacts/transfer.rs
 //! ├── crates/jcode-base/src/artifacts/transfer_tests.rs
-//! └── crates/jcode-base/src/lib.rs
+//! ├── crates/jcode-base/src/lib.rs
+//! └── crates/jcode-base/src/side_panel.rs
 mod blobs;
 pub mod migration;
 mod recovery;

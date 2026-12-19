@@ -1,3 +1,21 @@
+// Purpose: Simulate usage-only native results and errors with an encrypted prior summary.
+// Invariants: Record the native attempt before text fallback and keep existing history if safe replay fails.
+// Outbound module/file tree:
+// crates/jcode-base/src/compaction_native_usage_tests.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/accounting.rs
+// ├── crates/jcode-base/src/compaction/background.rs
+// ├── crates/jcode-base/src/compaction/summary_generation.rs
+// ├── crates/jcode-base/src/compaction_budget_tests.rs
+// ├── crates/jcode-base/src/compaction_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::compaction_budget_tests::settle_compaction;
 use super::*;
 

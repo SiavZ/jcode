@@ -1,3 +1,23 @@
+// Purpose: Fetch Jcode subscription details and explain missing, revoked or temporarily unavailable account access.
+// Invariants: Retain credentials on transient failures and report whether revoked-key cleanup succeeded.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_subscription_status.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_subscription_status_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_subscription_status.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_subscription_status_tests.rs
+// └── crates/jcode-tui/src/tui/app/commands/settings.rs
 use super::*;
 
 impl App {

@@ -1,4 +1,33 @@
-use anyhow::Result;
+// Purpose: Own selection, menu, prompt and confirmation state and map visible provider groups to rows.
+// Invariants: Exclude group headers from mouse targets and keep prompt contents out of Debug output.
+// Outbound module/file tree:
+// crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/details.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/profile.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_prompt.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_tests.rs
+// ├── external: crossterm [runtime]
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/details.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/profile.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_prompt.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── crates/jcode-tui/src/tui/session_picker/session_view.rs
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{
     prelude::*,
@@ -8,16 +37,21 @@ use std::collections::HashMap;
 
 use crate::{AccountPickerCommand, AccountPickerItem, AccountPickerSummary, AccountProviderKind};
 
+mod details;
+mod input;
 #[path = "overlay_navigation.rs"]
 mod navigation;
+mod profile;
 #[path = "overlay_prompt.rs"]
 mod prompt;
+mod render;
 #[path = "overlay_render.rs"]
 mod render_support;
 use render_support::{
-    ActionSection, account_count_summary, account_is_active, action_icon, action_kind_badge,
-    action_kind_help, action_section, centered_rect, command_preview, compact_item_title, hotkey,
-    metric_span, provider_header_line, provider_style, truncate_with_ellipsis,
+    ActionSection, MUTED_DARK, account_count_summary, account_is_active, action_icon,
+    action_kind_badge, action_kind_help, action_section, centered_rect, command_preview,
+    compact_item_title, hotkey, metric_span, provider_header_line, provider_style,
+    truncate_with_ellipsis,
 };
 
 const PANEL_BG: Color = Color::Rgb(24, 28, 40);
@@ -26,7 +60,6 @@ const PANEL_BORDER_ACTIVE: Color = Color::Rgb(120, 140, 190);
 const SECTION_BORDER: Color = Color::Rgb(70, 78, 94);
 const SELECTED_BG: Color = Color::Rgb(38, 42, 56);
 const MUTED: Color = Color::Rgb(140, 146, 163);
-const MUTED_DARK: Color = Color::Rgb(100, 106, 122);
 const OVERLAY_PERCENT_X: u16 = 88;
 const OVERLAY_PERCENT_Y: u16 = 74;
 
@@ -51,7 +84,7 @@ pub struct AccountPicker {
     view: AccountPickerView,
     account_list_position: Option<(String, usize)>,
     manager_scope: Option<Option<String>>,
-    prompt: Option<prompt::AccountPrompt>,
+    prompt: Option<AccountPrompt>,
     notice: Option<(String, bool)>,
 }
 
@@ -63,77 +96,27 @@ pub enum OverlayAction {
     CancelPrompt,
 }
 
+/// Debug deliberately omits all prompt text, including OAuth codes.
+#[derive(Clone)]
+struct AccountPrompt {
+    title: String,
+    body: String,
+    input: String,
+    cursor: usize,
+    sensitive: bool,
+    waiting: bool,
+}
+
+impl std::fmt::Debug for AccountPrompt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccountPrompt")
+            .field("sensitive", &self.sensitive)
+            .field("waiting", &self.waiting)
+            .finish_non_exhaustive()
+    }
+}
+
 impl AccountPicker {
-    pub fn new(title: impl Into<String>, items: Vec<AccountPickerItem>) -> Self {
-        Self::with_summary(title, items, AccountPickerSummary::default())
-    }
-
-    pub fn debug_memory_profile(&self) -> serde_json::Value {
-        let items_estimate_bytes: usize = self.items.iter().map(estimate_item_bytes).sum();
-        let filtered_estimate_bytes = self.filtered.capacity() * std::mem::size_of::<usize>();
-        let filter_bytes = self.filter.capacity();
-        let title_bytes = self.title.capacity();
-        let summary_estimate_bytes = self
-            .summary
-            .as_ref()
-            .map(estimate_summary_bytes)
-            .unwrap_or(0);
-        let prompt_estimate_bytes = self.prompt_estimate_bytes();
-        let total_estimate_bytes = prompt_estimate_bytes
-            + items_estimate_bytes
-            + filtered_estimate_bytes
-            + filter_bytes
-            + title_bytes
-            + summary_estimate_bytes;
-
-        serde_json::json!({
-            "items_count": self.items.len(),
-            "filtered_count": self.filtered.len(),
-            "selected": self.selected,
-            "view": self.view_name(),
-            "visible_items": self.filtered.iter().map(|index| {
-                let item = &self.items[*index];
-                serde_json::json!({
-                    "provider_id": item.provider_id,
-                    "title": item.title,
-                    "command": format!("{:?}", item.command),
-                })
-            }).collect::<Vec<_>>(),
-            "prompt_open": self.prompt_is_open(),
-            "prompt_estimate_bytes": prompt_estimate_bytes,
-            "title_bytes": title_bytes,
-            "filter_bytes": filter_bytes,
-            "summary_estimate_bytes": summary_estimate_bytes,
-            "items_estimate_bytes": items_estimate_bytes,
-            "filtered_estimate_bytes": filtered_estimate_bytes,
-            "total_estimate_bytes": total_estimate_bytes,
-        })
-    }
-
-    pub fn with_summary(
-        title: impl Into<String>,
-        items: Vec<AccountPickerItem>,
-        summary: AccountPickerSummary,
-    ) -> Self {
-        let mut picker = Self {
-            title: title.into(),
-            items,
-            filtered: Vec::new(),
-            selected: 0,
-            filter: String::new(),
-            summary: Some(summary),
-            last_action_list_area: None,
-            removal_confirmation: None,
-            view: AccountPickerView::Flat,
-            account_list_position: None,
-            manager_scope: None,
-            prompt: None,
-            notice: None,
-        };
-        picker.apply_filter();
-        picker
-    }
-
     fn selected_item(&self) -> Option<&AccountPickerItem> {
         self.filtered
             .get(self.selected)
@@ -213,53 +196,6 @@ impl AccountPicker {
             .and_then(|&(index, header)| (!header).then_some(index))
     }
 
-    fn apply_filter(&mut self) {
-        self.removal_confirmation = None;
-        self.filtered = self
-            .items
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, item)| {
-                (self.item_in_view(idx) && crate::item_matches_filter(item, &self.filter))
-                    .then_some(idx)
-            })
-            .collect();
-        let provider_order = self.provider_order();
-        self.filtered.sort_by(|left, right| {
-            let left_item = &self.items[*left];
-            let right_item = &self.items[*right];
-
-            provider_order
-                .get(&left_item.provider_id)
-                .cmp(&provider_order.get(&right_item.provider_id))
-                .then_with(|| action_section(left_item).cmp(&action_section(right_item)))
-                .then_with(|| left_item.title.cmp(&right_item.title))
-                .then_with(|| left.cmp(right))
-        });
-        if self.selected >= self.filtered.len() {
-            self.selected = self.filtered.len().saturating_sub(1);
-        }
-    }
-
-    fn provider_order(&self) -> HashMap<String, usize> {
-        let mut order = HashMap::new();
-        let mut next = 0usize;
-        for item in &self.items {
-            if order.contains_key(&item.provider_id) {
-                continue;
-            }
-            let rank = if item.provider_id == "defaults" {
-                usize::MAX / 2
-            } else {
-                let current = next;
-                next += 1;
-                current
-            };
-            order.insert(item.provider_id.clone(), rank);
-        }
-        order
-    }
-
     fn filtered_provider_switch_count(&self, provider_id: &str) -> usize {
         self.filtered
             .iter()
@@ -281,850 +217,6 @@ impl AccountPicker {
             })
             .count()
     }
-
-    fn select_prev_provider_group(&mut self) {
-        let Some(current_idx) = self.filtered.get(self.selected).copied() else {
-            return;
-        };
-        let current_provider = self.items[current_idx].provider_id.as_str();
-        let mut target = None;
-
-        for pos in (0..self.selected).rev() {
-            let provider_id = self.items[self.filtered[pos]].provider_id.as_str();
-            if provider_id != current_provider {
-                target = Some(pos);
-                break;
-            }
-        }
-
-        let Some(mut pos) = target else {
-            return;
-        };
-        let provider_id = self.items[self.filtered[pos]].provider_id.clone();
-        while pos > 0 && self.items[self.filtered[pos - 1]].provider_id == provider_id {
-            pos -= 1;
-        }
-        self.selected = pos;
-    }
-
-    fn select_next_provider_group(&mut self) {
-        let Some(current_idx) = self.filtered.get(self.selected).copied() else {
-            return;
-        };
-        let current_provider = self.items[current_idx].provider_id.as_str();
-
-        for pos in (self.selected + 1)..self.filtered.len() {
-            let provider_id = self.items[self.filtered[pos]].provider_id.as_str();
-            if provider_id != current_provider {
-                self.selected = pos;
-                break;
-            }
-        }
-    }
-
-    fn provider_overview_line(&self) -> Line<'static> {
-        let mut seen = Vec::new();
-        let mut stats: HashMap<String, (String, usize, usize)> = HashMap::new();
-
-        for (index, item) in self.items.iter().enumerate() {
-            if !self.item_in_view(index) {
-                continue;
-            }
-            if matches!(item.provider_id.as_str(), "defaults" | "account-flow") {
-                continue;
-            }
-            if !stats.contains_key(&item.provider_id) {
-                seen.push(item.provider_id.clone());
-                stats.insert(
-                    item.provider_id.clone(),
-                    (item.provider_label.clone(), 0, 0),
-                );
-            }
-            if let Some((_, accounts, actions)) = stats.get_mut(&item.provider_id) {
-                if matches!(action_section(item), ActionSection::Switch) {
-                    *accounts += 1;
-                } else {
-                    *actions += 1;
-                }
-            }
-        }
-
-        let mut spans = vec![Span::styled("Providers ", Style::default().fg(MUTED_DARK))];
-        let mut first = true;
-        for provider_id in seen {
-            let Some((label, accounts, actions)) = stats.get(&provider_id) else {
-                continue;
-            };
-            if !first {
-                spans.push(Span::styled(" | ", Style::default().fg(MUTED_DARK)));
-            }
-            first = false;
-            let summary = if *accounts > 0 {
-                format!("{} {}", label, account_count_summary(*accounts))
-            } else {
-                format!(
-                    "{} {} control{}",
-                    label,
-                    actions,
-                    if *actions == 1 { "" } else { "s" }
-                )
-            };
-            spans.push(Span::styled(summary, provider_style(&provider_id)));
-        }
-        if first {
-            spans.push(Span::styled(
-                "No providers available",
-                Style::default().fg(MUTED),
-            ));
-        }
-        Line::from(spans)
-    }
-
-    pub fn handle_overlay_key(
-        &mut self,
-        code: KeyCode,
-        modifiers: KeyModifiers,
-    ) -> Result<OverlayAction> {
-        if self.prompt.is_some() {
-            return Ok(self.handle_prompt_key(code, modifiers));
-        }
-        if let Some(target) = self.removal_confirmation {
-            if code == KeyCode::Char('y')
-                && modifiers.is_empty()
-                && self.filtered.get(self.selected) == Some(&target)
-            {
-                self.removal_confirmation = None;
-                return Ok(OverlayAction::Execute(self.items[target].command.clone()));
-            }
-            if code == KeyCode::Enter {
-                return Ok(OverlayAction::Continue);
-            }
-            self.removal_confirmation = None;
-            if code == KeyCode::Esc {
-                return Ok(OverlayAction::Continue);
-            }
-        }
-        match code {
-            KeyCode::Esc => {
-                if !self.filter.is_empty() {
-                    self.filter.clear();
-                    self.apply_filter();
-                    return Ok(OverlayAction::Continue);
-                }
-                if self.return_to_account_list() {
-                    return Ok(OverlayAction::Continue);
-                }
-                return Ok(OverlayAction::Close);
-            }
-            KeyCode::Char('c') if modifiers.contains(KeyModifiers::CONTROL) => {
-                return Ok(OverlayAction::Close);
-            }
-            KeyCode::Up => {
-                self.selected = self.selected.saturating_sub(1);
-            }
-            KeyCode::Down => {
-                let max = self.filtered.len().saturating_sub(1);
-                self.selected = (self.selected + 1).min(max);
-            }
-            KeyCode::Left => {
-                self.select_prev_provider_group();
-            }
-            KeyCode::Right => {
-                self.select_next_provider_group();
-            }
-            KeyCode::PageUp => {
-                self.selected = self.selected.saturating_sub(6);
-            }
-            KeyCode::PageDown => {
-                let max = self.filtered.len().saturating_sub(1);
-                self.selected = (self.selected + 6).min(max);
-            }
-            KeyCode::Home => {
-                self.selected = 0;
-            }
-            KeyCode::End => {
-                self.selected = self.filtered.len().saturating_sub(1);
-            }
-            KeyCode::Backspace => {
-                if self.filter.pop().is_some() {
-                    self.apply_filter();
-                }
-            }
-            KeyCode::Enter => {
-                if self.open_selected_menu() {
-                    return Ok(OverlayAction::Continue);
-                }
-                if let Some(item) = self.selected_item() {
-                    if action_section(item) == ActionSection::Remove
-                        || matches!(item.command, AccountPickerCommand::Replace { .. })
-                    {
-                        self.removal_confirmation = self.filtered.get(self.selected).copied();
-                        return Ok(OverlayAction::Continue);
-                    }
-                    return Ok(OverlayAction::Execute(item.command.clone()));
-                }
-                return Ok(OverlayAction::Continue);
-            }
-            // Keep plain letters available for account search.
-            KeyCode::Char('d')
-                if modifiers.contains(KeyModifiers::CONTROL)
-                    && !modifiers.contains(KeyModifiers::ALT) =>
-            {
-                if let Some(AccountPickerCommand::Switch { provider, label }) =
-                    self.selected_item().map(|item| &item.command)
-                {
-                    return Ok(OverlayAction::Execute(AccountPickerCommand::SetDefault {
-                        provider: provider.clone(),
-                        label: label.clone(),
-                    }));
-                }
-            }
-            KeyCode::Char(c)
-                if !modifiers.contains(KeyModifiers::CONTROL)
-                    && !modifiers.contains(KeyModifiers::ALT) =>
-            {
-                self.filter.push(c);
-                self.apply_filter();
-            }
-            _ => {}
-        }
-        Ok(OverlayAction::Continue)
-    }
-
-    pub fn handle_overlay_mouse(&mut self, mouse: MouseEvent) {
-        // Any-motion tracking (?1003h) reports every pointer move; only a real
-        // click or scroll may dismiss the removal confirmation.
-        if matches!(
-            mouse.kind,
-            MouseEventKind::Moved | MouseEventKind::Up(_) | MouseEventKind::Drag(_)
-        ) {
-            return;
-        }
-        self.removal_confirmation = None;
-        if self.prompt.is_some() {
-            return;
-        }
-        let Some(list_inner) = self.last_action_list_area else {
-            return;
-        };
-        let inside_list = mouse.column >= list_inner.x
-            && mouse.column < list_inner.x.saturating_add(list_inner.width)
-            && mouse.row >= list_inner.y
-            && mouse.row < list_inner.y.saturating_add(list_inner.height);
-
-        match mouse.kind {
-            MouseEventKind::ScrollUp if inside_list => {
-                self.selected = self.selected.saturating_sub(1);
-            }
-            MouseEventKind::ScrollDown if inside_list => {
-                let max = self.filtered.len().saturating_sub(1);
-                self.selected = (self.selected + 1).min(max);
-            }
-            MouseEventKind::Down(MouseButton::Left) if inside_list => {
-                let row = mouse.row.saturating_sub(list_inner.y);
-                if let Some(visible_idx) = self.visible_index_for_action_row(row, list_inner.height)
-                {
-                    self.selected = visible_idx;
-                }
-            }
-            _ => {}
-        }
-    }
-
-    pub fn render(&mut self, frame: &mut Frame) {
-        let compact = frame.area().height < 24 || frame.area().width < 70;
-        let area = if compact {
-            frame.area()
-        } else {
-            centered_rect(OVERLAY_PERCENT_X, OVERLAY_PERCENT_Y, frame.area())
-        };
-
-        let block = Block::default()
-            .title(format!(" {} ", self.navigation_title()))
-            .title_bottom(Line::from(vec![
-                hotkey(" Enter "),
-                Span::styled(
-                    if self.view == AccountPickerView::Accounts {
-                        " open  "
-                    } else {
-                        " run  "
-                    },
-                    Style::default().fg(MUTED_DARK),
-                ),
-                hotkey(" Up/Down "),
-                Span::styled(" navigate  ", Style::default().fg(MUTED_DARK)),
-                hotkey(" Click "),
-                Span::styled(" select  ", Style::default().fg(MUTED_DARK)),
-                hotkey(" type "),
-                Span::styled(" filter  ", Style::default().fg(MUTED_DARK)),
-                hotkey(" Esc "),
-                Span::styled(" clear / back / close ", Style::default().fg(MUTED_DARK)),
-            ]))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(PANEL_BORDER));
-        frame.render_widget(block, area);
-
-        let inner = Rect {
-            x: area.x + 1,
-            y: area.y + 1,
-            width: area.width.saturating_sub(2),
-            height: area.height.saturating_sub(2),
-        };
-        if compact {
-            let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(3)]).split(inner);
-            frame.render_widget(
-                Paragraph::new(format!("Filter: {} | Ctrl+D default", self.filter)),
-                rows[0],
-            );
-            self.render_action_list(frame, rows[1]);
-            self.render_removal_confirmation(frame, inner);
-            self.render_prompt_and_notice(frame, inner);
-            return;
-        }
-        let rows = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(7),
-                Constraint::Min(10),
-                Constraint::Length(2),
-            ])
-            .split(inner);
-
-        self.render_header(frame, rows[0]);
-
-        let body = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(58), Constraint::Percentage(42)])
-            .split(rows[1]);
-
-        self.render_action_list(frame, body[0]);
-        self.render_detail_pane(frame, body[1]);
-
-        let footer = Paragraph::new(Line::from(vec![
-            Span::styled("Focus ", Style::default().fg(MUTED_DARK)),
-            Span::styled(
-                "Ctrl+D: default for new/unpinned windows. Left/Right: provider groups. Home/End, PageUp/PageDown: navigate. Type to search.",
-                Style::default().fg(MUTED),
-            ),
-        ]));
-        frame.render_widget(footer, rows[2]);
-        self.render_removal_confirmation(frame, inner);
-        self.render_prompt_and_notice(frame, inner);
-    }
-
-    fn render_removal_confirmation(&self, frame: &mut Frame, area: Rect) {
-        let Some(target) = self
-            .removal_confirmation
-            .and_then(|index| self.items.get(index))
-        else {
-            return;
-        };
-        let replacing = matches!(target.command, AccountPickerCommand::Replace { .. });
-        let exact_target = match &target.command {
-            AccountPickerCommand::Replace { label, .. }
-            | AccountPickerCommand::Remove { label, .. } => {
-                format!("{} account `{label}`", target.provider_label)
-            }
-            AccountPickerCommand::SubmitInput(input) => input.clone(),
-            _ => return,
-        };
-        let area = centered_rect(90, 65, area);
-        frame.render_widget(Clear, area);
-        let block = Block::bordered()
-            .title(if replacing {
-                " Confirm replacement "
-            } else {
-                " Confirm removal "
-            })
-            .border_style(Style::default().fg(Color::Red));
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-        let message = if replacing {
-            format!(
-                "Replace login for {exact_target}?\nThe old login remains until OAuth succeeds. A different identity is allowed.\n\ny: confirm replacement\nEsc: cancel\nEnter does not replace. Navigation, search or mouse cancels."
-            )
-        } else {
-            format!(
-                "Remove {exact_target}?\n\ny: confirm removal\nEsc: cancel\nEnter does not delete. Navigation, search or mouse cancels."
-            )
-        };
-        frame.render_widget(
-            Paragraph::new(message)
-                .wrap(Wrap { trim: false })
-                .style(Style::default().fg(Color::White).bg(PANEL_BG)),
-            inner,
-        );
-    }
-
-    fn render_header(&self, frame: &mut Frame, area: Rect) {
-        let block = Block::default()
-            .title(Span::styled(
-                " Overview ",
-                Style::default().fg(Color::White).bold(),
-            ))
-            .borders(Borders::ALL)
-            .style(Style::default().bg(PANEL_BG))
-            .border_style(Style::default().fg(SECTION_BORDER));
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-
-        let lines = vec![
-            Line::from(vec![
-                Span::styled("Filter ", Style::default().fg(MUTED_DARK)),
-                Span::styled(
-                    if self.filter.is_empty() {
-                        "type provider or account name".to_string()
-                    } else {
-                        self.filter.clone()
-                    },
-                    if self.filter.is_empty() {
-                        Style::default().fg(Color::Gray).italic()
-                    } else {
-                        Style::default().fg(Color::White)
-                    },
-                ),
-                Span::styled(
-                    format!("  -  {} results", self.filtered.len()),
-                    Style::default().fg(MUTED_DARK),
-                ),
-            ]),
-            self.provider_overview_line(),
-            self.summary_line(),
-            self.defaults_line(),
-        ];
-
-        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
-    }
-
-    fn render_action_list(&mut self, frame: &mut Frame, area: Rect) {
-        let list_title = match self.view {
-            AccountPickerView::Accounts => "Saved accounts",
-            AccountPickerView::Account(_) => "Account actions",
-            AccountPickerView::ProviderSettings => "Provider settings",
-            AccountPickerView::Flat => "Providers & Quick Actions",
-        };
-        let title = format!(
-            " {list_title} ({}/{}) ",
-            if self.filtered.is_empty() {
-                0
-            } else {
-                self.selected + 1
-            },
-            self.filtered.len()
-        );
-        let block = Block::default()
-            .title(Span::styled(
-                title,
-                Style::default().fg(Color::White).bold(),
-            ))
-            .borders(Borders::ALL)
-            .style(Style::default().bg(PANEL_BG))
-            .border_style(Style::default().fg(PANEL_BORDER_ACTIVE));
-        let list_inner = block.inner(area);
-        frame.render_widget(block, area);
-        self.last_action_list_area = Some(list_inner);
-
-        let mut lines = Vec::new();
-        if self.filtered.is_empty() {
-            lines.push(Line::from(Span::styled(
-                "No matching account or provider actions.",
-                Style::default().fg(Color::Gray).italic(),
-            )));
-            lines.push(Line::from(Span::styled(
-                "Try `openai`, `claude`, an account label, `login`, or `default`.",
-                Style::default().fg(MUTED),
-            )));
-        } else {
-            for (visible_idx, header) in self.visible_rows(list_inner.height) {
-                let idx = self.filtered[visible_idx];
-                let item = &self.items[idx];
-                let selected = visible_idx == self.selected;
-
-                if header {
-                    lines.push(provider_header_line(
-                        &item.provider_label,
-                        self.filtered_provider_switch_count(&item.provider_id),
-                        self.filtered_provider_secondary_count(&item.provider_id),
-                        &item.provider_id,
-                    ));
-                    continue;
-                }
-
-                let row_style = if selected {
-                    Style::default().bg(SELECTED_BG)
-                } else {
-                    Style::default()
-                };
-                let (icon, icon_color) = action_icon(item);
-                let badges = render_support::account_badges(item);
-                let badge_text: String = badges
-                    .iter()
-                    .filter_map(|badge| {
-                        let badge = match (*badge, list_inner.width) {
-                            ("this window", 0..50) | ("pinned", 0..50) => return None,
-                            ("this window", 50..72) => "here",
-                            ("pinned", 50..72) => "pin",
-                            ("default", 0..72) => "def",
-                            _ => badge,
-                        };
-                        Some(format!(" [{badge}]"))
-                    })
-                    .collect();
-                // Keep a remaining-capacity value visible even on a long or
-                // active/default account row. Full names and scopes are in Details.
-                let quota_width = if matches!(item.command, AccountPickerCommand::Switch { .. }) {
-                    17
-                } else {
-                    0
-                };
-                let title_width = 22.min(
-                    (list_inner.width as usize).saturating_sub(7 + badge_text.len() + quota_width),
-                );
-                let title = truncate_with_ellipsis(&compact_item_title(item), title_width);
-                let meta_width = (list_inner.width as usize)
-                    .saturating_sub(7 + Line::from(title.clone()).width())
-                    .saturating_sub(badge_text.chars().count());
-                let meta = truncate_with_ellipsis(&item.subtitle, meta_width);
-                let mut spans = vec![
-                    Span::styled(
-                        if selected { "> " } else { "  " },
-                        row_style.fg(Color::White),
-                    ),
-                    Span::styled(format!("{} ", icon), row_style.fg(icon_color).bold()),
-                    Span::styled(title, row_style.fg(Color::White)),
-                ];
-                if !badge_text.is_empty() {
-                    spans.push(Span::styled(
-                        badge_text,
-                        row_style.fg(Color::Rgb(110, 214, 158)),
-                    ));
-                }
-                spans.push(Span::styled(" - ", row_style.fg(MUTED_DARK)));
-                spans.push(Span::styled(meta, row_style.fg(MUTED)));
-                lines.push(Line::from(spans));
-            }
-        }
-
-        // Each logical row must occupy exactly one physical line for mouse mapping.
-        frame.render_widget(Paragraph::new(lines), list_inner);
-    }
-
-    fn render_detail_pane(&self, frame: &mut Frame, area: Rect) {
-        let title = self
-            .selected_item()
-            .map(|item| format!(" {} ", item.provider_label))
-            .unwrap_or_else(|| " Details ".to_string());
-        let block = Block::default()
-            .title(Span::styled(
-                title,
-                Style::default().fg(Color::White).bold(),
-            ))
-            .borders(Borders::ALL)
-            .style(Style::default().bg(PANEL_BG))
-            .border_style(Style::default().fg(SECTION_BORDER));
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-
-        let Some(item) = self.selected_item() else {
-            frame.render_widget(
-                Paragraph::new("No action selected").style(Style::default().fg(Color::DarkGray)),
-                inner,
-            );
-            return;
-        };
-
-        if let AccountPickerView::Account(index) = self.view {
-            self.render_account_action_details(frame, inner, index, item);
-            return;
-        }
-
-        // Usage belongs ahead of the provider's quick-switch/control inventory,
-        // which can otherwise push the selected account's totals off-screen.
-        if !item.details.is_empty() {
-            let mut lines = vec![
-                Line::styled(item.title.clone(), Style::default().fg(Color::White).bold()),
-                Line::from(if self.view == AccountPickerView::Accounts {
-                    "Enter: manage this account."
-                } else {
-                    "Enter: run action."
-                }),
-                Line::from(""),
-            ];
-            for (label, value) in &item.details {
-                lines.push(Line::styled(
-                    label.clone(),
-                    Style::default().fg(Color::White).bold(),
-                ));
-                lines.extend(
-                    value
-                        .lines()
-                        .map(|line| Line::styled(line.to_string(), Style::default().fg(MUTED))),
-                );
-                lines.push(Line::from(""));
-            }
-            frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
-            return;
-        }
-
-        let provider_items: Vec<&AccountPickerItem> = self
-            .items
-            .iter()
-            .filter(|candidate| candidate.provider_id == item.provider_id)
-            .collect();
-        let mut account_items: Vec<&AccountPickerItem> = provider_items
-            .iter()
-            .copied()
-            .filter(|candidate| matches!(action_section(candidate), ActionSection::Switch))
-            .collect();
-        account_items.sort_by(|left, right| {
-            account_is_active(right)
-                .cmp(&account_is_active(left))
-                .then_with(|| compact_item_title(left).cmp(&compact_item_title(right)))
-        });
-        let mut secondary_items: Vec<&AccountPickerItem> = provider_items
-            .iter()
-            .copied()
-            .filter(|candidate| !matches!(action_section(candidate), ActionSection::Switch))
-            .filter(|candidate| candidate.title != item.title)
-            .collect();
-        secondary_items.sort_by(|left, right| {
-            action_section(left)
-                .cmp(&action_section(right))
-                .then_with(|| compact_item_title(left).cmp(&compact_item_title(right)))
-        });
-        secondary_items.truncate(6);
-        let (kind_label, kind_color) = action_kind_badge(&item.command);
-
-        let mut lines = vec![
-            Line::from(vec![
-                Span::styled("Provider ", Style::default().fg(MUTED_DARK)),
-                Span::styled(
-                    item.provider_label.clone(),
-                    provider_style(&item.provider_id),
-                ),
-            ]),
-            Line::from(vec![
-                Span::styled("Saved accounts ", Style::default().fg(MUTED_DARK)),
-                Span::styled(
-                    account_count_summary(account_items.len()),
-                    Style::default().fg(Color::White).bold(),
-                ),
-            ]),
-            Line::from(""),
-            Line::from(vec![Span::styled(
-                "Quick switch",
-                Style::default().fg(MUTED_DARK).bold(),
-            )]),
-        ];
-
-        if account_items.is_empty() {
-            lines.push(Line::from(vec![Span::styled(
-                "No saved accounts for this provider yet.",
-                Style::default().fg(MUTED),
-            )]));
-        } else {
-            for account in &account_items {
-                let is_selected = account.title == item.title;
-                let bullet = if account_is_active(account) { "*" } else { "o" };
-                let note = if is_selected { "  [selected]" } else { "" };
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        format!("{} ", bullet),
-                        Style::default().fg(if account_is_active(account) {
-                            Color::Rgb(110, 214, 158)
-                        } else {
-                            MUTED_DARK
-                        }),
-                    ),
-                    Span::styled(
-                        compact_item_title(account),
-                        Style::default().fg(Color::White).bold(),
-                    ),
-                    Span::styled(
-                        note.to_string(),
-                        Style::default().fg(Color::Rgb(170, 210, 255)),
-                    ),
-                ]));
-                lines.push(Line::from(vec![Span::styled(
-                    format!(
-                        "  {}",
-                        truncate_with_ellipsis(
-                            &account.subtitle,
-                            inner.width.saturating_sub(3) as usize,
-                        )
-                    ),
-                    Style::default().fg(MUTED),
-                )]));
-            }
-        }
-
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::styled(
-            "Selected action",
-            Style::default().fg(MUTED_DARK).bold(),
-        )]));
-        lines.push(Line::from(vec![
-            Span::styled(kind_label, Style::default().fg(kind_color).bold()),
-            Span::styled(" - ", Style::default().fg(MUTED_DARK)),
-            Span::styled(item.title.clone(), Style::default().fg(Color::White).bold()),
-        ]));
-        lines.push(Line::from(vec![Span::styled(
-            item.subtitle.clone(),
-            Style::default().fg(MUTED),
-        )]));
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::styled(
-            "Runs",
-            Style::default().fg(MUTED_DARK).bold(),
-        )]));
-        lines.push(Line::from(vec![Span::styled(
-            command_preview(&item.command),
-            Style::default().fg(Color::White),
-        )]));
-        lines.push(Line::from(vec![Span::styled(
-            action_kind_help(&item.command),
-            Style::default().fg(MUTED),
-        )]));
-
-        if !secondary_items.is_empty() {
-            lines.push(Line::from(""));
-            lines.push(Line::from(vec![Span::styled(
-                "Other controls",
-                Style::default().fg(MUTED_DARK).bold(),
-            )]));
-            for related in secondary_items {
-                lines.push(Line::from(vec![
-                    Span::styled("- ", Style::default().fg(MUTED_DARK)),
-                    Span::styled(
-                        compact_item_title(related),
-                        Style::default().fg(Color::White),
-                    ),
-                ]));
-            }
-        }
-
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::styled(
-            "Press Enter to run this action.",
-            Style::default().fg(Color::Rgb(170, 210, 255)),
-        )]));
-
-        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
-    }
-
-    fn summary_line(&self) -> Line<'static> {
-        if let Some(summary) = &self.summary {
-            let mut spans = vec![
-                metric_span("ready", summary.ready_count, Color::Rgb(110, 214, 158)),
-                Span::raw("  "),
-                metric_span(
-                    "attention",
-                    summary.attention_count,
-                    Color::Rgb(255, 192, 120),
-                ),
-                Span::raw("  "),
-                metric_span("setup", summary.setup_count, Color::Rgb(160, 168, 188)),
-                Span::raw("  "),
-                metric_span(
-                    "providers",
-                    summary.provider_count,
-                    Color::Rgb(140, 176, 255),
-                ),
-            ];
-            if summary.named_account_count > 0 {
-                spans.push(Span::raw("  "));
-                spans.push(metric_span(
-                    "accounts",
-                    summary.named_account_count,
-                    Color::Rgb(196, 170, 255),
-                ));
-            }
-            return Line::from(spans);
-        }
-
-        Line::from(vec![Span::styled(
-            format!("{} actions available", self.filtered.len()),
-            Style::default().fg(MUTED),
-        )])
-    }
-
-    fn defaults_line(&self) -> Line<'static> {
-        let Some(summary) = &self.summary else {
-            return Line::from(vec![Span::styled(
-                "Type to narrow actions by provider, account label, or setting.",
-                Style::default().fg(MUTED),
-            )]);
-        };
-
-        let provider = summary.default_provider.as_deref().unwrap_or("auto");
-        let model = summary
-            .default_model
-            .as_deref()
-            .unwrap_or("provider default");
-
-        Line::from(vec![
-            Span::styled("Defaults ", Style::default().fg(MUTED_DARK)),
-            Span::styled("provider ", Style::default().fg(MUTED_DARK)),
-            Span::styled(provider.to_string(), Style::default().fg(Color::White)),
-            Span::styled("  -  model ", Style::default().fg(MUTED_DARK)),
-            Span::styled(model.to_string(), Style::default().fg(Color::White)),
-        ])
-    }
-}
-
-fn estimate_optional_string_bytes(value: &Option<String>) -> usize {
-    value.as_ref().map(|value| value.capacity()).unwrap_or(0)
-}
-
-fn estimate_command_bytes(command: &AccountPickerCommand) -> usize {
-    match command {
-        AccountPickerCommand::SubmitInput(value) => value.capacity(),
-        AccountPickerCommand::OpenAccountCenter { provider_filter }
-        | AccountPickerCommand::OpenAddReplaceFlow { provider_filter } => {
-            estimate_optional_string_bytes(provider_filter)
-        }
-        AccountPickerCommand::PromptValue {
-            prompt,
-            command_prefix,
-            empty_value,
-            status_notice,
-        } => {
-            prompt.capacity()
-                + command_prefix.capacity()
-                + estimate_optional_string_bytes(empty_value)
-                + status_notice.capacity()
-        }
-        AccountPickerCommand::Switch { label, .. }
-        | AccountPickerCommand::SetDefault { label, .. }
-        | AccountPickerCommand::Replace { label, .. }
-        | AccountPickerCommand::Login { label, .. }
-        | AccountPickerCommand::Rename { label, .. }
-        | AccountPickerCommand::Remove { label, .. }
-        | AccountPickerCommand::ClaudeCodeCli { label, .. } => label.capacity(),
-        AccountPickerCommand::PromptNew { .. }
-        | AccountPickerCommand::Unpin { .. }
-        | AccountPickerCommand::ToggleFailover
-        | AccountPickerCommand::OpenProviderSettings => 0,
-    }
-}
-
-fn estimate_item_bytes(item: &AccountPickerItem) -> usize {
-    item.provider_id.capacity()
-        + item.provider_label.capacity()
-        + item.title.capacity()
-        + item.subtitle.capacity()
-        + item.details.capacity() * std::mem::size_of::<(String, String)>()
-        + item
-            .details
-            .iter()
-            .map(|(label, value)| label.capacity() + value.capacity())
-            .sum::<usize>()
-        + estimate_command_bytes(&item.command)
-}
-
-fn estimate_summary_bytes(summary: &AccountPickerSummary) -> usize {
-    estimate_optional_string_bytes(&summary.default_provider)
-        + estimate_optional_string_bytes(&summary.default_model)
 }
 
 #[cfg(test)]

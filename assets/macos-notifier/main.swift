@@ -1,3 +1,13 @@
+// Purpose: Post macOS user notifications and handle clicks to focus the intended application.
+// Invariants: Use an accessory app and preserve the optional activation, sound and probe arguments.
+// Outbound module/file tree:
+// assets/macos-notifier/main.swift
+// ├── external: /bin/sh [runtime]
+// ├── external: AppKit [runtime]
+// └── external: UserNotifications [runtime]
+// Inbound consuming file tree:
+// assets/macos-notifier/main.swift
+// └── scripts/build_macos_notifier.sh
 // Jcode macOS notification helper.
 //
 // Why this exists: a notification posted with `osascript -e 'display

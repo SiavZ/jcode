@@ -1,5 +1,10 @@
-// Purpose: Preserve the onboarding implementation in bounded source parts.
-
+// Purpose: Verify first submission, legacy evidence, out-of-order completion and redaction rules.
+// Invariants: Use temporary tenant transcripts and checkpoints to distinguish known activity from uncertain history.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/onboarding_part_01.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 #[cfg(test)]
 mod tests {
     use super::*;

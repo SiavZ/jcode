@@ -1,3 +1,18 @@
+// Purpose: Race delayed OpenAI refreshes with replacement, rename and caller cancellation.
+// Invariants: Only the captured record may receive a successful rotation and a stale login must fail before polling its request.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/oauth_refresh_cas_tests.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_tokens.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::auth::codex::{self, OpenAiAccount};
 

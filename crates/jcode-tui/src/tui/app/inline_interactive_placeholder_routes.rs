@@ -1,3 +1,16 @@
+// Purpose: Recognize current-model and remote catalog placeholder transports.
+// Invariants: Use parsed API methods so real provider routes remain distinct.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_placeholder_routes.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// └── crates/jcode-provider-core/src/route_method.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_placeholder_routes.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/effort_step.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/model_choice.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
 //! Placeholder-route helpers for the remote model catalog (issue: poisoned
 //! "remote-catalog"/"current" rows pinning models to useless routes).
 //!

@@ -1,3 +1,16 @@
+// Purpose: Resolve login labels and aliases into server provider hints and refresh requests.
+// Invariants: Copilot refreshes credentials and catalogs while retaining the current model.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth/auth_events.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// └── crates/jcode-protocol/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth/auth_events.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/activation.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/login_completion.rs
+// └── crates/jcode-tui/src/tui/app/remote_tests/auth_mapping.rs
 //! Purpose: Map TUI login completions to server auth-change events.
 //! Invariants: Copilot refreshes credentials and catalogs without switching the model.
 

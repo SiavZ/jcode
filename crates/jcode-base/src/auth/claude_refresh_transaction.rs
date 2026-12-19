@@ -1,60 +1,40 @@
-//! Purpose: Coordinate owned Claude exchanges with their original approved source.
+// Purpose: Coordinate pinned, selected and external exchanges with validation and shared refresh flights.
+// Invariants: Recheck admission before requesting tokens and after waiting, and reuse a fresh successor without another exchange.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction/exchange.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_records.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/auth/refresh_coordinator.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_selection_tests.rs
+// ├── crates/jcode-base/src/auth/claude_intermediate_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests/admission.rs
+// ├── crates/jcode-base/src/auth/claude_standalone_usage_tests.rs
+// ├── crates/jcode-base/src/auth/claude_validation_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// └── crates/jcode-base/src/auth/oauth_source_refresh.rs
 use super::*;
 use anyhow::Context;
 
-pub(super) async fn refresh_claude_pin_tokens_with(
-    refresh_token: &str,
-    pin: &jcode_provider_core::AccountPin,
-    request: impl std::future::Future<Output = Result<OAuthTokens>>,
-) -> Result<OAuthTokens> {
-    let source = crate::auth::claude_cli_completion::validation_source()?;
-    if let Some(source) = &source {
-        source.reload()?;
-        if source.saved_pin().is_some() {
-            source.bind_saved(pin)?;
-        }
-    }
-    let (label, expected) = claude_auth::capture_refresh_pin(pin, refresh_token)?;
-    let mut tokens = request.await?;
-    if let Some(source) = source {
-        source.reload()?;
-    }
-    claude_auth::commit_captured_refresh(&label, Some(&expected), refresh_token, &tokens)?;
-    if tokens.scopes.is_empty() {
-        tokens.scopes = crate::auth::account_pins::load_claude(pin)?.0.scopes;
-    }
-    Ok(tokens)
-}
-
-pub(super) async fn refresh_claude_tokens_with(
-    refresh_token: &str,
-    label: &str,
-    request: impl std::future::Future<Output = Result<OAuthTokens>>,
-) -> Result<OAuthTokens> {
-    let source = crate::auth::claude_cli_completion::validation_source()?;
-    if let Some(source) = &source {
-        source.preflight_binding()?;
-    }
-    let original = source.as_ref().map(|source| source.reload()).transpose()?;
-    let expected = claude_auth::capture_refresh_account(label, refresh_token)?;
-    let tokens = request.await?;
-    if let Some(source) = &source {
-        source.reload()?;
-        if expected.is_none()
-            && source.commit_registered_admission(
-                label,
-                original
-                    .as_ref()
-                    .context("Claude validation source snapshot is unavailable")?,
-                &tokens,
-            )?
-        {
-            return Ok(tokens);
-        }
-    }
-    claude_auth::commit_captured_refresh(label, expected.as_ref(), refresh_token, &tokens)?;
-    Ok(tokens)
-}
+#[path = "claude_refresh_transaction/exchange.rs"]
+mod exchange;
+pub(super) use exchange::{refresh_claude_pin_tokens_with, refresh_claude_tokens_with};
 
 pub async fn refresh_selected_with<F, Fut>(refresh_token: &str, request: F) -> Result<OAuthTokens>
 where

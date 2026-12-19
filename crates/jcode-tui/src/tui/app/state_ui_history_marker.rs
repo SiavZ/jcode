@@ -1,3 +1,15 @@
+// Purpose: Decode legacy and recent history markers and store the pending paging request.
+// Invariants: Only system rows with recognized prefixes and valid numeric counts yield history state.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_history_marker.rs
+// ├── crates/jcode-protocol/src/history.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// └── crates/jcode-tui/src/tui/app/runtime_types.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_history_marker.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+// └── crates/jcode-tui/src/tui/app/turn_fields.rs
 //! Marker parsing and in-flight fencing for lazily loaded history windows.
 use super::{CompactedHistoryLazyState, DisplayMessage};
 use std::time::Instant;

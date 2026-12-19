@@ -1,3 +1,10 @@
+// Purpose: Check catalog subscriptions and model usage delta payloads.
+// Invariants: Require explicit subscription and leave absent usage metadata off legacy routes.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_tests/model_usage.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// └── external: serde_json [test]
 #[test]
 fn model_usage_delta_requires_explicit_catalog_opt_in() {
     let old = serde_json::json!({"type":"get_model_catalog","id":7});

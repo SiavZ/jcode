@@ -1,7 +1,28 @@
-use std::sync::OnceLock;
+// Purpose: Resolve explicit commands and search PATH with Windows extensions and WSL path handling.
+// Invariants: Cache command lookup results per process and preserve candidate preference when removing duplicates.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/commands.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/commands.rs
+// ├── crates/jcode-base/src/auth/antigravity/cli.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/copilot/token_files.rs
+// ├── crates/jcode-base/src/auth/gemini/cli.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/tests.rs
+// ├── crates/jcode-base/src/auth/tests/commands_and_cache.rs
+// └── crates/jcode-base/src/github.rs
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
-use super::COMMAND_EXISTS_CACHE;
-
+/// Per-process cache for command existence lookups.
+/// CLI tools don't get installed/uninstalled while jcode is running, so caching
+/// indefinitely per process is correct and avoids repeated PATH scans.
+pub(super) static COMMAND_EXISTS_CACHE: std::sync::LazyLock<Mutex<HashMap<String, bool>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 pub(crate) fn command_exists(command: &str) -> bool {
     let command = command.trim();
     if command.is_empty() {

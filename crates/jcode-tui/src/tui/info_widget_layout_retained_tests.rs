@@ -1,5 +1,20 @@
-// Purpose: check compact and growing Overview boxes against real runtime facts.
-fn model_and_context_data() -> InfoWidgetData {
+// Purpose: Exercise seven-row identity pockets, lookahead fallback and settled account reflow.
+// Invariants: Grow a resident overview when possible and retain usable short runtime slots until the full account panel fits.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_layout_retained_tests.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/info_widget_state.rs
+// └── external: ratatui [test]
+use super::*;
+
+pub(super) fn model_and_context_data() -> InfoWidgetData {
     InfoWidgetData {
         model: Some("GLM-5.3".to_string()),
         provider_name: Some("e2e-mock".to_string()),
@@ -22,7 +37,7 @@ fn model_and_context_data() -> InfoWidgetData {
 
 /// Ragged chat: a full-width line every `period` rows, so the tallest free
 /// pocket is `period - 1` rows.
-fn ragged_margins(period: usize, scroll_top: usize) -> Margins {
+pub(super) fn ragged_margins(period: usize, scroll_top: usize) -> Margins {
     let free: Vec<u16> = (0..40)
         .map(|r| {
             if (scroll_top + r) % period == period - 1 {
@@ -40,7 +55,7 @@ fn ragged_margins(period: usize, scroll_top: usize) -> Margins {
     }
 }
 
-fn right_kinds(placements: &[WidgetPlacement]) -> Vec<WidgetKind> {
+pub(super) fn right_kinds(placements: &[WidgetPlacement]) -> Vec<WidgetKind> {
     placements
         .iter()
         .filter(|p| p.side == Side::Right)
@@ -150,7 +165,7 @@ fn runtime_rehomes_to_fit_provider_and_selected_account() {
     };
     let anchor = right_anchor(WidgetKind::ModelInfo, 0, 3);
     for previous in [vec![], vec![anchor]] {
-        let out = super::super::info_widget::calculate_placements_with_reflow(
+        let out = crate::tui::info_widget::calculate_placements_with_reflow(
             area, &margins, &data, true, &previous,
         );
         assert_placements_sane("full runtime identity", area, &out.visible);

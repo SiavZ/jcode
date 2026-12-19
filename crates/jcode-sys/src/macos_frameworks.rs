@@ -1,4 +1,17 @@
-//! Purpose: macOS framework calls (CoreFoundation, IOKit, Carbon) behind safe wrappers.
+// Purpose: Manage IOKit assertions and expose UI element promotion and the Carbon event loop.
+// Invariants: Keep Core Foundation strings alive during assertion creation and release owned references on drop.
+// Outbound module/file tree:
+// crates/jcode-sys/src/macos_frameworks.rs
+// ├── external: ApplicationServices [runtime]
+// ├── external: Carbon [runtime]
+// ├── external: CoreFoundation [runtime]
+// ├── external: IOKit [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sys/src/macos_frameworks.rs
+// ├── crates/jcode-setup-hints/src/macos_listener.rs
+// └── crates/jcode-sys/src/lib.rs
+//! macOS framework calls (CoreFoundation, IOKit, Carbon) behind safe wrappers.
 
 use std::ffi::CString;
 use std::os::raw::{c_char, c_void};

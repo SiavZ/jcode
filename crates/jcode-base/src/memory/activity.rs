@@ -1,3 +1,22 @@
+// Purpose: Maintain pipeline activity and convert local state to and from protocol snapshots.
+// Invariants: Bound retained activity and injected previews and record injection events through the shared telemetry path.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory/activity.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory_log.rs
+// ├── crates/jcode-base/src/memory_types.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory/activity.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/retrieval.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
+// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
+// ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// └── crates/jcode-tui/src/tui/app/turn_memory.rs
 use super::*;
 use crate::memory_types::PipelineState;
 use std::sync::Mutex;

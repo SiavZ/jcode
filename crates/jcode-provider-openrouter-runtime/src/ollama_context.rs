@@ -1,3 +1,18 @@
+// Purpose: Enrich local Ollama catalogs with trained and served context limits.
+// Invariants: Use a conservative local limit when probes fail and preserve remote windows for cloud models.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/ollama_context.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter-runtime/src/ollama_context.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// └── crates/jcode-provider-openrouter-runtime/src/model_capabilities.rs
 //! Ollama serving-context discovery for the OpenAI-compatible runtime.
 //!
 //! Ollama's `/v1/models` response carries no `context_length`, so jcode used to

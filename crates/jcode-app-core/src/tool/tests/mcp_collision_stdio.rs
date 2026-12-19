@@ -9,6 +9,7 @@
 // ├── crates/jcode-app-core/src/tool/registry_builtins.rs
 // ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 // ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
 // ├── crates/jcode-app-core/src/tool/registry_lifecycle.rs
 // ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
 // ├── crates/jcode-app-core/src/tool/tests_part_01.rs

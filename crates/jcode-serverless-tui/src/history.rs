@@ -1,4 +1,26 @@
-//! Purpose: "History" tab: a resume-menu style browser of every saved gateway transcript.
+// Purpose: Poll saved session summaries and render a scrollable session list and newest turn previews.
+// Invariants: Retain the previous snapshot on poll failure and wrap preview prose by display width.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/history.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/session_index.rs
+// ├── external: anyhow [runtime]
+// ├── external: curl [runtime]
+// ├── external: gateway [runtime]
+// ├── external: ratatui [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/history.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// └── crates/jcode-serverless-tui/src/runtime.rs
+//! "History" tab: a resume-menu style browser of every saved gateway transcript.
 //!
 //! Data comes from the admin-only `GET /v1/admin/sessions` endpoint, polled in
 //! the background every few seconds. The gateway caches parsed summaries, so

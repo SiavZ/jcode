@@ -1,3 +1,14 @@
+// Purpose: Resolve the runtime directory and independent API and native socket overrides.
+// Invariants: Prefer explicit paths and use platform-specific per-user fallbacks with stable socket names.
+// Outbound module/file tree:
+// crates/jcode-harness-api/src/sockets.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api/src/sockets.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── sdk/typescript/test/schema-parity.test.ts
 //! Socket path resolution shared by every harness API client and the bridge.
 //!
 //! This lives in the API crate on purpose. It used to be duplicated in the

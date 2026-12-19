@@ -1,3 +1,16 @@
+// Purpose: Drain child diagnostics and extract only permitted timing records.
+// Invariants: Bound scanning, record length and emission count, discard untrusted text and clean up the process group.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/cloud_git_stderr.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-tui/src/tui/cloud_git_stderr_tests.rs
+// ├── external: libc [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/cloud_git_stderr.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// └── crates/jcode-tui/src/tui/cloud_git_stderr_tests.rs
 //! Remote stderr is untrusted. Drain it without retaining content or trusting labels.
 use tokio::io::{AsyncRead, AsyncReadExt};
 

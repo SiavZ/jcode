@@ -1,4 +1,20 @@
-//! Purpose: Settle only this window's usage, account, profile and MCP control replies.
+// Purpose: Settle usage reset, account, agent profile and MCP requests owned by this window.
+// Invariants: Consume only matched identifiers so unrelated terminal events can reach turn handling.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/control_replies.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/agent_profiles.rs
+// ├── crates/jcode-tui/src/tui/app/agent_profiles/sources.rs
+// ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// └── crates/jcode-tui/src/tui/app/window_account/remote.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/control_replies.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+//! Settle only this window's usage, account, profile and MCP control replies.
 use super::*;
 pub(super) fn handle(app: &mut App, event: &ServerEvent) -> bool {
     if let ServerEvent::Done { id } = event

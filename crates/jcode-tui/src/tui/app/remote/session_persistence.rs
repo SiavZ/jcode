@@ -1,3 +1,22 @@
+// Purpose: Save replay and swarm data locally and update remote metadata from a fresh session copy.
+// Invariants: Never overwrite authoritative daemon history from a stale shadow session or persist SSH metadata locally.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/session_persistence.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/session_persistence.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/planning_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/collaboration.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/notifications.rs
 use super::*;
 
 pub(super) fn persist_replay_display_message(

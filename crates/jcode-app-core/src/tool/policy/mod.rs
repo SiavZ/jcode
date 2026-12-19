@@ -16,6 +16,11 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/policy/mod.rs
+//! ├── crates/jcode-app-core/src/agent/construction.rs
+//! ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
+//! ├── crates/jcode-app-core/src/agent_tests/tool_policy.rs
+//! ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
+//! ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
 //! ├── crates/jcode-app-core/src/tool/mod.rs
 //! ├── crates/jcode-app-core/src/tool/policy/approval.rs
 //! ├── crates/jcode-app-core/src/tool/policy/approval_tests.rs

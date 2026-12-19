@@ -1,4 +1,24 @@
-// Purpose: Start the serverless dashboard, poll the gateway in the background and own the terminal lifecycle.
+// Purpose: Select the dashboard mode, poll gateway state and coordinate input, drawing, transcript replay and terminal restoration.
+// Invariants: Keep background work out of dump mode, recover poisoned state and leave raw mode on errors or before handing off the terminal.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/runtime.rs
+// ├── crates/jcode-serverless-tui/src/billing.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/history.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
+// ├── crates/jcode-serverless-tui/src/panel.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/replacement.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
+// ├── crates/jcode-serverless-tui/src/sources.rs
+// ├── crates/jcode-serverless-tui/src/transcript.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: ratatui [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Dashboard startup, background polling, and terminal lifecycle.
 
 use super::*;
@@ -97,7 +117,8 @@ pub(super) fn run() -> Result<()> {
 
     let shared = Arc::new(Mutex::new(state));
     if !demo && !onboarding {
-        billing::start(Arc::clone(&shared));
+        let billing_state = Arc::clone(&shared);
+        billing::start(move |report| dashboard_lock(&billing_state).billing = report);
         history::start(gateway_url.clone(), admin_token.clone());
     }
     let (refresh_tx, refresh_rx) = std::sync::mpsc::channel::<()>();
@@ -244,9 +265,7 @@ pub(super) fn run() -> Result<()> {
     Ok(())
 }
 
-pub(super) fn dashboard_lock(
-    shared: &Mutex<DashboardState>,
-) -> std::sync::MutexGuard<'_, DashboardState> {
+fn dashboard_lock(shared: &Mutex<DashboardState>) -> std::sync::MutexGuard<'_, DashboardState> {
     shared.lock().unwrap_or_else(|poisoned| {
         eprintln!("dashboard state lock poisoned, recovering last available snapshot");
         shared.clear_poison();
@@ -292,6 +311,34 @@ fn parse_dump_size(size: &str) -> Result<(u16, u16)> {
     Ok(size)
 }
 
+/// `--logs [--follow]`: print the gateway's operator log via the admin API.
+fn print_logs(gateway_url: &str, admin_token: Option<&str>, follow: bool) -> Result<()> {
+    let mut after = 0;
+    loop {
+        let body = admin_get(
+            gateway_url,
+            admin_token,
+            &format!("/v1/admin/logs?after={after}&limit=2000"),
+            10,
+        )?;
+        for l in serde_json::from_slice::<Vec<jcode_serverless::gateway::oplog::LogLine>>(&body)? {
+            let at = chrono::DateTime::from_timestamp(l.at_unix_s as i64, 0)
+                .map(|t| {
+                    t.with_timezone(&chrono::Local)
+                        .format("%m-%d %H:%M:%S")
+                        .to_string()
+                })
+                .unwrap_or_else(|| "unknown time".into());
+            println!("{at}  {}", l.line);
+            after = l.seq;
+        }
+        if !follow {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,32 +370,5 @@ mod tests {
         });
         assert_eq!(dashboard_lock(&shared).poll_count, 7);
         assert!(!shared.is_poisoned());
-    }
-}
-/// `--logs [--follow]`: print the gateway's operator log via the admin API.
-fn print_logs(gateway_url: &str, admin_token: Option<&str>, follow: bool) -> Result<()> {
-    let mut after = 0;
-    loop {
-        let body = admin_get(
-            gateway_url,
-            admin_token,
-            &format!("/v1/admin/logs?after={after}&limit=2000"),
-            10,
-        )?;
-        for l in serde_json::from_slice::<Vec<jcode_serverless::gateway::oplog::LogLine>>(&body)? {
-            let at = chrono::DateTime::from_timestamp(l.at_unix_s as i64, 0)
-                .map(|t| {
-                    t.with_timezone(&chrono::Local)
-                        .format("%m-%d %H:%M:%S")
-                        .to_string()
-                })
-                .unwrap_or_else(|| "unknown time".into());
-            println!("{at}  {}", l.line);
-            after = l.seq;
-        }
-        if !follow {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_secs(2));
     }
 }

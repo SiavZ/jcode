@@ -1,3 +1,18 @@
+// Purpose: Check todo pause and blocker footers above the input and that blocked reasons render below the response.
+// Invariants: Footers stay within terminal cells and clear when resolved; blocked reasons stay out of pinned todos.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/todo_blocker_notes.rs
+// ├── crates/jcode-config-types/src/display_modes.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_messages.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_transitions.rs
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

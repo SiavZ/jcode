@@ -1,3 +1,10 @@
+// Purpose: Exercise capture, adoption, abandonment and classification of held turns.
+// Invariants: Keep pending and stale wake tokens distinguishable across repeated prompts.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/self_turn.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 // Purpose: Unit checks for held self-started turns and wake tokens.
 
 use super::*;

@@ -1,3 +1,29 @@
+// Purpose: Collect and validate account labels, rename targets and setting values.
+// Invariants: Retain invalid prompts for retry and distinguish cancellation from intentionally clearing a value.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker_input.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/hooks.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/actions.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_actions.rs
 use super::*;
 
 impl App {
@@ -117,7 +143,7 @@ impl App {
                 } else {
                     self.input = format!("/accounts {} add {}", provider_id, trimmed);
                     self.cursor_pos = self.input.len();
-                    self.submit_input();
+                    crate::tui::app::input::ComposerHooks::submit_input(self);
                 }
             }
             PendingAccountInput::CommandValue {
@@ -146,56 +172,7 @@ impl App {
                 };
                 self.input = format!("{} {}", command_prefix, value);
                 self.cursor_pos = self.input.len();
-                self.submit_input();
-            }
-        }
-    }
-
-    pub(crate) fn next_account_picker_action(
-        &mut self,
-        code: KeyCode,
-        modifiers: KeyModifiers,
-    ) -> anyhow::Result<Option<crate::tui::account_picker::AccountPickerCommand>> {
-        use crate::tui::account_picker::OverlayAction;
-
-        let action = {
-            let Some(picker_cell) = self.account_picker_overlay.as_ref() else {
-                return Ok(None);
-            };
-            let mut picker = picker_cell.borrow_mut();
-            picker.handle_overlay_key(code, modifiers)?
-        };
-
-        match action {
-            OverlayAction::Continue => Ok(None),
-            OverlayAction::Close => {
-                let return_scope = self.account_picker_overlay.as_ref().and_then(|picker| {
-                    let picker = picker.borrow();
-                    picker
-                        .is_manager_subpage()
-                        .then(|| picker.manager_scope())
-                        .flatten()
-                });
-                if let Some(scope) = return_scope {
-                    self.open_account_center(scope.as_deref());
-                } else {
-                    self.account_picker_overlay = None;
-                }
-                Ok(None)
-            }
-            OverlayAction::Execute(command) => {
-                if self.account_manager_scope().is_none() {
-                    self.account_picker_overlay = None;
-                }
-                Ok(Some(command))
-            }
-            OverlayAction::SubmitPrompt(value) => {
-                self.submit_account_manager_prompt(value);
-                Ok(None)
-            }
-            OverlayAction::CancelPrompt => {
-                self.cancel_account_manager_prompt();
-                Ok(None)
+                crate::tui::app::input::ComposerHooks::submit_input(self);
             }
         }
     }

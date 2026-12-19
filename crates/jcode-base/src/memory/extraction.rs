@@ -1,3 +1,25 @@
+// Purpose: Deduplicate sidecar extraction by session and project and record successful transcript checkpoints.
+// Invariants: Serialize work on the same checkpoint and graph writes without holding the writer lock during inference.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory/extraction.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/extraction_tests.rs
+// ├── crates/jcode-base/src/memory/graph_store.rs
+// ├── crates/jcode-base/src/memory_types.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/sidecar.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory/extraction.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/extraction_tests.rs
+// └── crates/jcode-base/src/memory_agent.rs
 //! Purpose: Deduplicate extraction per session/project while allowing unrelated sidecar calls concurrently.
 use super::*;
 use crate::sidecar::Sidecar;

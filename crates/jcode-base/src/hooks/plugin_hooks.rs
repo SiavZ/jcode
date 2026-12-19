@@ -20,7 +20,11 @@
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/hooks/plugin_hooks.rs
 //! ├── crates/jcode-base/src/hooks.rs
+//! ├── crates/jcode-base/src/hooks/dispatch.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks/discovery.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks/observer_tests.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks/observers.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
 //! └── crates/jcode-base/src/hooks/plugin_hooks/tests.rs
 use super::context;
 use super::types::{GateDecision, HookEvent};

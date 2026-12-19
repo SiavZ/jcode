@@ -1,3 +1,13 @@
+// Purpose: Check time and revision invalidation for local and remote context snapshots.
+// Invariants: Remote reuse survives idle time while local unversioned inputs retain a short TTL.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_state_context_cache_tests.rs
+// ├── crates/jcode-base/src/prompt/guidance.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_snapshot_policy.rs
+// └── crates/jcode-tui/src/tui/status_rows.rs
 use super::*;
 use crate::tui::app::tests::create_test_app;
 

@@ -1,4 +1,17 @@
-//! Purpose: Regress unambiguous startup selection, strong identity capture, and all account families.
+// Purpose: Check email and family ambiguity, model prefixes, independent CLI instances and captured login identity.
+// Invariants: A rename preserves the proof while a recreated login fails resolution. Explicit API routes remain independent.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/account_selector_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// └── external: std [test]
+//! Regress unambiguous startup selection, strong identity capture, and all account families.
 use super::*;
 
 fn claude_account(label: &str, email: &str) -> String {

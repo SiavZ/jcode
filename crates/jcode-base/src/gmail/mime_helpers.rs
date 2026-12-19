@@ -1,3 +1,16 @@
+// Purpose: Construct plain and multipart MIME messages with reply headers and encoded attachments.
+// Invariants: Validate address lines first, split Unicode subjects at scalar boundaries and wrap attachment data at 76 columns.
+// Outbound module/file tree:
+// crates/jcode-base/src/gmail/mime_helpers.rs
+// ├── crates/jcode-base/src/gmail.rs
+// ├── external: anyhow [runtime]
+// ├── external: base64 [runtime]
+// └── external: chrono [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/gmail/mime_helpers.rs
+// ├── crates/jcode-base/src/gmail.rs
+// ├── crates/jcode-base/src/gmail/mime_tests.rs
+// └── crates/jcode-base/src/gmail/operations.rs
 use super::*;
 
 /// Build a raw RFC 5322 message, optionally `multipart/mixed` with file

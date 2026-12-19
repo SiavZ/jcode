@@ -1,3 +1,24 @@
+// Purpose: Exercise manifest shapes, namespace escaping, confinement, reload and persistent data with a fake peer.
+// Invariants: Ignore invalid entries independently and reject stale or unapproved execution before creating data.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/plugin_source_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/plugin_source.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin/activation.rs
+// ├── crates/jcode-base/src/plugin/data.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use serde_json::json;
 

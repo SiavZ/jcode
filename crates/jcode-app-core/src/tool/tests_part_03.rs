@@ -1,4 +1,21 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise output acceptance, ambient visibility, near-miss suggestions and Gemini tool schemas.
+// Invariants: Check exhaustion independently of consent and require suggestions to come from available tools.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/tests_part_03.rs
+// ├── crates/jcode-app-core/src/tool/large_output.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/name_suggestions.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_output.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/provider/gemini.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 async fn test_context_guard_small_output_passes_through() {

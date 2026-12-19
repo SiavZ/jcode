@@ -1,3 +1,15 @@
+// Purpose: Track unchanged free widths by absolute transcript line before admitting new residents.
+// Invariants: Zero unsettled widths, reset observations on rewrap and prune lines far outside the viewport.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_settle.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// ├── crates/jcode-tui/src/tui/info_widget_settle_tests.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_settle.rs
+// ├── crates/jcode-tui/src/tui/info_widget_settle_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_state.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Settlement tracking for "resident" info widgets.
 //!
 //! Info widgets should behave like residents of the transcript: once placed into

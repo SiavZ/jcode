@@ -1,3 +1,8 @@
+// Purpose: Check cycling and directional zoom across inline image sizes.
+// Invariants: Skip duplicate geometries and stop directional steps at the available limits.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/distinct_level_tests.rs
+// └── crates/jcode-tui-mermaid/src/inline_levels.rs
 use super::*;
 
 #[test]

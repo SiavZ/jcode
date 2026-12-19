@@ -7,6 +7,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai/websocket_health.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/request_modes.rs
 // ├── external: anyhow [test]
 // ├── external: std [test]
 // └── external: tokio [test]

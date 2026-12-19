@@ -1,3 +1,23 @@
+// Purpose: Drive capture, segmentation, warm connections and asynchronous transcript classification.
+// Invariants: Check session eligibility and generation changes, cancel stale jobs and stream only segmented audio.
+// Outbound module/file tree:
+// crates/jcode-voice/src/continuous_capture_loop.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// ├── crates/jcode-voice/src/continuous/gate.rs
+// ├── crates/jcode-voice/src/continuous/history.rs
+// ├── crates/jcode-voice/src/continuous/segment.rs
+// ├── crates/jcode-voice/src/continuous/transport.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/nari.rs
+// ├── crates/jcode-voice/src/pcm.rs
+// ├── external: rand [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-voice/src/continuous_capture_loop.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// └── crates/jcode-voice/src/continuous/recording.rs
 use super::*;
 
 pub(super) async fn run(

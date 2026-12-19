@@ -1,3 +1,8 @@
+// Purpose: Exercise release ordering and bounded reload attempts across runtime mismatches.
+// Invariants: Do not order development builds as releases or ignore explicit mismatch policy.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/runtime_identity_tests.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/runtime_identity.rs
 use super::{
     auto_reload_loop_guard_tripped_at, format_next_auto_reload_loop_guard, parse_release_semver,
     server_release_is_older_than_client, should_defer_history_for_runtime_identity_with_allow,

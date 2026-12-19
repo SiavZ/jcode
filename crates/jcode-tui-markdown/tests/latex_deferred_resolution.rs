@@ -1,3 +1,12 @@
+// Purpose: Observe top-level and nested equations through worker completion and redraw.
+// Invariants: Require a resolved image when tools are installed and bound the wait for completion.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/tests/latex_deferred_resolution.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// └── external: ratatui [test]
 //! Companion to `latex_draw_path_latency.rs` (#735).
 //!
 //! Lives in its own test binary on purpose: the sibling test points the

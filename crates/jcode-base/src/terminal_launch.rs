@@ -1,3 +1,37 @@
+// Purpose: Route new terminal launches through the companion, a configured spawn hook or local terminal detection.
+// Invariants: Skip companion requests in the test harness and fall back locally on unavailable or failed launch paths.
+// Outbound module/file tree:
+// crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/companion_client.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: tempfile [test]
+// └── external: terminal [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-app-core/src/notifications/desktop.rs
+// ├── crates/jcode-app-core/src/session_launch/runtime_context_tests.rs
+// ├── crates/jcode-app-core/src/session_launch/windows.rs
+// ├── crates/jcode-base/src/companion_client/tests.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/hooks/observer_dispatch_tests.rs
+// ├── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs
+// ├── crates/jcode-base/src/hooks_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-companion/src/jarvis_launch.rs
+// ├── crates/jcode-companion/src/server.rs
+// ├── crates/jcode-companion/src/server/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/helpers_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
+// └── crates/jcode-tui/src/tui/backend/startup_connection.rs
 use anyhow::{Result, bail};
 pub use jcode_terminal_launch::{
     AGENT_IDENTITY_ENV_VARS, RUNTIME_ENV_VARS, SpawnAttempt, TerminalCommand,

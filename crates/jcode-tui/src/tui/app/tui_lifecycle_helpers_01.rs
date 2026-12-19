@@ -1,3 +1,13 @@
+// Purpose: Mark server startup and stage an initial model request.
+// Invariants: Record the phase timestamp and defer to a pending startup account selection.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/runtime_types.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/connection_header.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 // Purpose: Keep tui lifecycle helpers in bounded source units.
 impl App {
     /// Mark that a server was just spawned - run_remote will retry initial connection

@@ -1,3 +1,12 @@
+// Purpose: Provide text extraction and scoped spacing helpers for Markdown cases.
+// Invariants: Restore spacing overrides after each render and join logical lines consistently.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_tests/mod.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases.rs
+// ├── crates/jcode-tui-markdown/src/markdown_types.rs
+// └── external: ratatui [test]
 use super::*;
 
 fn line_to_string(line: &Line<'_>) -> String {
@@ -30,5 +39,4 @@ fn lines_to_string(lines: &[Line<'_>]) -> String {
         .join("\n")
 }
 
-#[path = "cases.rs"]
 mod cases;

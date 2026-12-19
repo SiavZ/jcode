@@ -1,3 +1,9 @@
+// Purpose: Compare RGB conversion and JPEG output across dimensions, channels, alpha and storage layouts.
+// Invariants: Exercise trailing bytes, upscaling, empty input and formats that must use the reference path.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/thumbnail_identity_tests.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail_identity.rs
+// └── external: image [test]
 use super::thumbnail_rgb;
 use image::{DynamicImage, ImageBuffer, Rgb, RgbImage, Rgba};
 

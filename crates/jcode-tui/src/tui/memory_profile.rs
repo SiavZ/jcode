@@ -1,3 +1,18 @@
+// Purpose: Estimate resident, materialized, displayed and side panel transcript storage.
+// Invariants: Track transient materialization separately from retained data and include embedded payload bytes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/memory_profile.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/memory_profile.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/mod_helpers_01.rs
 use crate::message::{ContentBlock, Message};
 use crate::session::Session;
 use crate::side_panel::SidePanelSnapshot;

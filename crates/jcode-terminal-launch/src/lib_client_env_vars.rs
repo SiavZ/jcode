@@ -1,3 +1,13 @@
+// Purpose: List the terminal, display and multiplexer variables carried from requesting clients.
+// Invariants: Keep the identities dropped by the server covered by the client snapshot list.
+// Outbound module/file tree:
+// crates/jcode-terminal-launch/src/lib_client_env_vars.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-terminal-launch/src/lib_client_env_vars.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
+// ├── crates/jcode-terminal-launch/src/lib.rs
+// └── crates/jcode-terminal-launch/src/lib_tests/part_01.rs
 /// Terminal/window-manager environment variables that identify *which*
 /// terminal, multiplexer, or display a client is attached to.
 ///

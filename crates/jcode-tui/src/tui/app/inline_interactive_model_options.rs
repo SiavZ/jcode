@@ -1,12 +1,72 @@
+// Purpose: Identify the active route and serialize selectable routes and levels without opening a picker.
+// Invariants: Prefer live credentials to stale session metadata and leave the draft intact.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/chatgpt_web_efforts.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/effort.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/entries.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/picker_cache.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_placeholder_routes.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/effort_step.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/route_load.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options_tests.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/credential_fallback.rs
+// └── crates/jcode-tui/src/tui/app_helpers_01.rs
 //! Read the native picker choices without installing a view or replacing a draft.
 
 use super::{
-    App, ModelPickerBuildOutcome, model_effort_step_preselection, model_entry_base_name,
-    model_route_effort_levels, picker_route_selection, reasoning_effort_picker_label,
-    saved_default_reasoning_effort,
+    App, ModelPickerBuildContext, ModelPickerBuildOutcome, model_effort_step_preselection,
+    model_entry_base_name, model_route_effort_levels, picker_route_selection,
+    reasoning_effort_picker_label, saved_default_reasoning_effort,
 };
 
 impl App {
+    /// Snapshot of the App state the picker entry builder needs, so the
+    /// expensive build can run off the UI thread.
+    pub(super) fn model_picker_build_context(&self) -> ModelPickerBuildContext {
+        ModelPickerBuildContext {
+            is_remote: self.is_remote,
+            current_model: if self.is_remote {
+                self.remote_provider_model
+                    .clone()
+                    .unwrap_or_else(|| "unknown".to_string())
+            } else {
+                self.provider.model().to_string()
+            },
+            current_provider: if self.is_remote {
+                self.remote_model_route
+                    .as_ref()
+                    .map(|route| route.provider_label.clone())
+                    .or_else(|| self.remote_provider_name.clone())
+                    .unwrap_or_else(|| "remote".to_string())
+            } else {
+                self.provider.display_name()
+            },
+            remote_provider_name: self.remote_provider_name.clone(),
+            current_api_method: self.current_route_api_method(),
+            recent_authenticated_provider: self
+                .recent_authenticated_provider
+                .as_ref()
+                .map(|(provider, _)| provider.clone()),
+        }
+    }
+
     /// The api_method string of the route currently in use, used to exclude the
     /// failed route and to recognize same-model/different-method alternatives.
     pub(in crate::tui::app) fn current_route_api_method(&self) -> Option<String> {

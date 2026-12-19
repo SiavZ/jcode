@@ -1,3 +1,13 @@
+// Purpose: Describe newly completed, failed or blocked members and remaining active work.
+// Invariants: Suppress initial ready states and unchanged snapshots and count only active members.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/swarm_status_core.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// └── crates/jcode-tui-render/src/swarm_gallery.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/swarm_status_core.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/collaboration.rs
 //! Pure diffing of swarm member snapshots into user-facing status notices.
 //!
 //! The server streams full `SwarmStatus` snapshots; the strip renders them,

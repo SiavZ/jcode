@@ -1,4 +1,12 @@
-//! Purpose: Verify Safari document ownership and bounded navigation receipts.
+// Purpose: Simulate cancelled, delayed and expired navigations through a scripted browser response sequence.
+// Invariants: Reject stale documents and mismatched native URLs before performing page work.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_safari/navigation_tests.rs
+// ├── crates/jcode-base/src/browser_safari.rs
+// ├── crates/jcode-base/src/browser_safari/actions.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 #[tokio::test]
 async fn non_waiting_open_and_navigation_bind_the_new_document_before_page_work() {

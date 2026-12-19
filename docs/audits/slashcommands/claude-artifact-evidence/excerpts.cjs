@@ -1,3 +1,9 @@
+// Purpose: Locate bounded command lookup and menu excerpts by literal byte anchors.
+// Invariants: Truncate each excerpt at a NUL and keep at most thirty matches per term.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/excerpts.cjs
+// ├── external: local Claude Code artifact [runtime]
+// └── external: node:fs [runtime]
 const fs=require('node:fs');
 const b=fs.readFileSync(process.argv[2]||'/Users/siavash/.local/share/claude/versions/2.1.332');
 const terms=['function Us(n,r){let e=r.find','function nl(e){if(!vzi','function Tie(e){if(or()','function dfl(){','getPromptForCommand','case"local-jsx":'];

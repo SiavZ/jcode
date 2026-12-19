@@ -7,12 +7,12 @@
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/message.rs
 // ├── crates/jcode-base/src/provider/account_failover.rs
-// ├── crates/jcode-base/src/provider/account_selection.rs
 // ├── crates/jcode-base/src/provider/dispatch.rs
 // ├── crates/jcode-base/src/provider/failover.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/model_provider_availability.rs
 // ├── crates/jcode-base/src/provider/multi_provider.rs
+// ├── crates/jcode-base/src/provider/multi_provider/pool.rs
 // ├── crates/jcode-base/src/provider/selection.rs
 // ├── crates/jcode-base/src/usage.rs
 // ├── crates/jcode-provider-core/src/lib.rs
@@ -22,7 +22,10 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/stream_start.rs
-// └── crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/provider/completion.rs
+// ├── crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// └── crates/jcode-base/src/provider/tests/automatic_reset.rs
 
 use super::*;
 use crate::message::{ConnectionPhase, StreamEvent};

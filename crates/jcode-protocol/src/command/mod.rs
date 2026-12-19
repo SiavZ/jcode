@@ -21,7 +21,8 @@
 //! ├── crates/jcode-app-core/src/session_commands/mod.rs
 //! ├── crates/jcode-app-core/src/session_commands/service_tests.rs
 //! ├── crates/jcode-app-core/src/session_commands/services.rs
-//! └── crates/jcode-protocol/src/lib.rs
+//! ├── crates/jcode-protocol/src/lib.rs
+//! └── crates/jcode-protocol/src/protocol_tests.rs
 
 mod catalog;
 mod contracts;

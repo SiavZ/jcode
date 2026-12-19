@@ -1,3 +1,14 @@
+// Purpose: Verify prerequisite ordering, serialization and worker edits against a stored coordinator graph.
+// Invariants: Reject inconsistent and dangling dependencies without allowing workers to replace coordinator prerequisites.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/lane_dependency_tests.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// ├── crates/jcode-todo-policy/src/stages.rs
+// ├── crates/jcode-todo-policy/src/stages/layout.rs
+// ├── crates/jcode-todo-policy/src/store.rs
+// ├── crates/jcode-todo-policy/src/store/files.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 fn item(id: &str, phase: u32, group: &str, after: Option<&[&str]>) -> TodoItem {

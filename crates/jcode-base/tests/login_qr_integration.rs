@@ -1,3 +1,14 @@
+// Purpose: Exercise terminal QR rendering and callback instructions through the browserless OpenAI login path.
+// Invariants: Install the presenter only in a child with an isolated home and closed stdin so OAuth cannot complete.
+// Outbound module/file tree:
+// crates/jcode-base/tests/login_qr_integration.rs
+// ├── crates/jcode-base/src/auth/login_ui.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-terminal-prompt/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Exercise the real OpenAI login prompt in a child process, without completing
 //! OAuth, opening a browser, or touching saved credentials.
 use std::process::Stdio;

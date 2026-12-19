@@ -1,4 +1,11 @@
-// Purpose: Test that registry touched-path extraction covers patch headers and path keys.
+// Purpose: Check resolved file keys and both patch header formats in touched path reporting.
+// Invariants: Keep first occurrences in order, resolve relative paths once and ignore the null device.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/touched_path_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_touched_paths.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

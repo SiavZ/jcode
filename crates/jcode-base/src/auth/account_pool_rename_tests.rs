@@ -1,4 +1,21 @@
-//! Purpose: Regress pool consent before, during, and after interrupted account renames.
+// Purpose: Exercise both providers across failed writes, process interruption and cleanup failure during rename.
+// Invariants: Isolate worker homes and verify the chosen account retains its original pool consent at every commit boundary.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/account_pool_rename_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/account_pool_rename.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// └── external: std [test]
+//! Regress pool consent before, during, and after interrupted account renames.
 use super::*;
 use crate::auth::account_pins::tests::TestHome;
 use crate::auth::account_pins::{claude_pin, openai_pin, resolve_claude, resolve_openai};

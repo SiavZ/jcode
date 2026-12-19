@@ -1,3 +1,35 @@
+// Purpose: Frame incoming lines, classify daemon replies and enqueue serialized requests.
+// Invariants: Retain partial reads, bound stray lines and frame bytes, and never wait indefinitely for a queued write.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/writer.rs
+// ├── crates/jcode-tui/src/tui/backend_poll_policy.rs
+// ├── crates/jcode-tui/src/tui/cloud_latency.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/controls.rs
+// ├── crates/jcode-tui/src/tui/backend/conversation.rs
+// ├── crates/jcode-tui/src/tui/backend/settings.rs
+// ├── crates/jcode-tui/src/tui/backend/soft_interrupts.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_accounts.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_accounts_tests.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
+// ├── crates/jcode-tui/src/tui/backend/tests/controls.rs
+// ├── crates/jcode-tui/src/tui/backend/tests/frames.rs
+// ├── crates/jcode-tui/src/tui/backend_accounts.rs
+// ├── crates/jcode-tui/src/tui/backend_auth.rs
+// ├── crates/jcode-tui/src/tui/backend_cloud.rs
+// ├── crates/jcode-tui/src/tui/backend_planning.rs
+// ├── crates/jcode-tui/src/tui/backend_planning_tests.rs
+// ├── crates/jcode-tui/src/tui/backend_screen.rs
+// └── crates/jcode-tui/src/tui/backend_tests.rs
 //! Backend protocol IO and request dispatch.
 
 use super::*;
@@ -305,5 +337,12 @@ impl RemoteConnection {
         result?;
         self.request_timings.request_sent(&request);
         Ok(())
+    }
+}
+
+impl RemoteConnection {
+    pub(super) async fn send_request(&self, request: Request) -> Result<()> {
+        self.send_request_with_interrupt_trigger(request, None)
+            .await
     }
 }

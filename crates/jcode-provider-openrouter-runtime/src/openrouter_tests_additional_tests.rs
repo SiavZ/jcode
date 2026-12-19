@@ -1,3 +1,18 @@
+// Purpose: Verify cache marker sharing, credential lookup and named profile catalog routes.
+// Invariants: Only missing markers detach shared content and named profiles retain their catalog namespace.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_tests_additional_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib_cache_breakpoints.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/profile_config.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

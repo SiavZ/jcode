@@ -1,3 +1,14 @@
+// Purpose: Feed search lifecycle and annotated text snapshots through HTTP SSE framing.
+// Invariants: Apply late citation corrections only to the current message and replay only completed search items.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/stream_citation_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── external: bytes [test]
+// ├── external: futures [test]
+// ├── external: reqwest [test]
+// └── external: serde_json [test]
 use super::*;
 use futures::StreamExt;
 use serde_json::json;

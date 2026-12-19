@@ -1,3 +1,16 @@
+// Purpose: Compare server and client releases and guard repeated automatic reloads.
+// Invariants: Bound attempts within the configured window and avoid ordering unparseable development versions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/runtime_identity.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// └── crates/jcode-env/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/runtime_identity.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
+// ├── crates/jcode-tui/src/tui/app/remote/runtime_identity_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
 const AUTO_RELOAD_LOOP_GUARD_ENV: &str = "JCODE_AUTO_RELOAD_LOOP_GUARD";
 const AUTO_RELOAD_LOOP_WINDOW_SECS: u64 = 30;
 const AUTO_RELOAD_LOOP_MAX_ATTEMPTS: u32 = 2;

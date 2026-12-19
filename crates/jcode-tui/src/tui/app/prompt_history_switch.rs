@@ -1,4 +1,48 @@
-//! Purpose: serialize remote session switches and reject stale session identity frames.
+// Purpose: Correlate resume and clear requests with session identity, visible history and pending submissions.
+// Invariants: Reject stale replies and settle navigation before rebinding recall and task controls.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_active.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_clear.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
+// ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/remote/ssh_sessions.rs
+// ├── crates/jcode-tui/src/tui/app/remote/ssh_sessions_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/remote/workspace.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
+// ├── crates/jcode-tui/src/tui/app/retained_contract_tests.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation/actions.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/auto_poke_cycles.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_reload_followup_tests.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
+//! serialize remote session switches and reject stale session identity frames.
 use super::*;
 impl App {
     /// The first server id names the provisional startup session. Subsequent

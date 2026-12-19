@@ -1,3 +1,20 @@
+// Purpose: Resolve normalized help topics to command instructions and configured key labels.
+// Invariants: Accept slash-prefixed topics and leave unknown topics to the caller.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input_help.rs
+// ├── crates/jcode-tui-core/src/keybind.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/keybind.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input_help.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/help.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/destinations.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_navigation.rs
+// └── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
 use super::*;
 
 impl App {

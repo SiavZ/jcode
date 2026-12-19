@@ -1,3 +1,8 @@
+// Purpose: Compare public, cloud and server URL derivation and reject malformed host configuration.
+// Invariants: Derive endpoints without network access and disallow path, port and credential overrides.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/copilot_endpoints_tests.rs
+// └── crates/jcode-base/src/auth/copilot_endpoints.rs
 //! Purpose: Tests for Copilot endpoint derivation and hostname validation.
 //! Invariants: Pure value tests; no I/O.
 

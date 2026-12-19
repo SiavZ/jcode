@@ -1,3 +1,42 @@
+// Purpose: Fetch ChatGPT usage for saved accounts and select the active report.
+// Invariants: Limit transport retries and publish quota under the generation captured before probing.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_tokens.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/display.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/openai_helpers.rs
+// ├── crates/jcode-base/src/usage/openai_reset.rs
+// ├── crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: ChatGPT API [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/usage/account_probes.rs
+// ├── crates/jcode-base/src/usage/compatible_reports.rs
+// ├── crates/jcode-base/src/usage/key_quotas.rs
+// ├── crates/jcode-base/src/usage/openai_reset/automatic.rs
+// ├── crates/jcode-base/src/usage/openai_reset/tests.rs
+// ├── crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-base/src/usage/reports.rs
+// ├── crates/jcode-base/src/usage/saved_accounts.rs
+// ├── crates/jcode-base/src/usage/subscription_reports.rs
+// ├── crates/jcode-base/src/usage/tasks.rs
+// └── crates/jcode-base/src/usage/tests/windows.rs
 use super::*;
 
 /// Errors where no HTTP response arrived and retrying the same request may succeed.
@@ -17,161 +56,6 @@ pub(super) fn usage_percent_from_remaining_limit(remaining: f64, limit: f64) -> 
         return 0.0;
     }
     usage_percent_from_used_limit((limit - remaining).max(0.0), limit)
-}
-
-pub(super) async fn fetch_anthropic_usage_for_token(
-    display_name: String,
-    access_token: String,
-    refresh_token: String,
-    account_label: String,
-    expires_at: i64,
-) -> ProviderUsage {
-    let accounts = match auth::claude::list_accounts_with_refresh_sources() {
-        Ok(accounts) => accounts,
-        Err(error) => {
-            return ProviderUsage {
-                provider_name: display_name,
-                error: Some(error.to_string()),
-                ..Default::default()
-            };
-        }
-    };
-    let mut matches = accounts
-        .into_iter()
-        .filter(|(account, _)| account.access == access_token && account.refresh == refresh_token);
-    let first = matches.next();
-    if matches.next().is_some() {
-        return ProviderUsage {
-            provider_name: display_name,
-            error: Some("Claude usage source is ambiguous".into()),
-            ..Default::default()
-        };
-    }
-    let source = first.map(|(_, source)| source);
-    let source = match source {
-        Some(source) => Ok(source),
-        None => {
-            auth::claude::ExternalClaudeRefreshSource::capture_tokens(&access_token, &refresh_token)
-                .map(auth::claude::ClaudeRefreshSource::External)
-        }
-    };
-    let source = match source {
-        Ok(source) => source,
-        Err(error) => {
-            return ProviderUsage {
-                provider_name: display_name,
-                error: Some(error.to_string()),
-                ..Default::default()
-            };
-        }
-    };
-    fetch_anthropic_usage_for_source(
-        display_name,
-        auth::claude::ClaudeCredentials {
-            access_token,
-            refresh_token,
-            expires_at,
-            scopes: Vec::new(),
-            subscription_type: None,
-        },
-        Some(account_label),
-        source,
-    )
-    .await
-}
-
-pub(super) async fn fetch_anthropic_usage_for_source(
-    display_name: String,
-    credentials: auth::claude::ClaudeCredentials,
-    account_label: Option<String>,
-    source: auth::claude::ClaudeRefreshSource,
-) -> ProviderUsage {
-    fetch_anthropic_usage_with(
-        display_name,
-        credentials,
-        account_label,
-        source,
-        |refresh, source| async move {
-            auth::oauth::refresh_claude_tokens_from_source(&refresh, &source).await
-        },
-        |token, key| async move { fetch_anthropic_usage_data(token, key).await },
-    )
-    .await
-}
-
-pub(super) async fn fetch_anthropic_usage_with<R, RF, P, PF>(
-    display_name: String,
-    credentials: auth::claude::ClaudeCredentials,
-    account_label: Option<String>,
-    source: auth::claude::ClaudeRefreshSource,
-    refresh: R,
-    probe: P,
-) -> ProviderUsage
-where
-    R: FnOnce(String, auth::claude::ClaudeRefreshSource) -> RF,
-    RF: std::future::Future<Output = Result<auth::oauth::OAuthTokens>>,
-    P: FnOnce(String, String) -> PF,
-    PF: std::future::Future<Output = Result<UsageData>>,
-{
-    let account_label = account_label.unwrap_or_else(|| "default".into());
-    let initial_key = anthropic_usage_cache_key(&credentials.access_token, Some(&account_label));
-    let cached = cached_or_shared_anthropic_usage(&initial_key);
-    let now = chrono::Utc::now().timestamp_millis();
-    let access_token = if cached.is_none()
-        && credentials.expires_at < now + 300_000
-        && !credentials.refresh_token.is_empty()
-    {
-        match refresh(credentials.refresh_token, source).await {
-            Ok(tokens) => tokens.access_token,
-            Err(error) if credentials.expires_at < now => {
-                return ProviderUsage {
-                    provider_name: display_name,
-                    error: Some(anthropic_response::credential_error(error).to_string()),
-                    ..Default::default()
-                };
-            }
-            Err(_) => credentials.access_token,
-        }
-    } else {
-        credentials.access_token
-    };
-    let cache_key = anthropic_usage_cache_key(&access_token, Some(&account_label));
-    let usage = match cached {
-        Some(data) => Ok(data),
-        None => probe(access_token.clone(), cache_key).await,
-    };
-    match usage {
-        Ok(data) => {
-            let mut report = provider_report_from_usage_data(display_name, &data);
-            // Availability can be inspected before reaching the five-hour wall.
-            // Looking it up is read-only and does not imply a reset can be spent.
-            if report.error.is_none() {
-                // External Claude Code logins report as "default" but are not
-                // stored accounts. Pin those to the default scope instead.
-                let stored = auth::claude::list_accounts()
-                    .unwrap_or_default()
-                    .iter()
-                    .any(|account| account.label == account_label);
-                let (offer, ineligible) = super::anthropic_reset::cached_limit_reset_offer(
-                    &access_token,
-                    stored.then_some(account_label.as_str()),
-                );
-                super::banked::record_anthropic_offer(&account_label, offer.as_ref());
-                report.anthropic_limit_reset = offer;
-                if ineligible {
-                    report
-                        .extra_info
-                        .push(("Session resets".into(), "Not eligible".into()));
-                }
-            }
-            report
-        }
-        Err(e) => ProviderUsage {
-            provider_name: display_name,
-            error: Some(e.to_string()),
-            ..Default::default()
-        },
-    }
 }
 
 pub(super) async fn fetch_all_openai_usage_reports() -> Vec<ProviderUsage> {
@@ -457,560 +341,32 @@ pub(super) async fn fetch_openai_usage_for_account(
     report
 }
 
-pub(super) async fn fetch_openrouter_usage_report() -> Option<ProviderUsage> {
-    let api_key = openrouter_api_key()?;
-
-    let client = crate::provider::shared_http_client();
-
-    let (key_resp, credits_resp) = tokio::join!(
-        client
-            .get("https://openrouter.ai/api/v1/key")
-            .header("Authorization", format!("Bearer {}", api_key))
-            .send(),
-        client
-            .get("https://openrouter.ai/api/v1/credits")
-            .header("Authorization", format!("Bearer {}", api_key))
-            .send()
-    );
-
-    let mut limits = Vec::new();
-    let mut extra_info = Vec::new();
-
-    if let Ok(resp) = credits_resp
-        && resp.status().is_success()
-        && let Ok(json) = resp.json::<serde_json::Value>().await
-        && let Some(data) = json.get("data")
-    {
-        let total_credits = data
-            .get("total_credits")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        let total_usage = data
-            .get("total_usage")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        let balance = total_credits - total_usage;
-
-        if total_credits > 0.0 {
-            let usage_pct = usage_percent_from_used_limit(total_usage, total_credits);
-            limits.push(UsageLimit {
-                name: "Credits".to_string(),
-                usage_percent: usage_pct,
-                resets_at: None,
-            });
-        }
-
-        extra_info.push((
-            "Balance".to_string(),
-            format!("${:.2} / ${:.2}", balance, total_credits),
-        ));
+pub(super) fn active_openai_usage_report(results: &[ProviderUsage]) -> Option<&ProviderUsage> {
+    let accounts = auth::codex::list_accounts().unwrap_or_default();
+    if accounts.is_empty() {
+        return results
+            .iter()
+            .find(|report| report.provider_name.starts_with("OpenAI (ChatGPT)"));
     }
 
-    if let Ok(resp) = key_resp
-        && resp.status().is_success()
-        && let Ok(json) = resp.json::<serde_json::Value>().await
-        && let Some(data) = json.get("data")
-    {
-        let usage_daily = data
-            .get("usage_daily")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        let usage_weekly = data
-            .get("usage_weekly")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        let usage_monthly = data
-            .get("usage_monthly")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
+    let active_label = auth::codex::active_account_label();
+    let active_account = active_label.as_deref().and_then(|label| {
+        accounts
+            .iter()
+            .find(|account| account.label == label)
+            .or_else(|| accounts.first())
+    });
 
-        extra_info.push(("Today".to_string(), format!("${:.2}", usage_daily)));
-        extra_info.push(("This week".to_string(), format!("${:.2}", usage_weekly)));
-        extra_info.push(("This month".to_string(), format!("${:.2}", usage_monthly)));
+    let expected_name = active_account.map(|account| {
+        openai_provider_display_name(account.email.as_deref(), accounts.len(), accounts.len() > 1)
+    });
 
-        if let Some(limit) = data.get("limit").and_then(|v| v.as_f64()) {
-            let remaining = data
-                .get("limit_remaining")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0);
-            let pct = usage_percent_from_remaining_limit(remaining, limit);
-            limits.push(UsageLimit {
-                name: "Key limit".to_string(),
-                usage_percent: pct,
-                resets_at: None,
-            });
-            extra_info.push((
-                "Key limit".to_string(),
-                format!("${:.2} / ${:.2}", remaining, limit),
-            ));
-        }
-    }
-
-    if limits.is_empty() && extra_info.is_empty() {
-        return None;
-    }
-
-    Some(ProviderUsage {
-        provider_name: "OpenRouter".to_string(),
-        limits,
-        extra_info,
-        hard_limit_reached: false,
-        openai_reset_credits: None,
-        anthropic_limit_reset: None,
-        error: None,
-        oauth_source_key: None,
-        last_used_unix_secs: None,
-    })
-}
-
-pub(super) fn openrouter_api_key() -> Option<String> {
-    jcode_env::var("OPENROUTER_API_KEY")
-        .ok()
+    expected_name
+        .as_deref()
+        .and_then(|name| results.iter().find(|report| report.provider_name == name))
         .or_else(|| {
-            let config_path = crate::storage::app_config_dir()
-                .ok()?
-                .join("openrouter.env");
-            crate::storage::harden_secret_file_permissions(&config_path);
-            let content = std::fs::read_to_string(config_path).ok()?;
-            content
-                .lines()
-                .find_map(|line| line.strip_prefix("OPENROUTER_API_KEY="))
-                .map(|k| k.trim().to_string())
+            results
+                .iter()
+                .find(|report| report.provider_name.starts_with("OpenAI"))
         })
-        .filter(|k| !k.is_empty())
-}
-
-/// Gemini API key validity report. Google does not expose per-key spend or
-/// quota through a public API, so this is a free `models.list` probe plus the
-/// local activity ledger.
-pub(super) async fn fetch_gemini_usage_report() -> Option<ProviderUsage> {
-    let api_key = auth::gemini::api_key()?;
-
-    let client = crate::provider::shared_http_client();
-    let response = client
-        .get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1")
-        .header("x-goog-api-key", api_key)
-        .timeout(std::time::Duration::from_secs(10))
-        .send()
-        .await;
-
-    let status = match response {
-        Ok(response) => {
-            let status = response.status();
-            if status.is_success() {
-                "valid".to_string()
-            } else if status.as_u16() == 400 || status.as_u16() == 401 || status.as_u16() == 403 {
-                format!("invalid or unauthorized ({})", status.as_u16())
-            } else if status.as_u16() == 429 {
-                "rate limited (429)".to_string()
-            } else {
-                format!("check failed ({})", status.as_u16())
-            }
-        }
-        Err(e) => format!("check failed ({})", e),
-    };
-
-    Some(ProviderUsage {
-        provider_name: "Google Gemini (API key)".to_string(),
-        limits: Vec::new(),
-        extra_info: vec![("Key status".to_string(), status)],
-        hard_limit_reached: false,
-        openai_reset_credits: None,
-        anthropic_limit_reset: None,
-        error: None,
-        oauth_source_key: None,
-        last_used_unix_secs: None,
-    })
-}
-
-/// Cursor monthly plan usage from the dashboard endpoint. Works with any
-/// direct credential (auth.json token, vscdb token, or an exchanged API
-/// key). When the usage call fails, falls back to the `/v0/me` probe so the
-/// key status / plan tier is still surfaced.
-pub(super) async fn fetch_cursor_usage_report() -> Option<ProviderUsage> {
-    if !auth::cursor::has_cursor_native_auth() {
-        return None;
-    }
-
-    let client = crate::provider::shared_http_client();
-    let tokens = match auth::cursor::resolve_direct_tokens(&client).await {
-        Ok(tokens) => tokens,
-        // A valid API key whose exchange is temporarily down should still
-        // surface key status instead of only a credentials error.
-        Err(_) => return Some(cursor_key_status_report().await),
-    };
-
-    let response = client
-        .post("https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage")
-        .header("Authorization", format!("Bearer {}", tokens.access_token))
-        .header("Content-Type", "application/json")
-        .header("Accept", "application/json")
-        .timeout(std::time::Duration::from_secs(10))
-        .body("{}")
-        .send()
-        .await;
-
-    match response {
-        Ok(response) if response.status().is_success() => {
-            let json: serde_json::Value = response.json().await.unwrap_or_default();
-            let report = cursor_plan_usage_report(&json);
-            // A 200 with neither usage fields nor membership info carries
-            // nothing usable; fall back to the key-status probe. Membership
-            // without usage still shows the plan label.
-            let has_membership =
-                json.get("membershipType").is_some() || json.get("spendLimitUsage").is_some();
-            if report.limits.is_empty() && !has_membership {
-                return Some(cursor_key_status_report().await);
-            }
-            Some(report)
-        }
-        _ => Some(cursor_key_status_report().await),
-    }
-}
-
-pub(super) fn cursor_plan_usage_report(json: &serde_json::Value) -> ProviderUsage {
-    let plan = json
-        .get("planUsage")
-        .cloned()
-        .unwrap_or(serde_json::Value::Null);
-
-    let membership = json
-        .get("spendLimitUsage")
-        .filter(|usage| usage.get("limitType").and_then(|v| v.as_str()) == Some("team"))
-        .map(|_| "Team")
-        .or_else(|| json.get("membershipType").and_then(|v| v.as_str()))
-        .unwrap_or("Pro");
-    let mut chars = membership.chars();
-    let membership_title: String = match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => "Pro".to_string(),
-    };
-
-    let resets_at = json
-        .get("billingCycleEnd")
-        .and_then(reset_timestamp_from_json_value);
-
-    let mut limits = Vec::new();
-    for (name, key) in [
-        ("Included", "totalPercentUsed"),
-        ("Auto", "autoPercentUsed"),
-        ("API", "apiPercentUsed"),
-    ] {
-        let Some(percent) = plan.get(key).and_then(|v| v.as_f64()) else {
-            continue;
-        };
-        limits.push(UsageLimit {
-            name: name.to_string(),
-            usage_percent: percent.clamp(0.0, 100.0) as f32,
-            resets_at: resets_at.clone(),
-        });
-    }
-
-    ProviderUsage {
-        provider_name: format!("Cursor {}", membership_title),
-        limits,
-        extra_info: Vec::new(),
-        hard_limit_reached: false,
-        openai_reset_credits: None,
-        anthropic_limit_reset: None,
-        error: None,
-        oauth_source_key: None,
-        last_used_unix_secs: None,
-    }
-}
-
-/// Fallback key-status probe. The `/v0/me` error body still tells us the key
-/// is live and which plan tier it is on when the usage endpoint is out of
-/// reach.
-async fn cursor_key_status_report() -> ProviderUsage {
-    let api_key = match auth::cursor::load_api_key() {
-        Ok(api_key) => api_key,
-        Err(e) => {
-            return ProviderUsage {
-                provider_name: "Cursor".to_string(),
-                error: Some(format!("Cursor usage unavailable: {}", e)),
-                ..Default::default()
-            };
-        }
-    };
-
-    let client = crate::provider::shared_http_client();
-    let response = client
-        .get("https://api.cursor.com/v0/me")
-        .basic_auth(&api_key, Option::<&str>::None)
-        .header("Accept", "application/json")
-        .timeout(std::time::Duration::from_secs(10))
-        .send()
-        .await;
-
-    let mut extra_info = Vec::new();
-    match response {
-        Ok(response) => {
-            let status = response.status();
-            let body: serde_json::Value = response.json().await.unwrap_or_default();
-            if status.is_success() {
-                extra_info.push(("Key status".to_string(), "valid".to_string()));
-                if let Some(email) = body.get("email").and_then(|v| v.as_str()) {
-                    extra_info.push(("Account".to_string(), mask_email(email)));
-                }
-            } else if let Some(error) = body.get("error").and_then(|v| v.as_str()) {
-                if error.contains("free users") {
-                    // Key is live; the admin API is just gated to paid plans.
-                    extra_info.push(("Key status".to_string(), "valid".to_string()));
-                    extra_info.push(("Plan".to_string(), "free".to_string()));
-                    extra_info.push((
-                        "Usage API".to_string(),
-                        "requires Cursor Pro (admin API)".to_string(),
-                    ));
-                } else {
-                    extra_info.push((
-                        "Key status".to_string(),
-                        format!("{} ({})", error, status.as_u16()),
-                    ));
-                }
-            } else {
-                extra_info.push((
-                    "Key status".to_string(),
-                    format!("check failed ({})", status.as_u16()),
-                ));
-            }
-        }
-        Err(e) => {
-            extra_info.push(("Key status".to_string(), format!("check failed ({})", e)));
-        }
-    }
-
-    ProviderUsage {
-        provider_name: "Cursor".to_string(),
-        limits: Vec::new(),
-        extra_info,
-        hard_limit_reached: false,
-        openai_reset_credits: None,
-        anthropic_limit_reset: None,
-        error: None,
-        oauth_source_key: None,
-        last_used_unix_secs: None,
-    }
-}
-
-pub(super) async fn fetch_copilot_usage_report() -> Option<ProviderUsage> {
-    if !auth::copilot::has_copilot_credentials() {
-        return None;
-    }
-
-    let github_token = auth::copilot::load_github_token().ok()?;
-    let endpoints = match auth::copilot::CopilotEndpoints::load() {
-        Ok(endpoints) => endpoints,
-        Err(error) => {
-            return Some(ProviderUsage {
-                provider_name: "Copilot".to_string(),
-                error: Some(error.to_string()),
-                ..Default::default()
-            });
-        }
-    };
-
-    let mut limits = Vec::new();
-    let mut extra_info = Vec::new();
-
-    // Fetch plan/quota info from the token endpoint
-    let client = crate::provider::shared_http_client();
-    let api_result = client
-        .get(&endpoints.token_url)
-        .header("Authorization", format!("token {}", github_token))
-        .header("User-Agent", auth::copilot::EDITOR_VERSION)
-        .header("Editor-Version", auth::copilot::EDITOR_VERSION)
-        .header(
-            "Editor-Plugin-Version",
-            auth::copilot::EDITOR_PLUGIN_VERSION,
-        )
-        .header("Accept", "application/json")
-        .send()
-        .await;
-
-    if let Ok(resp) = api_result
-        && resp.status().is_success()
-        && let Ok(json) = resp.json::<serde_json::Value>().await
-    {
-        if let Some(sku) = json.get("sku").and_then(|v| v.as_str()) {
-            extra_info.push(("Plan".to_string(), sku.to_string()));
-        }
-
-        let reset_date = json
-            .get("limited_user_reset_date")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
-
-        if let Some(quotas) = json.get("limited_user_quotas").and_then(|v| v.as_object()) {
-            for (name, value) in quotas {
-                if let Some(obj) = value.as_object() {
-                    let used = obj.get("used").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                    let limit = obj.get("limit").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                    if limit > 0.0 {
-                        let pct = usage_percent_from_used_limit(used, limit);
-                        limits.push(UsageLimit {
-                            name: format!("{} (remote)", humanize_key(name)),
-                            usage_percent: pct,
-                            resets_at: reset_date.clone(),
-                        });
-                        extra_info.push((
-                            humanize_key(name),
-                            format!("{} / {} used", used as u64, limit as u64),
-                        ));
-                    }
-                }
-            }
-        }
-
-        if let Some(ref rd) = reset_date {
-            let relative = crate::usage::format_reset_time(rd);
-            extra_info.push(("Resets in".to_string(), relative));
-        }
-    }
-
-    // Local usage tracking
-    let usage = crate::copilot_usage::get_usage();
-
-    extra_info.push((
-        "Today".to_string(),
-        format!(
-            "{} premium + {} agent = {} total ({} in + {} out)",
-            usage.today.premium_requests,
-            usage
-                .today
-                .requests
-                .saturating_sub(usage.today.premium_requests),
-            usage.today.requests,
-            format_token_count(usage.today.input_tokens),
-            format_token_count(usage.today.output_tokens),
-        ),
-    ));
-    extra_info.push((
-        "This month".to_string(),
-        format!(
-            "{} premium + {} agent = {} total ({} in + {} out)",
-            usage.month.premium_requests,
-            usage
-                .month
-                .requests
-                .saturating_sub(usage.month.premium_requests),
-            usage.month.requests,
-            format_token_count(usage.month.input_tokens),
-            format_token_count(usage.month.output_tokens),
-        ),
-    ));
-    extra_info.push((
-        "All time".to_string(),
-        format!(
-            "{} premium + {} agent = {} total ({} in + {} out)",
-            usage.all_time.premium_requests,
-            usage
-                .all_time
-                .requests
-                .saturating_sub(usage.all_time.premium_requests),
-            usage.all_time.requests,
-            format_token_count(usage.all_time.input_tokens),
-            format_token_count(usage.all_time.output_tokens),
-        ),
-    ));
-
-    Some(ProviderUsage {
-        provider_name: "GitHub Copilot".to_string(),
-        limits,
-        extra_info,
-        hard_limit_reached: false,
-        openai_reset_credits: None,
-        anthropic_limit_reset: None,
-        error: None,
-        oauth_source_key: None,
-        last_used_unix_secs: None,
-    })
-}
-
-/// Jcode subscription: monthly inference spending and included daily feature allowances, plus an upgrade hint
-/// when an allowance is running low, so users see the limit before a feature
-/// stops working rather than after.
-pub(super) async fn fetch_jcode_usage_report() -> Option<ProviderUsage> {
-    match crate::subscription_api::fetch_subscription_me().await {
-        Ok(me) => Some(jcode_usage_report(&me)),
-        Err(error) => Some(ProviderUsage {
-            provider_name: crate::subscription_catalog::JCODE_PROVIDER_DISPLAY_NAME.to_string(),
-            error: Some(format!("{error:#}")),
-            ..Default::default()
-        }),
-    }
-}
-
-/// Share of a daily allowance at which Jcode starts suggesting an upgrade.
-pub(crate) const JCODE_UPGRADE_HINT_PERCENT: f32 = 80.0;
-
-pub(crate) fn jcode_usage_report(me: &crate::subscription_api::SubscriptionMe) -> ProviderUsage {
-    let mut limits = Vec::new();
-    let mut extra_info = vec![(
-        "Plan".to_string(),
-        crate::subscription_catalog::JcodeTier::parse(&me.tier)
-            .map(|tier| tier.display_name().to_string())
-            .unwrap_or_else(|| me.tier.clone()),
-    )];
-    let mut hard_limit_reached = false;
-    let usage = &me.usage;
-    if usage.budget_usd.is_finite() && usage.budget_usd > 0.0 {
-        limits.push(UsageLimit {
-            name: "Inference spending limit (monthly)".to_string(),
-            usage_percent: usage_percent_from_used_limit(usage.used_usd, usage.budget_usd),
-            resets_at: usage.resets_at.clone(),
-        });
-        if usage.used_usd.is_finite() {
-            let used = usage.used_usd.max(0.0);
-            hard_limit_reached = used >= usage.budget_usd;
-            extra_info.push((
-                "Inference spending limit remaining".to_string(),
-                format!("${:.2}", (usage.budget_usd - used).max(0.0)),
-            ));
-            extra_info.push((
-                "Inference spending".to_string(),
-                format!("${:.2} / ${:.2}", used, usage.budget_usd),
-            ));
-        }
-    }
-    if let Some(jev) = &me.jev_usage {
-        let mut worst = 0.0f32;
-        for (label, feature) in [
-            ("Memory recall (daily)", &jev.memory),
-            ("Browser automation (daily)", &jev.browser),
-        ] {
-            if feature.limit == 0 {
-                continue;
-            }
-            let percent = usage_percent_from_used_limit(feature.used as f64, feature.limit as f64);
-            worst = worst.max(percent);
-            hard_limit_reached |= feature.used >= feature.limit;
-            limits.push(UsageLimit {
-                name: label.to_string(),
-                usage_percent: percent,
-                resets_at: jev.resets_at.clone(),
-            });
-        }
-        let upgrade_link = jev.upgrade_url.as_deref().filter(|url| {
-            url.starts_with("https://jcode.sh/") || url.starts_with("https://www.jcode.sh/")
-        });
-        if worst >= JCODE_UPGRADE_HINT_PERCENT
-            && let (Some(tier), Some(url)) = (jev.upgrade_tier.as_deref(), upgrade_link)
-        {
-            let name = crate::subscription_catalog::JcodeTier::parse(tier)
-                .map(|tier| tier.display_name().to_string())
-                .unwrap_or_else(|| tier.to_string());
-            extra_info.push((
-                "Upgrade".to_string(),
-                format!("{name} raises daily limits: {url}"),
-            ));
-        }
-    }
-    ProviderUsage {
-        provider_name: crate::subscription_catalog::JCODE_PROVIDER_DISPLAY_NAME.to_string(),
-        limits,
-        extra_info,
-        hard_limit_reached,
-        ..Default::default()
-    }
 }

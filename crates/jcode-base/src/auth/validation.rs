@@ -1,3 +1,28 @@
+// Purpose: Persist provider validation results and format the most recent probe and its age.
+// Invariants: Scope Copilot results to the configured host and mark old probes stale before presenting them as current evidence.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-auth-types/src/lib.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/doctor.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/auth/copilot/credentials.rs
+// ├── crates/jcode-base/src/auth/copilot_auth_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_enterprise_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_protocol.rs
+// ├── crates/jcode-base/src/auth/doctor.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_assessment.rs
+// ├── crates/jcode-base/src/auth/tests/provider_status.rs
+// ├── crates/jcode-tui/src/tui/app/auth/providers.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::PathBuf;

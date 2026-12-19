@@ -1,3 +1,27 @@
+// Purpose: Measure executor CPU and heap changes and combine them with per-session disk samples.
+// Invariants: Count CPU while polling, leave unobserved capacity unassigned and expose tenant detail only in authenticated status.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/hardware.rs
+// ├── crates/jcode-serverless/src/alloc_meter.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/hardware_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/metrics/host.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: Linux procfs [runtime]
+// ├── external: anyhow [test]
+// ├── external: rustix [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/hardware.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// └── crates/jcode-serverless/src/gateway/startup.rs
 //! Purpose: Partial host attribution, not a bill. Only the CPU actually spent polling a
 //! live/resumed tenant executor is identifiable. I/O waits, separately spawned
 //! tasks, proxy, remote workers, shared RSS and all other overhead are unassigned.

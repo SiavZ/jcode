@@ -1,3 +1,11 @@
+// Purpose: Compare output ordering, diagnostics and allocation behavior with a frozen clone-based implementation.
+// Invariants: Preserve selected output storage in the optimized path and leave timing checks opt-in.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/request_normalization_tests.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-provider-openai/src/request/outputs.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Legacy snapshot oracle and isolated release benchmark.
 //!
 //! Hosted release measurements (2026-11-18), alternating implementations over

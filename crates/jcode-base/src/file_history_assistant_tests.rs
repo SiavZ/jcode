@@ -1,3 +1,18 @@
+// Purpose: Check assistant message targets across compaction, branching, transcript undo and persistence.
+// Invariants: Preserve inclusive message identity, reject file modes for assistant targets and refuse writes from transcriptless stubs.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_assistant_tests.rs
+// ├── crates/jcode-base/src/file_history/rewind.rs
+// ├── crates/jcode-base/src/file_history/transactions.rs
+// ├── crates/jcode-base/src/file_history_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/rewind.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use crate::session::{Session, StoredCompactionState, StoredDisplayRole};
 use jcode_session_types::RewindTargetKind;

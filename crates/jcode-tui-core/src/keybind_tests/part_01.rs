@@ -1,4 +1,10 @@
-// Purpose: Preserve existing jcode-tui-core regression cases in a bounded source part.
+// Purpose: Exercise Kitty modifiers, translated Option characters and scroll versus prompt navigation.
+// Invariants: Check physical key aliases and make sure shifted movement and unshifted prompt jumps do not overlap.
+// Outbound module/file tree:
+// crates/jcode-tui-core/src/keybind_tests/part_01.rs
+// ├── crates/jcode-tui-core/src/keybind.rs
+// ├── crates/jcode-tui-core/src/keybind/navigation.rs
+// └── external: crossterm [test]
 use super::*;
 
 /// Decode a kitty CSI-u modifier byte (bitfield + 1) into `KeyModifiers`.

@@ -1,5 +1,16 @@
-// Purpose: Keep onboarding helpers in bounded source units.
-
+// Purpose: Sample onboarding rows on a background thread for authenticated status requests.
+// Invariants: Skip non-directories and invalid tenants and return cached rows while another sample is pending.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// └── crates/jcode-serverless/src/gateway/onboarding.rs
+use super::*;
 
 fn sample(root: &Path) -> Vec<TenantOnboardingSnapshot> {
     let Ok(dir) = std::fs::read_dir(root.join("tenants")) else {
@@ -40,7 +51,11 @@ fn sample(root: &Path) -> Vec<TenantOnboardingSnapshot> {
     out
 }
 impl OnboardingCache {
-    pub(super) fn get(&mut self, admin: bool, root: &Path) -> Vec<TenantOnboardingSnapshot> {
+    pub(in crate::gateway) fn get(
+        &mut self,
+        admin: bool,
+        root: &Path,
+    ) -> Vec<TenantOnboardingSnapshot> {
         if !admin {
             return Vec::new();
         }
@@ -63,7 +78,7 @@ impl OnboardingCache {
                 .name("tenant-onboarding".into())
                 .spawn(move || {
                     if tx.send(sample(&root)).is_err() {
-                        super::oplog::log("Onboarding sampler receiver closed; retaining the last published sample");
+                        crate::gateway::oplog::log("Onboarding sampler receiver closed; retaining the last published sample");
                     }
                 })
                 .is_ok()

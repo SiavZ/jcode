@@ -1,3 +1,14 @@
+// Purpose: Read Ghostty keybind listings and normalize individual triggers.
+// Invariants: Preserve literal plus keys and skip unsupported sequences and logical clipboard triggers.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/keymap/terminal.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-setup-hints/src/keymap/chord.rs
+// ├── crates/jcode-setup-hints/src/keymap/source.rs
+// └── external: Ghostty [runtime]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/keymap/terminal.rs
+// └── crates/jcode-setup-hints/src/keymap/mod.rs
 //! Discover key bindings declared by terminal emulators.
 //!
 //! Different terminals store bindings in different ways. The most reliable

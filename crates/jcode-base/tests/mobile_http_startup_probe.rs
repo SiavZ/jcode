@@ -1,3 +1,13 @@
+// Purpose: Compare creation and warm request-building costs of two clients versus cloned shared handles.
+// Invariants: Separate allocation and timing runs and build requests without sending them.
+// Outbound module/file tree:
+// crates/jcode-base/tests/mobile_http_startup_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Standalone startup benchmark: JUSTRUST ... --test mobile_http_startup_probe.
 //! Run this executable directly in fresh processes with MOBILE_HTTP_MODE=two|shared.
 //! CPU and allocation passes are separate: MOBILE_HTTP_COUNT=1 enables counting.

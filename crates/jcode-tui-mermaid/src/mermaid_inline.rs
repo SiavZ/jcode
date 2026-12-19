@@ -1,3 +1,20 @@
+// Purpose: Probe encoded image dimensions and materialize or rediscover inline files by stable content ID.
+// Invariants: Avoid full decoding during preparation and preserve the original container extension on disk.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/mermaid_inline.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_cache_render.rs
+// ├── crates/jcode-tui-mermaid/src/render_profile.rs
+// ├── crates/jcode-tui-mermaid/src/source_cache.rs
+// ├── external: base64 [runtime]
+// └── external: image [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-mermaid/src/mermaid_inline.rs
+// ├── crates/jcode-tui-mermaid/src/benchmarks.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime/protocol_tests.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_tests/layout.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_tests/part_02.rs
+// └── crates/jcode-tui/src/tui/ui_tests/basic/image_regions.rs
 //! Inline raster image support, decoupled from the Mermaid diagram pipeline.
 //!
 //! Real images (pasted screenshots, `read` of an image file, generated images)

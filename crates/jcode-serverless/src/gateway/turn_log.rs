@@ -1,3 +1,18 @@
+// Purpose: Append and read per-session JSON lines describing requested and served routes and outcomes.
+// Invariants: Hash tenant and session together for filenames and exclude prompt and response content.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/turn_log.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/turn_log.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/admin_reads.rs
+// └── crates/jcode-serverless/src/gateway/turns.rs
 //! Purpose: Admin-only, append-only per-session turn ledger. One JSON line per turn
 //! records the model the client asked for, the model that actually served it,
 //! the account, client identity, and the outcome, so operators can answer

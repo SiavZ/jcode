@@ -1,3 +1,17 @@
+// Purpose: Exercise named command validation, source precedence, reload, collisions and escaping paths.
+// Invariants: Reject ambiguous source declarations before publication and never execute a discovered command.
+// Outbound module/file tree:
+// crates/jcode-base/src/skill/plugin_commands_tests.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin_components.rs
+// ├── crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-base/src/skill/loading.rs
+// ├── crates/jcode-base/src/skill/plugin_commands.rs
+// ├── crates/jcode-base/src/skill/plugins.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use crate::plugin::PluginScope;
 use crate::plugin_components::fixture::{Fixture, write};

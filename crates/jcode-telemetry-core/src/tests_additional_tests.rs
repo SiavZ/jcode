@@ -1,3 +1,19 @@
+// Purpose: Check endpoint selection, permanent failures, queue bounds and transcript consent.
+// Invariants: Keep content disabled by default and emit a single notice on an explicit opt-out.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/tests_additional_tests.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-telemetry-core/src/content.rs
+// ├── crates/jcode-telemetry-core/src/delivery.rs
+// ├── crates/jcode-telemetry-core/src/http.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/preferences.rs
+// ├── crates/jcode-telemetry-core/src/tests/fixtures.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: uuid [test]
 use super::*;
 
 #[test]
@@ -9,6 +25,20 @@ fn permanent_telemetry_statuses_trip_the_process_breaker() {
     assert!(!telemetry_status_is_permanent(425));
     assert!(!telemetry_status_is_permanent(429));
     assert!(!telemetry_status_is_permanent(500));
+}
+
+#[test]
+fn delivery_start_retries_failure_and_reuses_success() {
+    let slot = Mutex::new(None);
+    assert_eq!(delivery_resource(&slot, "test", || Err("busy")), None);
+    assert_eq!(
+        delivery_resource(&slot, "test", || Ok::<_, &str>(42)),
+        Some(42)
+    );
+    assert_eq!(
+        delivery_resource(&slot, "test", || Err("already started")),
+        Some(42)
+    );
 }
 
 #[test]

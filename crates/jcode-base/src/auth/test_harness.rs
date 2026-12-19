@@ -1,3 +1,12 @@
+// Purpose: Recognize Cargo test executable paths under standard or relocated build directories.
+// Invariants: Normalize path separators and require a hashed executable name for relocated deps directories.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/test_harness.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/test_harness.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// └── crates/jcode-base/src/auth/tests.rs
 pub(super) fn is_test_harness_path(path: &str) -> bool {
     let path = path.replace('\\', "/");
     // Preserve detection for the default target tree, including custom runners.

@@ -5,6 +5,7 @@
 // └── sdk/typescript/src/protocol-payloads.ts
 // Inbound consuming file tree:
 // sdk/typescript/src/protocol.ts
+// ├── crates/jcode-harness-api/src/harness_api_tests/sdk_parity.rs
 // ├── sdk/typescript/src/client-events.ts
 // ├── sdk/typescript/src/client.ts
 // ├── sdk/typescript/src/connection.ts

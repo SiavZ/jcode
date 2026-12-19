@@ -1,21 +1,92 @@
-//! Purpose: session-local Markdown/PDF persistence and compatibility viewer snapshots.
-//! Outbound: storage, side_panel_tests.rs, artifacts::migration, jcode-side-panel-types.
-//! Inbound: app-core panel tools, server hydration, artifacts migration tests.
+// Purpose: Manage session page records, focus, linked refresh, snapshots and explicit artifact imports.
+// Invariants: Validate page identifiers and PDF budgets before writes and preserve linked sources and focus revisions.
+// Outbound module/file tree:
+// crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-base/src/artifacts/migration.rs
+// ├── crates/jcode-base/src/artifacts/mod.rs
+// ├── crates/jcode-base/src/artifacts/schema.rs
+// ├── crates/jcode-base/src/side_panel/document.rs
+// ├── crates/jcode-base/src/side_panel_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-side-panel-types/src/lib.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-app-core/src/tool/panel.rs
+// ├── crates/jcode-app-core/src/tool/panel_tests.rs
+// ├── crates/jcode-app-core/src/tool/side_panel.rs
+// ├── crates/jcode-app-core/src/tool/side_panel_tests.rs
+// ├── crates/jcode-base/src/artifacts/migration_tests.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/generated_image.rs
+// ├── crates/jcode-base/src/goal.rs
+// ├── crates/jcode-base/src/goal_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/side_panel_tests.rs
+// ├── crates/jcode-tui/src/tui/app/commands/goals.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
+// ├── crates/jcode-tui/src/tui/app/navigation_repository_links.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_panels.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_1642_panel_dismiss.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_605_clear_side_panel.rs
+// ├── crates/jcode-tui/src/tui/app/tests/release_history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_handoff.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/history_previews.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/interrupted_followups.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/post_connect_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/remote_live_status.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/remote_rewind.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/compacted_windows.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/history_panel_authority.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/recovery_directives.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/restored_session_state.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/panel_shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_01/drag_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/markdown_clicks.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/panel_close.rs
+// ├── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/panel_scroll.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/panel_image_preview.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/side_panel_input_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline.rs
+// ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view/panel.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
+// ├── crates/jcode-tui/src/tui/memory_profile.rs
+// ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/draw.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/image_paths.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/render.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/render_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_tests.rs
+// └── crates/jcode-tui/src/tui/ui_pinned_utils.rs
 use anyhow::{Context, Result};
-use base64::Engine as _;
-use std::io::Read as _;
-
-/// Maximum unencoded PDF payload size.
-pub const MAX_PDF_BYTES: u64 = 20 * 1024 * 1024;
-/// Aggregate decoded PDF budget keeps base64 snapshots within the transport cap.
-pub const MAX_SESSION_PDF_BYTES: u64 = 32 * 1024 * 1024;
 pub use jcode_side_panel_types::{
     PersistedSidePanelPage, PersistedSidePanelState, SidePanelPage, SidePanelPageFormat,
     SidePanelPageSource, SidePanelSnapshot, snapshot_is_empty,
 };
-use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+
+mod document;
+use document::*;
+pub use document::{MAX_PDF_BYTES, MAX_SESSION_PDF_BYTES};
 
 pub fn snapshot_for_session(session_id: &str) -> Result<SidePanelSnapshot> {
     let state = load_state(session_id)?;
@@ -413,185 +484,6 @@ fn session_dir(session_id: &str) -> Result<PathBuf> {
 
 fn state_file(session_id: &str) -> Result<PathBuf> {
     Ok(session_dir(session_id)?.join("index.json"))
-}
-
-fn validate_page_id(page_id: &str) -> Result<()> {
-    let page_id = page_id.trim();
-    if page_id.is_empty() {
-        anyhow::bail!("page_id cannot be empty");
-    }
-    if page_id.len() > 80 {
-        anyhow::bail!("page_id is too long (max 80 characters)");
-    }
-    if !page_id
-        .chars()
-        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.'))
-    {
-        anyhow::bail!("page_id must use only ASCII letters, digits, underscore, dash, or dot");
-    }
-    if page_id.contains("..") {
-        anyhow::bail!("page_id cannot contain '..'");
-    }
-    if Path::new(page_id).components().count() != 1 {
-        anyhow::bail!("page_id cannot contain path separators");
-    }
-    Ok(())
-}
-
-fn validate_markdown_source_path(path: &Path) -> Result<()> {
-    let ext = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(|ext| ext.to_ascii_lowercase());
-
-    let is_markdown = matches!(
-        ext.as_deref(),
-        Some("md") | Some("markdown") | Some("mdown") | Some("mkd") | Some("mkdn")
-    );
-
-    if !is_markdown {
-        anyhow::bail!(
-            "side_panel load only supports markdown files (.md, .markdown, .mdown, .mkd, .mkdn): {}",
-            path.display()
-        );
-    }
-
-    Ok(())
-}
-
-fn next_focus_revision(previous: u64) -> u64 {
-    now_ms().max(previous.saturating_add(1))
-}
-
-fn pdf_byte_len(encoded: &str) -> u64 {
-    ((encoded.len() / 4) * 3 - encoded.bytes().rev().take_while(|b| *b == b'=').count()) as u64
-}
-
-fn validate_pdf_budget(
-    state: &PersistedSidePanelState,
-    replacing: &str,
-    new_bytes: u64,
-) -> Result<()> {
-    let existing: u64 = state
-        .pages
-        .iter()
-        .filter(|p| p.id != replacing && p.format == SidePanelPageFormat::Pdf)
-        .filter_map(|p| std::fs::metadata(&p.file_path).ok())
-        .map(|m| m.len())
-        .filter(|len| *len <= MAX_PDF_BYTES)
-        .sum();
-    anyhow::ensure!(
-        existing.saturating_add(new_bytes) <= MAX_SESSION_PDF_BYTES,
-        "session PDF payload exceeds aggregate 32 MiB limit"
-    );
-    Ok(())
-}
-
-fn enforce_pdf_budget(content: &mut String, data: &mut Option<String>, budget: &mut u64) {
-    if let Some(encoded) = data {
-        let size = pdf_byte_len(encoded);
-        if size > *budget {
-            *data = None;
-            *content =
-                "Unable to load PDF: session PDF payload exceeds aggregate 32 MiB limit.".into();
-        } else {
-            *budget -= size;
-        }
-    }
-}
-
-fn source_format(path: &Path) -> Result<SidePanelPageFormat> {
-    if path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
-    {
-        return Ok(SidePanelPageFormat::Pdf);
-    }
-    validate_markdown_source_path(path)
-        .with_context(|| "load supports Markdown and PDF (.pdf) files")?;
-    Ok(SidePanelPageFormat::Markdown)
-}
-
-fn read_page_content(path: &Path, format: SidePanelPageFormat) -> Result<(String, Option<String>)> {
-    match format {
-        SidePanelPageFormat::Markdown => Ok((
-            std::fs::read_to_string(path)
-                .with_context(|| format!("failed to read {}", path.display()))?,
-            None,
-        )),
-        SidePanelPageFormat::Pdf => {
-            let file = std::fs::File::open(path)
-                .with_context(|| format!("failed to read PDF {}", path.display()))?;
-            anyhow::ensure!(
-                file.metadata()?.len() <= MAX_PDF_BYTES,
-                "PDF exceeds 20 MiB limit: {}",
-                path.display()
-            );
-            // Bound the actual read too, in case the source grows after metadata.
-            let mut bytes = Vec::new();
-            file.take(MAX_PDF_BYTES + 1)
-                .read_to_end(&mut bytes)
-                .with_context(|| format!("failed to read PDF {}", path.display()))?;
-            anyhow::ensure!(
-                bytes.len() as u64 <= MAX_PDF_BYTES,
-                "PDF exceeds 20 MiB limit: {}",
-                path.display()
-            );
-            anyhow::ensure!(
-                bytes.starts_with(b"%PDF-"),
-                "invalid PDF signature: {}",
-                path.display()
-            );
-            Ok((
-                format!(
-                    "PDF document: `{}`\n\nOpen this panel in the desktop app to view the PDF.",
-                    path.display()
-                ),
-                Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
-            ))
-        }
-    }
-}
-
-fn hydrated_content(path: &Path, format: SidePanelPageFormat) -> (String, Option<String>) {
-    read_page_content(path, format).unwrap_or_else(|err| {
-        (
-            format!("Unable to load {} document: {err:#}", format.as_str()),
-            None,
-        )
-    })
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|dur| dur.as_millis() as u64)
-        .unwrap_or(0)
-}
-
-fn linked_file_revision(path: &Path) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    path.hash(&mut hasher);
-
-    match std::fs::metadata(path) {
-        Ok(metadata) => {
-            metadata.len().hash(&mut hasher);
-            metadata.permissions().readonly().hash(&mut hasher);
-            metadata
-                .modified()
-                .ok()
-                .and_then(|ts| ts.duration_since(UNIX_EPOCH).ok())
-                .map(|dur| (dur.as_secs(), dur.subsec_nanos()))
-                .hash(&mut hasher);
-            "present".hash(&mut hasher);
-        }
-        Err(_) => {
-            "missing".hash(&mut hasher);
-        }
-    }
-
-    hasher.finish()
 }
 
 #[cfg(test)]

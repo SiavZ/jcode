@@ -1,3 +1,15 @@
+// Purpose: Expose the application core, terminal UI and offline replay exporters through jcode_tui.
+// Invariants: Keep the core re-export available to both internal crate paths and downstream clients.
+// Outbound module/file tree:
+// crates/jcode-tui/src/lib.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-tui/src/swarm_compose.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/video_export.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/lib.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/capability_coverage.rs
+// └── scripts/bench_selfdev_build.sh
 #![allow(
     unknown_lints,
     clippy::collapsible_match,

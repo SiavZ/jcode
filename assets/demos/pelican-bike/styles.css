@@ -1,3 +1,11 @@
+/* Purpose: Position the title, edition, signature and paper texture over the full-bleed canvas. */
+/* Invariants: Keep the poster responsive and embed the grain texture directly in the stylesheet. */
+/* Outbound module/file tree: */
+/* assets/demos/pelican-bike/styles.css */
+/* └── none */
+/* Inbound consuming file tree: */
+/* assets/demos/pelican-bike/styles.css */
+/* └── assets/demos/pelican-bike/index.html */
 :root {
   --ink: #173642;
   --cream: #fff7df;

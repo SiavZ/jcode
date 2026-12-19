@@ -1,3 +1,31 @@
+// Purpose: Parse configurable terminal chords, display shortcuts and match platform-specific event encodings.
+// Invariants: Normalize legacy key encodings consistently and limit macOS Option arrow aliases to default effort bindings.
+// Outbound module/file tree:
+// crates/jcode-tui-core/src/keybind.rs
+// ├── crates/jcode-tui-core/src/keybind/navigation.rs
+// ├── crates/jcode-tui-core/src/keybind_tests.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-core/src/keybind.rs
+// ├── crates/jcode-tui-core/src/keybind/navigation.rs
+// ├── crates/jcode-tui-core/src/keybind_tests/part_01.rs
+// ├── crates/jcode-tui-core/src/keybind_tests/part_02.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/commands/display.rs
+// ├── crates/jcode-tui/src/tui/app/hotkey_feedback.rs
+// ├── crates/jcode-tui/src/tui/app/hotkey_feedback/registry.rs
+// ├── crates/jcode-tui/src/tui/app/input_help.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/composer_shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/speed_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tips.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-tui/src/tui/keybind/tests.rs
+// └── crates/jcode-tui/src/tui/keybind/toggles.rs
 use crossterm::event::{KeyCode, KeyModifiers};
 
 pub const LINE_SCROLL_AMOUNT: i32 = 3;
@@ -98,63 +126,10 @@ pub fn macos_option_char_to_ascii_key(code: KeyCode) -> Option<char> {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct ModelSwitchKeys {
-    pub next: KeyBinding,
-    pub prev: Option<KeyBinding>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WorkspaceNavigationDirection {
-    Left,
-    Down,
-    Up,
-    Right,
-}
-
-#[derive(Clone, Debug)]
-pub struct WorkspaceNavigationKeys {
-    pub left: Vec<KeyBinding>,
-    pub down: Vec<KeyBinding>,
-    pub up: Vec<KeyBinding>,
-    pub right: Vec<KeyBinding>,
-}
-
-impl WorkspaceNavigationKeys {
-    pub fn direction_for(
-        &self,
-        code: KeyCode,
-        modifiers: KeyModifiers,
-    ) -> Option<WorkspaceNavigationDirection> {
-        if binding_list_matches(&self.left, code, modifiers) {
-            return Some(WorkspaceNavigationDirection::Left);
-        }
-        if binding_list_matches(&self.down, code, modifiers) {
-            return Some(WorkspaceNavigationDirection::Down);
-        }
-        if binding_list_matches(&self.up, code, modifiers) {
-            return Some(WorkspaceNavigationDirection::Up);
-        }
-        if binding_list_matches(&self.right, code, modifiers) {
-            return Some(WorkspaceNavigationDirection::Right);
-        }
-        None
-    }
-}
-
-impl ModelSwitchKeys {
-    pub fn direction_for(&self, code: KeyCode, modifiers: KeyModifiers) -> Option<i8> {
-        if self.next.matches(code, modifiers) {
-            return Some(1);
-        }
-        if let Some(prev) = &self.prev
-            && prev.matches(code, modifiers)
-        {
-            return Some(-1);
-        }
-        None
-    }
-}
+mod navigation;
+pub use navigation::{
+    ModelSwitchKeys, ScrollKeys, WorkspaceNavigationDirection, WorkspaceNavigationKeys,
+};
 
 fn binding_list_matches(bindings: &[KeyBinding], code: KeyCode, modifiers: KeyModifiers) -> bool {
     bindings
@@ -322,134 +297,6 @@ fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> (KeyCode, KeyModifie
 fn parse_function_key(raw: &str) -> Option<u8> {
     let number = raw.strip_prefix('f')?.parse::<u8>().ok()?;
     (1..=24).contains(&number).then_some(number)
-}
-
-/// Configurable scroll keybindings
-#[derive(Clone, Debug)]
-pub struct ScrollKeys {
-    pub up: KeyBinding,
-    pub down: KeyBinding,
-    pub up_fallback: Option<KeyBinding>,
-    pub down_fallback: Option<KeyBinding>,
-    pub page_up: KeyBinding,
-    pub page_down: KeyBinding,
-    pub prompt_up: KeyBinding,
-    pub prompt_down: KeyBinding,
-    pub bookmark: KeyBinding,
-    /// Jump to the bottom of the chat (`scroll_to_bottom`). Empty = disabled.
-    pub to_bottom: Vec<KeyBinding>,
-}
-
-impl ScrollKeys {
-    fn matches_scroll_up(&self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        self.up.matches(code, modifiers)
-            || self
-                .up_fallback
-                .as_ref()
-                .map(|k| k.matches(code, modifiers))
-                .unwrap_or(false)
-    }
-
-    fn matches_scroll_down(&self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        self.down.matches(code, modifiers)
-            || self
-                .down_fallback
-                .as_ref()
-                .map(|k| k.matches(code, modifiers))
-                .unwrap_or(false)
-    }
-
-    /// Check if a key matches scroll up (returns scroll amount, negative = up)
-    pub fn scroll_amount(&self, code: KeyCode, modifiers: KeyModifiers) -> Option<i32> {
-        if self.matches_scroll_up(code, modifiers) {
-            return Some(-LINE_SCROLL_AMOUNT);
-        }
-        if self.matches_scroll_down(code, modifiers) {
-            return Some(LINE_SCROLL_AMOUNT);
-        }
-        if self.page_up.matches(code, modifiers) {
-            return Some(-10); // Page up
-        }
-        if self.page_down.matches(code, modifiers) {
-            return Some(10); // Page down
-        }
-
-        // Built-in incremental-scroll fallback: <mod>+Shift+K / <mod>+Shift+J
-        // scroll up / down one line, where <mod> is Ctrl, Cmd, or Option. This is
-        // the shifted counterpart of the prompt navigation on the un-shifted
-        // chords (see `prompt_jump`): plain J/K move by prompt, holding Shift
-        // makes them scroll line-by-line. Terminals with the Kitty keyboard
-        // protocol report these as Char('k'/'j') (or shifted 'K'/'J') with the
-        // modifier set including SHIFT.
-        let has_nav_mod = modifiers.intersects(
-            KeyModifiers::CONTROL | KeyModifiers::SUPER | KeyModifiers::META | KeyModifiers::ALT,
-        );
-        if has_nav_mod && modifiers.contains(KeyModifiers::SHIFT) {
-            match code {
-                KeyCode::Char('k') | KeyCode::Char('K') => return Some(-LINE_SCROLL_AMOUNT),
-                KeyCode::Char('j') | KeyCode::Char('J') => return Some(LINE_SCROLL_AMOUNT),
-                _ => {}
-            }
-        }
-
-        // NOTE: The un-shifted <mod>+J / <mod>+K chords move by prompt (see
-        // `prompt_jump`) rather than line-scrolling, so they intentionally fall
-        // through here to reach the prompt-jump handler.
-        None
-    }
-
-    /// Check if a key matches prompt jump (returns direction: -1 = prev, 1 = next)
-    pub fn prompt_jump(&self, code: KeyCode, modifiers: KeyModifiers) -> Option<i8> {
-        if self.prompt_up.matches(code, modifiers) {
-            return Some(-1);
-        }
-        if self.prompt_down.matches(code, modifiers) {
-            return Some(1);
-        }
-
-        // Shifted chords are reserved for incremental scrolling (see
-        // `scroll_amount`), so never treat them as prompt jumps.
-        if modifiers.contains(KeyModifiers::SHIFT) {
-            return None;
-        }
-
-        // Built-in prompt-jump fallbacks. With any navigation modifier (Ctrl,
-        // Cmd, or Option) held and no Shift:
-        //   - K / J move to the previous / next prompt, and
-        //   - [ / ] do the same (Ctrl+[ / Ctrl+] also work in terminals with
-        //     keyboard enhancement, where Ctrl+[ is distinguishable from Esc).
-        // Cmd and Option are best-effort: they only fire if the terminal/window
-        // manager forwards them instead of consuming them first.
-        let has_nav_mod = modifiers.intersects(
-            KeyModifiers::CONTROL | KeyModifiers::SUPER | KeyModifiers::META | KeyModifiers::ALT,
-        );
-        if has_nav_mod {
-            match code {
-                KeyCode::Char('[') => return Some(-1),
-                KeyCode::Char(']') => return Some(1),
-                KeyCode::Char('k') | KeyCode::Char('K') => return Some(-1),
-                KeyCode::Char('j') | KeyCode::Char('J') => return Some(1),
-                _ => {}
-            }
-        }
-        None
-    }
-
-    /// Check if a key matches the scroll bookmark toggle
-    pub fn is_bookmark(&self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        self.bookmark.matches(code, modifiers)
-    }
-
-    /// Check if a key matches the jump-to-bottom binding.
-    pub fn is_to_bottom(&self, code: KeyCode, modifiers: KeyModifiers) -> bool {
-        binding_list_matches(&self.to_bottom, code, modifiers)
-    }
-
-    /// Display label for the primary jump-to-bottom chord, or `None` when
-    /// the action is unbound.
-    pub fn to_bottom_label(&self) -> Option<String> {
-        self.to_bottom.first().map(format_binding)
-    }
 }
 
 #[derive(Clone, Debug)]

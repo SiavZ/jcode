@@ -1,4 +1,16 @@
-//! Purpose: keep prompt journal recovery, backfill order and encoded-byte bounds durable.
+// Purpose: Exercise interrupted backfill, backup recovery and byte limits in temporary journals.
+// Invariants: Prefer an existing primary and preserve submission order on retry after partial failure.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_storage_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
+//! keep prompt journal recovery, backfill order and encoded-byte bounds durable.
 use super::*;
 use crossterm::event::{KeyCode, KeyModifiers};
 

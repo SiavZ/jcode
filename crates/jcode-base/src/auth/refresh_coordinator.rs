@@ -1,3 +1,25 @@
+// Purpose: Serialize refreshes by credential key and reload stored tokens after acquiring the async lock.
+// Invariants: Scope saved keys by canonical home and record ID. A sufficiently fresh replacement avoids a second refresh.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/refresh_coordinator.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/refresh_coordinator.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_validation_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/auth/google/refresh.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_records.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_tokens.rs
+// └── crates/jcode-base/src/auth/oauth_source_refresh.rs
 //! Single-flight coordination for OAuth token refreshes.
 //!
 //! Without coordination, two concurrent tasks can both observe an expired

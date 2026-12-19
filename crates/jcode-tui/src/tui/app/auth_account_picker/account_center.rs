@@ -1,3 +1,41 @@
+// Purpose: Build provider and credential actions and restore the current manager after login.
+// Invariants: Use daemon inventory over SSH and retain the active manager scope and completion notice.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/targets.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/credentials.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/management.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_usage.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// └── crates/jcode-tui/src/tui/connection.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/ssh.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/actions.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_overview.rs
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
 use super::*;
 
 impl App {
@@ -384,5 +422,29 @@ impl App {
         self.input.clear();
         self.cursor_pos = 0;
         self.set_status_notice("Accounts: choose an account to manage, or add an account");
+    }
+}
+
+impl App {
+    pub(crate) fn account_manager_scope(&self) -> Option<Option<String>> {
+        self.account_picker_overlay
+            .as_ref()
+            .and_then(|picker| picker.borrow().manager_scope())
+    }
+
+    /// Login results remain visible even when a browser callback arrives later.
+    pub(crate) fn finish_account_manager_login(
+        &mut self,
+        _provider: &str,
+        success: bool,
+        message: &str,
+    ) {
+        let Some(scope) = self.account_manager_scope() else {
+            return;
+        };
+        self.open_account_center(scope.as_deref());
+        if let Some(picker) = &self.account_picker_overlay {
+            picker.borrow_mut().set_notice(message.to_owned(), !success);
+        }
     }
 }

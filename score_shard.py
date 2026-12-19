@@ -1,3 +1,11 @@
+# Purpose: Score a historical todo digest shard and summarize the resulting score distribution.
+# Invariants: Clamp scores to zero through ten after the debug penalty and limit explanations to 99 characters.
+# Outbound module/file tree:
+# score_shard.py
+# ├── external: collections [runtime]
+# ├── external: json [runtime]
+# ├── external: re [runtime]
+# └── external: transcript digest shard [runtime]
 import json,re,collections
 inp='/home/jeremy/jcode-transcript-export/handpick/digests/shard_01.json'; out='/home/jeremy/jcode-transcript-export/handpick/scores/shard_01.scores.json'
 data=json.load(open(inp))

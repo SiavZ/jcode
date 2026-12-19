@@ -12,11 +12,31 @@
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_profile.rs
 // ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/config_tests/persistence.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
 // ├── crates/jcode-base/src/provider/cache_retention.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/full.rs
+// ├── crates/jcode-base/src/provider/completion.rs
+// ├── crates/jcode-base/src/provider/config_default.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models/availability.rs
 // ├── crates/jcode-base/src/provider/models/catalog_scope.rs
-// └── crates/jcode-base/src/provider/pricing.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider/pricing.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_identity.rs
+// ├── crates/jcode-base/src/provider/runtime_switch.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
+// ├── crates/jcode-base/src/provider/startup/refresh.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/sidecar/transport.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_cache_stats.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
+// └── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/token_cost.rs
 
 //! Anthropic provider shared helpers (compatibility shim).
 //!

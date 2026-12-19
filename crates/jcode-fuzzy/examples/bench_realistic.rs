@@ -1,3 +1,8 @@
+// Purpose: Measure prepared query scoring against 9000 synthetic provider and pricing rows.
+// Invariants: Prepare each query before timing and count matches separately for each query.
+// Outbound module/file tree:
+// crates/jcode-fuzzy/examples/bench_realistic.rs
+// └── crates/jcode-fuzzy/src/lib.rs
 fn main() {
     // realistic model picker filter_text: "name provider method detail"
     let names: Vec<String> = (0..9000)

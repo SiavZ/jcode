@@ -1,3 +1,19 @@
+// Purpose: Verify active config reporting, syntax warnings, restart advice and refreshed cache values.
+// Invariants: Restore the original home and invalidate cached configuration between isolated tool calls.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/config_edit_notice_tests.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/config_edit_notice.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/write.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 use super::*;
 

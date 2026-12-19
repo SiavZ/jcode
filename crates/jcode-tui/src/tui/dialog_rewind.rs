@@ -1,3 +1,18 @@
+// Purpose: Present rewind checkpoints, current position and the available restore modes.
+// Invariants: Keep transcript order, default to the current position and expose file choices only when supported.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_rewind.rs
+// ├── crates/jcode-base/src/protocol.rs
+// └── crates/jcode-tui/src/tui/dialog.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/dialog_rewind.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/remote_rewind.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// └── crates/jcode-tui/src/tui/dialog_rewind_tests.rs
 use super::*;
 use crate::protocol::RewindTargetKind;
 

@@ -1,3 +1,12 @@
+// Purpose: Compare continued, edited and replaced native turns against retained history fingerprints.
+// Invariants: Treat changed or unseen content as a history gap even when its visible text is unchanged.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/history_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/history.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/prompt.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Unit checks for retained-child checkpoints and their memory limits.
 
 use super::*;

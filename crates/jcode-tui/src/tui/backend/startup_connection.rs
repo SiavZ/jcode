@@ -1,4 +1,30 @@
-//! Purpose: Attach a runtime connection only after its startup account receipt is confirmed.
+// Purpose: Open the daemon stream, negotiate SSH readiness, subscribe and confirm startup account selection.
+// Invariants: Require a matching bounded SSH Pong, preserve buffered events and keep disk usage hydration off the async loop.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/startup_connection.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_accounts.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── crates/jcode-tui/src/tui/cloud_latency.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/remote_diff.rs
+// ├── external: anyhow [runtime]
+// ├── external: rand [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend/startup_connection.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/tests/frames.rs
+// └── crates/jcode-tui/src/tui/backend_tests.rs
 use super::*;
 impl RemoteConnection {
     #[allow(clippy::too_many_arguments)]
@@ -203,5 +229,104 @@ impl RemoteConnection {
         timing.operation("complete");
         timing.finish("ok");
         Ok(conn)
+    }
+}
+
+impl RemoteConnection {
+    pub(super) async fn verify_ssh_ready(&mut self, deadline: Duration) -> Result<()> {
+        let id = self.next_request_id;
+        self.next_request_id += 1;
+        tokio::time::timeout(deadline, async {
+            self.send_request(Request::Ping { id }).await?;
+            // Before Subscribe, only our Pong is valid. Bound the frame and
+            // preserve bytes buffered after its newline for the event reader.
+            let mut frame = Vec::new();
+            loop {
+                let available = self.reader.fill_buf().await?;
+                if available.is_empty() {
+                    anyhow::bail!("SSH transport closed before the remote daemon was ready");
+                }
+                let newline = available.iter().position(|byte| *byte == b'\n');
+                let count = newline.map_or(available.len(), |index| index + 1);
+                if frame.len() + count > 8192 {
+                    anyhow::bail!("SSH readiness reply exceeds 8192 bytes");
+                }
+                frame.extend_from_slice(&available[..count]);
+                self.reader.consume(count);
+                if newline.is_some() {
+                    break;
+                }
+            }
+            match serde_json::from_slice::<ServerEvent>(&frame)? {
+                ServerEvent::Pong {
+                    id: reply_id,
+                    native_ssh_protocol: Some(1),
+                    ..
+                } if reply_id == id => Ok(()),
+                _ => anyhow::bail!("invalid SSH daemon readiness reply"),
+            }
+        })
+        .await
+        .map_err(|_| anyhow::anyhow!("SSH daemon readiness timed out"))?
+    }
+
+    /// Connect to the server
+    pub async fn connect() -> Result<Self> {
+        Self::connect_with_session(None, None, false, None, false, None).await
+    }
+
+    /// Connect to the server and optionally resume a specific session.
+    ///
+    /// When `client_has_local_history` is true, the client already restored the
+    /// transcript locally and only needs lightweight session metadata from the server.
+    pub async fn connect_with_session(
+        resume_session: Option<&str>,
+        client_instance_id: Option<&str>,
+        client_has_local_history: bool,
+        history_base: Option<crate::protocol::HistoryBase>,
+        allow_session_takeover: bool,
+        remote_working_dir: Option<&str>,
+    ) -> Result<Self> {
+        Self::connect_with_session_and_profile(
+            resume_session,
+            client_instance_id,
+            client_has_local_history,
+            history_base,
+            allow_session_takeover,
+            remote_working_dir,
+            None,
+        )
+        .await
+    }
+
+    pub async fn connect_with_session_and_profile(
+        resume_session: Option<&str>,
+        client_instance_id: Option<&str>,
+        client_has_local_history: bool,
+        history_base: Option<crate::protocol::HistoryBase>,
+        allow_session_takeover: bool,
+        remote_working_dir: Option<&str>,
+        agent_profile_name: Option<&str>,
+    ) -> Result<Self> {
+        Self::connect_with_startup_profile(
+            resume_session,
+            client_instance_id,
+            client_has_local_history,
+            history_base,
+            allow_session_takeover,
+            remote_working_dir,
+            agent_profile_name,
+            None,
+        )
+        .await
+    }
+
+    /// Advisory disk snapshots must not delay Subscribe/History or block the
+    /// async runtime. The generation check in the importer gives live replies
+    /// and subsequent connections precedence over a late disk read.
+    pub(super) fn spawn_usage_hydration(
+        hydrate: impl FnOnce() -> bool + Send + 'static,
+    ) -> tokio::task::JoinHandle<()> {
+        crate::tui::cloud_latency::spawn_usage_hydration(hydrate)
     }
 }

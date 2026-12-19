@@ -1,4 +1,18 @@
-// Purpose: Preserve existing jcode-terminal-launch regression cases in a bounded source part.
+// Purpose: Exercise shell and AppleScript quoting, hook execution and runtime forwarding.
+// Invariants: Keep quoted arguments intact across real fixture scripts and omit unknown runtime keys.
+// Outbound module/file tree:
+// crates/jcode-terminal-launch/src/lib_tests/part_02.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/candidates.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
+// ├── crates/jcode-terminal-launch/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/lib_hook_commands.rs
+// ├── crates/jcode-terminal-launch/src/lib_spawn_command.rs
+// ├── crates/jcode-terminal-launch/src/lib_tests.rs
+// ├── external: sh [test]
+// └── external: std [test]
+use super::*;
+
 #[test]
 #[cfg(unix)]
 fn herdr_spawn_adapter_executes_split_then_run_with_quoted_values() {
@@ -38,8 +52,7 @@ fn herdr_spawn_adapter_executes_split_then_run_with_quoted_values() {
         ("HERDR_PANE_ID".to_string(), "w1:p1".to_string()),
         ("HERDR_BIN_PATH".to_string(), herdr.display().to_string()),
     ]);
-    let mut process =
-        build_spawn_command("herdr", &command, &cwd).expect("build Herdr adapter");
+    let mut process = build_spawn_command("herdr", &command, &cwd).expect("build Herdr adapter");
     assert!(process.status().expect("run Herdr adapter").success());
 
     let calls = std::fs::read_to_string(log).expect("read fake Herdr calls");
@@ -153,8 +166,7 @@ fn macos_ghostty_applescript_creates_tab_and_runs_resume_command() {
     assert!(applescript.contains("select tab createdTab"));
     assert!(applescript.contains("new window with configuration cfg"));
     assert!(
-        applescript
-            .contains("set initial working directory of cfg to \"/Users/test/work tree\"")
+        applescript.contains("set initial working directory of cfg to \"/Users/test/work tree\"")
     );
     assert!(applescript.contains("set command of cfg to \"/bin/bash -lc"));
     assert!(applescript.contains("--resume"));
@@ -248,15 +260,6 @@ fn parse_hook_command_rejects_bad_input() {
     assert!(parse_hook_command("   ").is_err());
     assert!(parse_hook_command("hook 'unterminated").is_err());
     assert!(parse_hook_command("hook trailing\\").is_err());
-}
-
-fn env_value(cmd: &Command, key: &str) -> Option<String> {
-    cmd.get_envs().find_map(|(k, v)| {
-        (k.to_string_lossy() == key).then(|| {
-            v.map(|v| v.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        })
-    })
 }
 
 #[test]
@@ -392,13 +395,12 @@ fn contextual_hook_invocation_delivers_runtime_to_executed_child() {
     .unwrap();
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-    let command =
-        TerminalCommand::new(&target, vec!["--resume".into(), "ses quote's 🧪".into()])
-            .runtime_env(vec![
-                ("JCODE_HOME".into(), "/tmp/home with spaces/it's 🧪".into()),
-                ("JCODE_SOCKET".into(), "/tmp/connected socket.sock".into()),
-                ("JCODE_API_KEY".into(), "must-not-propagate".into()),
-            ]);
+    let command = TerminalCommand::new(&target, vec!["--resume".into(), "ses quote's 🧪".into()])
+        .runtime_env(vec![
+            ("JCODE_HOME".into(), "/tmp/home with spaces/it's 🧪".into()),
+            ("JCODE_SOCKET".into(), "/tmp/connected socket.sock".into()),
+            ("JCODE_API_KEY".into(), "must-not-propagate".into()),
+        ]);
     let mut hook = build_hook_spawn_command(
         "sh -c 'exec env -i PATH=/usr/bin:/bin \"$@\"' jcode-hook",
         &command,

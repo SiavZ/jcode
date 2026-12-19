@@ -1,3 +1,20 @@
+// Purpose: Arm and disarm per-task watchdogs that observe output growth and progress changes.
+// Invariants: Enforce the minimum wake interval, stop on settlement and clear stale stall state when disarmed.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/stall_watchdog.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/background/stall_watchdog.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/tests.rs
+// └── crates/jcode-base/src/background/tests/progress.rs
 use super::*;
 
 impl BackgroundTaskManager {

@@ -4,6 +4,7 @@
 // crates/jcode-provider-openai-runtime/src/openai_tests/request_options.rs
 // ├── crates/jcode-base/src/provider/openai.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/responses_input.rs
 // └── external: serde_json [test]

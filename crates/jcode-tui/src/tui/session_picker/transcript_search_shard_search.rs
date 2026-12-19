@@ -1,3 +1,25 @@
+// Purpose: Publish identity and opening matches before distributing metadata and transcript work across shards.
+// Invariants: Check cancellation before expensive passes, preserve stronger ranks on updates and stop on receiver loss.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// ├── crates/jcode-fuzzy/src/search_scores.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/paths.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/scan.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/warmup.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_speed_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/matching.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search_tests.rs
 //! Transcript shard search and polling.
 
 use super::*;

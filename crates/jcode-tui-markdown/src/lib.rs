@@ -1,3 +1,74 @@
+// Purpose: Expose Markdown rendering and copy APIs, snapshot hooks, palette and shared block primitives.
+// Invariants: Keep configuration defaults available without hooks and recognize deferred math and diagram rows after truncation.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-render-core/src/reasoning.rs
+// ├── crates/jcode-tui-markdown/src/alignment.rs
+// ├── crates/jcode-tui-markdown/src/display_helpers.rs
+// ├── crates/jcode-tui-markdown/src/highlight.rs
+// ├── crates/jcode-tui-markdown/src/latex_dispatch.rs
+// ├── crates/jcode-tui-markdown/src/latex_fallback.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_incremental.rs
+// ├── crates/jcode-tui-markdown/src/markdown_latex_image.rs
+// ├── crates/jcode-tui-markdown/src/markdown_links.rs
+// ├── crates/jcode-tui-markdown/src/markdown_math_copy.rs
+// ├── crates/jcode-tui-markdown/src/markdown_mermaid_fallback.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_lazy.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/mod.rs
+// ├── crates/jcode-tui-markdown/src/markdown_text_preprocess.rs
+// ├── crates/jcode-tui-markdown/src/markdown_types.rs
+// ├── crates/jcode-tui-markdown/src/markdown_wrap.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter.rs
+// ├── crates/jcode-tui-markdown/src/render_state.rs
+// ├── crates/jcode-tui-markdown/src/spacing.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-workspace/src/lib.rs
+// ├── external: pulldown-cmark [runtime]
+// ├── external: ratatui [runtime]
+// ├── external: serde [runtime]
+// ├── external: syntect [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/alignment.rs
+// ├── crates/jcode-tui-markdown/src/checkpoint_tests.rs
+// ├── crates/jcode-tui-markdown/src/highlight.rs
+// ├── crates/jcode-tui-markdown/src/latex_fallback.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_incremental.rs
+// ├── crates/jcode-tui-markdown/src/markdown_latex_image.rs
+// ├── crates/jcode-tui-markdown/src/markdown_link_url_tests.rs
+// ├── crates/jcode-tui-markdown/src/markdown_links.rs
+// ├── crates/jcode-tui-markdown/src/markdown_math_copy.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_lazy.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/latex_streaming.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering_reasoning_tests.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/streaming_cache.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/structured_alignment.rs
+// ├── crates/jcode-tui-markdown/src/markdown_text_preprocess.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter_tests.rs
+// ├── crates/jcode-tui-markdown/src/render_state.rs
+// ├── crates/jcode-tui-markdown/src/render_state/blocks.rs
+// ├── crates/jcode-tui-markdown/src/render_state/code.rs
+// ├── crates/jcode-tui-markdown/src/render_state/inline.rs
+// ├── crates/jcode-tui-markdown/src/spacing.rs
+// ├── crates/jcode-tui-markdown/tests/color_dump.rs
+// ├── crates/jcode-tui-markdown/tests/highlight_backend_probe.rs
+// ├── crates/jcode-tui-markdown/tests/latex_deferred_resolution.rs
+// ├── crates/jcode-tui-markdown/tests/latex_draw_path_latency.rs
+// ├── crates/jcode-tui-markdown/tests/prose_color.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_transcript.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/tests.rs
+// ├── crates/jcode-tui/src/tui/markdown.rs
+// └── crates/jcode-tui/src/tui/ui_tests/prepare/thinking.rs
 #![deny(unsafe_code)]
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use ratatui::prelude::*;
@@ -79,10 +150,6 @@ pub fn set_memory_snapshot_hook(hook: fn() -> ProcessMemorySnapshot) {
     }
 }
 
-pub fn set_latex_log_hook(hook: fn(&str)) {
-    latex_image::set_log_hook(hook);
-}
-
 /// Missing optional TeX tooling is configuration information, not a warning.
 pub use latex_image::error_is_missing_toolchain as latex_error_is_missing_toolchain;
 
@@ -117,13 +184,15 @@ pub use context::{
     with_deferred_mermaid_render_context, with_diagram_mode_scope, with_mermaid_rendering_override,
 };
 use context::{
-    deferred_mermaid_render_context_enabled, effective_diagram_mode,
-    effective_markdown_spacing_mode, streaming_render_context_enabled,
+    deferred_mermaid_render_context_enabled, effective_markdown_spacing_mode,
+    mermaid_should_register_active, should_render_mermaid_block, streaming_render_context_enabled,
     with_streaming_render_context,
 };
 
-#[path = "markdown_latex_image.rs"]
+#[path = "latex_dispatch.rs"]
 mod latex_image;
+#[path = "markdown_latex_image.rs"]
+mod latex_toolchain;
 #[path = "markdown_math_copy.rs"]
 mod math_copy;
 pub use math_copy::{
@@ -169,346 +238,26 @@ pub use jcode_render_core::{REASONING_SENTINEL, reasoning_line_markup, reasoning
 /// `jcode_tui_markdown::reasoning_summary_line_markup` path keeps working.
 pub use jcode_render_core::reasoning_summary_line_markup;
 
-use render_support::{
-    highlight_code_cached, line_plain_text, placeholder_code_block, ranges_overlap,
-    render_table_aligned,
-};
-
-fn should_render_mermaid_block(lang: Option<&str>) -> bool {
-    mermaid_rendering_enabled()
-        && lang.map(mermaid::is_mermaid_lang).unwrap_or(false)
-        && mermaid::native_image_protocol_available()
-}
-pub use render_support::{highlight_file_lines, highlight_line, render_table_with_width};
-
-// Syntax highlighting resources (loaded once)
-static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
-static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(ThemeSet::load_defaults);
-
-// Syntax highlighting cache - keyed by (code content hash, language)
-static HIGHLIGHT_CACHE: LazyLock<Mutex<HighlightCache>> =
-    LazyLock::new(|| Mutex::new(HighlightCache::new()));
-
-/// Release derived syntax-highlighted lines. Syntax definitions and themes
-/// remain available, so waking a view only needs to re-highlight its content.
-pub fn clear_highlight_cache() {
-    let mut cache = HIGHLIGHT_CACHE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    cache.release();
-}
-
-const HIGHLIGHT_CACHE_LIMIT: usize = 256;
-
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct MarkdownDebugStats {
-    pub total_renders: u64,
-    pub last_render_ms: Option<f32>,
-    pub last_text_len: Option<usize>,
-    pub last_lines: Option<usize>,
-    pub last_headings: usize,
-    pub last_code_blocks: usize,
-    pub last_mermaid_blocks: usize,
-    pub last_tables: usize,
-    pub last_list_items: usize,
-    pub last_blockquotes: usize,
-    pub highlight_cache_hits: u64,
-    pub highlight_cache_misses: u64,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct MarkdownMemoryProfile {
-    pub process_rss_bytes: Option<u64>,
-    pub process_peak_rss_bytes: Option<u64>,
-    pub process_virtual_bytes: Option<u64>,
-    pub highlight_cache_entries: usize,
-    pub highlight_cache_limit: usize,
-    pub highlight_cache_lines: usize,
-    pub highlight_cache_spans: usize,
-    pub highlight_cache_text_bytes: usize,
-    pub highlight_cache_estimate_bytes: usize,
-}
-
-#[derive(Debug, Clone, Default)]
-struct MarkdownDebugState {
-    stats: MarkdownDebugStats,
-}
-
-static MARKDOWN_DEBUG: LazyLock<Mutex<MarkdownDebugState>> =
-    LazyLock::new(|| Mutex::new(MarkdownDebugState::default()));
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MarkdownBlockKind {
-    Heading,
-    Paragraph,
-    List,
-    BlockQuote,
-    DefinitionList,
-    CodeBlock,
-    DisplayMath,
-    Rule,
-    HtmlBlock,
-    Table,
-}
-
-fn spacing_separates_after(kind: MarkdownBlockKind, mode: MarkdownSpacingMode) -> bool {
-    match mode {
-        MarkdownSpacingMode::Compact => !matches!(kind, MarkdownBlockKind::Heading),
-        MarkdownSpacingMode::Document => true,
-    }
-}
-
-fn line_is_blank(line: &Line<'_>) -> bool {
-    line.spans.is_empty()
-        || line
-            .spans
-            .iter()
-            .all(|span| span.content.as_ref().is_empty())
-}
-
-fn rendered_task_marker_width(text: &str) -> Option<(usize, &str)> {
-    if let Some(rest) = text.strip_prefix("[x] ") {
-        return Some((UnicodeWidthStr::width("[x] "), rest));
-    }
-    if let Some(rest) = text.strip_prefix("[ ] ") {
-        return Some((UnicodeWidthStr::width("[ ] "), rest));
-    }
-    None
-}
-
-fn rendered_list_marker_width(text: &str) -> Option<usize> {
-    if let Some(rest) = text.strip_prefix("• ") {
-        let mut width = UnicodeWidthStr::width("• ");
-        if let Some((task_width, task_rest)) = rendered_task_marker_width(rest)
-            && !task_rest.is_empty()
-        {
-            width += task_width;
-        }
-        return (!rest.is_empty()).then_some(width);
-    }
-
-    let digit_count = text.chars().take_while(|ch| ch.is_ascii_digit()).count();
-    if digit_count == 0 {
-        return None;
-    }
-
-    let suffix = text.get(digit_count..)?;
-    let rest = suffix.strip_prefix(". ")?;
-    let mut width = digit_count + UnicodeWidthStr::width(". ");
-    if let Some((task_width, task_rest)) = rendered_task_marker_width(rest)
-        && !task_rest.is_empty()
-    {
-        width += task_width;
-    }
-    (!rest.is_empty()).then_some(width)
-}
-
-fn repeated_gutter_prefix(line: &Line<'static>) -> Option<(Vec<Span<'static>>, usize)> {
-    let plain = line_plain_text(line);
-    let mut leading_width = 0usize;
-    let mut prefix_bytes = 0usize;
-    for ch in plain.chars() {
-        if ch.is_whitespace() {
-            leading_width += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-            prefix_bytes += ch.len_utf8();
-        } else {
-            break;
-        }
-    }
-
-    let mut rest = &plain[prefix_bytes..];
-    let mut gutter_count = 0usize;
-    while let Some(next) = rest.strip_prefix("│ ") {
-        gutter_count += 1;
-        rest = next;
-    }
-    let gutter_width = gutter_count * UnicodeWidthStr::width("│ ");
-    let base_prefix_width = leading_width + gutter_width;
-
-    if let Some(marker_width) = rendered_list_marker_width(rest) {
-        let total_width = base_prefix_width + marker_width;
-        if total_width > 0 {
-            let mut spans = leading_spans_for_display_width(line, base_prefix_width);
-            spans.push(Span::raw(" ".repeat(marker_width)));
-            return Some((spans, total_width));
-        }
-    }
-
-    if gutter_count > 0 {
-        return Some((
-            leading_spans_for_display_width(line, base_prefix_width),
-            base_prefix_width,
-        ));
-    }
-
-    if leading_width > 0 && line.alignment == Some(Alignment::Left) {
-        return Some((
-            leading_spans_for_display_width(line, leading_width),
-            leading_width,
-        ));
-    }
-
-    None
-}
-
-fn leading_spans_for_display_width(
-    line: &Line<'static>,
-    target_width: usize,
-) -> Vec<Span<'static>> {
-    if target_width == 0 {
-        return Vec::new();
-    }
-
-    let mut spans = Vec::new();
-    let mut collected_width = 0usize;
-
-    for span in &line.spans {
-        if collected_width >= target_width {
-            break;
-        }
-
-        let mut text = String::new();
-        let mut span_width = 0usize;
-        for ch in span.content.chars() {
-            let ch_width = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-            if collected_width + span_width + ch_width > target_width {
-                break;
-            }
-            text.push(ch);
-            span_width += ch_width;
-        }
-
-        if !text.is_empty() {
-            spans.push(Span::styled(text, span.style));
-            collected_width += span_width;
-        }
-    }
-
-    spans
-}
-
-fn push_blank_separator(lines: &mut Vec<Line<'static>>) {
-    if lines.last().map(line_is_blank).unwrap_or(false) {
-        return;
-    }
-    lines.push(Line::default());
-}
-
-fn push_block_separator(
-    lines: &mut Vec<Line<'static>>,
-    kind: MarkdownBlockKind,
-    mode: MarkdownSpacingMode,
-) {
-    if spacing_separates_after(kind, mode) {
-        push_blank_separator(lines);
-    }
-}
-
-fn normalize_block_separators(lines: &mut Vec<Line<'static>>) {
-    let mut normalized: Vec<Line<'static>> = Vec::with_capacity(lines.len());
-    let mut previous_blank = true;
-    // Blank lines that belong to an image/diagram placeholder body. The
-    // marker line is followed by `rows - 1` intentionally blank lines that the
-    // draw step paints the image over, and the region scan
-    // (`compute_image_regions`) sizes the image by the blank run following the
-    // marker. Collapsing that run shrinks the rendered diagram to a sliver, so
-    // it must survive separator normalization verbatim.
-    let mut preserve_blanks: usize = 0;
-    // Prefix of `normalized` that trailing-blank trimming must not touch:
-    // a placeholder body can legitimately end the rendered text.
-    let mut protected_len = 0usize;
-
-    for line in lines.drain(..) {
-        let is_blank = line_is_blank(&line);
-        if is_blank {
-            if preserve_blanks > 0 {
-                preserve_blanks -= 1;
-                normalized.push(Line::default());
-                protected_len = normalized.len();
-                previous_blank = true;
-                continue;
-            }
-            if previous_blank {
-                continue;
-            }
-            normalized.push(Line::default());
-        } else {
-            preserve_blanks =
-                if let Some((_, rows, _)) = mermaid::parse_inline_image_placeholder(&line) {
-                    rows.saturating_sub(1) as usize
-                } else if mermaid::parse_image_placeholder(&line).is_some() {
-                    // Crop-style markers (video export) do not encode their
-                    // height; keep every directly following blank fill line.
-                    usize::MAX
-                } else {
-                    0
-                };
-            normalized.push(line);
-        }
-        previous_blank = is_blank;
-    }
-
-    while normalized.len() > protected_len && normalized.last().map(line_is_blank).unwrap_or(false)
-    {
-        normalized.pop();
-    }
-
-    *lines = normalized;
-}
-
-struct HighlightCache {
-    entries: HashMap<u64, Vec<Line<'static>>>,
-}
-
-impl HighlightCache {
-    fn new() -> Self {
-        Self {
-            entries: HashMap::new(),
-        }
-    }
-
-    fn get(&self, hash: u64) -> Option<Vec<Line<'static>>> {
-        self.entries.get(&hash).cloned()
-    }
-
-    fn release(&mut self) {
-        *self = Self::new();
-    }
-
-    fn insert(&mut self, hash: u64, lines: Vec<Line<'static>>) {
-        // Evict if cache is too large
-        if self.entries.len() >= HIGHLIGHT_CACHE_LIMIT {
-            self.entries.clear();
-        }
-        self.entries.insert(hash, lines);
-    }
-}
-
+mod alignment;
+mod highlight;
+mod render_state;
+mod spacing;
+pub use alignment::recenter_structured_blocks_for_display;
+use alignment::*;
 #[cfg(test)]
-#[test]
-fn highlight_cache_release_drops_capacity_and_can_rebuild() {
-    let mut cache = HighlightCache::new();
-    cache.insert(1, vec![Line::from("highlighted text".repeat(100))]);
-    let retained_lines = cache.get(1).unwrap();
-    cache.release();
-    assert!(cache.entries.is_empty());
-    assert_eq!(cache.entries.capacity(), 0);
-    assert!(cache.get(1).is_none());
-    assert!(
-        !retained_lines.is_empty(),
-        "caller-owned lines remain valid"
-    );
-    cache.insert(2, vec![Line::from("rebuilt")]);
-    assert_eq!(cache.get(2).unwrap()[0].to_string(), "rebuilt");
-}
-
-fn hash_code(code: &str, lang: Option<&str>) -> u64 {
-    use std::collections::hash_map::DefaultHasher;
-    let mut hasher = DefaultHasher::new();
-    code.hash(&mut hasher);
-    lang.hash(&mut hasher);
-    hasher.finish()
-}
+use highlight::HIGHLIGHT_CACHE;
+use highlight::{MARKDOWN_DEBUG, highlight_code_cached};
+pub use highlight::{
+    MarkdownDebugStats, MarkdownMemoryProfile, clear_highlight_cache, debug_memory_profile,
+    debug_stats, debug_stats_json, highlight_file_lines, highlight_line, reset_debug_stats,
+};
+pub use latex_image::set_latex_log_hook;
+pub use render_full::render_markdown;
+pub use render_support::render_table_with_width;
+use render_support::{
+    line_plain_text, placeholder_code_block, ranges_overlap, render_table_aligned,
+};
+use spacing::*;
 
 /// Incremental markdown renderer for streaming content
 ///
@@ -519,14 +268,6 @@ fn hash_code(code: &str, lang: Option<&str>) -> u64 {
 mod incremental;
 
 pub use incremental::IncrementalMarkdownRenderer;
-
-fn rendered_rule_width(max_width: Option<usize>) -> usize {
-    match max_width {
-        Some(width) if center_code_blocks() => width.min(RULE_LEN),
-        Some(width) => width,
-        None => RULE_LEN,
-    }
-}
 
 // Colors matching ui.rs palette
 use jcode_tui_workspace::color_support::rgb;
@@ -593,10 +334,6 @@ struct CenteredStructuredBlockState {
     ranges: Vec<std::ops::Range<usize>>,
 }
 
-fn mermaid_should_register_active() -> bool {
-    !matches!(effective_diagram_mode(), DiagramDisplayMode::None)
-}
-
 fn mermaid_sidebar_placeholder(text: &str) -> Line<'static> {
     Line::from(Span::styled(
         text.to_string(),
@@ -639,351 +376,6 @@ pub fn line_is_mermaid_pending_placeholder(line: &Line<'_>) -> bool {
     joined.trim().starts_with(MERMAID_PENDING_MATCH_PREFIX)
 }
 
-fn apply_inline_decorations(mut style: Style, strike: bool, in_link: bool) -> Style {
-    if strike {
-        style = style.crossed_out();
-    }
-    if in_link {
-        style = style.fg(link_fg()).underlined();
-    }
-    style
-}
-
-fn ensure_blockquote_prefix(current_spans: &mut Vec<Span<'static>>, blockquote_depth: usize) {
-    if blockquote_depth == 0 || !current_spans.is_empty() {
-        return;
-    }
-    let prefix = "│ ".repeat(blockquote_depth);
-    current_spans.push(Span::styled(prefix, Style::default().fg(md_dim_color())));
-}
-
-fn with_blockquote_prefix(line: Line<'static>, blockquote_depth: usize) -> Line<'static> {
-    if blockquote_depth == 0 {
-        return line;
-    }
-    let mut spans = vec![Span::styled(
-        "│ ".repeat(blockquote_depth),
-        Style::default().fg(md_dim_color()),
-    )];
-    let alignment = line.alignment;
-    spans.extend(line.spans);
-    let line = Line::from(spans);
-    match alignment {
-        Some(align) => line.alignment(align),
-        None => line.left_aligned(),
-    }
-}
-
-/// Decorate internal spacing only after the quote closes, so its final block
-/// separator stays outside the gutter. Inner quotes close first and retain
-/// their deeper gutters when the enclosing quote is finished.
-fn fill_blockquote_separators(lines: &mut [Line<'static>], depth: usize) {
-    let Some(last_content) = lines.iter().rposition(|line| !line_is_blank(line)) else {
-        return;
-    };
-    let mut image_rows = 0usize;
-    for line in &mut lines[..=last_content] {
-        if line_is_blank(line) {
-            if image_rows > 0 {
-                image_rows -= 1;
-            } else {
-                *line = with_blockquote_prefix(Line::default(), depth);
-            }
-        } else {
-            // Image placeholder fill rows are reserved for the image renderer,
-            // not paragraph spacing. Keep their blank-run geometry intact.
-            image_rows = if let Some((_, rows, _)) = mermaid::parse_inline_image_placeholder(line) {
-                rows.saturating_sub(1) as usize
-            } else if mermaid::parse_image_placeholder(line).is_some() {
-                usize::MAX
-            } else {
-                0
-            };
-        }
-    }
-}
-
-fn flush_current_line_with_alignment(
-    lines: &mut Vec<Line<'static>>,
-    current_spans: &mut Vec<Span<'static>>,
-    alignment: Option<Alignment>,
-) {
-    if !current_spans.is_empty() {
-        let line = Line::from(std::mem::take(current_spans));
-        lines.push(match alignment {
-            Some(align) => line.alignment(align),
-            None => line,
-        });
-    }
-}
-
-fn enter_centered_structured_block(state: &mut CenteredStructuredBlockState, current_line: usize) {
-    if state.depth == 0 {
-        state.start_line = Some(current_line);
-    }
-    state.depth = state.depth.saturating_add(1);
-}
-
-fn exit_centered_structured_block(state: &mut CenteredStructuredBlockState, current_line: usize) {
-    if state.depth == 0 {
-        return;
-    }
-    state.depth = state.depth.saturating_sub(1);
-    if state.depth == 0
-        && let Some(start) = state.start_line.take()
-        && current_line > start
-    {
-        state.ranges.push(start..current_line);
-    }
-}
-
-fn record_centered_independent_block(
-    state: &mut CenteredStructuredBlockState,
-    start_line: usize,
-    end_line: usize,
-) {
-    if state.depth == 0 && end_line > start_line {
-        state.ranges.push(start_line..end_line);
-    }
-}
-
-fn finalize_centered_structured_blocks(
-    state: &mut CenteredStructuredBlockState,
-    current_line: usize,
-) {
-    if state.depth > 0 {
-        state.depth = 0;
-        if let Some(start) = state.start_line.take()
-            && current_line > start
-        {
-            state.ranges.push(start..current_line);
-        }
-    }
-}
-
-fn center_structured_block_ranges(
-    lines: &mut [Line<'static>],
-    width: usize,
-    ranges: &[std::ops::Range<usize>],
-) {
-    if width == 0 {
-        return;
-    }
-
-    for range in ranges {
-        if range.start >= range.end || range.end > lines.len() {
-            continue;
-        }
-
-        let run = &mut lines[range.start..range.end];
-        let max_line_width = run
-            .iter()
-            .filter(|line| !line_is_blank(line))
-            .map(Line::width)
-            .max()
-            .unwrap_or(0);
-        let pad = width.saturating_sub(max_line_width) / 2;
-        if pad > 0 {
-            let pad_str = " ".repeat(pad);
-            for line in run {
-                if line_is_blank(line) {
-                    continue;
-                }
-                line.spans.insert(0, Span::raw(pad_str.clone()));
-                line.alignment = Some(Alignment::Left);
-            }
-        }
-    }
-}
-
-fn leading_raw_padding_width(line: &Line<'_>) -> usize {
-    line.spans
-        .iter()
-        .take_while(|span| {
-            span.style == Style::default()
-                && !span.content.is_empty()
-                && span.content.chars().all(|ch| ch == ' ')
-        })
-        .map(|span| UnicodeWidthStr::width(span.content.as_ref()))
-        .sum()
-}
-
-fn strip_leading_raw_padding(line: &mut Line<'static>, trim_width: usize) {
-    if trim_width == 0 {
-        return;
-    }
-
-    let mut remaining = trim_width;
-    while remaining > 0 && !line.spans.is_empty() {
-        let span = &line.spans[0];
-        let is_raw_padding = span.style == Style::default()
-            && !span.content.is_empty()
-            && span.content.chars().all(|ch| ch == ' ');
-        if !is_raw_padding {
-            break;
-        }
-
-        let span_width = UnicodeWidthStr::width(span.content.as_ref());
-        if span_width <= remaining {
-            line.spans.remove(0);
-            remaining -= span_width;
-            continue;
-        }
-
-        let keep = span_width.saturating_sub(remaining);
-        line.spans[0].content = " ".repeat(keep).into();
-        remaining = 0;
-    }
-}
-
-fn blockquote_gutter_width(text: &str) -> (usize, &str) {
-    let mut rest = text;
-    let mut width = 0usize;
-    while let Some(next) = rest.strip_prefix("│ ") {
-        width += UnicodeWidthStr::width("│ ");
-        rest = next;
-    }
-    (width, rest)
-}
-
-fn ordered_marker_components(text: &str) -> Option<(usize, usize)> {
-    let indent_width = text.chars().take_while(|ch| *ch == ' ').count();
-    let suffix = text.get(indent_width..)?;
-    let digit_count = suffix.chars().take_while(|ch| ch.is_ascii_digit()).count();
-    if digit_count == 0 {
-        return None;
-    }
-    let rest = suffix.get(digit_count..)?;
-    rest.strip_prefix(". ")?;
-    Some((indent_width, digit_count))
-}
-
-fn ordered_marker_info(line: &Line<'_>) -> Option<(usize, usize, usize)> {
-    let plain = line_plain_text(line);
-    let leading_width = plain
-        .chars()
-        .take_while(|ch: &char| ch.is_whitespace())
-        .count();
-    let rest = plain.get(leading_width..)?;
-    let (gutter_width, rest) = blockquote_gutter_width(rest);
-    let (indent_width, digit_count) = ordered_marker_components(rest)?;
-    Some((leading_width + gutter_width, indent_width, digit_count))
-}
-
-fn pad_ordered_marker_line(
-    line: &mut Line<'static>,
-    marker_prefix_width: usize,
-    indent_width: usize,
-    extra_pad: usize,
-) {
-    if extra_pad == 0 {
-        return;
-    }
-
-    let mut consumed_width = 0usize;
-    for span in &mut line.spans {
-        let span_width = UnicodeWidthStr::width(span.content.as_ref());
-        if consumed_width + span_width <= marker_prefix_width {
-            consumed_width += span_width;
-            continue;
-        }
-
-        let content = span.content.as_ref();
-        let indent_prefix = " ".repeat(indent_width);
-        if let Some(rest) = content.strip_prefix(&indent_prefix) {
-            let digit_count = rest.chars().take_while(|ch| ch.is_ascii_digit()).count();
-            if digit_count > 0 {
-                let mut updated = indent_prefix;
-                updated.push_str(&" ".repeat(extra_pad));
-                updated.push_str(rest);
-                span.content = updated.into();
-            }
-        }
-        break;
-    }
-}
-
-fn align_ordered_list_markers(
-    lines: &mut [Line<'static>],
-    item_starts: &[usize],
-    max_digits: usize,
-) {
-    if max_digits <= 1 {
-        return;
-    }
-
-    for &line_idx in item_starts {
-        let Some(line) = lines.get_mut(line_idx) else {
-            continue;
-        };
-        let Some((marker_prefix_width, indent_width, digit_count)) = ordered_marker_info(line)
-        else {
-            continue;
-        };
-        let extra_pad = max_digits.saturating_sub(digit_count);
-        pad_ordered_marker_line(line, marker_prefix_width, indent_width, extra_pad);
-    }
-}
-
-pub fn recenter_structured_blocks_for_display(lines: &mut [Line<'static>], width: usize) {
-    if width == 0 {
-        return;
-    }
-
-    let mut idx = 0usize;
-    while idx < lines.len() {
-        let is_structured =
-            !line_is_blank(&lines[idx]) && lines[idx].alignment == Some(Alignment::Left);
-        if !is_structured {
-            idx += 1;
-            continue;
-        }
-
-        let start = idx;
-        while idx < lines.len()
-            && !line_is_blank(&lines[idx])
-            && lines[idx].alignment == Some(Alignment::Left)
-        {
-            idx += 1;
-        }
-
-        let run = &mut lines[start..idx];
-        let common_pad = run.iter().map(leading_raw_padding_width).min().unwrap_or(0);
-        if common_pad > 0 {
-            for line in run.iter_mut() {
-                strip_leading_raw_padding(line, common_pad);
-            }
-        }
-
-        let max_line_width = run.iter().map(Line::width).max().unwrap_or(0);
-        let pad = width.saturating_sub(max_line_width) / 2;
-        if pad > 0 {
-            let pad_str = " ".repeat(pad);
-            for line in run.iter_mut() {
-                line.spans.insert(0, Span::raw(pad_str.clone()));
-                line.alignment = Some(Alignment::Left);
-            }
-        }
-    }
-}
-
-fn structured_markdown_alignment(
-    blockquote_depth: usize,
-    list_stack: &[ListRenderState],
-    in_definition_list: bool,
-    in_footnote_definition: bool,
-) -> Option<Alignment> {
-    if blockquote_depth > 0
-        || !list_stack.is_empty()
-        || in_definition_list
-        || in_footnote_definition
-    {
-        Some(Alignment::Left)
-    } else {
-        None
-    }
-}
-
 fn parse_opening_fence(line: &str) -> Option<(char, usize)> {
     let indent = line.chars().take_while(|c| *c == ' ').count();
     if indent > 3 {
@@ -1018,57 +410,6 @@ fn is_closing_fence(line: &str, fence_char: char, min_len: usize) -> bool {
     trimmed[fence_len..].trim().is_empty()
 }
 
-fn math_inline_span(math: &str) -> Span<'static> {
-    let rendered = jcode_render_core::render_inline_latex(math);
-    math_copy::register_inline_math(&rendered, math);
-    Span::styled(rendered, Style::default().fg(math_inline_fg()))
-}
-
-fn raw_math_inline_span(math: &str) -> Span<'static> {
-    Span::styled(format!("${math}$"), Style::default().fg(math_inline_fg()))
-}
-
-fn math_display_lines(math: &str) -> Vec<Line<'static>> {
-    let mut out = Vec::new();
-    let dim = Style::default().fg(md_dim_color());
-    out.push(Line::from(Span::styled("┌─ math ", dim)).left_aligned());
-    let rendered = jcode_render_core::render_display_latex(math);
-    math_copy::register_display_math(&rendered, math);
-    for line in rendered {
-        out.push(
-            Line::from(vec![
-                Span::styled("│ ", dim),
-                Span::styled(line, Style::default().fg(math_fg())),
-            ])
-            .left_aligned(),
-        );
-    }
-    out.push(Line::from(Span::styled("└─", dim)).left_aligned());
-    out
-}
-
-fn raw_math_display_lines(math: &str) -> Vec<Line<'static>> {
-    let dim = Style::default().fg(md_dim_color());
-    let mut out = vec![Line::from(Span::styled("┌─ math (raw) ", dim)).left_aligned()];
-    out.push(Line::from(vec![
-        Span::styled("│ ", dim),
-        Span::styled("$$", Style::default().fg(math_fg())),
-    ]));
-    out.extend(math.lines().map(|line| {
-        Line::from(vec![
-            Span::styled("│ ", dim),
-            Span::styled(line.to_string(), Style::default().fg(math_fg())),
-        ])
-        .left_aligned()
-    }));
-    out.push(Line::from(vec![
-        Span::styled("│ ", dim),
-        Span::styled("$$", Style::default().fg(math_fg())),
-    ]));
-    out.push(Line::from(Span::styled("└─", dim)).left_aligned());
-    out
-}
-
 /// Shown once per rendered message when image mode had to fall back to the
 /// Unicode approximation because no TeX toolchain is installed.
 pub const LATEX_INSTALL_HINT_TEXT: &str = "LaTeX is not installed, so math is shown as a text approximation. Install TeX Live (latex + dvipng) for typeset math, or set display.latex_rendering = \"unicode\" to hide this.";
@@ -1081,10 +422,9 @@ fn table_color() -> Color {
     rgb(150, 150, 150)
 }
 
-/// Render markdown text to styled ratatui Lines
-pub fn render_markdown(text: &str) -> Vec<Line<'static>> {
-    render_markdown_with_width(text, None)
-}
+use latex_fallback::{
+    math_display_lines, math_inline_span, raw_math_display_lines, raw_math_inline_span,
+};
 
 /// Escape dollar signs that look like currency amounts so the math parser
 /// doesn't swallow them.  Currency: `$` followed by a digit (e.g. `$35`,
@@ -1095,67 +435,6 @@ pub fn render_markdown(text: &str) -> Vec<Line<'static>> {
 #[path = "markdown_text_preprocess.rs"]
 pub(crate) mod text_preprocess;
 pub(crate) use text_preprocess::{escape_currency_dollars, preserve_line_oriented_softbreaks};
-
-pub fn debug_stats() -> MarkdownDebugStats {
-    if let Ok(state) = MARKDOWN_DEBUG.lock() {
-        return state.stats.clone();
-    }
-    MarkdownDebugStats::default()
-}
-
-pub fn debug_memory_profile() -> MarkdownMemoryProfile {
-    let process = crate::process_memory_snapshot();
-    let mut profile = MarkdownMemoryProfile {
-        process_rss_bytes: process.rss_bytes,
-        process_peak_rss_bytes: process.peak_rss_bytes,
-        process_virtual_bytes: process.virtual_bytes,
-        highlight_cache_limit: HIGHLIGHT_CACHE_LIMIT,
-        ..MarkdownMemoryProfile::default()
-    };
-
-    if let Ok(cache) = HIGHLIGHT_CACHE.lock() {
-        profile.highlight_cache_entries = cache.entries.len();
-        for lines in cache.entries.values() {
-            profile.highlight_cache_lines += lines.len();
-            profile.highlight_cache_estimate_bytes += estimate_lines_bytes(lines);
-            for line in lines {
-                profile.highlight_cache_spans += line.spans.len();
-                profile.highlight_cache_text_bytes += line
-                    .spans
-                    .iter()
-                    .map(|span| span.content.len())
-                    .sum::<usize>();
-            }
-        }
-    }
-
-    profile
-}
-
-pub fn reset_debug_stats() {
-    if let Ok(mut state) = MARKDOWN_DEBUG.lock() {
-        state.stats = MarkdownDebugStats::default();
-    }
-}
-
-fn estimate_lines_bytes(lines: &[Line<'static>]) -> usize {
-    lines
-        .iter()
-        .map(|line| {
-            std::mem::size_of::<Line<'static>>()
-                + line.spans.len() * std::mem::size_of::<Span<'static>>()
-                + line
-                    .spans
-                    .iter()
-                    .map(|span| span.content.len())
-                    .sum::<usize>()
-        })
-        .sum()
-}
-
-pub fn debug_stats_json() -> Option<serde_json::Value> {
-    serde_json::to_value(debug_stats()).ok()
-}
 
 #[path = "display_helpers.rs"]
 mod display_helpers;

@@ -1,3 +1,11 @@
+// Purpose: Compare scoped terminal events, attachment state and usage recovery with older clients.
+// Invariants: Retain legacy Done shape and opt-in turn identity transport with an optional recovery cursor.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_tests/turn_identity.rs
+// ├── crates/jcode-protocol/src/transport.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

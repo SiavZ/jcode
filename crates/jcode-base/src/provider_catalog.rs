@@ -1,3 +1,80 @@
+// Purpose: Resolve compatible endpoints, profile selections and cached defaults for provider setup.
+// Invariants: Key ranked defaults by catalog content and endpoint and isolate regional key overrides.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/provider_catalog/key_sources.rs
+// ├── crates/jcode-base/src/provider_catalog/model_ranking.rs
+// ├── crates/jcode-base/src/provider_catalog/profile_credentials.rs
+// ├── crates/jcode-base/src/provider_catalog/profile_env.rs
+// ├── crates/jcode-base/src/provider_catalog/static_models.rs
+// ├── crates/jcode-base/src/provider_catalog_muse_tests.rs
+// ├── crates/jcode-base/src/provider_catalog_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-env/src/lib.rs
+// ├── crates/jcode-provider-metadata/src/catalog.rs
+// ├── crates/jcode-provider-metadata/src/lib.rs
+// ├── external: std [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider_catalog.rs
+// ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs} ./crates/jcode-base/src/auth/{account_pool.rs}
+// ├── ./crates/jcode-base/src/auth/{api_key_login.rs, azure.rs, doctor.rs, integration.rs, lifecycle.rs}
+// ├── ./crates/jcode-base/src/auth/{lifecycle_activation.rs, provider_keys_1_tests.rs, status_assessment.rs, status_detail.rs}
+// ├── ./crates/jcode-base/src/auth/{status_lookup.rs, status_probes.rs, test_sandbox.rs}
+// ├── ./crates/jcode-base/src/auth/account_pool/{routes.rs} ./crates/jcode-base/src/auth/lifecycle/{selection.rs}
+// ├── ./crates/jcode-base/src/auth/lifecycle_tests/{activation_matrix.rs, mod.rs}
+// ├── ./crates/jcode-base/src/auth/lifecycle_tests/ranking/{providers.rs}
+// ├── ./crates/jcode-base/src/auth/tests/{login_sources.rs, provider_status.rs} ./crates/jcode-base/src/{embedding_backend.rs}
+// ├── ./crates/jcode-base/src/{lib.rs, provider_activity.rs, provider_catalog_tests.rs}
+// ├── ./crates/jcode-base/src/{provider_catalog_tests_additional_tests.rs}
+// ├── ./crates/jcode-base/src/external_auth/{validation.rs} ./crates/jcode-base/src/jev/{laya.rs, route_resolution.rs}
+// ├── ./crates/jcode-base/src/live_tests/{roster.rs} ./crates/jcode-base/src/model_pricing/{lookup.rs}
+// ├── ./crates/jcode-base/src/provider/{anthropic.rs, auth_change.rs, catalog_memo.rs, catalog_remote_routes.rs}
+// ├── ./crates/jcode-base/src/provider/{catalog_scheduler.rs, config_default.rs, direct_profile_routes.rs, external.rs}
+// ├── ./crates/jcode-base/src/provider/{openrouter.rs, profile_switch.rs, runtime_switch.rs, selection.rs}
+// ├── ./crates/jcode-base/src/provider/catalog_routes/{native.rs, openrouter.rs}
+// ├── ./crates/jcode-base/src/provider/models/{availability.rs, catalog_scope.rs, catalog_scope_tests.rs}
+// ├── ./crates/jcode-base/src/provider/multi_provider/{pool.rs} ./crates/jcode-base/src/provider/pricing/{auth_memo.rs}
+// ├── ./crates/jcode-base/src/provider/selection/{session.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, session_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{auth_refresh.rs, catalog_discovery.rs, compatible_identity.rs, environment.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{model_resolution.rs, profile_catalog.rs, profile_refresh.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{route_transitions.rs}
+// ├── ./crates/jcode-base/src/provider_catalog/{model_ranking.rs, profile_credentials.rs, profile_env.rs}
+// ├── ./crates/jcode-base/src/provider_catalog_tests/{models.rs} ./crates/jcode-base/src/usage/{tasks.rs}
+// ├── ./crates/jcode-provider-doctor/src/{lifecycle_driver.rs, provider_e2e.rs}
+// ├── ./crates/jcode-provider-doctor/src/lifecycle_driver/{tests.rs}
+// ├── ./crates/jcode-provider-doctor/src/lifecycle_driver/tests/{cerebras.rs, live_cerebras.rs, live_opencode.rs}
+// ├── ./crates/jcode-provider-doctor/src/lifecycle_driver/tests/{live_target.rs, matrix.rs}
+// ├── ./crates/jcode-provider-doctor/src/live_provider_probes/{compatible.rs, tests.rs}
+// ├── ./crates/jcode-provider-doctor/src/provider_e2e/{wiring.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{catalog_cache.rs, catalog_fetch.rs, lib.rs, model_capabilities.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{muse_native_tests.rs, openai_compatible_runtime.rs, openrouter_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{profile_config.rs, profile_refresh.rs, request_options.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{runtime_construction.rs, runtime_identity.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{context_limits.rs, profile_detection.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{profile_options.rs}
+// ├── ./crates/jcode-tui/src/tui/{account_picker.rs, inline_picker.rs, login_picker.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth.rs, auth_account_commands.rs, auth_account_picker.rs, auth_tests.rs, auth_types.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{completion_arguments_accounts.rs, onboarding_flow.rs, onboarding_serverless_part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_state_identity.rs} ./crates/jcode-tui/src/tui/app/auth/{auth_events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{auth_muse.rs, azure.rs, completion.rs, key_detection.rs, key_prompts.rs, logout.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{profile_input.rs, providers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{diagnostics.rs, settings.rs, targets.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{account_center.rs, credentials.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/{management.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_remote/command/{reply.rs, tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_remote/{onboarding.rs, picker.rs, start.rs, tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_remote/tests/{imports.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{helpers.rs, model_choice.rs, openers.rs, preview.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{provider_scopes.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote_tests/{auth_mapping.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{usage_details.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{provider_env.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{login_and_usage.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/{model_completion.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{cerebras_login.rs, login_preview.rs}
+// └── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/dispatch/{server_lifecycle.rs}
 pub use jcode_provider_env::{
     load_api_key_from_env_or_config, load_env_value_from_config_file,
     load_env_value_from_env_or_config, register_api_key_fallback_resolver,
@@ -33,29 +110,6 @@ pub fn api_base_uses_localhost(raw: &str) -> bool {
     // server reached by address needs no key by default, whether that address
     // is private or public.
     ip_addr_from_host(&host).is_some()
-}
-
-pub fn resolve_openai_compatible_profile(
-    profile: OpenAiCompatibleProfile,
-) -> ResolvedOpenAiCompatibleProfile {
-    resolve_openai_compatible_profile_with_api_key_hint(profile, None)
-}
-
-pub fn resolve_openai_compatible_profile_with_api_key_hint(
-    profile: OpenAiCompatibleProfile,
-    api_key_hint: Option<&str>,
-) -> ResolvedOpenAiCompatibleProfile {
-    let mut resolved = resolve_openai_compatible_profile_endpoint(profile, api_key_hint);
-    // Never silently promote a native subscription login into a Contributor
-    // model, which has different content-use implications.
-    if profile.id != OPENAI_COMPAT_PROFILE.id
-        && profile.id != "muse-subscription"
-        && let Some(newest_model) =
-            newest_released_model_for_resolved_openai_compatible_profile(profile.id, &resolved)
-    {
-        resolved.default_model = Some(newest_model);
-    }
-    resolved
 }
 
 /// Resolve a profile's endpoint and credential bindings (api base, key env,
@@ -144,63 +198,16 @@ fn resolve_openai_compatible_profile_endpoint(
     resolved
 }
 
-pub fn newest_released_model_for_openai_compatible_profile(profile_id: &str) -> Option<String> {
-    let profile = openai_compatible_profile_by_id(profile_id)?;
-    let resolved = resolve_openai_compatible_profile(profile);
-    newest_released_model_for_resolved_openai_compatible_profile(profile_id, &resolved)
-}
-
-fn newest_released_model_for_resolved_openai_compatible_profile(
-    profile_id: &str,
-    resolved: &ResolvedOpenAiCompatibleProfile,
-) -> Option<String> {
-    openai_compatible_profile_by_id(profile_id)?;
-    let cache = jcode_provider_openrouter::load_disk_cache_entry_for_namespace(&resolved.id)?;
-    // Ranking is a pure function of the profile, its API base, and the cached
-    // catalog, but costs ~8ms for OpenRouter's catalog. Every provider fork
-    // (each client reconnect) resolves it, so remember the answer for this
-    // exact catalog content. The key hashes the ranked inputs (ids and release
-    // times), so two different catalogs never share an entry even if written
-    // within the same second; the hash is ~100x cheaper than the ranking.
-    type Key = (String, String, Option<String>, u64);
-    static MEMO: std::sync::LazyLock<std::sync::Mutex<HashMap<Key, Option<String>>>> =
-        std::sync::LazyLock::new(Default::default);
-    let content_hash = {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        for model in &cache.models {
-            model.id.hash(&mut hasher);
-            model.created.hash(&mut hasher);
-        }
-        hasher.finish()
-    };
-    let key: Key = (
-        profile_id.to_string(),
-        resolved.api_base.clone(),
-        cache.source_api_base.clone(),
-        content_hash,
-    );
-    if let Some(hit) = MEMO
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(&key)
-    {
-        return hit.clone();
-    }
-    let ranked = rank_newest_released_model(profile_id, resolved, cache);
-    let mut memo = MEMO.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if memo.len() > 64 {
-        memo.clear();
-    }
-    memo.insert(key, ranked.clone());
-    ranked
-}
-
 #[path = "provider_catalog/model_ranking.rs"]
 mod model_ranking;
 #[cfg(test)]
 use model_ranking::openai_compatible_model_quality_tier;
-use model_ranking::rank_newest_released_model;
+
+pub use model_ranking::{
+    newest_released_model_for_openai_compatible_profile, resolve_openai_compatible_profile,
+    resolve_openai_compatible_profile_with_api_key_hint,
+};
+
 fn apply_profile_key_based_endpoint_overrides(
     profile: OpenAiCompatibleProfile,
     resolved: &mut ResolvedOpenAiCompatibleProfile,
@@ -321,926 +328,24 @@ pub fn openai_compatible_profile_id_for_display_name(display_name: &str) -> Opti
         .map(|profile| profile.id)
 }
 
-pub fn openai_compatible_profile_static_models(profile: OpenAiCompatibleProfile) -> Vec<String> {
-    let mut models = Vec::new();
-    let mut push = |model: &str| {
-        let model = model.trim();
-        if !model.is_empty() && !models.iter().any(|existing| existing == model) {
-            models.push(model.to_string());
-        }
-    };
-
-    match profile.id {
-        "opencode" => {
-            push("minimax-m2.7");
-            push("kimi-k2.5");
-            push("glm-4.7");
-            push("glm-5");
-            push("claude-haiku-4-5");
-            push("gpt-5.1-codex-max");
-        }
-        "opencode-go" => {
-            push("minimax-m2.7");
-            push("kimi-k2.5");
-            push("glm-5");
-            push("glm-5.1");
-            push("deepseek-v4-flash");
-            push("qwen3.5-plus");
-        }
-        "zai" => {
-            push("glm-4.5");
-            push("glm-4.7");
-            push("glm-5");
-            push("glm-5.1");
-            push("glm-4.7-flash");
-            push("glm-4.7-flashx");
-        }
-        "302ai" => {
-            push("qwen3-235b-a22b-instruct-2507");
-            push("glm-4.7");
-            push("glm-5.1");
-            push("MiniMax-M2");
-            push("kimi-k2-0905-preview");
-            push("claude-haiku-4-5");
-        }
-        "baseten" => {
-            push("zai-org/GLM-4.7");
-            push("zai-org/GLM-5");
-            push("openai/gpt-oss-120b");
-            push("moonshotai/Kimi-K2.6");
-            push("moonshotai/Kimi-K2.5");
-            push("deepseek-ai/DeepSeek-V4-Pro");
-        }
-        "conifer" => {
-            push("claude-fable-5");
-            push("claude-opus-5");
-            push("claude-opus-4-8");
-            push("claude-sonnet-5");
-            push("claude-sonnet-4-6");
-            push("claude-haiku-4-5");
-            push("gpt-5.6-sol");
-            push("gpt-5.6-terra");
-            push("gpt-5.6-luna");
-            push("gpt-5.5");
-            push("gpt-5.4");
-            push("gpt-5.4-mini");
-            push("gpt-5.4-nano");
-            push("gemini-3.1-pro");
-            push("gemini-3.1-pro-preview");
-            push("gemini-3.7-flash");
-            push("gemini-3.6-flash");
-            push("gemini-3.5-flash");
-            push("gemini-3.5-flash-lite");
-            push("gemini-3.1-flash-lite");
-            push("gemini-3-flash-preview");
-            push("grok-4.6");
-            push("grok-4.5");
-            push("grok-4.3");
-            push("kimi-k3");
-            push("kimi-k3-together");
-            push("kimi-k2.7-code");
-            push("kimi-k2.7-code-highspeed");
-            push("kimi-k2.7-code-nebius");
-            push("kimi-k2.6");
-            push("kimi-k2.6-fireworks");
-            push("deepseek-v4-pro");
-            push("deepseek-v4-pro-together");
-            push("deepseek-v4-flash");
-            push("deepseek-v4-flash-0731");
-            push("deepseek-v4-flash-vision");
-            push("deepseek-v4-flash-deepinfra");
-            push("deepseek-v4-flash-0731-deepinfra");
-            push("deepseek-v3.2");
-            push("deepseek-v3.1-sambanova");
-            push("glm-5.3");
-            push("glm-5.3-flash");
-            push("glm-5.2");
-            push("glm-5.2-deepinfra");
-            push("glm-5.2-sail");
-            push("glm-4.7");
-            push("glm-4.7-flash");
-            push("glm-4.7-deepinfra");
-            push("qwen3.8-max");
-            push("qwen3.8-2.4t");
-            push("qwen3.8-27b");
-            push("qwen3.8-flash");
-            push("qwen3.7-max");
-            push("qwen3-max-thinking");
-            push("qwen3-coder-480b");
-            push("qwen3-vl-235b");
-            push("qwen3-next-80b");
-            push("minimax-m3");
-            push("minimax-m3-novita");
-            push("minimax-m3-deepinfra");
-            push("minimax-m3-gmicloud");
-            push("minimax-m2.7");
-            push("mimo-v2.5-pro");
-            push("mimo-v2.5-pro-xiaomi");
-            push("mimo-v2.5-pro-novita");
-            push("mimo-v2.5");
-            push("mimo-v2.5-xiaomi");
-            push("mimo-v2.5-novita");
-            push("seed-2.0-pro");
-            push("seed-2.0-code");
-            push("seed-2.0-mini");
-            push("step-3.7-flash");
-            push("step-3.7-flash-novita");
-            push("hy3");
-            push("hy3-novita");
-            push("ling-3.0-flash");
-            push("inkling");
-            push("inkling-small");
-            push("nemotron-3-ultra");
-            // `nemotron-3-ultra-together` is absent from Conifer's public
-            // catalog (2026-09-16). Do not advertise an unverified route or
-            // borrow DeepInfra's limit. Explicit selection and live discovery
-            // remain supported. See docs/CONIFER_PROVIDER.md and issue #1274.
-            push("nemotron-3-super-120b");
-            push("nemotron-3.5-lightning");
-            push("mistral-large-latest");
-            push("mistral-medium-latest");
-            push("mistral-small-latest");
-            push("command-a-cohere");
-            push("llama-4-maverick");
-            push("llama-4-scout");
-            push("llama-3.3-70b");
-            push("gpt-oss-120b");
-            push("gpt-oss-120b-cerebras");
-            push("gpt-oss-120b-deepinfra");
-            push("gpt-oss-20b");
-            push("gemma-4-31b");
-            push("gemma-3-27b");
-        }
-        "cortecs" => {
-            push("minimax-m2.7");
-            push("kimi-k2.5");
-            push("glm-4.7");
-            push("glm-5");
-            push("claude-haiku-4-5");
-            push("qwen3-235b-a22b-instruct-2507");
-        }
-        // Issue #79: DeepSeek's live model catalog is not always available during
-        // TUI startup, but both models should still be selectable once the direct
-        // provider is configured.
-        "deepseek" => {
-            push("deepseek-v4-flash");
-            push("deepseek-v4-pro");
-        }
-        "comtegra" => {
-            push("gpt-oss-120b");
-            push("qwen35-122b");
-            push("gte-qwen2-7b");
-            push("glm-51-nvfp4");
-        }
-        "fpt" => {
-            push("GLM-5.1");
-            push("GLM-4.7");
-            push("Llama-3.3-70B-Instruct");
-        }
-        "kimi" => {
-            push("kimi-for-coding");
-            push("kimi-k2.5");
-            push("kimi-k2.6");
-            push("kimi-k2-thinking");
-            push("kimi-k2-thinking-turbo");
-        }
-        "firmware" => {
-            push("kimi-k2.5");
-            push("zai-glm-5-1");
-            push("claude-haiku-4-5");
-            push("claude-sonnet-4-6");
-            push("grok-code-fast-1");
-            push("gemini-2.5-flash");
-        }
-        "huggingface" => {
-            push("Qwen/Qwen3-Coder-480B-A35B-Instruct");
-            push("Qwen/Qwen3-Coder-Next");
-            push("zai-org/GLM-4.7");
-            push("zai-org/GLM-5.1");
-            push("deepseek-ai/DeepSeek-V3.2");
-            push("openai/gpt-oss-120b");
-        }
-        "moonshotai" => {
-            push("kimi-k2.5");
-            push("kimi-k2.6");
-            push("kimi-k2-thinking");
-            push("kimi-k2-thinking-turbo");
-            push("kimi-k2-turbo-preview");
-        }
-        "nebius" => {
-            push("openai/gpt-oss-120b");
-            push("Qwen/Qwen3-235B-A22B-Instruct-2507");
-            push("Qwen/Qwen3.5-397B-A17B");
-            push("zai-org/GLM-5");
-            push("meta-llama/Llama-3.3-70B-Instruct");
-            push("NousResearch/Hermes-4-70B");
-        }
-        "scaleway" => {
-            push("qwen3-coder-30b-a3b-instruct");
-            push("qwen3-235b-a22b-instruct-2507");
-            push("qwen3.5-397b-a17b");
-            push("gpt-oss-120b");
-            push("mistral-small-3.2-24b-instruct-2506");
-            push("llama-3.3-70b-instruct");
-        }
-        "stackit" => {
-            push("openai/gpt-oss-120b");
-            push("Qwen/Qwen3-VL-235B-A22B-Instruct-FP8");
-            push("cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic");
-            push("neuralmagic/Meta-Llama-3.1-8B-Instruct-FP8");
-            push("google/gemma-3-27b-it");
-        }
-        "perplexity" => {
-            push("sonar");
-            push("sonar-pro");
-            push("sonar-reasoning-pro");
-            push("sonar-deep-research");
-        }
-        "deepinfra" => {
-            push("moonshotai/Kimi-K2-Instruct");
-            push("Qwen/Qwen3-Coder-480B-A35B-Instruct");
-            push("Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo");
-            push("zai-org/GLM-4.7");
-            push("zai-org/GLM-5.1");
-            push("meta-llama/Llama-3.1-70B-Instruct");
-        }
-        "fireworks" => {
-            push("accounts/fireworks/routers/kimi-k2p5-turbo");
-            push("accounts/fireworks/models/kimi-k2p5");
-            push("accounts/fireworks/models/kimi-k2p6");
-            push("accounts/fireworks/models/glm-4p7");
-            push("accounts/fireworks/models/glm-5p1");
-            push("accounts/fireworks/models/deepseek-v3p2");
-        }
-        "cerebras" => {
-            push("gpt-oss-120b");
-            push("zai-glm-4.7");
-        }
-        // Keep coding models selectable while Novita's live catalog refreshes.
-        "novita" => {
-            push("zai-org/glm-5.3");
-            push("zai-org/glm-5.3-flash");
-            push("moonshotai/kimi-k3");
-            push("deepseek/deepseek-v4-pro-0813");
-        }
-        // Belvedir's router accepts `auto`, but does not expose `/models` at
-        // its OpenAI-compatible inference base.
-        "belvedir" => push("auto"),
-        // Celeris serves exactly one model per base URL today, and `/models`
-        // requires auth, so keep the documented id available pre-refresh.
-        "celeris" => {
-            push("celeris-1");
-        }
-        "xiaomi-mimo" => {
-            push("mimo-v2.5");
-            push("mimo-v2.5-pro");
-            push("mimo-v2-pro");
-            push("mimo-v2-flash");
-            push("mimo-v2-omni");
-        }
-        // Meta's catalog is authenticated, so expose the documented Muse Spark
-        // models immediately after login while the live refresh completes.
-        "meta-muse" => {
-            push("muse-spark-1.2");
-            push("muse-spark-1.1");
-        }
-        // MiniMax's `/models` endpoint is authenticated and live, but post-login
-        // model activation should not depend on the catalog refresh completing
-        // before the picker/routes are rebuilt. Keep the documented text models
-        // selectable immediately after saving a key.
-        "minimax" => {
-            push("MiniMax-M2.7");
-            push("MiniMax-M2.7-highspeed");
-            push("MiniMax-M2.5");
-            push("MiniMax-M2.5-highspeed");
-            push("MiniMax-M2.1");
-            push("MiniMax-M2.1-highspeed");
-            push("MiniMax-M2");
-        }
-        "alibaba-coding-plan" => {
-            push("qwen3-coder-plus");
-            push("qwen3.5-plus");
-            push("qwen3-max-2026-01-23");
-            push("qwen3-coder-next");
-            push("glm-5");
-            push("glm-4.7");
-            push("kimi-k2.5");
-            push("MiniMax-M2.5");
-        }
-        "gemini-api" => {
-            push("gemini-2.5-flash");
-            push("gemini-2.5-pro");
-            push("gemini-2.0-flash");
-            push("gemini-2.0-flash-lite");
-        }
-        _ => {}
-    }
-
-    models
-}
-
-pub fn openai_compatible_profile_model_supports_chat(profile_id: &str, model: &str) -> bool {
-    let config = crate::config::config();
-    let profile = config.providers.get(profile_id).or_else(|| {
-        config
-            .providers
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(profile_id))
-            .map(|(_, profile)| profile)
-    });
-    profile
-        .and_then(|profile| {
-            profile
-                .models
-                .iter()
-                .find(|entry| entry.id.trim().eq_ignore_ascii_case(model.trim()))
-        })
-        .is_none_or(crate::provider::named_provider_model_supports_chat)
-}
-
-pub fn openai_compatible_profile_static_context_limits(
-    profile: OpenAiCompatibleProfile,
-) -> HashMap<String, usize> {
-    openai_compatible_profile_static_models(profile)
-        .into_iter()
-        .filter_map(|model| {
-            openai_compatible_profile_context_limit(profile.id, &model).map(|limit| (model, limit))
-        })
-        .collect()
-}
-
-pub fn openai_compatible_profile_context_limit(profile_id: &str, model: &str) -> Option<usize> {
-    let profile_id = profile_id.trim().to_ascii_lowercase();
-    let model = model.trim().to_ascii_lowercase();
-
-    match profile_id.as_str() {
-        "muse-subscription" if model == "muse-wonder-1.0" => Some(1_048_576),
-        "conifer" => conifer_context_limit(&model)
-            .or_else(|| jcode_provider_core::models::open_weight_family_context_limit(&model)),
-        // The selected upstream model may vary. Use Jcode's conservative
-        // compatible-provider context budget for the Belvedir auto router.
-        "belvedir" if model == "auto" => Some(128_000),
-        // DeepSeek V4 direct API models advertise a 1M token context window. The
-        // direct profile runs through the OpenRouter/OpenAI-compatible provider
-        // implementation, whose live catalog can be unavailable during startup.
-        "deepseek" if model.starts_with("deepseek-v4-") => Some(1_000_000),
-        // Fall back to the shared open-weight family classifier. Many bundled
-        // OpenAI-compatible gateways (Z.AI/GLM, Moonshot/Kimi, MiniMax, Qwen,
-        // etc.) serve `/v1/models` entries without a `context_length`, so this
-        // static table is the only reliable source before a live catalog (or an
-        // explicit user `context_window` override) is available.
-        _ => jcode_provider_core::models::open_weight_family_context_limit(&model),
-    }
-}
-
-/// Exact route-specific observations from https://api.conifer.build/v1/catalog
-/// on 2026-09-16. These fill gaps in the shared family classifier, not global
-/// model guarantees. Live/disk catalog metadata takes precedence at runtime,
-/// including for mutable `*-latest` aliases. See docs/CONIFER_PROVIDER.md.
-fn conifer_context_limit(model: &str) -> Option<usize> {
-    Some(match model {
-        "grok-4.6" | "grok-4.5" => 500_000,
-        "grok-4.3" => 1_000_000,
-        "seed-2.0-pro" | "seed-2.0-code" | "seed-2.0-mini" => 256_000,
-        "step-3.7-flash" | "step-3.7-flash-novita" => 262_144,
-        "hy3" | "hy3-novita" => 262_144,
-        "ling-3.0-flash" => 131_072,
-        "inkling" | "inkling-small" => 524_288,
-        "nemotron-3-ultra" | "nemotron-3-super-120b" | "nemotron-3.5-lightning" => 262_144,
-        "mistral-large-latest" | "mistral-medium-latest" | "mistral-small-latest" => 256_000,
-        "command-a-cohere" => 256_000,
-        "llama-4-maverick" => 1_048_576,
-        "llama-4-scout" => 327_680,
-        "gemma-4-31b" => 128_000,
-        _ => return None,
-    })
-}
-
-pub fn apply_openai_compatible_profile_env(profile: Option<OpenAiCompatibleProfile>) {
-    apply_openai_compatible_profile_env_impl(profile, true);
-}
-
-pub fn force_apply_openai_compatible_profile_env(profile: Option<OpenAiCompatibleProfile>) {
-    apply_openai_compatible_profile_env_impl(profile, false);
-}
-
-/// Whether an OpenAI-compatible API base points at Anthropic's API host.
-pub fn api_base_is_anthropic(api_base: &str) -> bool {
-    api_base.to_ascii_lowercase().contains("api.anthropic.com")
-}
-
-pub const ANTHROPIC_VERSION_HEADER_VALUE: &str = "2023-06-01";
-
-/// Apply the authentication headers required for an OpenAI-compatible request.
-///
-/// Anthropic's compatibility API requires `x-api-key` and
-/// `anthropic-version`; other compatible providers use Bearer authentication.
-pub fn apply_openai_compatible_catalog_auth(
-    request: reqwest::RequestBuilder,
-    api_base: &str,
-    api_key: &str,
-) -> reqwest::RequestBuilder {
-    if api_base_is_anthropic(api_base) {
-        return request
-            .header("x-api-key", api_key)
-            .header("anthropic-version", ANTHROPIC_VERSION_HEADER_VALUE);
-    }
-
-    request.bearer_auth(api_key)
-}
-
-fn apply_openai_compatible_profile_env_impl(
-    profile: Option<OpenAiCompatibleProfile>,
-    respect_named_profile_lock: bool,
-) {
-    if respect_named_profile_lock && jcode_env::var_os("JCODE_PROVIDER_PROFILE_ACTIVE").is_some() {
-        return;
-    }
-
-    let vars = [
-        "JCODE_OPENROUTER_API_BASE",
-        "JCODE_OPENROUTER_API_KEY_NAME",
-        "JCODE_OPENROUTER_ENV_FILE",
-        "JCODE_OPENROUTER_CACHE_NAMESPACE",
-        "JCODE_OPENROUTER_PROVIDER_FEATURES",
-        "JCODE_OPENROUTER_TRANSPORT_STATE",
-        "JCODE_OPENROUTER_ALLOW_NO_AUTH",
-        "JCODE_OPENROUTER_MODEL_CATALOG",
-        "JCODE_OPENROUTER_MODEL",
-        "JCODE_OPENROUTER_STATIC_MODELS",
-        "JCODE_OPENROUTER_AUTH_HEADER",
-        "JCODE_OPENROUTER_AUTH_HEADER_NAME",
-        "JCODE_OPENROUTER_DYNAMIC_BEARER_PROVIDER",
-        "JCODE_OPENROUTER_PROVIDER",
-        "JCODE_OPENROUTER_NO_FALLBACK",
-        "JCODE_NAMED_PROVIDER_PROFILE",
-        "JCODE_PROVIDER_PROFILE_ACTIVE",
-        "JCODE_PROVIDER_PROFILE_NAME",
-    ];
-
-    for var in vars {
-        crate::env::remove_var(var);
-    }
-
-    if let Some(profile) = profile {
-        let resolved = resolve_openai_compatible_profile(profile);
-        crate::env::set_var("JCODE_OPENROUTER_API_BASE", &resolved.api_base);
-        crate::env::set_var("JCODE_OPENROUTER_API_KEY_NAME", &resolved.api_key_env);
-        crate::env::set_var("JCODE_OPENROUTER_ENV_FILE", &resolved.env_file);
-        crate::env::set_var("JCODE_OPENROUTER_CACHE_NAMESPACE", &resolved.id);
-        crate::env::set_var("JCODE_OPENROUTER_PROVIDER_FEATURES", "0");
-        let static_models = openai_compatible_profile_static_models(profile);
-        if static_models.is_empty() {
-            crate::env::remove_var("JCODE_OPENROUTER_STATIC_MODELS");
-        } else {
-            crate::env::set_var("JCODE_OPENROUTER_STATIC_MODELS", static_models.join("\n"));
-        }
-        if resolved.requires_api_key {
-            crate::env::remove_var("JCODE_OPENROUTER_ALLOW_NO_AUTH");
-            crate::env::set_var("JCODE_OPENROUTER_TRANSPORT_STATE", "direct-api-key");
-        } else {
-            crate::env::set_var("JCODE_OPENROUTER_ALLOW_NO_AUTH", "1");
-            crate::env::set_var("JCODE_OPENROUTER_TRANSPORT_STATE", "direct-no-auth");
-        }
-    }
-}
-
-fn inline_key_env_name(profile_name: &str) -> String {
-    let suffix = profile_name
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() {
-                ch.to_ascii_uppercase()
-            } else {
-                '_'
-            }
-        })
-        .collect::<String>();
-    format!("JCODE_PROVIDER_{}_API_KEY", suffix)
-}
-
-pub fn clear_anthropic_profile_env() {
-    for key in [
-        "JCODE_ANTHROPIC_API_BASE",
-        "JCODE_ANTHROPIC_API_KEY_NAME",
-        "JCODE_ANTHROPIC_ENV_FILE",
-        "JCODE_ANTHROPIC_AUTH",
-        "JCODE_ANTHROPIC_AUTH_HEADER",
-        "JCODE_ANTHROPIC_HEADERS",
-        "JCODE_ANTHROPIC_MODEL",
-    ] {
-        crate::env::remove_var(key);
-    }
-}
-
-pub fn apply_named_provider_profile_env(profile_name: &str) -> anyhow::Result<String> {
-    let config = crate::config::Config::load_strict()?;
-    apply_named_provider_profile_env_from_config(profile_name, &config)
-}
-
-pub fn apply_named_provider_profile_env_from_config(
-    profile_name: &str,
-    config: &crate::config::Config,
-) -> anyhow::Result<String> {
-    let Some(profile) = config.providers.get(profile_name) else {
-        anyhow::bail!(
-            "Unknown provider profile '{}'. Add [providers.{}] to config.toml.",
-            profile_name,
-            profile_name
-        );
-    };
-
-    let api_base = normalize_api_base(&profile.base_url).ok_or_else(|| {
-        anyhow::anyhow!(
-            "Provider profile '{}' has invalid base_url '{}'. Use https://..., or http:// with a localhost/.local name or a bare IP address.",
-            profile_name,
-            profile.base_url
-        )
-    })?;
-
-    if matches!(
-        profile.provider_type,
-        crate::config::NamedProviderType::AnthropicCompatible
-    ) {
-        crate::env::set_var("JCODE_NAMED_PROVIDER_PROFILE", profile_name);
-        crate::env::set_var("JCODE_ANTHROPIC_API_BASE", &api_base);
-        crate::env::set_var("JCODE_RUNTIME_PROVIDER", "anthropic-api");
-        if let Some(model) = profile
-            .default_model
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
-            crate::env::set_var("JCODE_ANTHROPIC_MODEL", model);
-        }
-
-        let key_env = profile
-            .api_key_env
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(ToString::to_string)
-            .or_else(|| {
-                profile
-                    .api_key
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                    .map(|key| {
-                        let env_name = inline_key_env_name(profile_name);
-                        crate::env::set_var(&env_name, key);
-                        crate::logging::warn(&format!(
-                            "Provider profile '{}' stores an inline API key in config.toml. Prefer api_key_env to avoid accidental leaks.",
-                            profile_name
-                        ));
-                        env_name
-                    })
-            });
-        if let Some(key_env) = key_env {
-            if !is_safe_env_key_name(&key_env) {
-                anyhow::bail!(
-                    "Provider profile '{}' has invalid api_key_env '{}'.",
-                    profile_name,
-                    key_env
-                );
-            }
-            crate::env::set_var("JCODE_ANTHROPIC_API_KEY_NAME", key_env);
-        } else {
-            crate::env::remove_var("JCODE_ANTHROPIC_API_KEY_NAME");
-        }
-        if let Some(env_file) = profile
-            .env_file
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
-            if !is_safe_env_file_name(env_file) {
-                anyhow::bail!(
-                    "Provider profile '{}' has invalid env_file '{}'.",
-                    profile_name,
-                    env_file
-                );
-            }
-            crate::env::set_var("JCODE_ANTHROPIC_ENV_FILE", env_file);
-        } else {
-            crate::env::remove_var("JCODE_ANTHROPIC_ENV_FILE");
-        }
-
-        match profile.auth {
-            crate::config::NamedProviderAuth::Bearer => {
-                crate::env::set_var("JCODE_ANTHROPIC_AUTH", "bearer");
-                crate::env::remove_var("JCODE_ANTHROPIC_AUTH_HEADER");
-            }
-            crate::config::NamedProviderAuth::Header => {
-                crate::env::set_var("JCODE_ANTHROPIC_AUTH", "header");
-                crate::env::set_var(
-                    "JCODE_ANTHROPIC_AUTH_HEADER",
-                    profile.auth_header.as_deref().unwrap_or("x-api-key"),
-                );
-            }
-            crate::config::NamedProviderAuth::None => {
-                crate::env::set_var("JCODE_ANTHROPIC_AUTH", "none");
-                crate::env::remove_var("JCODE_ANTHROPIC_AUTH_HEADER");
-            }
-        }
-        if profile.headers.is_empty() {
-            crate::env::remove_var("JCODE_ANTHROPIC_HEADERS");
-        } else {
-            crate::env::set_var(
-                "JCODE_ANTHROPIC_HEADERS",
-                serde_json::to_string(&profile.headers).map_err(|err| {
-                    anyhow::anyhow!("failed to serialize Anthropic-compatible headers: {err}")
-                })?,
-            );
-        }
-        return Ok(profile_name.to_string());
-    }
-
-    clear_anthropic_profile_env();
-
-    crate::env::remove_var("JCODE_PROVIDER_PROFILE_ACTIVE");
-    crate::env::remove_var("JCODE_PROVIDER_PROFILE_NAME");
-    crate::env::remove_var("JCODE_NAMED_PROVIDER_PROFILE");
-    apply_openai_compatible_profile_env(None);
-    crate::env::set_var("JCODE_OPENROUTER_API_BASE", &api_base);
-    crate::env::set_var("JCODE_OPENROUTER_CACHE_NAMESPACE", profile_name);
-    crate::env::set_var("JCODE_NAMED_PROVIDER_PROFILE", profile_name);
-    let provider_is_openrouter = matches!(
-        profile.provider_type,
-        crate::config::NamedProviderType::OpenRouter
-    );
-
-    let provider_features =
-        provider_is_openrouter || profile.provider_routing || profile.allow_provider_pinning;
-    crate::env::set_var(
-        "JCODE_OPENROUTER_PROVIDER_FEATURES",
-        if provider_features { "1" } else { "0" },
-    );
-    crate::env::set_var(
-        "JCODE_OPENROUTER_MODEL_CATALOG",
-        if profile.model_catalog
-            || matches!(
-                profile.provider_type,
-                crate::config::NamedProviderType::OpenRouter
-            )
-        {
-            "1"
-        } else {
-            "0"
-        },
-    );
-
-    if let Some(model) = profile
-        .default_model
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
-        crate::env::set_var("JCODE_OPENROUTER_MODEL", model);
-    }
-
-    let static_models = profile
-        .models
-        .iter()
-        .filter(|model| crate::provider::named_provider_model_supports_chat(model))
-        .map(|model| model.id.trim())
-        .filter(|id| !id.is_empty())
-        .collect::<Vec<_>>();
-    if !static_models.is_empty() {
-        crate::env::set_var("JCODE_OPENROUTER_STATIC_MODELS", static_models.join("\n"));
-    }
-
-    match profile.auth {
-        crate::config::NamedProviderAuth::None => {
-            crate::env::set_var("JCODE_OPENROUTER_ALLOW_NO_AUTH", "1");
-            crate::env::set_var("JCODE_OPENROUTER_TRANSPORT_STATE", "direct-no-auth");
-        }
-        crate::config::NamedProviderAuth::Bearer | crate::config::NamedProviderAuth::Header => {
-            let key_env = profile
-                .api_key_env
-                .as_deref()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(ToString::to_string)
-                .or_else(|| {
-                    profile.api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|key| {
-                        let env_name = inline_key_env_name(profile_name);
-                        crate::env::set_var(&env_name, key);
-                        crate::logging::warn(&format!(
-                            "Provider profile '{}' stores an inline API key in config.toml. Prefer api_key_env to avoid accidental leaks.",
-                            profile_name
-                        ));
-                        env_name
-                    })
-                });
-
-            if let Some(key_env) = key_env {
-                if !is_safe_env_key_name(&key_env) {
-                    anyhow::bail!(
-                        "Provider profile '{}' has invalid api_key_env '{}'.",
-                        profile_name,
-                        key_env
-                    );
-                }
-                crate::env::set_var("JCODE_OPENROUTER_API_KEY_NAME", &key_env);
-            }
-
-            if let Some(env_file) = profile
-                .env_file
-                .as_deref()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-            {
-                if !is_safe_env_file_name(env_file) {
-                    anyhow::bail!(
-                        "Provider profile '{}' has invalid env_file '{}'.",
-                        profile_name,
-                        env_file
-                    );
-                }
-                crate::env::set_var("JCODE_OPENROUTER_ENV_FILE", env_file);
-            }
-
-            let requires_key = profile
-                .requires_api_key
-                .unwrap_or(!api_base_uses_localhost(&api_base));
-            if !requires_key {
-                crate::env::set_var("JCODE_OPENROUTER_ALLOW_NO_AUTH", "1");
-                crate::env::set_var("JCODE_OPENROUTER_TRANSPORT_STATE", "direct-no-auth");
-            } else if provider_is_openrouter {
-                crate::env::set_var("JCODE_OPENROUTER_TRANSPORT_STATE", "openrouter-api-key");
-            } else {
-                crate::env::set_var("JCODE_OPENROUTER_TRANSPORT_STATE", "direct-api-key");
-            }
-
-            match profile.auth {
-                crate::config::NamedProviderAuth::Bearer => {
-                    crate::env::set_var("JCODE_OPENROUTER_AUTH_HEADER", "bearer");
-                }
-                crate::config::NamedProviderAuth::Header => {
-                    crate::env::set_var("JCODE_OPENROUTER_AUTH_HEADER", "api-key");
-                    if let Some(header) = profile
-                        .auth_header
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|v| !v.is_empty())
-                    {
-                        crate::env::set_var("JCODE_OPENROUTER_AUTH_HEADER_NAME", header);
-                    }
-                }
-                crate::config::NamedProviderAuth::None => {}
-            }
-        }
-    }
-
-    Ok(profile_name.to_string())
-}
-
-pub fn openrouter_like_api_key_sources() -> Vec<(String, String)> {
-    let mut sources = Vec::with_capacity(10);
-    sources.push((
-        "OPENROUTER_API_KEY".to_string(),
-        "openrouter.env".to_string(),
-    ));
-
-    for profile in openai_compatible_profiles() {
-        if profile.requires_api_key {
-            sources.push((
-                profile.api_key_env.to_string(),
-                profile.env_file.to_string(),
-            ));
-        }
-    }
-
-    if let Some(source) = configured_api_key_source(
-        "JCODE_OPENROUTER_API_KEY_NAME",
-        "JCODE_OPENROUTER_ENV_FILE",
-        "OPENROUTER_API_KEY",
-        "openrouter.env",
-    ) {
-        sources.push(source);
-    }
-
-    if let Some(source) = configured_api_key_source(
-        "JCODE_OPENAI_COMPAT_API_KEY_NAME",
-        "JCODE_OPENAI_COMPAT_ENV_FILE",
-        OPENAI_COMPAT_PROFILE.api_key_env,
-        OPENAI_COMPAT_PROFILE.env_file,
-    ) {
-        sources.push(source);
-    }
-
-    dedup_sources(sources)
-}
-
-fn parse_bool_like(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "1" | "true" | "yes" | "on"
-    )
-}
-
-/// Resolve the active named provider profile's credential env var + env file,
-/// as set by [`apply_named_provider_profile_env`], if one is active.
-///
-/// Returns `(api_key_env, env_file)` describing where to look for the key.
-pub fn active_named_provider_profile_credential_source() -> Option<(String, String)> {
-    // Presence of this var marks an active named profile (set by
-    // `apply_named_provider_profile_env`).
-    let _profile_name = jcode_env::var("JCODE_NAMED_PROVIDER_PROFILE")
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())?;
-
-    let key_env = jcode_env::var("JCODE_OPENROUTER_API_KEY_NAME")
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "OPENROUTER_API_KEY".to_string());
-    let env_file = jcode_env::var("JCODE_OPENROUTER_ENV_FILE")
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "openrouter.env".to_string());
-    Some((key_env, env_file))
-}
-
-/// Whether the active named provider profile has credentials available.
-///
-/// Returns `None` when no named profile is active (so callers fall back to the
-/// built-in profile checks), `Some(true)` when the profile is no-auth or has a
-/// key, and `Some(false)` when a key is required but missing.
-fn active_named_provider_profile_is_configured() -> Option<bool> {
-    let (key_env, env_file) = active_named_provider_profile_credential_source()?;
-
-    // A no-auth profile (localhost or explicit allow-no-auth) is configured.
-    if jcode_env::var("JCODE_OPENROUTER_ALLOW_NO_AUTH")
-        .map(|v| parse_bool_like(&v))
-        .unwrap_or(false)
-    {
-        return Some(true);
-    }
-
-    Some(load_api_key_from_env_or_config(&key_env, &env_file).is_some())
-}
-
-pub fn configured_api_key_source(
-    key_var: &str,
-    file_var: &str,
-    default_key: &str,
-    default_file: &str,
-) -> Option<(String, String)> {
-    if jcode_env::var_os(key_var).is_none() && jcode_env::var_os(file_var).is_none() {
-        return None;
-    }
-
-    let env_key = jcode_env::var(key_var)
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default_key.to_string());
-    let file_name = jcode_env::var(file_var)
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default_file.to_string());
-
-    if !is_safe_env_key_name(&env_key) {
-        crate::logging::warn(&format!(
-            "Ignoring invalid {}='{}' while probing auth status",
-            key_var, env_key
-        ));
-        return None;
-    }
-    if !is_safe_env_file_name(&file_name) {
-        crate::logging::warn(&format!(
-            "Ignoring invalid {}='{}' while probing auth status",
-            file_var, file_name
-        ));
-        return None;
-    }
-
-    Some((env_key, file_name))
-}
-
-fn env_override(name: &str) -> Option<String> {
-    jcode_env::var(name)
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .or_else(|| load_env_value_from_env_or_config(name, OPENAI_COMPAT_PROFILE.env_file))
-}
-
-fn dedup_sources(sources: Vec<(String, String)>) -> Vec<(String, String)> {
-    let mut seen = HashSet::new();
-    let mut deduped = Vec::with_capacity(sources.len());
-    for (env_key, env_file) in sources {
-        if seen.insert((env_key.clone(), env_file.clone())) {
-            deduped.push((env_key, env_file));
-        }
-    }
-    deduped
-}
+mod static_models;
+pub use static_models::{
+    openai_compatible_profile_context_limit, openai_compatible_profile_model_supports_chat,
+    openai_compatible_profile_static_context_limits, openai_compatible_profile_static_models,
+};
+mod profile_env;
+pub use profile_env::{
+    ANTHROPIC_VERSION_HEADER_VALUE, api_base_is_anthropic, apply_named_provider_profile_env,
+    apply_named_provider_profile_env_from_config, apply_openai_compatible_catalog_auth,
+    apply_openai_compatible_profile_env, clear_anthropic_profile_env,
+    force_apply_openai_compatible_profile_env,
+};
+mod key_sources;
+pub use key_sources::{
+    active_named_provider_profile_credential_source, configured_api_key_source,
+    openrouter_like_api_key_sources,
+};
+use key_sources::{active_named_provider_profile_is_configured, env_override, parse_bool_like};
 
 #[cfg(test)]
 #[path = "provider_catalog_tests.rs"]

@@ -1,3 +1,9 @@
+// Purpose: Compare shared activity recognition against the original JSON and literal fallback rules.
+// Invariants: Preserve behavior on malformed envelopes, escaped or duplicate type fields and embedded fallback text.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/websocket_health_tests.rs
+// ├── crates/jcode-provider-openai/src/websocket_health.rs
+// └── external: serde_json [test]
 use super::*;
 use serde_json::Value;
 

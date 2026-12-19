@@ -1,3 +1,21 @@
+// Purpose: Compare image and tool rendering with a frozen reference and measure optional allocation probes.
+// Invariants: Check complete output across missing and malformed labels and count allocations only on the enabled thread.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/render/image_context_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session/render/final_text_tests.rs
+// ├── crates/jcode-base/src/session/render/image_context_original.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/render/image_context_tests.rs
+// ├── crates/jcode-base/src/session/render.rs
+// └── crates/jcode-base/src/session/render/final_text_tests.rs
 use super::*;
 
 #[path = "final_text_tests.rs"]

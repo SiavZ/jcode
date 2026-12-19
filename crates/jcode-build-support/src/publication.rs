@@ -1,3 +1,24 @@
+// Purpose: Stage flat release payloads and publish channels and the launcher in a locked transaction.
+// Invariants: Hash the staged local copy and reuse an existing version only after checking every file and byte.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/publication.rs
+// ├── crates/jcode-build-support/src/channels.rs
+// ├── crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-build-support/src/platform_support.rs
+// ├── crates/jcode-build-support/src/publication/tests.rs
+// ├── crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/store_lock.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [runtime]
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/publication.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/publication/tests.rs
+// ├── crates/jcode-build-support/src/publication/tests/processes.rs
+// └── crates/jcode-build-support/src/tests/activation.rs
 //! Installer publication as one kernel-locked transaction.
 
 use crate::{acquire_build_store_lock, binary_name, builds_dir};
@@ -236,7 +257,7 @@ pub(crate) fn validate_version(version: &str) -> Result<()> {
 #[cfg(all(test, unix))]
 fn publication_barrier() -> Result<()> {
     use std::io::Write;
-    if let Some(socket) = std::env::var_os("JCODE_TEST_PUBLICATION_SOCKET") {
+    if let Some(socket) = jcode_env::var_os("JCODE_TEST_PUBLICATION_SOCKET") {
         let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
         stream.write_all(b"copied")?;
         let mut release = [0];

@@ -1,3 +1,187 @@
+// Purpose: Expose shared and local settings, reload entry points and file operations through the configuration module.
+// Invariants: Keep existing configuration paths stable and gate fixture modules on test builds.
+// Outbound module/file tree:
+// crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/config/change_report.rs
+// ├── crates/jcode-base/src/config/config_file.rs
+// ├── crates/jcode-base/src/config/default_file.rs
+// ├── crates/jcode-base/src/config/display_summary.rs
+// ├── crates/jcode-base/src/config/documented_examples_tests.rs
+// ├── crates/jcode-base/src/config/env_overrides.rs
+// ├── crates/jcode-base/src/config/environment.rs
+// ├── crates/jcode-base/src/config/jarvis_config_tests.rs
+// ├── crates/jcode-base/src/config/schema.rs
+// ├── crates/jcode-base/src/config/tools.rs
+// ├── crates/jcode-base/src/config/voice.rs
+// ├── crates/jcode-base/src/config_color_tests.rs
+// ├── crates/jcode-base/src/config_mcp_tests.rs
+// ├── crates/jcode-base/src/config_tests.rs
+// └── crates/jcode-config-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/config.rs
+// ├── ./crates/jcode-app-core/src/agent/{construction.rs, history_state.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_execution/{tool_access.rs, tool_definitions.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_loops/{events.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/deferred_tools/{announcements.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{mcp_exposure.rs, memory_history.rs, session_restore.rs, stream_events.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{tool_policy.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/mcp_remote_cache/{refresh.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/rewind/{recovery.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/session_accounts/{identity.rs} ./crates/jcode-app-core/src/ambient/{manager.rs}
+// ├── ./crates/jcode-app-core/src/ambient/{runner.rs, runner_cycle.rs, runner_projection.rs, runner_tests.rs}
+// ├── ./crates/jcode-app-core/src/catchup/{markdown.rs} ./crates/jcode-app-core/src/server/account_startup/{pin_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_runtime.rs, client_lifecycle_startup.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_subscribe.rs, session_transfer_snapshot.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_model_choice/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{auth_change.rs, routes.rs, settings.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{failover.rs}
+// ├── ./crates/jcode-app-core/src/tool/ambient/{channel.rs} ./crates/jcode-app-core/src/tool/{codemode.rs}
+// ├── ./crates/jcode-app-core/src/tool/{config_edit_notice.rs, config_edit_notice_tests.rs, tests_part_02.rs}
+// ├── ./crates/jcode-app-core/src/tool/{tests_part_05.rs} ./crates/jcode-app-core/src/tool/policy/{effect_tests.rs}
+// ├── ./crates/jcode-base/src/auth/account_pool/{routes.rs} ./crates/jcode-base/src/auth/{account_selector_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_cli_completion.rs, claude_cli_completion_tests.rs, claude_code.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_credential_source.rs, claude_external_refresh.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_external_refresh_part_1_tests.rs, claude_external_refresh_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_external_selection_tests.rs, claude_grant_store_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_intermediate_grant_tests.rs, claude_publication_tests.rs, claude_refresh_cas.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_refresh_transaction_part_1_tests.rs, claude_refresh_transaction_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_replacement.rs, claude_replacement_tests.rs, claude_shared_grant_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_source_store_tests.rs, claude_standalone_usage_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_validation_refresh_tests.rs, codex.rs, copilot.rs, copilot_auth_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{copilot_endpoints.rs, copilot_enterprise_tests.rs, copilot_login.rs}
+// ├── ./crates/jcode-base/src/auth/{copilot_login_link_tests.rs, credential_sources.rs, cursor.rs, cursor_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{external.rs, gemini.rs, gemini_tests.rs, lifecycle_activation.rs, status_probes.rs}
+// ├── ./crates/jcode-base/src/auth/claude/{accounts.rs, external.rs}
+// ├── ./crates/jcode-base/src/auth/claude_shared_grant_tests/{admission.rs}
+// ├── ./crates/jcode-base/src/auth/claude_tests/{external.rs} ./crates/jcode-base/src/auth/codex/{accounts.rs}
+// ├── ./crates/jcode-base/src/auth/copilot/{credentials.rs} ./crates/jcode-base/src/auth/copilot_auth_tests/{files.rs}
+// ├── ./crates/jcode-base/src/auth/cursor/{direct.rs} ./crates/jcode-base/src/auth/external/{trust.rs}
+// ├── ./crates/jcode-base/src/auth/lifecycle_tests/{mod.rs} ./crates/jcode-base/src/{cloud_environment.rs, compaction.rs}
+// ├── ./crates/jcode-base/src/{compaction_budget_tests.rs, compaction_tests_additional_tests.rs, config_color_tests.rs}
+// ├── ./crates/jcode-base/src/{config_latex_tests.rs, config_mcp_tests.rs, config_preference_tests.rs, config_tests.rs}
+// ├── ./crates/jcode-base/src/{config_tests_additional_tests.rs, embedding_backend.rs, hooks.rs, jev.rs, lib.rs, memory.rs}
+// ├── ./crates/jcode-base/src/{memory_jev.rs, memory_jev_tests.rs, terminal_launch.rs}
+// ├── ./crates/jcode-base/src/compaction/{strategy.rs} ./crates/jcode-base/src/config/{cache.rs, config_file.rs}
+// ├── ./crates/jcode-base/src/config/{config_preferences.rs, default_file.rs, display_summary.rs}
+// ├── ./crates/jcode-base/src/config/{documented_examples_tests.rs, env_overrides.rs, jarvis_config_tests.rs, schema.rs}
+// ├── ./crates/jcode-base/src/config/env_overrides/{agents.rs, services.rs} ./crates/jcode-base/src/config_tests/{display.rs}
+// ├── ./crates/jcode-base/src/config_tests/{hooks_and_tools.rs, persistence.rs, reload.rs}
+// ├── ./crates/jcode-base/src/external_auth/{import.rs} ./crates/jcode-base/src/gateway/{control.rs, control_tests.rs}
+// ├── ./crates/jcode-base/src/hooks/{feedback.rs, swarm_identity_gate_tests.rs}
+// ├── ./crates/jcode-base/src/hooks/plugin_hooks/{discovery.rs} ./crates/jcode-base/src/jev/{route_resolution.rs}
+// ├── ./crates/jcode-base/src/model_pricing/{lookup.rs} ./crates/jcode-base/src/prompt/{sections.rs}
+// ├── ./crates/jcode-base/src/provider/{accessors.rs, account_failover.rs, anthropic.rs, catalog_memo.rs}
+// ├── ./crates/jcode-base/src/provider/{catalog_remote_routes.rs, catalog_routes.rs, catalog_routes_claude_code.rs}
+// ├── ./crates/jcode-base/src/provider/{catalog_routes_tests.rs, chatgpt_web_instance.rs, chatgpt_web_tests.rs}
+// ├── ./crates/jcode-base/src/provider/{config_default.rs, external.rs, model_reasoning.rs, profile_switch.rs}
+// ├── ./crates/jcode-base/src/provider/{provider_defaults.rs, runtime_switch.rs, selection.rs, state.rs, stream_start.rs}
+// ├── ./crates/jcode-base/src/provider/{stream_timeout.rs} ./crates/jcode-base/src/provider/catalog_routes/{openrouter.rs}
+// ├── ./crates/jcode-base/src/provider/catalog_routes/{profile_tests.rs}
+// ├── ./crates/jcode-base/src/provider/chatgpt_web_instance/{chrome.rs}
+// ├── ./crates/jcode-base/src/provider/models/{catalog_updates.rs} ./crates/jcode-base/src/provider/multi_provider/{pool.rs}
+// ├── ./crates/jcode-base/src/provider/selection/{session.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, session_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_failover.rs, agent_failover.rs, automatic_reset.rs, billing_failover.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{billing_siblings.rs, catalog_discovery.rs, claude_code.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{issue_534_profile_preservation.rs, model_metadata.rs, model_resolution.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{model_resolution_additional_tests.rs, named_defaults.rs, runtime_delegation.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{session_binding.rs, startup_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/startup_pool/{defaults.rs}
+// ├── ./crates/jcode-base/src/provider_catalog/{profile_env.rs, static_models.rs}
+// ├── ./crates/jcode-base/src/provider_catalog_tests/{credentials.rs}
+// ├── ./crates/jcode-base/src/session/render/{final_text_tests.rs, history.rs}
+// ├── ./crates/jcode-base/src/session_tests/{reasoning_render_tests.rs} ./crates/jcode-base/src/sidecar/{client.rs}
+// ├── ./crates/jcode-base/src/usage/{anthropic_fable_reset.rs, claude_code.rs, claude_refresh_source_tests.rs}
+// ├── ./crates/jcode-base/src/usage/{credential_cache_tests.rs} ./crates/jcode-base/src/usage/anthropic_fable_reset/{tests.rs}
+// ├── ./crates/jcode-base/tests/{menubar_config.rs} ./crates/jcode-companion/src/{server.rs, voice.rs}
+// ├── ./crates/jcode-companion/src/voice/{capture.rs} ./crates/jcode-provider-copilot-runtime/src/{enterprise_tests.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{lib.rs} ./crates/jcode-provider-grok-build-runtime/src/{tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{native_web_search.rs, provider_setup.rs, tenant.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{http_idle.rs, overload_retry.rs, web_catalog_notification.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{issue_1056_tests.rs, lib.rs, model_capabilities.rs, named_chat_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{ollama_context_tests.rs, openai_compatible_runtime.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_catalog_merge_tests.rs, openrouter_input_modalities_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_pricing_deadlock_tests.rs, openrouter_sse_stream.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_tests_additional_tests.rs, reasoning.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{wire_cases_1_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{azure_wire.rs, context_limits.rs, effort_selection.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{image_input.rs, model_switching.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{named_capabilities.rs, profile_options.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{reasoning_wire.rs} ./crates/jcode-tui/src/tui/{app.rs}
+// ├── ./crates/jcode-tui/src/tui/{info_widget_tips.rs, jarvis.rs, keybind.rs, markdown.rs, panel_state.rs, redraw_schedule.rs}
+// ├── ./crates/jcode-tui/src/tui/{render_state.rs, theme_detect.rs} ./crates/jcode-tui/src/tui/app/auth/{activation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{auth_copilot_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{diagnostics.rs, settings.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{account_center.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_provider_settings.rs, cache_misses.rs, hotkey_feedback.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, inline_interactive_model_picker.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_tests.rs, model_context_commands.rs, model_context_countdown.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{model_context_fallback_recovery.rs, navigation_diagram_fit.rs, onboarding_flow.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{onboarding_serverless_part_01.rs, remote_tests.rs, session_fields.rs, shortcut_hints.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands/{display.rs, help.rs, session.rs, settings.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{progress.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_review/{prompts.rs} ./crates/jcode-tui/src/tui/app/debug_bench/{latency.rs}
+// ├── ./crates/jcode-tui/src/tui/app/debug_bench/{scroll.rs} ./crates/jcode-tui/src/tui/app/debug_cmds/{debug_fixtures.rs}
+// ├── ./crates/jcode-tui/src/tui/app/helpers/{effort_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{agent_models.rs, diagnostics.rs, effort.rs, effort_step.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{entries.rs, helpers.rs, route_load.rs, session_load.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{auto_poke.rs, reasoning_region.rs, shortcuts.rs, streaming.rs}
+// ├── ./crates/jcode-tui/src/tui/app/jarvis_listen/{poll.rs} ./crates/jcode-tui/src/tui/app/navigation/{diagram.rs, mouse.rs}
+// ├── ./crates/jcode-tui/src/tui/app/navigation/{panels.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{model_commands.rs, review_commands.rs, session_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{update.rs, workflow_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{server_events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{notifications.rs, stream.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote_notifications/{file_activity_tests.rs, tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote_tests/{reload.rs, swarm_delivery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{attachment_redirect.rs, auto_poke_cycles.rs, input_copy_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{issue_1642_panel_dismiss.rs, jump_to_bottom.rs, keybinding_hot_reload.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{latex_command.rs, long_transcript_scroll_perf.rs, model_browser.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{model_effort_step.rs, oauth_login_link_tests.rs, onboarding_flow.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{onboarding_flow_helpers_01.rs, recent_history.rs, release_history.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{reload_handoff.rs, reload_recovery_replay.rs, resize_anchor.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{resize_viewport.rs, resume_selection_intent.rs, rewind_checkpoint.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{rewind_recovery.rs, skill_startup.rs, ssh_remote.rs, state_model_poke_03.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{swarm_plan_graph_inline.rs, swarm_plan_reset_tests.rs, todo_card.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{todo_completion.rs, todo_live_worker_lane_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/{cache_yield.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/{part_01.rs, part_01_runtime_mode_status.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{accounts_persistent_workflow.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{remote_account_switch_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{account_actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/model_effort_step/{effort_preferences.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/reasoning_region/{reasoning_integrity.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{history_previews.rs, interrupted_followups.rs, part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{post_connect_recovery.rs, remote_rewind.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{compacted_windows.rs, overload_replay.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{recovery_directives.rs, restored_session_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{spawn_restoration.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/{chat_repaint.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/{clear_view_keys.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/{badge_partial_selection.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/{edit_expansion.rs, panel_close.rs, panel_diff_focus.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/{composer_keys.rs, diagram_layout.rs, panel_scroll.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/{panel_image_preview.rs, part_01_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/{part_02.rs, side_panel_input_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{wheel_routing.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{catalog_cache.rs, catalog_failures.rs, cerebras_login.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{login_activation.rs, provider_labels.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{failover_prompt.rs, provider_fixtures.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_02/{credential_fallback.rs, picker_providers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_clear.rs, plan_margin.rs, plan_registry.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_replacement.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{todo_expansion.rs, todo_hit_testing.rs}
+// ├── ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs} ./crates/jcode-tui/src/tui/app/voice_input/{preview.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./crates/jcode-tui/src/tui/keybind/{toggles.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_pinned/{render.rs} ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs}
+// └── ./crates/jcode-voice/src/{dictation.rs} ./crates/jcode-voice/src/nari/{prompt.rs}
 //! Configuration file support for jcode
 //!
 //! Config is loaded from `~/.jcode/config.toml` (or `$JCODE_HOME/config.toml`)
@@ -17,1136 +201,29 @@ pub use jcode_config_types::{
     SessionPickerResumeAction, SwarmSpawnMode, TerminalConfig, UpdateChannel, WebSearchConfig,
     WebSearchEngine,
 };
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::hash::{Hash, Hasher};
-use std::path::PathBuf;
-use std::sync::{LazyLock, RwLock};
-use std::time::{Duration, Instant, SystemTime};
 
-const CONFIG_CACHE_CHECK_INTERVAL: Duration = if cfg!(test) {
-    Duration::ZERO
-} else {
-    Duration::from_millis(500)
-};
-
-#[cfg(test)]
-mod documented_examples_tests;
-
-const CONFIG_ENV_KEYS: &[&str] = &[
-    "JCODE_BROWSER_HANDOFF",
-    "JCODE_HIBERNATION_IDLE_SECS",
-    "JCODE_HIBERNATION_MODE",
-    "JCODE_REQUEST_COMPRESSION",
-    "HOME",
-    "JCODE_COMMIT_LOG_KEY",
-    "JCODE_RESUME_OPEN_ELSEWHERE",
-    "JCODE_RESUME_PROJECT_SCOPE",
-    "JCODE_RESUME_OPEN_ELSEWHERE",
-    "JCODE_RESUME_TIME",
-    "JCODE_BROWSER_HANDOFF",
-    "JCODE_SWARM_STALL_AFTER_SECS",
-    "JCODE_SWARM_STALL_NUDGE",
-    "JCODE_ACP_PROFILE",
-    "JCODE_ACP_TOOL_PROFILE",
-    "JCODE_ACTIVE_SESSIONS_MANAGER",
-    "JCODE_EXTERNAL_SESSIONS",
-    "JCODE_AMBIENT_ENABLED",
-    "JCODE_AMBIENT_MAX_INTERVAL",
-    "JCODE_AMBIENT_MIN_INTERVAL",
-    "JCODE_AMBIENT_MODEL",
-    "JCODE_AMBIENT_PROACTIVE",
-    "JCODE_AMBIENT_PROVIDER",
-    "JCODE_AMBIENT_VISIBLE",
-    "JCODE_ANIMATION_FPS",
-    "JCODE_AUTO_POKE",
-    "JCODE_AUTOJUDGE_ENABLED",
-    "JCODE_AUTOJUDGE_MODEL",
-    "JCODE_AUTOREVIEW_ENABLED",
-    "JCODE_AUTOREVIEW_MODEL",
-    "JCODE_AUTO_POKE",
-    "JCODE_AUTO_SERVER_RELOAD",
-    "JCODE_CHECK_UPDATES",
-    "JCODE_BING_API_KEY",
-    "JCODE_BLOCK_LID_CLOSE",
-    "JCODE_BING_API_KEY_ENV",
-    "JCODE_BING_MARKET",
-    "JCODE_CENTERED_TOGGLE_KEY",
-    "JCODE_CHAT_NATIVE_SCROLLBAR",
-    "JCODE_COMPACT_NOTIFICATIONS",
-    "JCODE_COPY_BADGE_ALT_LABEL",
-    "JCODE_COPY_SELECTION_TOGGLE_KEY",
-    "JCODE_COPILOT_PREMIUM",
-    "JCODE_GEMINI_FORCE_OAUTH",
-    "JCODE_CLAUDE_CODE_BIN",
-    "GOOGLE_CLOUD_PROJECT",
-    "GOOGLE_CLOUD_PROJECT_ID",
-    "JCODE_WAKE_MODE",
-    "JCODE_CROSS_PROVIDER_FAILOVER",
-    "JCODE_DEBUG_SOCKET",
-    "JCODE_DEFAULT_REASONING_DISPLAY",
-    "JCODE_DICTATION_COMMAND",
-    "JCODE_DICTATION_RECORDER",
-    "JCODE_DICTATION_KEY",
-    "JCODE_DICTATION_MODE",
-    "JCODE_DICTATION_TIMEOUT_SECS",
-    "JCODE_DIFF_LINE_WRAP",
-    "JCODE_DIFF_MODE",
-    "JCODE_DIFF_MODE_CYCLE_KEY",
-    "JCODE_DIAGRAM_PANE_TOGGLE_KEY",
-    "JCODE_DIAGRAM_PANE_VISIBILITY_TOGGLE_KEY",
-    "JCODE_DISABLE_BASE_TOOLS",
-    "JCODE_DISABLED_ANIMATIONS",
-    "JCODE_DISABLED_TOOLS",
-    "JCODE_DISCORD_BOT_TOKEN",
-    "JCODE_DISCORD_BOT_USER_ID",
-    "JCODE_DISCORD_CHANNEL_ID",
-    "JCODE_DISCORD_REPLY_ENABLED",
-    "JCODE_DISPLAY_CENTERED",
-    "JCODE_EFFORT_DECREASE_KEY",
-    "JCODE_EFFORT_INCREASE_KEY",
-    "JCODE_SPEED_DECREASE_KEY",
-    "JCODE_SPEED_INCREASE_KEY",
-    "JCODE_EMAIL_REPLY_ENABLED",
-    "JCODE_EMAIL_TO",
-    "JCODE_FOCUS_HOOK",
-    "JCODE_GATEWAY_BIND_ADDR",
-    "JCODE_GATEWAY_ENABLED",
-    "JCODE_GATEWAY_PORT",
-    "JCODE_HOME",
-    "JCODE_HOOK_PRE_TOOL",
-    "JCODE_HOOK_PRE_TOOL_TRANSFORM",
-    "JCODE_HOOK_PRE_TOOL_TRANSFORM_TIMEOUT_MS",
-    "JCODE_HOOK_PRE_TOOL_TIMEOUT_MS",
-    "JCODE_HOOK_POST_TOOL",
-    "JCODE_HOOK_SWARM_MEMBER_START",
-    "JCODE_HOOK_SWARM_MEMBER_END",
-    "JCODE_HOOK_POST_TOOL_FEEDBACK",
-    "JCODE_HOOK_POST_TOOL_FEEDBACK_TIMEOUT_MS",
-    "JCODE_HOOK_SESSION_END",
-    "JCODE_HOOK_SESSION_START",
-    "JCODE_HOOK_TURN_END",
-    "JCODE_HOOK_TURN_START",
-    "JCODE_IDLE_ANIMATION",
-    "JCODE_IMAP_HOST",
-    "JCODE_INFO_WIDGET_TOGGLE_KEY",
-    "JCODE_JADE_RELAY_API_BASE",
-    "JCODE_JADE_RELAY_ENABLED",
-    "JCODE_JADE_RELAY_LAUNCH_ENABLED",
-    "JCODE_JADE_RELAY_LAUNCH_WORKING_DIR",
-    "JCODE_JADE_RELAY_REPLY_ENABLED",
-    "JCODE_JADE_RELAY_SESSION_ID",
-    "JCODE_JADE_RELAY_TOKEN",
-    "JCODE_JADE_RELAY_TOKEN_ID",
-    "JCODE_JADE_RELAY_USER_ID",
-    "JCODE_JARVIS_SPEECH_ENDPOINT",
-    "JCODE_KV_CACHE_MISS_NOTICES",
-    "JCODE_LATEX_RENDERING",
-    "JCODE_MARKDOWN_SPACING",
-    "JCODE_MEMORY_EMBEDDING_BACKEND",
-    "JCODE_MEMORY_EMBEDDING_BASE_URL",
-    "JCODE_MEMORY_EMBEDDING_DIM",
-    "JCODE_MEMORY_EMBEDDING_MODEL",
-    "JCODE_MEMORY_ENABLED",
-    "JCODE_MEMORY_JEV_PROVIDER",
-    "JCODE_BROWSER_JEV_PROVIDER",
-    "JCODE_VOICE_JEV_PROVIDER",
-    "JCODE_LAYA_BASE_URL",
-    "LAYA_BASE_URL",
-    "LAYA_API_KEY",
-    "JCODE_MEMORY_JEV_MODEL",
-    "JCODE_BROWSER_JEV_MODEL",
-    "JCODE_VOICE_JEV_MODEL",
-    "JCODE_ENABLE_MERMAID",
-    "JCODE_MEMORY_MODEL",
-    "JCODE_MEMORY_SIDECAR_ENABLED",
-    "JCODE_PERSIST_MEMORY_INJECTIONS",
-    "JCODE_MESSAGE_TIMESTAMPS",
-    "JCODE_MODEL",
-    "JCODE_MODEL_SWITCH_KEY",
-    "JCODE_MODEL_SWITCH_PREV_KEY",
-    "JCODE_MOUSE_CAPTURE",
-    "JCODE_NEW_TERMINAL_KEY",
-    "JCODE_NO_EMOJI",
-    "JCODE_NTFY_SERVER",
-    "JCODE_NTFY_TOPIC",
-    "JCODE_OPENAI_NATIVE_COMPACTION_MODE",
-    "JCODE_OPENAI_NATIVE_COMPACTION_THRESHOLD_TOKENS",
-    "JCODE_OPENAI_REASONING_EFFORT",
-    "JCODE_OPENAI_SERVICE_TIER",
-    "JCODE_OPENAI_TRANSPORT",
-    "JCODE_ANTHROPIC_REASONING_EFFORT",
-    "JCODE_PRESERVE_REASONING_CONTEXT",
-    "JCODE_PERFORMANCE",
-    "JCODE_PIN_IMAGES",
-    "JCODE_PIN_TODOS",
-    "JCODE_PREVENT_SLEEP_WHILE_STREAMING",
-    "JCODE_PROVIDER",
-    "JCODE_PROMPT_ENTRY_ANIMATION",
-    "JCODE_QUEUE_MODE",
-    "JCODE_REASONING_DISPLAY",
-    "JCODE_REDRAW_FPS",
-    "JCODE_SAME_PROVIDER_ACCOUNT_FAILOVER",
-    "JCODE_ACCOUNT_FAILOVER_RETURN_HOME",
-    "JCODE_SCROLL_BOOKMARK_KEY",
-    "JCODE_SCROLL_TO_BOTTOM_KEY",
-    "JCODE_SCROLL_DOWN_FALLBACK_KEY",
-    "JCODE_SCROLL_DOWN_KEY",
-    "JCODE_SCROLL_PAGE_DOWN_KEY",
-    "JCODE_SCROLL_PAGE_UP_KEY",
-    "JCODE_SCROLL_PROMPT_DOWN_KEY",
-    "JCODE_SCROLL_PROMPT_UP_KEY",
-    "JCODE_SCROLL_UP_FALLBACK_KEY",
-    "JCODE_SCROLL_UP_KEY",
-    "JCODE_SEARXNG_URL",
-    "JCODE_SHOW_AGENTGREP_OUTPUT",
-    "JCODE_SHOW_BASH_OUTPUT",
-    "JCODE_SHOW_DIFFS",
-    "JCODE_SHOW_THINKING",
-    "JCODE_SIDE_PANEL_TOGGLE_KEY",
-    "JCODE_SIDE_PANEL_NATIVE_SCROLLBAR",
-    "JCODE_SMTP_PASSWORD",
-    "JCODE_SPAWN_HOOK",
-    "JCODE_STREAM_IDLE_TIMEOUT_SECS",
-    "JCODE_MAX_RETRIES",
-    "JCODE_MCP_TOOLS",
-    "JCODE_MCP_TOOLS_TOKEN_THRESHOLD",
-    "JCODE_CODEMODE",
-    "JCODE_RETRY_BACKOFF_CAP_SECS",
-    "JCODE_SWARM_ENABLED",
-    "JCODE_SWARM_EFFORT",
-    "JCODE_SWARM_ROOT_EFFORT",
-    "JCODE_SWARM_MODEL",
-    "JCODE_SWARM_FORCE_DEFAULTS",
-    "JCODE_SWARM_MAX_CONCURRENT_AGENTS",
-    "JCODE_SWARM_SPAWN_MODE",
-    "JCODE_TELEGRAM_BOT_TOKEN",
-    "JCODE_TELEGRAM_CHAT_ID",
-    "JCODE_TELEGRAM_REPLY_ENABLED",
-    "JCODE_TOOL_CALL_DETAILS",
-    "JCODE_TOOL_PROFILE",
-    "JCODE_TOOLS",
-    "JCODE_TRUSTED_EXTERNAL_AUTH_SOURCES",
-    "JCODE_TYPING_SCROLL_LOCK_TOGGLE_KEY",
-    "JCODE_UPDATE_CHANNEL",
-    "JCODE_VOICE_INPUT_KEY",
-    "JCODE_WEBSEARCH_ENGINE",
-    "JCODE_WEBSEARCH_FALLBACK_ENGINES",
-    "JCODE_WEBSEARCH_NATIVE_ALLOWED_DOMAINS",
-    "JCODE_WEBSEARCH_NATIVE_BLOCKED_DOMAINS",
-    "JCODE_WEBSEARCH_NATIVE_MAX_USES",
-    "JCODE_WEBSEARCH_PREFER_NATIVE",
-    "JCODE_WORKSPACE_DOWN_KEY",
-    "JCODE_WORKSPACE_LEFT_KEY",
-    "JCODE_WORKSPACE_RIGHT_KEY",
-    "JCODE_WORKSPACE_UP_KEY",
-    "XDG_CONFIG_HOME",
-];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct ConfigCacheFingerprint {
-    path: Option<PathBuf>,
-    modified: Option<SystemTime>,
-    len: Option<u64>,
-    global_path: Option<PathBuf>,
-    global_modified: Option<SystemTime>,
-    global_len: Option<u64>,
-    env: Vec<(String, String)>,
-}
-
-impl ConfigCacheFingerprint {
-    fn current() -> Self {
-        let path = Config::path();
-        let metadata = path.as_ref().and_then(|path| std::fs::metadata(path).ok());
-        let global_path = Config::global_path();
-        let global_metadata = global_path
-            .as_ref()
-            .and_then(|path| std::fs::metadata(path).ok());
-        Self {
-            path,
-            modified: metadata
-                .as_ref()
-                .and_then(|metadata| metadata.modified().ok()),
-            len: metadata.as_ref().map(std::fs::Metadata::len),
-            global_path,
-            global_modified: global_metadata
-                .as_ref()
-                .and_then(|metadata| metadata.modified().ok()),
-            global_len: global_metadata.as_ref().map(std::fs::Metadata::len),
-            env: config_env_fingerprint(),
-        }
-    }
-}
-
-struct ConfigCache {
-    config: &'static Config,
-    fingerprint: ConfigCacheFingerprint,
-    last_checked: Instant,
-    force_reload: bool,
-}
-
-static CONFIG_CACHE: LazyLock<RwLock<ConfigCache>> = LazyLock::new(|| {
-    let config = leak_config(Config::load());
-    // Fingerprint after the load: applying env overrides may set env vars
-    // (e.g. copilot_premium -> JCODE_COPILOT_PREMIUM), and fingerprinting
-    // first would guarantee a spurious full reload on the next check.
-    let fingerprint = ConfigCacheFingerprint::current();
-    // Seed the global context-limit cache from named provider configs on first
-    // load so every codepath (TUI info widget, compaction budget, model
-    // switching) sees user-configured `context_window` values from the start.
-    // Read from the loaded config directly to avoid recursing into config(),
-    // which would deadlock on the still-initializing CONFIG_CACHE.
-    populate_context_limits_from_config_ref(config);
-    RwLock::new(ConfigCache {
-        config,
-        fingerprint,
-        last_checked: Instant::now(),
-        force_reload: false,
-    })
-});
-
-fn leak_config(config: Config) -> &'static Config {
-    Box::leak(Box::new(config))
-}
-
-/// Seed the global context-limit cache from a config reference directly.
-///
-/// Used during CONFIG_CACHE initialization (where calling config() would
-/// deadlock) and shares its logic with
-/// `crate::provider::populate_context_limits_from_config`.
-fn populate_context_limits_from_config_ref(cfg: &Config) {
-    crate::provider::populate_context_limits_from_config_value(cfg);
-}
-
-/// Get the global config instance.
-///
-/// The returned reference is backed by a reloadable process cache. Calls check
-/// the config file path/metadata and relevant environment overrides on a short
-/// throttle, not every frame. When those inputs change, the next checked call
-/// reloads config.toml and invalidates dependent auth/model caches. Older
-/// references remain valid for the duration of any in-flight operation.
-pub fn config() -> &'static Config {
-    let now = Instant::now();
-    // A snapshot of another home is never served within the throttle: tests pin
-    // per-thread homes, so one thread's reload must not answer another's call.
-    // Only a pinned thread or a test can switch homes, so the hot production
-    // path skips resolving the home.
-    let path = (crate::storage::jcode_dir_is_pinned() || crate::storage::is_test_process())
-        .then(Config::path);
-    let same_home = |cache: &ConfigCache| {
-        path.as_ref()
-            .is_none_or(|path| cache.fingerprint.path == *path)
-    };
-    if let Ok(cache) = CONFIG_CACHE.read()
-        && !cache.force_reload
-        && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
-        && same_home(&cache)
-    {
-        return cache.config;
-    }
-
-    let mut reload_reason = None;
-    let mut changed_default_route = None;
-    let config = {
-        let mut cache = CONFIG_CACHE
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-
-        let now = Instant::now();
-        if !cache.force_reload
-            && now.duration_since(cache.last_checked) < CONFIG_CACHE_CHECK_INTERVAL
-            && same_home(&cache)
-        {
-            return cache.config;
-        }
-
-        let fingerprint = ConfigCacheFingerprint::current();
-        cache.last_checked = now;
-        if cache.force_reload || cache.fingerprint != fingerprint {
-            reload_reason = Some(describe_config_reload(
-                cache.force_reload,
-                &cache.fingerprint,
-                &fingerprint,
-            ));
-            let next = Config::load();
-            // Direct file edits bypass set_default_model's account-pool sync.
-            // Reconcile only a changed default in the same home, so unrelated
-            // reloads never undo a deliberate pool ordering change.
-            if cache.fingerprint.path == fingerprint.path
-                && cache.config.provider.default_provider != next.provider.default_provider
-            {
-                changed_default_route = next.provider.default_provider.clone();
-            }
-            cache.config = leak_config(next);
-            // Loading applies env overrides that can themselves set env vars
-            // (e.g. copilot_premium propagates config -> JCODE_COPILOT_PREMIUM).
-            // Re-fingerprint after the load so those self-inflicted env changes
-            // don't trigger a guaranteed second reload on the next check.
-            cache.fingerprint = ConfigCacheFingerprint::current();
-            cache.force_reload = false;
-        }
-        cache.config
-    };
-
-    // Auth lookups may consult config, so do this after releasing CONFIG_CACHE.
-    if let Some(route) = changed_default_route
-        && let Err(error) = crate::auth::account_pool::sync_order_with_default_route(&route)
-    {
-        crate::logging::error(&format!(
-            "Could not sync account order after config edit: {error}"
-        ));
-    }
-
-    if let Some(reason) = reload_reason {
-        crate::logging::info(&format!("CONFIG_RELOAD {}", reason));
-        // A config reload can change config-derived system prompt sections
-        // (feature toggles, ...), which legitimately invalidates the
-        // KV cache prefix of warm sessions. Document it so a subsequent
-        // harness-attributed cache miss is surfaced with this cause instead of
-        // as an unexplained prompt mutation.
-        crate::cache_invalidation::record("config reload", &reason);
-        notify_config_reloaded();
-        // Re-seed the global context-limit cache so user edits to named
-        // provider `context_window` values take effect without a restart.
-        // Seed from this snapshot: calling `config()` again could reload anew.
-        populate_context_limits_from_config_ref(config);
-    }
-
-    config
-}
-
-fn describe_config_reload(
-    forced: bool,
-    previous: &ConfigCacheFingerprint,
-    next: &ConfigCacheFingerprint,
-) -> String {
-    let mut parts = Vec::new();
-    if forced {
-        parts.push("forced=true".to_string());
-    }
-    if previous.path != next.path {
-        parts.push(format!(
-            "path={:?}->{:?}",
-            previous.path.as_ref().map(|p| p.display().to_string()),
-            next.path.as_ref().map(|p| p.display().to_string())
-        ));
-    }
-    if previous.modified != next.modified {
-        parts.push("modified_changed=true".to_string());
-    }
-    if previous.len != next.len {
-        parts.push(format!("len={:?}->{:?}", previous.len, next.len));
-    }
-    if previous.global_path != next.global_path {
-        parts.push(format!(
-            "global_path={:?}->{:?}",
-            previous
-                .global_path
-                .as_ref()
-                .map(|p| p.display().to_string()),
-            next.global_path.as_ref().map(|p| p.display().to_string())
-        ));
-    }
-    if previous.global_modified != next.global_modified {
-        parts.push("global_modified_changed=true".to_string());
-    }
-    if previous.global_len != next.global_len {
-        parts.push(format!(
-            "global_len={:?}->{:?}",
-            previous.global_len, next.global_len
-        ));
-    }
-    let env_changes = describe_env_changes(&previous.env, &next.env);
-    if !env_changes.is_empty() {
-        parts.push(format!("env=[{}]", env_changes.join(", ")));
-    }
-    if parts.is_empty() {
-        "unchanged".to_string()
-    } else {
-        parts.join(" ")
-    }
-}
-
-fn describe_env_changes(previous: &[(String, String)], next: &[(String, String)]) -> Vec<String> {
-    let previous_map: BTreeMap<&str, &str> = previous
-        .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
-        .collect();
-    let next_map: BTreeMap<&str, &str> = next
-        .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
-        .collect();
-    let keys: BTreeSet<&str> = previous_map
-        .keys()
-        .chain(next_map.keys())
-        .copied()
-        .collect();
-
-    keys.into_iter()
-        .filter_map(|key| match (previous_map.get(key), next_map.get(key)) {
-            (Some(previous), Some(next)) if previous != next => Some(format!(
-                "{}:changed({}->{})",
-                key,
-                env_value_fingerprint(previous),
-                env_value_fingerprint(next)
-            )),
-            (None, Some(next)) => Some(format!("{}:added({})", key, env_value_fingerprint(next))),
-            (Some(previous), None) => Some(format!(
-                "{}:removed({})",
-                key,
-                env_value_fingerprint(previous)
-            )),
-            _ => None,
-        })
-        .collect()
-}
-
-fn env_value_fingerprint(value: &str) -> String {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    value.hash(&mut hasher);
-    format!("len:{} hash:{:016x}", value.len(), hasher.finish())
-}
-
-fn config_env_fingerprint() -> Vec<(String, String)> {
-    let mut values = jcode_env::vars_os()
-        .filter_map(|(key, value)| {
-            let key = key.to_string_lossy().to_string();
-            if CONFIG_ENV_KEYS.contains(&key.as_str()) {
-                Some((key, value.to_string_lossy().to_string()))
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    values.sort_by(|left, right| left.0.cmp(&right.0));
-    values
-}
-
-pub fn invalidate_config_cache() {
-    let mut cache = CONFIG_CACHE
-        .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    cache.force_reload = true;
-    drop(cache);
-    notify_config_reloaded();
-}
-
-fn notify_config_reloaded() {
-    CONFIG_RELOAD_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    for listener in CONFIG_RELOAD_LISTENERS
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .iter()
-    {
-        listener();
-    }
-}
-
-/// Monotonic counter bumped every time the config cache reloads.
-///
-/// Callers that snapshot config-derived state (e.g. the TUI's parsed
-/// keybindings) can poll this cheaply and re-derive their snapshot when the
-/// generation changes, giving instant hot-reload of config edits without a
-/// restart.
-static CONFIG_RELOAD_GENERATION: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(0);
-
-/// Current config reload generation. Increments after every cache reload.
-pub fn config_reload_generation() -> u64 {
-    CONFIG_RELOAD_GENERATION.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Listeners invoked after the config cache reloads.
-///
-/// Config is a foundational module, so instead of reaching up into higher-level
-/// subsystems (auth cache, event bus) on reload, those subsystems register a
-/// reaction here at startup. This keeps config free of upward dependencies and
-/// breaks the config -> auth / config -> bus cycle edges.
-/// Type of a config reload listener callback.
-type ConfigReloadListener = fn();
-
-static CONFIG_RELOAD_LISTENERS: LazyLock<RwLock<Vec<ConfigReloadListener>>> =
-    LazyLock::new(|| RwLock::new(Vec::new()));
-
-/// Register a callback to run after the config cache reloads.
-///
-/// Callbacks must be cheap and non-blocking; they run on whichever thread
-/// triggers the reload. Intended to be called once per subsystem during
-/// process startup.
-pub fn on_config_reloaded(listener: fn()) {
-    CONFIG_RELOAD_LISTENERS
-        .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .push(listener);
-}
-
-/// Scoped local resource bridge policy. Zero disables access.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct CloudConfig {
-    pub local_access_seconds: u32,
-}
-
-impl Default for CloudConfig {
-    fn default() -> Self {
-        Self {
-            local_access_seconds: 86_400,
-        }
-    }
-}
-
-#[cfg(test)]
-mod cloud_config_tests {
-    use super::*;
-
-    #[test]
-    fn cloud_access_defaults_and_overrides() {
-        let defaults: Config = toml::from_str("").unwrap();
-        assert_eq!(defaults.cloud.local_access_seconds, 86400);
-        for seconds in [0, 900, 172800] {
-            let config: Config =
-                toml::from_str(&format!("[cloud]\nlocal_access_seconds = {seconds}")).unwrap();
-            assert_eq!(config.cloud.local_access_seconds, seconds);
-        }
-        assert!(toml::from_str::<Config>("[cloud]\nlocal_access_seconds = -1").is_err());
-    }
-}
-
-/// Main configuration struct
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
-pub struct Config {
-    /// Local resource access after cloud handoff.
-    pub cloud: CloudConfig,
-    /// Idle session memory hibernation policy.
-    pub session: SessionConfig,
-
-    /// Daemon behavior for autonomous wake requests.
-    pub server: ServerConfig,
-
-    /// Keybinding configuration
-    pub keybindings: KeybindingsConfig,
-
-    /// External dictation / speech-to-text integration
-    pub dictation: DictationConfig,
-
-    /// Experimental voice replies. Models and synthesis services remain external.
-    pub jarvis: JarvisConfig,
-
-    /// Display/UI configuration
-    pub display: DisplayConfig,
-
-    /// Feature toggles
-    pub features: FeatureConfig,
-
-    /// Web search tool configuration
-    pub websearch: WebSearchConfig,
-
-    /// Built-in tool exposure configuration
-    pub tools: ToolConfig,
-
-    /// Agent Client Protocol adapter configuration
-    pub acp: AcpConfig,
-
-    /// Auth trust / consent configuration
-    pub auth: AuthConfig,
-
-    /// Provider configuration
-    pub provider: ProviderConfig,
-
-    /// Named provider profiles, keyed by profile name.
-    ///
-    /// Example:
-    /// [providers.my-gateway]
-    /// type = "openai-compatible"
-    /// base_url = "https://llm.example.com/v1"
-    /// api_key_env = "MY_GATEWAY_API_KEY"
-    pub providers: BTreeMap<String, NamedProviderConfig>,
-
-    /// Agent-specific model defaults
-    pub agents: AgentsConfig,
-
-    /// Terminal window/pane spawning configuration
-    pub terminal: TerminalConfig,
-
-    /// Lifecycle hooks (external commands at turn/session/tool boundaries)
-    pub hooks: HooksConfig,
-
-    /// Ambient mode configuration
-    pub ambient: AmbientConfig,
-
-    /// Safety / notification configuration
-    pub safety: SafetyConfig,
-
-    /// Desktop notifications for interactive sessions (e.g. turn completion)
-    pub notifications: NotificationsConfig,
-
-    /// WebSocket gateway configuration (for iOS/web clients)
-    pub gateway: GatewayConfig,
-
-    /// Compaction configuration
-    pub compaction: CompactionConfig,
-
-    /// Power-management configuration (prevent sleep while streaming)
-    pub power: PowerConfig,
-
-    /// `jcode companion`: per-login helper for desktop effects.
-    pub companion: CompanionConfig,
-
-    /// macOS menu bar session indicator
-    pub menubar: MenubarConfig,
-
-    /// Auto-review configuration
-    pub autoreview: AutoReviewConfig,
-
-    /// Auto-judge configuration
-    pub autojudge: AutoJudgeConfig,
-
-    /// Global "launch a new jcode" hotkeys (macOS). Baked once by auto-import.
-    pub launch_hotkeys: LaunchHotkeysConfig,
-
-    /// Self-development mode configuration (`[selfdev]`).
-    #[serde(default, skip_serializing_if = "SelfDevConfig::is_default")]
-    pub selfdev: SelfDevConfig,
-
-    /// `[desktop.*]` tables owned by Jcode Desktop (voice, workspace,
-    /// appearance, ...). The CLI never interprets them, but it must round-trip
-    /// them verbatim so a CLI settings save never wipes Desktop preferences.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub desktop: Option<toml::Table>,
-}
-
-/// Self-development mode configuration (`[selfdev]`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SelfDevConfig {
-    /// Enable maintainer-only self-dev workflow (prerelease publishing, Discord UI diffs, release notes).
-    pub maintainer: bool,
-}
-
-impl SelfDevConfig {
-    pub fn is_default(&self) -> bool {
-        !self.maintainer
-    }
-}
-
-/// Controls who owns autonomous wake execution.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum WakeMode {
-    /// The daemon starts idle turns and interrupts running turns itself.
-    #[default]
-    Internal,
-    /// The daemon emits a wake request and leaves turn scheduling to its operator.
-    External,
-}
-
-impl WakeMode {
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "internal" => Some(Self::Internal),
-            "external" => Some(Self::External),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ServerConfig {
-    /// Ownership model for autonomous wake requests.
-    pub wake_mode: WakeMode,
-    /// Send mobile push notifications through the Jcode API when an account
-    /// key is available. `None` means enabled; set `false` to opt out.
-    pub mobile_push: Option<bool>,
-}
-
-/// Agent Client Protocol adapter configuration.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AcpConfig {
-    /// Client compatibility profile: "standard" (default), "extended", or "full".
-    pub profile: String,
-    /// Tool profile to request when `jcode acp` starts a daemon itself.
-    pub tool_profile: String,
-}
-
-impl Default for AcpConfig {
-    fn default() -> Self {
-        Self {
-            profile: "standard".to_string(),
-            tool_profile: "full".to_string(),
-        }
-    }
-}
-
-/// Controls how MCP server tools are exposed to the model.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum McpToolsMode {
-    /// Never change the cached tool list for MCP changes. Providers with
-    /// native deferred loading (Claude, OpenAI gpt-5.4+) get MCP tools as
-    /// deferred definitions; others get the fixed `mcp` search/call
-    /// surface, with new tools described in the transcript.
-    #[default]
-    Auto,
-    /// Always expose every MCP server tool as a top-level tool definition.
-    /// Adding a server mid-session then invalidates the prompt cache.
-    Eager,
-    /// Same as `Auto` (kept for existing configs).
-    Deferred,
-    /// Use the fixed `mcp` search/call surface on every provider.
-    #[serde(rename = "on-demand")]
-    OnDemand,
-}
-
-impl McpToolsMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Eager => "eager",
-            Self::Deferred => "deferred",
-            Self::OnDemand => "on-demand",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "auto" => Some(Self::Auto),
-            "eager" => Some(Self::Eager),
-            "deferred" => Some(Self::Deferred),
-            "on-demand" => Some(Self::OnDemand),
-            _ => None,
-        }
-    }
-}
-
-/// Controls which tools are sent to the model.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ToolConfig {
-    /// Opt into Jev browser handoff. Direct browser actions remain available.
-    pub browser_handoff: bool,
-    /// Foreground time before automatic tool handoff, in milliseconds. Zero disables it.
-    pub auto_background_timeout_ms: u64,
-    /// Tool profile: "full" (default), "minimal"/"lite", or "none".
-    ///
-    /// "acp" is a legacy name for "full". It used to be a nine-tool
-    /// allow-list, which left ACP clients without `todo`, `bg`, `swarm`, web
-    /// search, memory, and skills. The prompt and the auto-background handoff
-    /// still referred to those tools, and because the profile is server-wide,
-    /// TUI sessions attached to an ACP-started daemon were cut down too.
-    pub profile: String,
-    /// Explicit allow-list. When set, only these tools are exposed.
-    /// Use "*" or "all" to expose all tools without an allow-list.
-    pub enabled: Vec<String>,
-    /// Tools to remove after applying profile/enabled.
-    pub disabled: Vec<String>,
-    /// Disable all built-in tools unless `enabled` is provided.
-    pub disable_base_tools: bool,
-    /// MCP tool exposure mode: auto (default), eager, or deferred.
-    pub mcp_tools: McpToolsMode,
-    /// Ignored. `auto` used to switch MCP exposure at this token estimate,
-    /// which changed the cached tool list mid-session. Kept so existing
-    /// configs and the env override still parse.
-    #[serde(
-        alias = "mcp_tools_threshold",
-        alias = "mcp_tools_auto_threshold",
-        alias = "mcp_tools_auto_threshold_tokens"
-    )]
-    pub mcp_tools_token_threshold: usize,
-    /// Codemode: expose a `codemode` tool that runs model-written
-    /// JavaScript in an embedded QuickJS sandbox able to call every other
-    /// tool (including MCP tools). Enabled by default.
-    pub codemode: bool,
-}
-
-impl Default for ToolConfig {
-    fn default() -> Self {
-        Self {
-            browser_handoff: false,
-            auto_background_timeout_ms: 3_000,
-            profile: String::new(),
-            enabled: Vec::new(),
-            disabled: Vec::new(),
-            disable_base_tools: false,
-            mcp_tools: McpToolsMode::Auto,
-            mcp_tools_token_threshold: 8_000,
-            codemode: true,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ToolSelection {
-    pub allowed_tools: Option<HashSet<String>>,
-    pub disabled_tools: HashSet<String>,
-}
-
-impl ToolConfig {
-    pub fn selection(&self) -> ToolSelection {
-        let mut allowed_tools = self.base_allowed_tools();
-        let disabled_tools: HashSet<String> = self
-            .disabled
-            .iter()
-            .map(|name| normalize_tool_name(name))
-            .filter(|name| !name.is_empty())
-            .collect();
-
-        if let Some(allowed) = allowed_tools.as_mut() {
-            for name in &disabled_tools {
-                allowed.remove(name);
-            }
-        }
-
-        ToolSelection {
-            allowed_tools,
-            disabled_tools,
-        }
-    }
-
-    pub fn allowed_tools(&self) -> Option<HashSet<String>> {
-        self.selection().allowed_tools
-    }
-
-    pub fn apply_to_allowed_set(&self, allowed: &mut HashSet<String>) {
-        let selection = self.selection();
-        if let Some(global_allowed) = selection.allowed_tools {
-            allowed.retain(|name| global_allowed.contains(name));
-        }
-        for disabled in selection.disabled_tools {
-            allowed.remove(&disabled);
-        }
-    }
-
-    fn base_allowed_tools(&self) -> Option<HashSet<String>> {
-        let (explicit, enables_all_tools) = self.normalized_enabled_tools();
-
-        let profile = self.profile.trim().to_ascii_lowercase();
-        if enables_all_tools {
-            None
-        } else if !explicit.is_empty() {
-            Some(explicit)
-        } else if self.disable_base_tools || matches!(profile.as_str(), "none" | "off" | "disabled")
-        {
-            Some(HashSet::new())
-        } else if matches!(profile.as_str(), "minimal" | "lite" | "small") {
-            Some(
-                [
-                    "bash",
-                    "read",
-                    "write",
-                    "edit",
-                    "apply_patch",
-                    "agentgrep",
-                    "ls",
-                ]
-                .into_iter()
-                .map(|name| name.to_string())
-                .collect(),
-            )
-        } else {
-            None
-        }
-    }
-
-    fn normalized_enabled_tools(&self) -> (HashSet<String>, bool) {
-        let mut enabled = HashSet::new();
-        let mut enables_all_tools = false;
-
-        for name in &self.enabled {
-            let normalized = normalize_tool_name(name);
-            if normalized.is_empty() {
-                continue;
-            }
-            if normalized == "*" || normalized.eq_ignore_ascii_case("all") {
-                enables_all_tools = true;
-            } else {
-                enabled.insert(normalized);
-            }
-        }
-
-        (enabled, enables_all_tools)
-    }
-}
-
-fn normalize_tool_name(name: &str) -> String {
-    let trimmed = name.trim().trim_matches('"');
-    jcode_tool_types::resolve_tool_name(trimmed).to_string()
-}
-
-/// `jcode companion` features. Each toggle is read when the companion starts,
-/// except `autostart`, which clients read when they launch.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct CompanionConfig {
-    /// Start the companion in the background when a Jcode client launches
-    /// and none is running.
-    pub autostart: bool,
-    /// Copilot-key push-to-talk (Linux). Also needs `[dictation] global_devices`.
-    pub voice: bool,
-    /// Show a live waveform and transcript in the focused Jcode CLI while
-    /// companion push-to-talk records.
-    pub voice_waveform: bool,
-    /// Show desktop notifications for companion voice state.
-    pub voice_notifications: bool,
-    /// Hold the laptop Fn key (Linux, `KEY_FN` on a `global_devices` keyboard)
-    /// to talk to the running always-on Jarvis session from any window.
-    /// Fn shortcuts (Fn+F-keys, Fn+arrows) never record. Off by default.
-    pub jarvis_fn_key: bool,
-    /// Key used by `jarvis_fn_key`: `"fn"` (default) or `"rightshift"`.
-    /// Right Shift helps on laptops whose Fn never reaches Linux. Tap and
-    /// hold work the same; Right Shift with another key types normally.
-    pub jarvis_key: String,
-    /// With `jarvis_fn_key`, an Fn hold while no always-on Jarvis runs opens
-    /// one in a new terminal, records meanwhile, and sends the words once it
-    /// is ready.
-    pub jarvis_fn_launch: bool,
-    /// Extra flags for a Jarvis opened by `jarvis_fn_launch`, after
-    /// `--jarvis-always-on`, e.g. `["--jarvis-screen"]`.
-    pub jarvis_fn_launch_args: Vec<String>,
-    /// Open URLs and files for the server.
-    pub open: bool,
-    /// Open new terminal windows for the server.
-    pub spawn_terminal: bool,
-    /// Lid-close override while agents work (macOS/Windows).
-    pub lid: bool,
-    /// Hourly browser bridge auto-update.
-    pub browser_updates: bool,
-}
-
-impl Default for CompanionConfig {
-    fn default() -> Self {
-        Self {
-            autostart: true,
-            voice: true,
-            voice_waveform: true,
-            voice_notifications: true,
-            jarvis_fn_key: false,
-            jarvis_key: "fn".to_string(),
-            jarvis_fn_launch: true,
-            jarvis_fn_launch_args: Vec::new(),
-            open: true,
-            spawn_terminal: true,
-            lid: true,
-            browser_updates: true,
-        }
-    }
-}
-
-/// Jarvis speech-output configuration. Synthesis services and voice models
-/// remain external to Jcode.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
-pub struct JarvisConfig {
-    /// Expand Jarvis requests into readable transcript, status, context and instruction sections.
-    pub show_raw_requests: bool,
-    /// Show the original user payload instead of the clean or expanded presentation.
-    pub show_exact_request_payload: bool,
-    pub speech: JarvisSpeechConfig,
-    pub listening: JarvisListeningConfig,
-}
-
-/// Bounds for the explicitly enabled always-listening client. These settings
-/// do not enable microphone access on their own.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct JarvisListeningConfig {
-    pub max_agent_turns_per_hour: u32,
-    pub action_probability: f64,
-    /// Sound played when speech triggers Jarvis. Empty string disables it.
-    pub trigger_sound: String,
-    /// Keep one idle Nari connection ready so speech onset skips the handshake.
-    /// It carries no audio while idle.
-    pub warm_nari: bool,
-}
-
-impl Default for JarvisListeningConfig {
-    fn default() -> Self {
-        Self {
-            max_agent_turns_per_hour: 0,
-            action_probability: 0.5,
-            trigger_sound: "/usr/share/sounds/freedesktop/stereo/message-new-instant.oga".into(),
-            warm_nari: false,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct JarvisSpeechConfig {
-    /// Full OpenAI-compatible POST endpoint returning WAV audio.
-    /// None selects the free local eSpeak placeholder.
-    pub endpoint: Option<String>,
-    pub model: String,
-    pub voice: String,
-    /// Name of an environment variable, never the secret itself.
-    pub api_key_env: Option<String>,
-}
-
-impl Default for JarvisSpeechConfig {
-    fn default() -> Self {
-        Self {
-            endpoint: None,
-            model: "piper-jarvis".into(),
-            voice: "jarvis".into(),
-            api_key_env: None,
-        }
-    }
-}
-
-#[cfg(test)]
-mod jarvis_config_tests;
-
-/// External dictation / speech-to-text integration.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DictationConfig {
-    /// Shell command to run. Must print the transcript to stdout.
-    pub command: String,
-    /// How to apply the resulting transcript.
-    pub mode: crate::protocol::TranscriptMode,
-    /// Optional in-app hotkey to trigger dictation.
-    pub key: String,
-    /// Maximum time to wait for the command to finish (0 = no timeout).
-    pub timeout_secs: u64,
-    /// Personal names or terms sent as recognition context to built-in voice
-    /// transcription. Appended to the built-in vocabulary every user gets
-    /// (Jcode names plus common coding agent terms), for this user only.
-    pub vocabulary: Vec<String>,
-    /// Built-in voice input: optional shell command that records the
-    /// microphone and prints raw mono 16 kHz s16le PCM to stdout. Empty means
-    /// auto-detect (pw-record, parecord, arecord, rec, ffmpeg).
-    pub recorder: String,
-    /// Keyboards `jcode companion` watches for Copilot-key push-to-talk
-    /// (Linux evdev nodes, preferably stable `/dev/input/by-id/...` paths).
-    /// Empty disables the companion's global voice listener.
-    pub global_devices: Vec<std::path::PathBuf>,
-    /// Show live voice input (waveform and streaming transcript) inside the
-    /// input box. False puts it in the status line instead.
-    pub composer_preview: bool,
-}
-
-impl Default for DictationConfig {
-    fn default() -> Self {
-        Self {
-            command: String::new(),
-            mode: crate::protocol::TranscriptMode::Send,
-            key: "off".to_string(),
-            timeout_secs: 90,
-            vocabulary: Vec::new(),
-            recorder: String::new(),
-            global_devices: Vec::new(),
-            composer_preview: true,
-        }
-    }
-}
-
+mod cache;
 pub mod change_report;
 mod config_file;
 mod default_file;
 mod display_summary;
 mod env_overrides;
+mod environment;
+mod schema;
+mod tools;
+mod voice;
+
+pub use cache::{config, config_reload_generation, invalidate_config_cache, on_config_reloaded};
+pub use schema::{CloudConfig, Config, SelfDevConfig, ServerConfig, WakeMode};
+pub use tools::{AcpConfig, McpToolsMode, ToolConfig, ToolSelection};
+pub use voice::{
+    CompanionConfig, DictationConfig, JarvisConfig, JarvisListeningConfig, JarvisSpeechConfig,
+};
+
+#[cfg(test)]
+mod documented_examples_tests;
+#[cfg(test)]
+mod jarvis_config_tests;
 
 #[cfg(test)]
 #[path = "config_tests.rs"]

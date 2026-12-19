@@ -1,3 +1,12 @@
+// Purpose: Compare latency and allocations for legacy and streaming repeat keys.
+// Invariants: Alternate measurement order and assert stable allocation counts without instrumenting timed passes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/withheld_identity_bench.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Standalone optimized benchmark. Point a scratch Cargo binary target at this
 //! file, with serde, serde_json and the workspace jcode-tool-core dependencies.
 //! Run `justrust run --release --manifest-path <scratch>/Cargo.toml`.

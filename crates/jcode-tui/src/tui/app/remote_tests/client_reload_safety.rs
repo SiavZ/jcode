@@ -1,3 +1,24 @@
+// Purpose: Check automatic and explicit reload behavior, rewind priority and account-switch disconnects.
+// Invariants: Apply history during a client handoff and preserve drafts when account switching is interrupted.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/latency.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::{create_test_app, handle_server_event, process_remote_followups, startup_history};
 use crate::protocol::{Request, ServerEvent};
 use crate::tui::app::tui_lifecycle::remote_auto_server_reload;

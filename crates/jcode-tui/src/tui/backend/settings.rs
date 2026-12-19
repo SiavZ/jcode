@@ -1,3 +1,16 @@
+// Purpose: Submit reasoning effort and service tier changes over the existing connection.
+// Invariants: Allocate one wire ID per request and return the effort ID for response matching.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/settings.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend/settings.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/settings.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/ssh.rs
+// └── crates/jcode-tui/src/tui/backend.rs
 //! Purpose: send correlated reasoning and service tier settings to the server.
 use super::*;
 

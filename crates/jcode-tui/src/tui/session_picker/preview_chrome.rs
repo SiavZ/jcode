@@ -1,3 +1,31 @@
+// Purpose: Derive preview widgets and context indicators from persisted session and account snapshots.
+// Invariants: Require matching session identity, valid fresh account usage and attributed credentials before showing historical quota.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_composer_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_telemetry_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_todo_margins.rs
+// ├── external: chrono [runtime]
+// └── external: ratatui [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_composer_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// └── crates/jcode-tui/src/tui/session_picker/preview_telemetry_tests.rs
 //! Selected-session chrome. Never consult the App behind the picker: its
 //! credentials, git tree, quotas and in-flight work belong to another session.
 use super::*;

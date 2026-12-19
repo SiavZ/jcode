@@ -1,3 +1,19 @@
+// Purpose: Load local compacted rows, check live task ownership and rank reconnect notices.
+// Invariants: Reject stale task owners and give resume directives priority over ordinary reload notices.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_messages_helpers_01.rs
+// ├── crates/jcode-background-types/src/lib.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_messages_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_paging.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
 // Purpose: Keep state ui messages helpers in bounded source units.
 impl App {
 

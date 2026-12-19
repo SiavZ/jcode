@@ -1,3 +1,9 @@
+// Purpose: Compare schema size candidates with frozen compact serialization over generated strings, numbers and mutations.
+// Invariants: Recompute after schema changes and require byte equality across escaping and numeric edge cases.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/tool_prompt_size_tests.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// └── external: serde_json [test]
 use super::*;
 use serde_json::json;
 use std::{hint::black_box, io, time::Instant};

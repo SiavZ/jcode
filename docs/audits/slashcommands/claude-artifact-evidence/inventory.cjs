@@ -1,3 +1,10 @@
+// Purpose: Index command definitions and registry functions from a parsed source module.
+// Invariants: Resolve identifier references without evaluating the module and retain the source digest.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/inventory.cjs
+// ├── external: @babel/parser [runtime]
+// ├── external: node:crypto [runtime]
+// └── external: node:fs [runtime]
 const fs=require('node:fs'),crypto=require('node:crypto');
 const parser=require(process.env.REA_AUDIT_BABEL_PARSER || '@babel/parser');
 const file=process.argv[2],s=fs.readFileSync(file,'utf8');

@@ -1,3 +1,50 @@
+// Purpose: Maintain Copilot account and model state and build the canonical chat or Responses payload with premium initiator policy.
+// Invariants: Use the captured host for token renewal, send only supported effort levels and fingerprint the same request tree that is sent.
+// Outbound module/file tree:
+// crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/copilot_protocol.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-copilot-runtime/src/routing.rs
+// ├── crates/jcode-provider-copilot-runtime/src/transport.rs
+// ├── crates/jcode-provider-copilot/src/lib.rs
+// ├── crates/jcode-provider-core/src/catalog_metadata.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/selection.rs
+// ├── crates/jcode-provider-openai/src/request.rs
+// ├── crates/jcode-provider-openai/src/request/tools.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// ├── external: tokio-stream [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/effort.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/messages.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/routing_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-copilot-runtime/src/transport.rs
+// └── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
 #![deny(unsafe_code)]
 //! GitHub Copilot provider runtime (direct API with bearer-token exchange,
 //! tier detection, premium request modes), moved out of `jcode-base` so
@@ -7,6 +54,8 @@
 //! at startup.
 
 mod catalog;
+mod lifecycle;
+mod transport;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -31,7 +80,6 @@ use std::sync::{Arc, RwLock};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use uuid::Uuid;
-
 mod routing;
 use routing::*;
 
@@ -131,7 +179,7 @@ impl CopilotApiProvider {
         if !built_tools.is_empty() {
             payload["tools"] = Value::Array(built_tools);
             if let Some(supports_parallel) = self
-                .model_metadata(model)
+                .lookup_metadata(model)
                 .and_then(|metadata| metadata.supports_parallel_tool_calls)
             {
                 payload["parallel_tool_calls"] = json!(supports_parallel);
@@ -180,7 +228,7 @@ impl CopilotApiProvider {
     }
 
     fn configured_reasoning_effort(&self, model: &str) -> Option<String> {
-        let metadata = self.model_metadata(model)?;
+        let metadata = self.lookup_metadata(model)?;
         let config = jcode_base::config::config();
         let configured = if model.starts_with("gpt-") {
             config.provider.openai_reasoning_effort.as_deref()
@@ -218,7 +266,7 @@ impl CopilotApiProvider {
     }
 
     fn max_output_tokens_for(&self, model: &str) -> usize {
-        self.model_metadata(model)
+        self.lookup_metadata(model)
             .and_then(|metadata| metadata.max_output_tokens)
             .filter(|limit| *limit > 0)
             .unwrap_or(DEFAULT_MAX_OUTPUT_TOKENS)
@@ -259,87 +307,20 @@ impl CopilotApiProvider {
         }
     }
 
-    pub fn new() -> Result<Self> {
-        let endpoints = copilot_auth::CopilotEndpoints::load()?;
-        let github_token = copilot_auth::load_github_token_with_endpoints(&endpoints)?;
-        Ok(Self::new_with_endpoints(github_token, endpoints))
+    fn selected_model(&self) -> String {
+        self.model
+            .try_read()
+            .map(|m| m.clone())
+            .unwrap_or_else(|_| DEFAULT_MODEL.to_string())
     }
 
-    pub fn has_credentials() -> bool {
-        copilot_auth::has_copilot_credentials()
-    }
-
-    fn env_premium_mode() -> u8 {
-        match jcode_env::var("JCODE_COPILOT_PREMIUM").ok().as_deref() {
-            Some("0") => PremiumMode::Zero as u8,
-            Some("1") => PremiumMode::OnePerSession as u8,
-            _ => PremiumMode::Normal as u8,
-        }
-    }
-
-    pub fn new_with_token(github_token: String) -> Result<Self> {
-        let endpoints = copilot_auth::CopilotEndpoints::load()?;
-        Ok(Self::new_with_endpoints(github_token, endpoints))
-    }
-
-    fn new_with_endpoints(github_token: String, endpoints: copilot_auth::CopilotEndpoints) -> Self {
-        let (model, model_selected) = match jcode_env::var("JCODE_COPILOT_MODEL") {
-            Ok(model) => (model, true),
-            Err(_) => (DEFAULT_MODEL.to_owned(), false),
-        };
-
-        let provider = Self {
-            client: jcode_provider_core::shared_http_client(),
-            endpoints,
-            model: Arc::new(RwLock::new(model)),
-            model_selected: Arc::new(std::sync::atomic::AtomicBool::new(model_selected)),
-            github_token,
-            bearer_token: Arc::new(tokio::sync::RwLock::new(None)),
-            fetched_models: Arc::new(RwLock::new(Vec::new())),
-            catalog_source: Arc::new(RwLock::new(CatalogSource::None)),
-            session_id: Uuid::new_v4().to_string(),
-            machine_id: Self::get_or_create_machine_id(),
-            init_ready: Arc::new(tokio::sync::Notify::new()),
-            init_done: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            premium_mode: Arc::new(std::sync::atomic::AtomicU8::new(Self::env_premium_mode())),
-            user_turn_count: Arc::new(std::sync::atomic::AtomicU64::new(0)),
-            reasoning_effort: Arc::new(RwLock::new(None)),
-            model_efforts: Arc::new(RwLock::new(Default::default())),
-            model_endpoints: Arc::new(RwLock::new(Default::default())),
-            model_metadata: Arc::new(RwLock::new(Default::default())),
-            created_at: std::time::Instant::now(),
-        };
-        provider.seed_cached_catalog();
-        provider
-    }
-
-    /// An explicit choice (env pin, user or session) that catalog refreshes keep.
-    fn model_selected(&self) -> bool {
-        self.model_selected
-            .load(std::sync::atomic::Ordering::Acquire)
-    }
-
-    fn startup_prefetch_grace_ms() -> u64 {
-        jcode_env::var("JCODE_COPILOT_PREFETCH_STARTUP_GRACE_MS")
-            .ok()
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(2000)
-    }
-
-    fn get_or_create_machine_id() -> String {
-        let machine_id_path = jcode_base::storage::user_jcode_dir()
-            .unwrap_or_else(|_| std::path::PathBuf::from(".jcode"))
-            .join("machine_id");
-        if let Ok(id) = std::fs::read_to_string(&machine_id_path) {
-            let id = id.trim().to_string();
-            if !id.is_empty() {
-                return id;
-            }
-        }
-        let id = Uuid::new_v4().to_string().replace('-', "");
-        let _ = std::fs::create_dir_all(machine_id_path.parent().unwrap_or(&machine_id_path));
-        let _ = std::fs::write(&machine_id_path, &id);
-        id
+    fn lookup_metadata(&self, model: &str) -> Option<ModelMetadata> {
+        let model = jcode_provider_core::strip_own_model_prefix(model, "copilot:");
+        self.model_metadata
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(model)
+            .cloned()
     }
 
     fn is_user_initiated_raw(messages: &[ChatMessage]) -> bool {
@@ -410,145 +391,6 @@ impl CopilotApiProvider {
         }
     }
 
-    fn choose_catalog_default(&self, models: &[copilot_auth::CopilotModelInfo]) -> String {
-        let default = copilot_auth::choose_default_model(models);
-        if !self.endpoints.is_enterprise() {
-            return default;
-        }
-        let selected = self.model();
-        if models.iter().any(|model| model.id == selected) {
-            return selected;
-        }
-        if models.iter().any(|model| model.id == default) {
-            return default;
-        }
-        models
-            .iter()
-            .find(|model| model.model_picker_enabled)
-            .or_else(|| models.first())
-            .map(|model| model.id.clone())
-            .unwrap_or(selected)
-    }
-
-    /// Detect the user's Copilot tier and set the best default model.
-    /// Call this after construction. Fetches a bearer token and queries /models.
-    /// JCODE_COPILOT_MODEL pins selection, but does not disable discovery.
-    pub async fn detect_tier_and_set_default(&self) {
-        if let Err(err) = self.refresh_live_catalog().await {
-            jcode_base::logging::warn(&format!("Copilot catalog refresh failed: {err:#}"));
-        }
-        self.mark_init_done();
-    }
-
-    async fn refresh_live_catalog(&self) -> Result<()> {
-        let detect_start = std::time::Instant::now();
-        let model_pinned = self.model_selected();
-
-        let bearer_start = std::time::Instant::now();
-        let bearer = match self.get_bearer_token().await {
-            Ok(t) => t,
-            Err(e) => {
-                jcode_base::logging::info(&format!(
-                    "Copilot tier detection: failed to get bearer token after {}ms: {}",
-                    bearer_start.elapsed().as_millis(),
-                    e
-                ));
-                return Err(e);
-            }
-        };
-
-        let fetch_start = std::time::Instant::now();
-        match copilot_auth::fetch_available_models_with_endpoints(
-            &self.client,
-            &bearer,
-            &self.endpoints,
-        )
-        .await
-        {
-            Ok(models) => {
-                let picker_models: Vec<String> = models
-                    .iter()
-                    .filter(|m| m.model_picker_enabled)
-                    .map(|m| m.id.clone())
-                    .collect();
-                let all_ids: Vec<String> = models.iter().map(|m| m.id.clone()).collect();
-                self.install_model_metadata(
-                    models
-                        .iter()
-                        .map(|model| (model.id.clone(), model.metadata()))
-                        .collect(),
-                );
-                let default = if model_pinned {
-                    self.model()
-                } else {
-                    self.choose_catalog_default(&models)
-                };
-                jcode_base::logging::info(&format!(
-                    "Copilot tier detection: bearer={}ms, fetch_models={}ms, total={}ms, {} total, {} picker-enabled, default -> {}. Picker: [{}]. All: [{}]",
-                    bearer_start.elapsed().as_millis(),
-                    fetch_start.elapsed().as_millis(),
-                    detect_start.elapsed().as_millis(),
-                    all_ids.len(),
-                    picker_models.len(),
-                    default,
-                    picker_models.join(", "),
-                    all_ids.join(", ")
-                ));
-                // Only replace the placeholder default (or a model the live
-                // catalog no longer serves). A model the user or session already
-                // chose must survive the periodic tier re-detection.
-                if let Ok(mut m) = self.model.try_write()
-                    && !self.model_selected()
-                    && (m.as_str() == DEFAULT_MODEL || !all_ids.iter().any(|id| id == m.as_str()))
-                {
-                    *m = default;
-                }
-                self.reconcile_reasoning_effort(&self.model());
-                let display_models = if picker_models.is_empty() {
-                    all_ids
-                } else {
-                    picker_models
-                };
-                if let Ok(mut fm) = self.fetched_models.try_write() {
-                    *fm = display_models;
-                }
-                if let Ok(mut source) = self.catalog_source.try_write() {
-                    *source = CatalogSource::Live;
-                }
-                self.persist_catalog(
-                    &self
-                        .fetched_models
-                        .try_read()
-                        .map(|models| models.clone())
-                        .unwrap_or_default(),
-                );
-            }
-            Err(e) => {
-                jcode_base::logging::info(&format!(
-                    "Copilot tier detection: bearer={}ms, fetch_models={}ms, total={}ms, failed to fetch models: {}",
-                    bearer_start.elapsed().as_millis(),
-                    fetch_start.elapsed().as_millis(),
-                    detect_start.elapsed().as_millis(),
-                    e
-                ));
-                return Err(e);
-            }
-        }
-        Ok(())
-    }
-
-    fn mark_init_done(&self) {
-        jcode_base::provider::bump_catalog_generation();
-        self.init_done
-            .store(true, std::sync::atomic::Ordering::Release);
-        self.init_ready.notify_waiters();
-        jcode_base::bus::Bus::global().publish_models_updated();
-    }
-
-    pub fn complete_init_without_tier_detection(&self) {
-        self.mark_init_done();
-    }
-
     async fn wait_for_init(&self) {
         if self.init_done.load(std::sync::atomic::Ordering::Acquire) {
             return;
@@ -604,426 +446,6 @@ impl CopilotApiProvider {
             self.endpoints.api_base,
             copilot_api_path(uses_responses_api)
         )
-    }
-
-    /// Send a streaming request to Copilot API with retry logic
-    async fn stream_request(
-        &self,
-        body: Value,
-        uses_responses_api: bool,
-        is_user_initiated: bool,
-        has_images: bool,
-        tx: mpsc::Sender<Result<StreamEvent>>,
-    ) {
-        use jcode_message_types::ConnectionPhase;
-
-        self.wait_for_init().await;
-        let model = self
-            .model
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
-        let initiator = if is_user_initiated { "user" } else { "agent" };
-
-        const MAX_RETRIES: u32 = 3;
-        const RETRY_BASE_DELAY_MS: u64 = 1000;
-        let mut last_error: Option<anyhow::Error> = None;
-        let mut attempted_auth_refresh = false;
-
-        for attempt in 0..MAX_RETRIES {
-            if attempt > 0 {
-                let delay = jcode_provider_core::attempt_tracker::retry_backoff_delay(
-                    attempt,
-                    RETRY_BASE_DELAY_MS,
-                );
-                jcode_base::logging::info(&format!(
-                    "Retrying Copilot API request (attempt {}/{}) after {}ms",
-                    attempt + 1,
-                    MAX_RETRIES,
-                    delay.as_millis()
-                ));
-                let _ = tx
-                    .send(Ok(StreamEvent::ConnectionPhase {
-                        phase: ConnectionPhase::Retrying {
-                            attempt: attempt + 1,
-                            max: MAX_RETRIES,
-                        },
-                    }))
-                    .await;
-                tokio::time::sleep(delay).await;
-            }
-
-            jcode_base::logging::info(&format!(
-                "Copilot request: X-Initiator={} model={}",
-                initiator, model
-            ));
-
-            let bearer_token = match self.get_bearer_token().await {
-                Ok(t) => t,
-                Err(e) => {
-                    let _ = tx.send(Err(e)).await;
-                    return;
-                }
-            };
-
-            let request_id = Uuid::new_v4().to_string();
-
-            // Retries use a fresh unpooled client: the fault that broke
-            // attempt N (e.g. TLS BadRecordMac from a corrupting middlebox)
-            // may also have poisoned other idle pooled connections opened
-            // through the same path, so reusing the shared pool can fail
-            // identically. A fresh client guarantees a new TCP+TLS connection.
-            let attempt_client = if attempt == 0 {
-                self.client.clone()
-            } else {
-                jcode_provider_core::fresh_transport_client()
-            };
-
-            let mut request = attempt_client
-                .post(self.inference_url(uses_responses_api))
-                .header("Authorization", format!("Bearer {}", bearer_token))
-                .header("Editor-Version", copilot_auth::EDITOR_VERSION)
-                .header("Editor-Plugin-Version", copilot_auth::EDITOR_PLUGIN_VERSION)
-                .header(
-                    "Copilot-Integration-Id",
-                    copilot_auth::COPILOT_INTEGRATION_ID,
-                )
-                .header("Content-Type", "application/json")
-                .header("X-Initiator", initiator)
-                .header("X-Request-Id", &request_id)
-                .header("Openai-Intent", "conversation-panel")
-                .header("Openai-Organization", "github-copilot")
-                .header("X-GitHub-Api-Version", COPILOT_API_VERSION)
-                .header("Vscode-Sessionid", &self.session_id)
-                .header("Vscode-Machineid", &self.machine_id);
-            if has_images {
-                request = request.header("Copilot-Vision-Request", "true");
-            }
-            let resp = request.json(&body).send().await;
-
-            let resp = match resp {
-                Ok(r) => r,
-                Err(e) => {
-                    // Full anyhow chain ({:#}) so a `.context(...)`-wrapped
-                    // transport cause (e.g. TLS BadRecordMac) is visible to the
-                    // retry classifier.
-                    let error_str = format!("{e:#}").to_lowercase();
-                    if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
-                        jcode_base::logging::info(&format!(
-                            "Transient Copilot error, will retry: {}",
-                            e
-                        ));
-                        last_error = Some(anyhow::anyhow!("Copilot API request failed: {}", e));
-                        continue;
-                    }
-                    let _ = tx
-                        .send(Err(anyhow::anyhow!("Copilot API request failed: {}", e)))
-                        .await;
-                    return;
-                }
-            };
-
-            let status = resp.status();
-
-            // On auth error, invalidate token and retry once
-            if Self::is_auth_error(status) && !attempted_auth_refresh {
-                attempted_auth_refresh = true;
-                *self.bearer_token.write().await = None;
-                jcode_base::logging::info("Copilot bearer token expired, refreshing...");
-                last_error = Some(anyhow::anyhow!("Copilot auth error (HTTP {})", status));
-                continue;
-            }
-
-            if !status.is_success() {
-                let body_text = jcode_base::util::http_error_body(resp, "HTTP error").await;
-                let error_str =
-                    format!("Copilot API error (HTTP {}): {}", status, body_text).to_lowercase();
-                if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
-                    jcode_base::logging::info(&format!(
-                        "Retryable Copilot HTTP error: {}",
-                        error_str
-                    ));
-                    last_error = Some(anyhow::anyhow!(
-                        "Copilot API error (HTTP {}): {}",
-                        status,
-                        body_text
-                    ));
-                    continue;
-                }
-                let _ = tx
-                    .send(Err(anyhow::anyhow!(
-                        "Copilot API error (HTTP {}): {}",
-                        status,
-                        body_text
-                    )))
-                    .await;
-                return;
-            }
-
-            // Send connection type event
-            let _ = tx
-                .send(Ok(StreamEvent::ConnectionType {
-                    connection: format!("copilot-api ({})", model),
-                }))
-                .await;
-
-            // Track whether this attempt streams replay-visible output so a
-            // mid-stream transport fault can roll the partial output back on
-            // the consumer before the retry replays the response from the top.
-            let (attempt_tx, attempt_guard) =
-                jcode_provider_core::attempt_tracker::track_attempt_output(tx.clone());
-
-            // Process SSE stream - returns Err on timeout/stream errors
-            let stream_result = if uses_responses_api {
-                self.process_responses_sse_stream(resp, attempt_tx).await
-            } else {
-                self.process_sse_stream(resp, attempt_tx).await
-            };
-            match stream_result {
-                Ok(()) => {
-                    // The attempt completed successfully. Only retry paths
-                    // need the replay-output flag returned by the guard.
-                    attempt_guard.finish().await;
-                    return;
-                }
-                Err(e) => {
-                    let saw_output = attempt_guard.finish().await;
-                    // Full anyhow chain ({:#}) so a `.context(...)`-wrapped
-                    // transport cause (e.g. TLS BadRecordMac) is visible to the
-                    // retry classifier.
-                    let error_str = format!("{e:#}").to_lowercase();
-                    if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
-                        if saw_output {
-                            // Partial output already reached the consumer; tell
-                            // it to discard the partial attempt so the retried
-                            // response replays cleanly instead of duplicating.
-                            jcode_base::logging::warn(&format!(
-                                "Copilot stream failed after partial output (attempt {}/{}); rolling back partial attempt and retrying: {}",
-                                attempt + 1,
-                                MAX_RETRIES,
-                                e
-                            ));
-                            let _ = tx
-                                .send(Ok(StreamEvent::RetryRollback {
-                                    attempt: attempt + 2,
-                                    max: MAX_RETRIES,
-                                }))
-                                .await;
-                        } else {
-                            jcode_base::logging::info(&format!(
-                                "Copilot stream failed (attempt {}/{}), will retry: {}",
-                                attempt + 1,
-                                MAX_RETRIES,
-                                e
-                            ));
-                        }
-                        last_error = Some(e);
-                        continue;
-                    }
-                    let _ = tx.send(Err(e)).await;
-                    return;
-                }
-            }
-        }
-
-        // All retries exhausted
-        if let Some(e) = last_error {
-            let _ = tx
-                .send(Err(anyhow::anyhow!(
-                    "Copilot: failed after {} retries: {}",
-                    MAX_RETRIES,
-                    e
-                )))
-                .await;
-        }
-    }
-
-    async fn process_responses_sse_stream(
-        &self,
-        resp: reqwest::Response,
-        tx: mpsc::Sender<Result<StreamEvent>>,
-    ) -> Result<()> {
-        use futures::StreamExt;
-
-        let timeout = jcode_base::provider::stream_idle_timeout();
-        let mut stream =
-            jcode_provider_openai::stream::OpenAIResponsesStream::new(resp.bytes_stream());
-        let mut input_tokens = 0;
-        let mut output_tokens = 0;
-
-        loop {
-            let event = match tokio::time::timeout(timeout, stream.next()).await {
-                Ok(Some(event)) => event?,
-                Ok(None) => break,
-                Err(_) => anyhow::bail!(
-                    "Stream read timeout: no data received for {} seconds",
-                    timeout.as_secs()
-                ),
-            };
-            if let StreamEvent::TokenUsage {
-                input_tokens: input,
-                output_tokens: output,
-                ..
-            } = &event
-            {
-                input_tokens = input.unwrap_or(0);
-                output_tokens = output.unwrap_or(0);
-            }
-            tx.send(Ok(event))
-                .await
-                .map_err(|_| anyhow::anyhow!("Stream receiver dropped"))?;
-        }
-
-        jcode_base::copilot_usage::record_request(input_tokens, output_tokens, true);
-        Ok(())
-    }
-
-    async fn process_sse_stream(
-        &self,
-        resp: reqwest::Response,
-        tx: mpsc::Sender<Result<StreamEvent>>,
-    ) -> Result<()> {
-        use futures::StreamExt;
-
-        // Idle timeout between streamed chunks. Configurable via
-        // `[provider] stream_idle_timeout_secs` / `JCODE_STREAM_IDLE_TIMEOUT_SECS`
-        // so slow reasoning models don't trip a premature timeout (issue #434).
-        let sse_chunk_timeout = jcode_base::provider::stream_idle_timeout();
-
-        let mut stream = resp.bytes_stream();
-        let mut buffer = String::new();
-        let mut utf8 = jcode_base::util::Utf8StreamDecoder::new();
-        let mut tools = jcode_provider_core::chat_tool_calls::IndexedToolCalls::default();
-        let mut pending = std::collections::VecDeque::new();
-        let mut stop_reason = None;
-        let mut input_tokens = 0;
-        let mut output_tokens = 0;
-        let mut saw_any_data = false;
-        let mut error_event = false;
-
-        'stream: loop {
-            let eof = match tokio::time::timeout(sse_chunk_timeout, stream.next()).await {
-                Ok(Some(Ok(chunk))) => {
-                    saw_any_data = true;
-                    buffer.push_str(&utf8.decode(&chunk));
-                    false
-                }
-                Ok(Some(Err(e))) => anyhow::bail!("Stream error: {e}"),
-                Ok(None) => {
-                    buffer.push_str(&utf8.flush());
-                    buffer.push('\n');
-                    true
-                }
-                Err(_) => {
-                    jcode_base::logging::warn(&format!(
-                        "Copilot SSE stream timed out (no data for {}s, saw_data={})",
-                        sse_chunk_timeout.as_secs(),
-                        saw_any_data
-                    ));
-                    anyhow::bail!(
-                        "Stream read timeout: no data received for {} seconds",
-                        sse_chunk_timeout.as_secs()
-                    );
-                }
-            };
-
-            while let Some(line_end) = buffer.find('\n') {
-                let line: String = buffer.drain(..=line_end).collect();
-                let line = line.trim_end();
-                if let Some(event) = line.strip_prefix("event:") {
-                    error_event = event.trim() == "error";
-                    continue;
-                }
-                let Some(data) = jcode_base::util::sse_data_line(line) else {
-                    continue;
-                };
-                if error_event {
-                    anyhow::bail!("Copilot: {data}");
-                }
-                if data.trim() == "[DONE]" {
-                    break 'stream;
-                }
-                if data.trim().is_empty() {
-                    continue;
-                }
-                let parsed: Value = serde_json::from_str(data)
-                    .map_err(|e| anyhow::anyhow!("Copilot stream error: invalid JSON: {e}"))?;
-                if !parsed["error"].is_null() {
-                    anyhow::bail!("Copilot: {}", parsed["error"]);
-                }
-                if parsed["type"] == "error" {
-                    anyhow::bail!("Copilot: {}", parsed["message"]);
-                }
-                let usage = &parsed["usage"];
-                input_tokens = usage["prompt_tokens"].as_u64().unwrap_or(input_tokens);
-                output_tokens = usage["completion_tokens"].as_u64().unwrap_or(output_tokens);
-                let Some(choices) = parsed["choices"].as_array() else {
-                    continue;
-                };
-                for choice in choices {
-                    let delta = &choice["delta"];
-                    for error in [&choice["error"], &delta["error"]] {
-                        if !error.is_null() {
-                            anyhow::bail!("Copilot: {error}");
-                        }
-                    }
-                    if choice["finish_reason"] == "error" {
-                        anyhow::bail!("Copilot: completion failed");
-                    }
-                    if let Some(content) = delta["content"].as_str().filter(|s| !s.is_empty()) {
-                        pending.push_back(StreamEvent::TextDelta(content.to_string()));
-                    }
-                    if let Some(calls) = delta["tool_calls"].as_array() {
-                        for call in calls {
-                            tools.apply(call, &mut pending);
-                        }
-                    }
-                    // Usage or an error may follow the finish reason.
-                    if let Some(finish) = choice["finish_reason"].as_str().filter(|s| !s.is_empty())
-                    {
-                        stop_reason = Some(
-                            match finish {
-                                "stop" => "end_turn",
-                                "tool_calls" => "tool_use",
-                                "length" => "max_tokens",
-                                other => other,
-                            }
-                            .to_string(),
-                        );
-                    }
-                }
-                while let Some(event) = pending.pop_front() {
-                    tx.send(Ok(event))
-                        .await
-                        .map_err(|_| anyhow::anyhow!("Stream receiver dropped"))?;
-                }
-            }
-            if eof {
-                anyhow::ensure!(
-                    stop_reason.is_some(),
-                    "Copilot stream error: premature EOF before finish reason or [DONE]"
-                );
-                break;
-            }
-        }
-
-        tools.finish(&mut pending);
-        if input_tokens > 0 || output_tokens > 0 {
-            pending.push_back(StreamEvent::TokenUsage {
-                input_tokens: Some(input_tokens),
-                output_tokens: Some(output_tokens),
-                cache_creation_input_tokens: None,
-                cache_read_input_tokens: None,
-            });
-        }
-        pending.push_back(StreamEvent::MessageEnd { stop_reason });
-        for event in pending {
-            tx.send(Ok(event))
-                .await
-                .map_err(|_| anyhow::anyhow!("Stream receiver dropped"))?;
-        }
-        jcode_base::copilot_usage::record_request(input_tokens, output_tokens, true);
-        Ok(())
     }
 }
 

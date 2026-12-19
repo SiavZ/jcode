@@ -1,3 +1,14 @@
+// Purpose: List loaded skills and mark active and installed endorsed entries.
+// Invariants: Use server names when available and only show local metadata from a local snapshot.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_skills_report.rs
+// ├── crates/jcode-base/src/skill/endorsed.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_skills_report.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_info_helpers.rs
 use super::App;
 
 /// Build the `/skills` report: currently loaded skills (marking the active one)

@@ -1,3 +1,19 @@
+// Purpose: Check image region geometry for Mermaid placeholders and inline images across full, incremental, prepended and prefix-reused preparation.
+// Invariants: Regions re-offset with the edited body, match a full build and never keep a stale height.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/basic/image_regions.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_content.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_inline.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/copy_targets.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/cache_equivalence_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 // ImageRegion offsetting across body-cache reuse paths.
 //
 // Inline plan-graph diagrams and anchored raster images bake placeholder

@@ -1,4 +1,19 @@
-//! Purpose: File-descriptor and directory-relative filesystem calls.
+// Purpose: Wrap descriptor-relative filesystem operations, locking, duplication and flags.
+// Invariants: Use owned descriptors for successful opens and check file identity before changing a potentially reused descriptor.
+// Outbound module/file tree:
+// crates/jcode-sys/src/unix_fs.rs
+// ├── external: libc [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-sys/src/unix_fs.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-sys/src/linux/evdev.rs
+// ├── crates/jcode-voice/src/global/hotkey.rs
+// ├── crates/jcode-voice/src/global/hotkey/tests/fixtures.rs
+// └── crates/jcode-voice/src/speech/http.rs
+//! File-descriptor and directory-relative filesystem calls.
 //!
 //! Each wrapper passes only live descriptors (borrowed through [`AsFd`]) and
 //! NUL-terminated [`CStr`] paths, so the kernel never sees a dangling pointer.

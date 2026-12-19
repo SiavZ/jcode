@@ -1,3 +1,31 @@
+// Purpose: Reconcile route authority, model changes and pending failover requests.
+// Invariants: An unsolicited route snapshot cannot confirm an unsent switch or erase a later effort request.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/model_changed.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/retry.rs
+// ├── crates/jcode-tui/src/tui/app/remote_header_hint.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// └── crates/jcode-tui/src/tui/ui_prepare.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/model_changed.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/catalog.rs
 //! Apply a native model-change acknowledgement and its exact provider route.
 
 use super::*;

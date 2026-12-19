@@ -14,7 +14,10 @@
 //! └── crates/jcode-base/src/subscription_catalog.rs
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/auth/status_assessment.rs
-//! └── crates/jcode-base/src/auth/mod.rs
+//! ├── crates/jcode-base/src/auth/mod.rs
+//! ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
+//! ├── crates/jcode-base/src/auth/tests/login_sources.rs
+//! └── crates/jcode-base/src/auth/tests/provider_status.rs
 use super::credential_sources::*;
 use super::{
     AuthCredentialSource, AuthExpiryConfidence, AuthReadinessLevel, AuthRefreshSupport, AuthState,

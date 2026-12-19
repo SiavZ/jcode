@@ -11,7 +11,15 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-copilot/src/lib.rs
-// └── crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/routing_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
+// └── crates/jcode-provider-copilot-runtime/src/transport.rs
 #![deny(unsafe_code)]
 use jcode_message_types::{
     ContentBlock, Message as ChatMessage, Role, TOOL_OUTPUT_MISSING_TEXT, ToolDefinition,

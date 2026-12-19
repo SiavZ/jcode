@@ -1,3 +1,33 @@
+// Purpose: Capture model, account, retention policy and prompt fingerprints before a provider call.
+// Invariants: Advance call indexes within a turn and mark a new usage boundary before recording the request.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/provider/cache_retention.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/accounting.rs
+// ├── crates/jcode-tui/src/tui/app/cache_baseline.rs
+// ├── crates/jcode-tui/src/tui/app/cache_fingerprints.rs
+// ├── crates/jcode-tui/src/tui/app/misc_ui/throughput.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
+// └── crates/jcode-tui/src/tui/app_helpers_01.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_retention_routes.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tests/final_response_followup.rs
+// ├── crates/jcode-tui/src/tui/app/tests/retained_cache_warning_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/streaming_rate.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 use super::*;
 
 impl App {
@@ -94,36 +124,5 @@ impl App {
             ephemeral_chars: dynamic_trimmed.chars().count(),
             ephemeral_message_count: usize::from(!dynamic_trimmed.is_empty()),
         }
-    }
-
-    pub(super) fn kv_cache_signatures_prefix_match(
-        current: &KvCacheRequestSignature,
-        previous: &KvCacheRequestSignature,
-    ) -> bool {
-        if previous.message_count > current.message_count {
-            return false;
-        }
-        if !previous.message_hashes.is_empty() && !current.message_hashes.is_empty() {
-            return current.message_hashes.len() >= previous.message_hashes.len()
-                && current.message_hashes[..previous.message_hashes.len()]
-                    == previous.message_hashes;
-        }
-        if previous.message_count == current.message_count {
-            current.messages_hash == previous.messages_hash
-        } else {
-            false
-        }
-    }
-
-    pub(super) fn kv_cache_common_prefix_messages(
-        current: &KvCacheRequestSignature,
-        previous: &KvCacheRequestSignature,
-    ) -> usize {
-        current
-            .message_hashes
-            .iter()
-            .zip(previous.message_hashes.iter())
-            .take_while(|(current, previous)| current == previous)
-            .count()
     }
 }

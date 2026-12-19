@@ -1,3 +1,33 @@
+// Purpose: Describe provider and account actions, filterable rows and picker summaries.
+// Invariants: Match all search words across provider, title, subtitle and action kind. Default omitted detail rows to empty.
+// Outbound module/file tree:
+// crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/details.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/profile.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs
+// ├── crates/jcode-tui/src/tui/account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_add_replace.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/actions.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/display_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/management.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
 #![deny(unsafe_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

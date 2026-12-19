@@ -1,5 +1,18 @@
 #!/usr/bin/env python3
-# Purpose: Verify test check behavior for Jcode.
+# Purpose: Check extraction fidelity, parser substitution and proof runner outcomes.
+# Invariants: Mock subprocesses and reject compilation failures as proof of the regression.
+# Outbound module/file tree:
+# verification/model_routing/test_check.py
+# ├── crates/jcode-base/src/auth/lifecycle/frontier.rs
+# ├── crates/jcode-base/src/auth/lifecycle/preferences.rs
+# ├── crates/jcode-base/src/auth/lifecycle/ranking.rs
+# ├── crates/jcode-base/src/auth/model_routing_policy.rs
+# ├── crates/jcode-provider-core/src/models/offline.rs
+# ├── external: pathlib [test]
+# ├── external: subprocess [test]
+# ├── external: unittest [test]
+# ├── external: unittest.mock [test]
+# └── verification/model_routing/check.py
 """Fast extraction regressions, independent of Rust/Kani availability."""
 import unittest
 from pathlib import Path
@@ -20,13 +33,15 @@ class ExtractionTests(unittest.TestCase):
 
     def test_production_ranking_and_parser_are_verbatim(self):
         source = check.assemble()
-        policy = check.POLICY.read_text()
-        for name in ('ranked_flagship_for_provider', 'parse_frontier_version_for_family',
-                     'newest_frontier_release', 'version_cmp'):
-            self.assertIn(check.function(policy, name).rstrip(), source)
-        helper = check.ROOT / 'crates/jcode-base/src/auth/model_routing_policy.rs'
-        if helper.exists():
-            self.assertIn(helper.read_text(), source)
+        self.assertIn(check.function(check.RANKING.read_text(), 'ranked_flagship_for_provider'), source)
+        for name in ('parse_frontier_version_for_family', 'newest_frontier_release', 'version_cmp'):
+            self.assertIn(check.function(check.FRONTIER.read_text(), name).rstrip(), source)
+        self.assertIn(check.ROUTING.read_text(), source)
+        self.assertIn(check.PREFERENCES.read_text(), source)
+        self.assertIn(check.CATALOGS.read_text(), source)
+        self.assertIn('pub const ALL_CLAUDE_MODELS:', source)
+        self.assertIn('pub const ALL_OPENAI_MODELS:', source)
+        self.assertNotIn('mod tests;', source)
 
     def test_negative_control_changes_only_the_parser(self):
         source = check.assemble()

@@ -1,3 +1,17 @@
+// Purpose: Measure the stored message envelope without cloning shared content.
+// Invariants: Match field order and optional omissions and replace only the empty array length with the cached payload size.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/stored_message_metadata.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/session/stored_message_metadata_tests.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/stored_message_metadata.rs
+// ├── crates/jcode-base/src/session/memory_profile.rs
+// └── crates/jcode-base/src/session/stored_message_metadata_tests.rs
 use crate::{
     message::{ContentBlock, Role},
     process_memory::estimate_json_bytes,

@@ -1,24 +1,19 @@
+// Purpose: Edit and render scoped account forms, waiting states and transient notices.
+// Invariants: Move the cursor on UTF-8 boundaries, mask sensitive input and leave submitted forms mounted for retries.
+// Outbound module/file tree:
+// crates/jcode-tui-account-picker/src/overlay_prompt.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs
+// ├── external: crossterm [runtime]
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-account-picker/src/overlay_prompt.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/profile.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// └── crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs
 use super::*;
-
-/// Debug deliberately omits all prompt text, including OAuth codes.
-#[derive(Clone)]
-pub(super) struct AccountPrompt {
-    title: String,
-    body: String,
-    input: String,
-    cursor: usize,
-    sensitive: bool,
-    waiting: bool,
-}
-
-impl std::fmt::Debug for AccountPrompt {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AccountPrompt")
-            .field("sensitive", &self.sensitive)
-            .field("waiting", &self.waiting)
-            .finish_non_exhaustive()
-    }
-}
 
 impl AccountPicker {
     /// Mark a flat chooser or account menu as part of the persistent manager.

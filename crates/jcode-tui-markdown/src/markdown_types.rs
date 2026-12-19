@@ -1,3 +1,24 @@
+// Purpose: Define Markdown display modes and line-indexed copy targets.
+// Invariants: Keep default modes and user-visible copy notices consistent across callers.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_types.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/markdown_types.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_incremental.rs
+// ├── crates/jcode-tui-markdown/src/markdown_latex_image_tests.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/list_spacing.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/streaming_cache.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/tables_and_diagrams.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/mod.rs
+// ├── crates/jcode-tui-markdown/src/render_state.rs
+// ├── crates/jcode-tui-markdown/src/render_state/inline.rs
+// ├── crates/jcode-tui-markdown/src/spacing.rs
+// └── crates/jcode-tui-messages/src/prepared.rs
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize)]

@@ -1,3 +1,11 @@
+// Purpose: Check retry timing and reuse of last-good OpenAI windows after transport failures.
+// Invariants: Use recent valid samples only and keep API errors on their own backoff.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/subscription_cases_1_tests.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// └── external: std [test]
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 

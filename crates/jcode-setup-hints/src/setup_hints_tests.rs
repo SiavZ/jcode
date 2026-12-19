@@ -1,4 +1,27 @@
+// Purpose: Check startup behavior, persistence recovery, migration choices and learned shortcut notices.
+// Invariants: Preserve per-platform guards and exercise state transitions with controlled fixtures.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/setup_hints_tests.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-setup-hints/src/launch_hotkeys.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-setup-hints/src/linux.rs
+// ├── crates/jcode-setup-hints/src/macos_install.rs
+// ├── crates/jcode-setup-hints/src/macos_terminal.rs
+// ├── crates/jcode-setup-hints/src/notices.rs
+// ├── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
+// ├── crates/jcode-setup-hints/src/startup.rs
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 use super::*;
+use linux::{LinuxHotkeySetupAction, linux_hotkey_setup_action};
+use macos_install::{mac_hotkey_action_for_state, mac_hotkey_launch_agent_plist};
+use macos_terminal::{MacTerminalKind, paused_jcode_shell_command};
+use notices::*;
+use startup::{startup_hints_for_launch, windows_optional_setup_notice};
+#[path = "setup_hints_tests/fixtures.rs"]
+mod fixtures;
+use fixtures::*;
 
 #[test]
 fn first_three_launches_do_not_show_alignment_tips() {
@@ -29,48 +52,20 @@ fn launches_after_third_do_not_show_generic_alignment_tip() {
 #[cfg(target_os = "macos")]
 #[test]
 fn first_three_launches_can_include_hotkey_notice_too() {
-    let state = SetupHintsState {
-        launch_count: 2,
-        hotkey_configured: true,
-        startup_spawn_hint_dismissed: false,
-        ..SetupHintsState::default()
-    };
-
-    let hints = startup_hints_for_launch(&state).expect("expected startup hint");
-    let (_, message) = hints.display_message.expect("expected display message");
+    let message = spawn_message();
     assert!(!message.contains("Alt+C"));
     assert!(message.contains("Cmd+;"));
-    // The notice should make clear the hotkey works globally, not just inside jcode.
-    assert!(message.contains("system-wide"));
-    // All three launch hotkeys should be mentioned.
-    assert!(message.contains("Cmd+'"));
-    assert!(message.contains("Cmd+Shift+'"));
+    assert_spawn_shortcuts(&message);
 }
 
 #[test]
 fn default_resolved_hotkeys_match_legacy_three() {
     // With no config, the resolver reproduces the historical three hotkeys.
-    let resolved = launch_hotkeys::resolve_launch_hotkeys(
-        &jcode_config_types::LaunchHotkeysConfig::default(),
-        "/usr/local/bin/jcode",
-        "/home/u/.jcode/hotkey/last_dir",
-        "/home/u/.jcode/hotkey/last_repo",
-    );
+    let resolved = default_hotkeys();
     let chords: Vec<&str> = resolved.iter().map(|r| r.chord.as_str()).collect();
     assert_eq!(chords, vec!["cmd+;", "cmd+'", "cmd+shift+'"]);
 
-    // Home launch passes no extra subcommand; self-dev passes `self-dev`.
-    let home = launch_hotkeys::shell_command_for(&resolved[0], "/usr/local/bin/jcode");
-    assert!(home.starts_with("cd \"$HOME\"; "));
-    assert!(!home.contains("self-dev"));
-
-    let last_dir = launch_hotkeys::shell_command_for(&resolved[1], "/usr/local/bin/jcode");
-    assert!(last_dir.contains("cat '/home/u/.jcode/hotkey/last_dir'"));
-    assert!(last_dir.contains("cd \"$HOME\""));
-
-    let selfdev = launch_hotkeys::shell_command_for(&resolved[2], "/usr/local/bin/jcode");
-    assert!(selfdev.contains("cat '/home/u/.jcode/hotkey/last_repo'"));
-    assert!(selfdev.contains("'/usr/local/bin/jcode' 'self-dev';"));
+    check_default_commands(&resolved);
 }
 
 #[test]
@@ -99,23 +94,7 @@ fn linux_hotkeys_install_automatically_and_respect_opt_out() {
 
 #[test]
 fn baked_repo_hotkey_cds_into_fixed_dir() {
-    // A config-baked per-repo hotkey opens a fixed directory.
-    let config = jcode_config_types::LaunchHotkeysConfig {
-        enabled: Some(true),
-        imported: true,
-        entries: vec![jcode_config_types::LaunchHotkeyEntry {
-            chord: "cmd+[".to_string(),
-            dir: "/Users/jeremy/jcode-github".to_string(),
-            label: "jcode-github".to_string(),
-            self_dev: false,
-        }],
-    };
-    let resolved = launch_hotkeys::resolve_launch_hotkeys(
-        &config,
-        "/usr/local/bin/jcode",
-        "/home/u/.jcode/hotkey/last_dir",
-        "/home/u/.jcode/hotkey/last_repo",
-    );
+    let resolved = repo_hotkeys();
     assert_eq!(resolved.len(), 1);
     assert_eq!(resolved[0].chord, "cmd+[");
     let cmd = launch_hotkeys::shell_command_for(&resolved[0], "/usr/local/bin/jcode");
@@ -142,33 +121,11 @@ fn should_record_last_dir_skips_home_only() {
 #[cfg(target_os = "macos")]
 #[test]
 fn install_writes_executable_scripts_and_plan() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().expect("tempdir");
-    let resolved = launch_hotkeys::resolve_launch_hotkeys(
-        &jcode_config_types::LaunchHotkeysConfig::default(),
-        "/usr/local/bin/jcode",
-        "/home/u/.jcode/hotkey/last_dir",
-        "/home/u/.jcode/hotkey/last_repo",
-    );
-    let plan = super::write_hotkey_launch_scripts(
-        dir.path(),
-        MacTerminalKind::Ghostty,
-        "/usr/local/bin/jcode",
-        &resolved,
-    )
-    .expect("scripts should write");
-
-    // One plan entry per resolved hotkey, each pointing at an executable bash
-    // script that exists on disk.
+    let resolved = default_hotkeys();
+    let plan = install_plan(dir.path(), &resolved);
     assert_eq!(plan.len(), resolved.len());
-    for entry in &plan {
-        let path = std::path::Path::new(&entry.script);
-        let body = std::fs::read_to_string(path).expect("script exists");
-        assert!(body.starts_with("#!/bin/bash"));
-        let mode = std::fs::metadata(path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o111, 0o111, "script should be executable");
-    }
+    executable_scripts(&plan);
 
     // Only the self-dev (3rd) script invokes the self-dev subcommand.
     let selfdev = std::fs::read_to_string(&plan[2].script).unwrap();
@@ -179,12 +136,7 @@ fn install_writes_executable_scripts_and_plan() {
 
 #[test]
 fn mac_hotkey_launch_agent_plist_uses_valid_xml_quotes() {
-    let plist = mac_hotkey_launch_agent_plist(
-        "/Applications/Jcode.app/Contents/MacOS/jcode",
-        "/tmp/jcode-hotkey.out.log",
-        "/tmp/jcode-hotkey.err.log",
-        "ghostty",
-    );
+    let plist = launch_plist();
 
     assert!(plist.contains("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
     assert!(plist.contains("<plist version=\"1.0\">"));
@@ -217,12 +169,7 @@ fn fresh_user_gets_hotkey_install() {
 #[test]
 fn legacy_configured_user_gets_migrated_on_update() {
     // Configured before the version field existed -> version defaults to 0.
-    let state = SetupHintsState {
-        hotkey_configured: true,
-        hotkey_dismissed: true,
-        hotkey_listener_version: 0,
-        ..SetupHintsState::default()
-    };
+    let state = installed(0);
     assert_eq!(
         mac_hotkey_action_for_state(&state, None),
         MacHotkeyAction::Migrate
@@ -231,12 +178,7 @@ fn legacy_configured_user_gets_migrated_on_update() {
 
 #[test]
 fn current_version_user_is_left_alone() {
-    let state = SetupHintsState {
-        hotkey_configured: true,
-        hotkey_dismissed: true,
-        hotkey_listener_version: HOTKEY_LISTENER_VERSION,
-        ..SetupHintsState::default()
-    };
+    let state = installed(HOTKEY_LISTENER_VERSION);
     assert_eq!(
         mac_hotkey_action_for_state(&state, None),
         MacHotkeyAction::None
@@ -249,12 +191,7 @@ fn previous_listener_version_user_gets_migrated_on_update() {
     // run-loop-only listener that still never fired) must be re-migrated to the
     // current listener on update.
     for old_version in 0..HOTKEY_LISTENER_VERSION {
-        let state = SetupHintsState {
-            hotkey_configured: true,
-            hotkey_dismissed: true,
-            hotkey_listener_version: old_version,
-            ..SetupHintsState::default()
-        };
+        let state = installed(old_version);
         assert_eq!(
             mac_hotkey_action_for_state(&state, None),
             MacHotkeyAction::Migrate,
@@ -286,15 +223,7 @@ fn macos_terminal_notice_only_fires_for_default_terminal_app() {
 
 #[test]
 fn macos_terminal_notice_silent_for_modern_terminals() {
-    for terminal in [
-        MacTerminalKind::Ghostty,
-        MacTerminalKind::Iterm2,
-        MacTerminalKind::WezTerm,
-        MacTerminalKind::Warp,
-        MacTerminalKind::Alacritty,
-        MacTerminalKind::Vscode,
-        MacTerminalKind::Unknown,
-    ] {
+    for terminal in modern_terminals() {
         let mut state = SetupHintsState::default();
         assert!(
             macos_terminal_notice(&mut state, terminal).is_none(),
@@ -326,36 +255,21 @@ fn nudge_budget_caps_at_max_and_persists() {
 
 #[test]
 fn load_from_falls_back_to_bak_when_primary_missing() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("setup_hints.json");
-    let bak = dir.path().join("setup_hints.bak");
-
-    std::fs::write(&bak, r#"{"launch_count":42}"#).unwrap();
-
     // Primary file missing: must recover launch_count from the .bak instead of
     // resetting to default (which would re-trigger first-run onboarding).
-    let loaded = SetupHintsState::load_from(&path);
+    let loaded = load_files(None, Some(r#"{"launch_count":42}"#));
     assert_eq!(loaded.launch_count, 42);
 }
 
 #[test]
 fn load_from_falls_back_to_bak_when_primary_corrupt_without_inline_recovery() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("setup_hints.json");
-    let bak = dir.path().join("setup_hints.bak");
-
-    std::fs::write(&path, b"{not json").unwrap();
-    std::fs::write(&bak, r#"{"launch_count":7}"#).unwrap();
-
-    let loaded = SetupHintsState::load_from(&path);
+    let loaded = load_files(Some(b"{not json"), Some(r#"{"launch_count":7}"#));
     assert_eq!(loaded.launch_count, 7);
 }
 
 #[test]
 fn load_from_defaults_when_both_missing() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("setup_hints.json");
-    let loaded = SetupHintsState::load_from(&path);
+    let loaded = load_files(None, None);
     assert_eq!(loaded.launch_count, 0);
 }
 
@@ -395,43 +309,13 @@ fn conflict_hint_decision_warns_only_when_conflicts_change() {
 
 #[test]
 fn keymap_conflict_hint_full_path_debounces_and_persists_signature() {
-    use crate::keymap::source::{DiscoveredBinding, KeySource};
-    use crate::keymap::{KeyChord, KeymapSnapshot};
     use jcode_config_types::KeybindingsConfig;
-
-    fn snapshot(bindings: Vec<DiscoveredBinding>) -> KeymapSnapshot {
-        KeymapSnapshot {
-            version: 1,
-            captured_at: "0".to_string(),
-            os: "macos".to_string(),
-            terminal: "Ghostty".to_string(),
-            terminal_version: "1.3.1".to_string(),
-            bindings,
-        }
-    }
-    fn term(keys: &str, action: &str) -> DiscoveredBinding {
-        DiscoveredBinding {
-            chord: KeyChord::parse(keys).unwrap(),
-            source: KeySource::Terminal,
-            action: action.to_string(),
-            raw: format!("{keys}={action}"),
-            tool: String::new(),
-        }
-    }
-
     let cfg = KeybindingsConfig::default();
     let mut state = SetupHintsState::default();
 
     // 1) First time with a real conflict: warn + state changes.
     let conflicting = snapshot(vec![term("ctrl+tab", "next_tab")]);
-    let (hint, changed) = keymap_conflict_hint_for(&cfg, &conflicting, &mut state);
-    assert!(hint.is_some(), "should warn on first conflict");
-    assert!(changed, "state signature should be recorded");
-    let (title, body) = hint.unwrap().display_message.unwrap();
-    assert_eq!(title, "Keybindings");
-    assert!(body.contains("keybindings.model_switch_next"));
-    assert!(!state.keymap_conflict_signature.is_empty());
-
+    assert_first_conflict(&cfg, &conflicting, &mut state);
     // 2) Same conflict again: debounced, no state change.
     let (hint2, changed2) = keymap_conflict_hint_for(&cfg, &conflicting, &mut state);
     assert!(hint2.is_none(), "same conflict set must not re-warn");
@@ -480,24 +364,9 @@ fn glyph_safe_notice_silent_on_robust_terminals() {
     assert!(!state.glyph_safe_notice_shown);
 }
 
-fn row(chord: &str, label: &str, self_dev: bool) -> LaunchHotkeyRow {
-    LaunchHotkeyRow {
-        chord: chord.to_string(),
-        display: keymap::KeyChord::parse(chord)
-            .map(|c| c.display_symbols())
-            .unwrap_or_else(|| chord.to_string()),
-        label: label.to_string(),
-        self_dev,
-    }
-}
-
 #[test]
 fn launch_hotkey_notice_lists_all_unlearned_bindings() {
-    let rows = vec![
-        row("cmd+;", "home", false),
-        row("cmd+'", "last project", false),
-        row("cmd+shift+'", "self-dev", true),
-    ];
+    let rows = default_rows();
     let usage = std::collections::HashMap::new();
     let lines = launch_hotkey_notice_lines(&rows, &usage, 1).expect("should show all bindings");
     assert_eq!(lines.len(), 3);
@@ -507,16 +376,7 @@ fn launch_hotkey_notice_lists_all_unlearned_bindings() {
 
 #[test]
 fn launch_hotkey_notice_is_compact() {
-    let rows = vec![
-        LaunchHotkeyRow {
-            display: "Super+;".to_string(),
-            ..row("super+;", "jcode", false)
-        },
-        LaunchHotkeyRow {
-            display: "Super+'".to_string(),
-            ..row("super+'", "home", false)
-        },
-    ];
+    let rows = super_rows();
     let lines = launch_hotkey_notice_lines(&rows, &HashMap::new(), 1).unwrap();
     assert_eq!(
         compact_launch_hotkey_notice(&lines),
@@ -526,10 +386,7 @@ fn launch_hotkey_notice_is_compact() {
 
 #[test]
 fn launch_hotkey_notice_hides_individually_learned_bindings() {
-    let rows = vec![
-        row("cmd+;", "home", false),
-        row("cmd+'", "last project", false),
-    ];
+    let rows = project_rows();
     let mut usage = std::collections::HashMap::new();
     // cmd+; used enough to be considered learned; cmd+' still new.
     usage.insert("cmd+;".to_string(), LAUNCH_HOTKEY_LEARNED_USES);
@@ -540,10 +397,7 @@ fn launch_hotkey_notice_hides_individually_learned_bindings() {
 
 #[test]
 fn launch_hotkey_notice_does_not_repeat_with_partially_learned_bindings() {
-    let rows = vec![
-        row("cmd+;", "home", false),
-        row("cmd+'", "last project", false),
-    ];
+    let rows = project_rows();
     let mut usage = std::collections::HashMap::new();
     usage.insert("cmd+;".to_string(), LAUNCH_HOTKEY_LEARNED_USES);
     for launch_count in [2, 3, 10, 50, u64::MAX] {
@@ -579,12 +433,7 @@ fn disabled_config_wins_over_install_and_migrate() {
     );
 
     // Configured user on an old listener with hotkeys disabled: remove, not migrate.
-    let legacy = SetupHintsState {
-        hotkey_configured: true,
-        hotkey_dismissed: true,
-        hotkey_listener_version: 0,
-        ..SetupHintsState::default()
-    };
+    let legacy = installed(0);
     assert_eq!(
         mac_hotkey_action_for_state(&legacy, Some(false)),
         MacHotkeyAction::Disable

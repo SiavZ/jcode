@@ -1,3 +1,12 @@
+// Purpose: Compare counted upload boundaries with serialized messages and check RGB and Markdown image handling.
+// Invariants: Require identical chunk membership across count and byte limits and preserve fragment boundaries.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/wire_payload_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/tools.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── external: image [test]
+// └── external: serde_json [test]
 use super::*;
 use std::hint::black_box;
 use std::time::Instant;

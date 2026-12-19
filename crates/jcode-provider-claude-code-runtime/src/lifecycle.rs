@@ -1,0 +1,273 @@
+// Purpose: Reuse compatible children, apply model changes and resume or restart the selected account session.
+// Invariants: Do not reuse incompatible permission or tool settings and preserve outstanding follow-up work.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/control.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/probe.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings/launch_args.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// └── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
+use super::*;
+
+/// A child launched in `default` mode asks jcode about every tool it did not
+/// pre-approve, so jcode can apply the modes it decides itself without a
+/// restart; `plan` and `auto` change what Claude Code does on its own. A
+/// restart would lose a follow-up Claude Code started after the approving
+/// client unbound.
+fn serves_permission_mode(launched: &str, wanted: &str) -> bool {
+    launched == wanted || launched == "default" && !matches!(wanted, "plan" | "auto")
+}
+
+impl ClaudeCodeProvider {
+    fn expose_mcp(&self, tools: &[ToolDefinition]) -> bool {
+        self.settings().expose_jcode_tools
+            && !control::exposed_tools_with_file_tools(
+                tools,
+                &file_tool_routing::host_file_tools(
+                    tools,
+                    self.host_tool_executor.load(Ordering::Acquire),
+                ),
+            )
+            .is_empty()
+    }
+
+    /// Stop the live child (the Claude session stays resumable).
+    pub async fn shutdown(&self) {
+        let child = self.state.lock().await.child.take();
+        if let Some(child) = child {
+            self.retire_child(&child).await;
+        }
+    }
+
+    /// Shut down a child being replaced. Output it held for a wake, or emits
+    /// while shutting down, goes with it, so that wake's turn reports the loss
+    /// instead of ending quietly. Forks share the child, so every live wake
+    /// is this child's.
+    pub(super) async fn retire_child(&self, child: &ChildHandle) {
+        child.release_usage();
+        *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        child.retire_wakes();
+        child.shutdown().await;
+    }
+
+    /// The live child for this session, spawning (or respawning with
+    /// `--resume`) when needed.
+    pub(super) async fn ensure_child(
+        &self,
+        state: &mut SessionState,
+        tools: &[ToolDefinition],
+        cwd: Option<PathBuf>,
+        resume_hint: Option<&str>,
+        append_system_prompt: &str,
+    ) -> Result<Arc<ChildHandle>> {
+        let plain_instance = self.active_instance();
+        let instance = settings::with_account_token(plain_instance.clone()).await?;
+        let model = settings::normalize_model_id(&read(&self.model));
+        let effort = read(&self.effort);
+        let expose_mcp = self.expose_mcp(tools);
+        let host_file_tools = file_tool_routing::host_file_tools(
+            tools,
+            self.host_tool_executor.load(Ordering::Acquire) && self.settings().expose_jcode_tools,
+        );
+        let settings = self.settings();
+        let launch_args = instance
+            .launch_args
+            .as_deref()
+            .map_or_else(Vec::new, settings::parse_launch_args);
+        let permission_mode = approval_permission_mode(&self.tool_approval_binding())
+            .unwrap_or_else(|| {
+                settings::effective_permission_mode(&settings.permission_mode, &launch_args)
+            });
+        let session_context = self
+            .session_context
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+
+        if let Some(child) = state.child.take() {
+            let launch = &child.launch;
+            let same_home = settings::same_account(&launch.instance, &instance);
+            // A token the live child has not received yet needs a restart.
+            let same_token = child.account_token.lock().await.as_ref()
+                == instance.env.get(settings::OAUTH_TOKEN_ENV);
+            let serves_mode = serves_permission_mode(&launch.spec.permission_mode, permission_mode);
+            let checks = [
+                ("alive", child.is_alive()),
+                ("account", same_home),
+                ("token", same_token),
+                ("mcp exposure", launch.spec.expose_mcp == expose_mcp),
+                ("permission mode", serves_mode),
+                (
+                    "host file tools",
+                    launch.spec.host_file_tools == host_file_tools,
+                ),
+                ("effort", launch.spec.effort == effort),
+                ("cwd", launch.cwd == cwd),
+                (
+                    "system prompt",
+                    launch.append_system_prompt == append_system_prompt,
+                ),
+                (
+                    "session context",
+                    launch.spec.session_context == session_context,
+                ),
+            ];
+            let mut failed: Vec<&str> = checks
+                .iter()
+                .filter(|(_, ok)| !ok)
+                .map(|(name, _)| *name)
+                .collect();
+            // A follow-up Claude Code holds dies with its child. Serve it on
+            // this child; the next turn finds nothing held and restarts. A
+            // switch into plan mode still restarts at once.
+            let keep_for_follow_up = child.is_alive()
+                && same_home
+                && child.holds_self_turn()
+                && (serves_mode || permission_mode != "plan");
+            let mut reusable = failed.is_empty() || keep_for_follow_up;
+            if reusable && child.model() != model {
+                let request = serde_json::json!({"subtype": "set_model", "model": model});
+                match child.control(request, Duration::from_secs(15)).await {
+                    Ok(_) => child.set_model(&model),
+                    Err(err) => {
+                        jcode_base::logging::warn(&format!("Claude Code: set_model failed: {err}"));
+                        failed.push("model");
+                        reusable = keep_for_follow_up;
+                    }
+                }
+            }
+            if !failed.is_empty() {
+                jcode_base::logging::info(&format!(
+                    "Claude Code: {} the CLI, changed: {}",
+                    if reusable {
+                        "keeping its own follow-up on"
+                    } else {
+                        "restarting"
+                    },
+                    failed.join(", ")
+                ));
+            }
+            if reusable {
+                child.set_tools(tools);
+                state.child = Some(child.clone());
+                *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
+                    Some(Arc::downgrade(&child));
+                return Ok(child);
+            }
+            if same_home {
+                state.resume_id = Some(child.session_id().to_string());
+            } else {
+                // Another account cannot resume this account's session.
+                state.resume_id = None;
+                state.seeded = false;
+            }
+            self.retire_child(&child).await;
+        }
+
+        let hint = if state.hint_spent {
+            None
+        } else {
+            resume_hint.map(str::to_string)
+        };
+        state.hint_spent = true;
+        let resume = state
+            .resume_id
+            .clone()
+            .or(hint)
+            .filter(|id| uuid::Uuid::parse_str(id).is_ok());
+        let make_launch = |session: SessionStart| LaunchConfig {
+            binary: settings.resolved_binary(),
+            instance: instance.clone(),
+            spec: SpawnSpec {
+                model: model.clone(),
+                effort: effort.clone(),
+                permission_mode: permission_mode.to_string(),
+                setting_sources: settings.setting_sources.clone(),
+                session,
+                expose_mcp,
+                host_file_tools: host_file_tools.clone(),
+                launch_args: launch_args.clone(),
+                session_context: session_context.clone(),
+            },
+            cwd: cwd.clone(),
+            append_system_prompt: append_system_prompt.to_string(),
+            jcode_session: self.jcode_session.clone(),
+            wake_tokens: self.wake_tokens.clone(),
+        };
+
+        let child = match resume {
+            Some(id) => {
+                match process::spawn(make_launch(SessionStart::Resume(id.clone())), tools).await {
+                    Ok(child) => {
+                        state.seeded = true;
+                        child
+                    }
+                    Err(err) => {
+                        jcode_base::logging::warn(&format!(
+                            "Claude Code: could not resume session {id}, starting a new one: {err}"
+                        ));
+                        state.seeded = false;
+                        process::spawn(
+                            make_launch(SessionStart::New(uuid::Uuid::new_v4().to_string())),
+                            tools,
+                        )
+                        .await?
+                    }
+                }
+            }
+            None => {
+                state.seeded = false;
+                process::spawn(
+                    make_launch(SessionStart::New(uuid::Uuid::new_v4().to_string())),
+                    tools,
+                )
+                .await?
+            }
+        };
+        let info = child.init.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let usage_env: std::collections::BTreeMap<_, _> = instance
+            .env
+            .iter()
+            .filter(|(key, _)| {
+                key.starts_with("ANTHROPIC_")
+                    || key.as_str() == "CLAUDE_CONFIG_DIR"
+                    || (key.as_str() == settings::OAUTH_TOKEN_ENV && child.account_pin.is_none())
+            })
+            .collect();
+        // Only RAM holds this scope; neither credentials nor login identity enter the wire report.
+        let scope = serde_json::json!({"home":instance.resolved_home(), "env":usage_env, "pin":&child.account_pin,
+            "email":&info.email, "organization":&info.organization, "plan":&info.subscription})
+        .to_string();
+        let usage_generation =
+            jcode_provider_core::cli_usage::begin_cli_account_usage(&instance.id, &scope);
+        child
+            .usage_generation
+            .store(usage_generation, Ordering::Release);
+        if !child.is_alive() {
+            child.release_usage();
+        }
+        *self.rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        self.cache_models(&plain_instance, info.model_ids());
+        self.pin.set_resolved_label(Some(instance.id.clone()));
+        state.resume_id = Some(child.session_id().to_string());
+        state.child = Some(child.clone());
+        *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =
+            Some(Arc::downgrade(&child));
+        Ok(child)
+    }
+}

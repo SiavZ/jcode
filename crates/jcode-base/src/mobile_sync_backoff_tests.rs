@@ -1,3 +1,22 @@
+// Purpose: Exercise per-session exponential backoff and failed uploads against a temporary inventory.
+// Invariants: Retry on revision, generation and deadline changes while bounding retained failure entries.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_backoff_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use std::ffi::{OsStr, OsString};
 

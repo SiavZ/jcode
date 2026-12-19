@@ -1,3 +1,15 @@
+// Purpose: Verify interrupt round trips, targeted removal and recovery after unreadable or corrupt input.
+// Invariants: Preserve client IDs and image payloads through failed reads and skip the directory denial case when running as root.
+// Outbound module/file tree:
+// crates/jcode-base/src/soft_interrupt_store_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: libc [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]
@@ -102,7 +114,7 @@ fn append_take_and_clear_round_trip() {
 #[test]
 fn unreadable_parent_is_an_error_and_preserves_stored_prompts() {
     use std::os::unix::fs::PermissionsExt;
-    if unsafe { libc::geteuid() } == 0 {
+    if jcode_sys::geteuid() == 0 {
         eprintln!("permission-denial fixture skipped: root bypasses directory permissions");
         return;
     }

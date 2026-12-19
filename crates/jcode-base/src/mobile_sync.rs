@@ -1,3 +1,68 @@
+// Purpose: Define sync progress, wire records, retry tracking, persistence notifications and bounded transcript text.
+// Invariants: Bound dirty hints, reject unsafe session IDs and preserve Unicode truncation and stable prefix fingerprints.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_http_tests.rs
+// ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
+// ├── crates/jcode-base/src/mobile_sync/background.rs
+// ├── crates/jcode-base/src/mobile_sync/host.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// ├── crates/jcode-base/src/mobile_sync/tools.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync_backoff_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_byte_count_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_diagnostics_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_direct_count_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/mobile_sync_http_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache.rs
+// ├── crates/jcode-base/src/mobile_sync_progress.rs
+// ├── crates/jcode-base/src/mobile_sync_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_thumbnail_cache.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/mobile_runner_local.rs
+// ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
+// ├── crates/jcode-base/src/mobile_sync/background.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail_pipeline_tests.rs
+// ├── crates/jcode-base/src/mobile_sync/tools.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_backoff_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_byte_count_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_diagnostics_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_direct_count_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_progress.rs
+// ├── crates/jcode-base/src/mobile_sync_progress_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/bounded_wire_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/images.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/notifications.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/structured.rs
+// ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_thumbnail_cache.rs
+// ├── crates/jcode-base/src/mobile_sync_thumbnail_cache_clone_tests.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/todo/persistence.rs
+// └── crates/jcode-tui/src/tui/app/commands_cloud/request.rs
 //! Mobile transcript sync.
 //!
 //! When the user turns mobile sync on (`jcode mobile enable`), jcode uploads
@@ -156,18 +221,18 @@ fn mark_dirty(id: &str) {
     dirty.insert(id.to_owned());
 }
 
-fn state_lock() -> Result<std::fs::File> {
-    let dir = storage::jcode_dir()?;
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join("mobile_sync.lock");
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path)?;
-    file.lock()?;
-    Ok(file)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SessionRevision {
+    transcript: [u64; 4],
+    todos: Option<[u64; 4]>,
+}
+
+impl SessionRevision {
+    fn mtime_ms(self) -> u64 {
+        let [snapshot, _, journal, _] = self.transcript;
+        let [todos, _, plan, _] = self.todos.unwrap_or([0; 4]);
+        snapshot.max(journal).max(todos).max(plan) / 1_000_000
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -253,266 +318,6 @@ pub struct WireImage {
     pub data: String,
 }
 
-/// Session metadata returned by the account's mobile transcript API.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SyncedSession {
-    pub session_id: String,
-    pub title: Option<String>,
-    pub source: String,
-    pub host: Option<String>,
-    pub cwd: Option<String>,
-    pub updated_at: Option<String>,
-    pub created_at: Option<String>,
-}
-
-/// Bounded account inventory read for UI background workers.
-pub async fn discover_cloud_sessions() -> Result<Vec<SyncedSession>> {
-    let client = reqwest::Client::new();
-    tokio::time::timeout(Duration::from_secs(8), list_cloud_sessions(&client))
-        .await
-        .context("mobile session discovery timed out")?
-}
-
-/// List cloud sessions synced to the configured Jcode account.
-pub async fn list_cloud_sessions(client: &reqwest::Client) -> Result<Vec<SyncedSession>> {
-    let api_key = crate::subscription_catalog::configured_api_key()
-        .context("no Jcode account credential is configured")?;
-    list_cloud_sessions_with_endpoint(client, &subscription_api::configured_api_base(), &api_key)
-        .await
-}
-
-async fn list_cloud_sessions_with_endpoint(
-    client: &reqwest::Client,
-    api_base: &str,
-    api_key: &str,
-) -> Result<Vec<SyncedSession>> {
-    let mut timing = SyncTiming::new("http_list");
-    timing.outcome = "error";
-    #[derive(Deserialize)]
-    struct SessionsResponse {
-        sessions: Vec<SyncedSession>,
-    }
-
-    let response = client
-        .get(format!(
-            "{}/mobile/sessions",
-            api_base.trim_end_matches('/')
-        ))
-        .query(&[("limit", "500")])
-        .bearer_auth(api_key)
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .context("mobile session listing failed")?
-        .error_for_status()
-        .context("mobile session listing returned an error")?;
-    let response: SessionsResponse = response
-        .json()
-        .await
-        .context("invalid mobile session listing response")?;
-    timing.outcome = "success";
-    Ok(response
-        .sessions
-        .into_iter()
-        .filter(|session| session.source == "cloud" && valid_session_id(&session.session_id))
-        .collect())
-}
-
-#[derive(Debug, Clone, Serialize)]
-struct UploadBody<'a> {
-    title: Option<&'a str>,
-    source: &'static str,
-    host: Option<String>,
-    cwd: Option<&'a str>,
-    model: Option<&'a str>,
-    created_at: String,
-    updated_at: String,
-    /// On-disk transcript size, so the phone can estimate tokens like cloud rows.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    transcript_bytes: Option<u64>,
-    /// Cumulative built-in edit counters from `sessions/edit-stats/<id>.json`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    edit_stats: Option<serde_json::Value>,
-    /// Session todo list, so the phone can render todo dots for synced rows.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    todos: Option<&'a [crate::todo::TodoItem]>,
-    messages: &'a [WireMessage],
-}
-
-/// Read the edit counter sidecar written by the harness. Bounded and lenient.
-fn local_edit_stats(session_path: &Path, id: &str) -> Option<serde_json::Value> {
-    let path = session_path
-        .parent()?
-        .join("edit-stats")
-        .join(format!("{id}.json"));
-    if std::fs::metadata(&path)
-        .map_or_else(
-            |error| {
-                if error.kind() != std::io::ErrorKind::NotFound {
-                    crate::logging::warn(&format!("Edit counter metadata unavailable: {error}"));
-                }
-                None
-            },
-            Some,
-        )?
-        .len()
-        > 4096
-    {
-        return None;
-    }
-    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).map_or_else(
-        |error| {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                crate::logging::warn(&format!("Edit counter read failed: {error}"));
-            }
-            None
-        },
-        Some,
-    )?)
-    .map_or_else(
-        |error| {
-            crate::logging::warn(&format!("Edit counter data malformed: {error}"));
-            None
-        },
-        Some,
-    )?;
-    let added = value.get("added")?.as_u64()?;
-    let removed = value.get("removed")?.as_u64()?;
-    let approximate = value
-        .get("approximate")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    Some(serde_json::json!({ "added": added, "removed": removed, "approximate": approximate }))
-}
-
-fn state_path() -> Result<PathBuf> {
-    Ok(storage::jcode_dir()?.join("mobile_sync.json"))
-}
-
-pub fn load_state() -> MobileSyncState {
-    (*load_state_snapshot()).clone()
-}
-
-// One path and at most 1 MiB of source text are retained, never metadata-only
-// authorization. Every caller reads the current file before comparing bytes.
-const MAX_CACHED_STATE_BYTES: usize = 1024 * 1024;
-struct ParsedState {
-    path: PathBuf,
-    contents: String,
-    state: Arc<MobileSyncState>,
-}
-static PARSED_STATE: Mutex<Option<ParsedState>> = Mutex::new(None);
-
-fn load_state_snapshot() -> Arc<MobileSyncState> {
-    let state = (|| -> Result<Arc<MobileSyncState>> {
-        let path = state_path()?;
-        if !path.exists() {
-            return Ok(Arc::new(MobileSyncState::default()));
-        }
-        let contents = std::fs::read_to_string(&path)?;
-        {
-            let cached = PARSED_STATE.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(cached) = cached.as_ref()
-                && cached.path == path
-                && cached.contents == contents
-            {
-                return Ok(Arc::clone(&cached.state));
-            }
-        }
-        // Invalid schemas must take the original recovery/logging path. Do not
-        // cache failures or a recovered backup under the invalid primary bytes.
-        let parsed = match serde_json::from_str::<MobileSyncState>(&contents) {
-            Ok(parsed) => Arc::new(parsed),
-            Err(_) => return storage::read_json(&path).map(Arc::new),
-        };
-        let mut cached = PARSED_STATE.lock().unwrap_or_else(|e| e.into_inner());
-        *cached = (contents.len() <= MAX_CACHED_STATE_BYTES).then(|| ParsedState {
-            path,
-            contents,
-            state: Arc::clone(&parsed),
-        });
-        Ok(parsed)
-    })();
-    match state {
-        Ok(state) => state,
-        Err(error) => {
-            crate::logging::warn(&format!("Could not load mobile sync state: {error:#}"));
-            Arc::new(MobileSyncState::default())
-        }
-    }
-}
-
-pub fn save_state(state: &MobileSyncState) -> Result<()> {
-    let _lock = state_lock()?;
-    // Opt-in/out is authoritative, but an enable based on a stale read must
-    // not discard progress committed by another daemon in the meantime.
-    let mut next = load_state();
-    if next.enabled != state.enabled {
-        next.generation = next.generation.wrapping_add(1);
-    }
-    next.enabled = state.enabled;
-    next.opted_out = state.opted_out && !state.enabled;
-    if state.enabled {
-        if next.generation == state.generation && next.destination == state.destination {
-            merge_progress(&mut next, &state.sessions);
-        }
-    } else {
-        next.destination = None;
-        next.sessions.clear();
-    }
-    storage::write_json_secret(&state_path()?, &next)
-}
-
-/// Allow or refuse messages from the phone to sessions running here.
-/// `save_state` never changes this, so a sync pass working from an older read
-/// cannot undo the user's choice.
-pub fn set_phone_messages_off(off: bool) -> Result<MobileSyncState> {
-    let _lock = state_lock()?;
-    let mut next = load_state();
-    next.phone_messages_off = off;
-    storage::write_json_secret(&state_path()?, &next)?;
-    Ok(next)
-}
-
-fn merge_progress(
-    state: &mut MobileSyncState,
-    updates: &BTreeMap<String, SessionProgress>,
-) -> bool {
-    let mut changed = false;
-    for (id, progress) in updates {
-        if progress::replaces(state.sessions.get(id), progress) {
-            state.sessions.insert(id.clone(), progress.clone());
-            changed = true;
-        }
-    }
-    changed
-}
-
-fn commit_progress(generation: u64, updates: &BTreeMap<String, SessionProgress>) -> Result<()> {
-    if updates.is_empty() {
-        return Ok(());
-    }
-    let _lock = state_lock()?;
-    let current = load_state_snapshot();
-    if let Some(commit) = progress::ProgressCommit::new(&current, generation, updates) {
-        storage::write_json_secret(&state_path()?, &commit)?;
-    }
-    Ok(())
-}
-
-pub fn is_enabled() -> bool {
-    load_state_snapshot().enabled
-}
-
-fn sync_still_enabled(generation: u64) -> bool {
-    let state = load_state_snapshot();
-    state.enabled && state.generation == generation
-}
-
-mod host;
-pub(crate) use host::host_name;
-pub use host::session_source;
-
 fn truncate(text: &str, max: usize) -> String {
     let mut out = BoundedText::new(max);
     out.push(text);
@@ -567,186 +372,6 @@ impl BoundedText {
     }
 }
 
-fn append_tool_summary(out: &mut BoundedText, name: &str, input: &serde_json::Value) {
-    let detail = input
-        .get("intent")
-        .or_else(|| input.get("command"))
-        .or_else(|| input.get("file_path"))
-        .or_else(|| input.get("query"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    out.push("🔧 ");
-    out.push(name);
-    if !detail.is_empty() {
-        out.push(": ");
-        if !out.truncated {
-            out.push(&truncate(detail, 200));
-        }
-    }
-}
-
-/// Bound serialization work as well as the retained input. Large inputs become
-/// a valid JSON string preview, never an invalid/truncated JSON object.
-fn bounded_tool_input(input: &serde_json::Value) -> serde_json::Value {
-    struct Preview(Vec<u8>);
-    impl std::io::Write for Preview {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            let available = MAX_TOOL_INPUT_BYTES.saturating_sub(self.0.len());
-            self.0
-                .extend_from_slice(&bytes[..bytes.len().min(available)]);
-            if bytes.len() > available {
-                Err(std::io::Error::other("tool input preview full"))
-            } else {
-                Ok(bytes.len())
-            }
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut preview = Preview(Vec::new());
-    if serde_json::to_writer(&mut preview, input).is_ok() {
-        match serde_json::from_slice(&preview.0) {
-            Ok(messages) => messages,
-            Err(error) => {
-                crate::logging::debug(&format!("Cannot decode mobile preview cache: {error}"));
-                serde_json::Value::Null
-            }
-        }
-    } else {
-        serde_json::Value::String(format!(
-            "{}\n… (truncated)",
-            String::from_utf8_lossy(&preview.0)
-        ))
-    }
-}
-
-// Use the same serializer as the wire representation without allocating and
-// copying a JSON buffer that would immediately be discarded.
-fn serialized_byte_len(value: &impl Serialize) -> serde_json::Result<usize> {
-    struct Counter(usize);
-    impl std::io::Write for Counter {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0 += bytes.len();
-            Ok(bytes.len())
-        }
-
-        fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-            // This sink always consumes a complete slice and cannot return
-            // Interrupted or WriteZero. Avoid the generic partial-write loop.
-            self.0 += bytes.len();
-            Ok(())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut counter = Counter(0);
-    serde_json::to_writer(&mut counter, value)?;
-    Ok(counter.0)
-}
-
-#[cfg(test)]
-#[path = "mobile_sync_byte_count_tests.rs"]
-mod byte_count_tests;
-
-#[cfg(test)]
-#[path = "mobile_sync_direct_count_tests.rs"]
-mod direct_count_tests;
-
-fn structured_tools(
-    blocks: &[ContentBlock],
-) -> Option<(String, Vec<WireToolCall>, Vec<WireToolResult>)> {
-    if !blocks.iter().any(|block| {
-        matches!(
-            block,
-            ContentBlock::ToolUse { .. } | ContentBlock::ToolResult { .. }
-        )
-    }) {
-        return None;
-    }
-    let mut prose = BoundedText::new(MAX_TEXT_CHARS);
-    let mut has_prose = false;
-    let mut calls = Vec::new();
-    let mut results = Vec::new();
-    for block in blocks {
-        match block {
-            ContentBlock::Text { text, .. }
-                if !text.trim_start().is_empty()
-                    && !text.trim_start().starts_with("<system-reminder>") =>
-            {
-                if has_prose {
-                    prose.push("\n\n");
-                }
-                prose.push(text);
-                has_prose = true;
-            }
-            ContentBlock::ToolUse {
-                id, name, input, ..
-            } => {
-                // Fall back to the existing summaries as a whole if identities
-                // cannot be represented safely. Never truncate IDs into aliases.
-                if calls.len() == MAX_STRUCTURED_TOOLS
-                    || id.is_empty()
-                    || id.len() > MAX_TOOL_ID_BYTES
-                    || name.is_empty()
-                {
-                    return None;
-                }
-                calls.push(WireToolCall {
-                    id: id.clone(),
-                    name: name.chars().take(128).collect(),
-                    input: bounded_tool_input(input),
-                });
-            }
-            ContentBlock::ToolResult {
-                tool_use_id,
-                content,
-                is_error,
-            } => {
-                if results.len() == MAX_STRUCTURED_TOOLS
-                    || tool_use_id.is_empty()
-                    || tool_use_id.len() > MAX_TOOL_ID_BYTES
-                {
-                    return None;
-                }
-                results.push(WireToolResult {
-                    tool_use_id: tool_use_id.clone(),
-                    content: truncate(content, MAX_TOOL_RESULT_CHARS),
-                    is_error: is_error.unwrap_or(false),
-                });
-            }
-            // Reasoning, signatures, images and hidden reminders are not wire prose.
-            _ => {}
-        }
-    }
-    if calls.is_empty() && results.is_empty() {
-        return None;
-    }
-    // Backend limits are UTF-16 code units for prose and 256 KiB serialized
-    // metadata. Reserve room for the JSON property names/envelope.
-    if prose.text.encode_utf16().count() > 200_000 {
-        return None;
-    }
-    let structured_bytes = match serialized_byte_len(&(&calls, &results)) {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            crate::logging::debug(&format!("Cannot serialize mobile tool metadata: {error}"));
-            return None;
-        }
-    };
-    if structured_bytes > MAX_STRUCTURED_BYTES {
-        return None;
-    }
-    Some((prose.text, calls, results))
-}
-#[path = "mobile_sync/wire_payload.rs"]
-mod wire_payload;
-pub use wire_payload::wire_messages;
-#[cfg(test)]
-use wire_payload::{attached_images, generated_images};
-use wire_payload::{image_thumbnail, message_chunks};
 fn wire_fingerprint(messages: &[WireMessage], end: usize) -> u64 {
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     for message in messages.iter().take_while(|message| message.seq < end) {
@@ -755,191 +380,11 @@ fn wire_fingerprint(messages: &[WireMessage], end: usize) -> u64 {
     hash.finish()
 }
 
-#[path = "mobile_sync_incremental_cache.rs"]
-mod incremental_cache;
-
-fn incremental_messages(session: &Session, progress: &SessionProgress) -> (Vec<WireMessage>, u64) {
-    incremental_cache::messages(session, progress)
-}
-
-fn session_revision(snapshot: &Path) -> Result<SessionRevision> {
-    fn stamp(path: &Path, optional: bool) -> std::io::Result<(u64, u64)> {
-        let meta = match std::fs::metadata(path) {
-            Err(e) if optional && e.kind() == std::io::ErrorKind::NotFound => return Ok((0, 0)),
-            result => result?,
-        };
-        let modified = meta
-            .modified()?
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |time| time.as_nanos().min(u64::MAX as u128) as u64);
-        Ok((modified, meta.len()))
-    }
-    let id = snapshot
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .context("invalid session path")?;
-    let (snapshot_time, snapshot_len) = stamp(snapshot, false)?;
-    let (journal_time, journal_len) = stamp(
-        &crate::session::session_journal_path_from_snapshot(snapshot),
-        true,
-    )?;
-    let (todo_time, todo_len) = stamp(&crate::todo::todo_path(id)?, true)?;
-    let (plan_time, plan_len) = stamp(&crate::todo::plan_path(id)?, true)?;
-    let todos = [todo_time, todo_len, plan_time, plan_len];
-    Ok(SessionRevision {
-        transcript: [
-            snapshot_time,
-            snapshot_len ^ SNAPSHOT_EPOCH,
-            journal_time,
-            journal_len,
-        ],
-        todos: (todos != [0; 4]).then_some(todos),
-    })
-}
-
-/// Keep unreadable entries visible in the report alongside successful uploads.
-fn candidate_sessions(
-    since_ms: u64,
-    pending: &mut BTreeSet<String>,
-    report: &mut SyncReport,
-) -> Result<Vec<(String, PathBuf, SessionRevision)>> {
-    let dir = storage::jcode_dir()?.join("sessions");
-    let mut out = Vec::new();
-    let entries = match std::fs::read_dir(&dir) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
-        result => result?,
-    };
-    for entry in entries {
-        let Ok(entry) = entry else {
-            report.errors += 1;
-            continue;
-        };
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Some(id) = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .filter(|id| valid_session_id(id))
-        else {
-            continue;
-        };
-        let requested = pending.remove(id);
-        match session_revision(&path) {
-            Ok(revision) if requested || revision.mtime_ms() >= since_ms => {
-                out.push((id.to_owned(), path, revision))
-            }
-            Ok(_) => {}
-            Err(_) => report.errors += 1,
-        }
-    }
-    out.sort_by_key(|(_, _, revision)| std::cmp::Reverse(revision.mtime_ms()));
-    Ok(out)
-}
-
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct SyncReport {
     pub sessions_uploaded: usize,
     pub messages_uploaded: usize,
     pub errors: usize,
-}
-
-// Fixed labels distinguish actionable failures without logging response bodies,
-// account identity, endpoint URLs, or credentials.
-fn upload_http_outcome(status: reqwest::StatusCode) -> &'static str {
-    match status.as_u16() {
-        401 => "unauthorized",
-        403 => "forbidden",
-        404 => "route_missing",
-        413 => "payload_too_large",
-        429 => "rate_limited",
-        500..=599 => "server_error",
-        _ => "http_error",
-    }
-}
-
-#[cfg(test)]
-#[path = "mobile_sync_diagnostics_tests.rs"]
-mod diagnostics_tests;
-
-async fn upload(
-    client: &reqwest::Client,
-    api_base: &str,
-    api_key: &str,
-    session_id: &str,
-    body: &UploadBody<'_>,
-) -> Result<()> {
-    let mut timing = SyncTiming::new("http_upload");
-    timing.outcome = "transport_error";
-    let url = format!(
-        "{}/mobile/sessions/{}",
-        api_base.trim_end_matches('/'),
-        session_id
-    );
-    let response = client
-        .post(url)
-        .bearer_auth(api_key)
-        .json(body)
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .inspect_err(|error| {
-            timing.outcome = if error.is_timeout() {
-                "timeout"
-            } else if error.is_connect() {
-                "connect_error"
-            } else {
-                "transport_error"
-            };
-        })
-        .context("mobile sync upload failed")?;
-    let status = response.status();
-    if !status.is_success() {
-        timing.outcome = upload_http_outcome(status);
-        // Response bodies can echo private content or credentials.
-        anyhow::bail!("mobile sync upload returned {status}");
-    }
-    // Dropping an unread HTTP/1 body closes the pooled connection. HTTP/2
-    // streams can be cancelled without sacrificing their shared connection.
-    if matches!(
-        response.version(),
-        reqwest::Version::HTTP_10 | reqwest::Version::HTTP_11
-    ) {
-        drain_upload_response(response).await;
-    }
-    timing.outcome = "success";
-    Ok(())
-}
-
-const UPLOAD_RESPONSE_DRAIN_LIMIT: usize = 64 * 1024;
-const UPLOAD_RESPONSE_DRAIN_TIMEOUT: Duration = Duration::from_millis(100);
-
-async fn drain_upload_response(mut response: reqwest::Response) -> &'static str {
-    let mut timing = SyncTiming::new("http_upload_body");
-    // The server has already accepted the upload. A broken, oversized or slow
-    // acknowledgment must not turn success into a retry of accepted messages.
-    timing.outcome = match tokio::time::timeout(UPLOAD_RESPONSE_DRAIN_TIMEOUT, async {
-        let mut bytes = 0usize;
-        loop {
-            match response.chunk().await {
-                Ok(Some(chunk)) => {
-                    bytes = bytes.saturating_add(chunk.len());
-                    if bytes > UPLOAD_RESPONSE_DRAIN_LIMIT {
-                        return "size_limit";
-                    }
-                }
-                Ok(None) => return "success",
-                Err(_) => return "read_error",
-            }
-        }
-    })
-    .await
-    {
-        Ok(outcome) => outcome,
-        Err(_) => "timeout",
-    };
-    timing.outcome
 }
 
 pub(crate) fn valid_session_id(id: &str) -> bool {
@@ -950,43 +395,75 @@ pub(crate) fn valid_session_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'))
 }
 
-/// One incremental sync pass. Safe to call repeatedly.
-pub async fn sync_once(client: &reqwest::Client) -> Result<SyncReport> {
-    sync_pass(client, true).await
-}
-
-pub fn spawn_background_sync() {
-    tokio::spawn(background_sync());
-    tokio::spawn(auto_enable_loop());
-}
-
 #[path = "mobile_sync/auto_enable.rs"]
 mod auto_enable;
+mod background;
+mod host;
+mod http;
+#[path = "mobile_sync_incremental_cache.rs"]
+mod incremental_cache;
+#[path = "mobile_sync_progress.rs"]
+mod progress;
+#[path = "mobile_sync_helpers_01.rs"]
+mod reconciliation;
+mod state;
+mod thumbnail;
+#[path = "mobile_sync_thumbnail_cache.rs"]
+mod thumbnail_cache;
+mod tools;
+#[path = "mobile_sync/wire_payload.rs"]
+mod wire_payload;
+
 use auto_enable::auto_enable_loop;
 pub(crate) use auto_enable::daemon_http_client;
 pub use auto_enable::{auto_enable_if_entitled, user_opted_out};
-
 #[cfg(test)]
-#[path = "mobile_http_tests.rs"]
-mod mobile_http_tests;
-
-mod background;
 use background::background_sync;
-
-#[path = "mobile_sync_progress.rs"]
-mod progress;
-
-#[path = "mobile_sync_thumbnail_cache.rs"]
-mod thumbnail_cache;
+pub use background::spawn_background_sync;
+pub(crate) use host::host_name;
+pub use host::session_source;
+pub use http::{SyncedSession, discover_cloud_sessions, list_cloud_sessions, wipe_remote};
+#[cfg(test)]
+use http::{
+    UPLOAD_RESPONSE_DRAIN_LIMIT, drain_upload_response, list_cloud_sessions_with_endpoint,
+    upload_http_outcome,
+};
+use http::{UploadBody, upload};
+pub use reconciliation::sync_once;
+use reconciliation::sync_pass;
+#[cfg(test)]
+use reconciliation::{candidate_sessions, incremental_messages, session_revision};
+#[cfg(test)]
+use state::{MAX_CACHED_STATE_BYTES, PARSED_STATE, merge_progress};
+use state::{commit_progress, load_state_snapshot, state_lock, state_path, sync_still_enabled};
+pub use state::{is_enabled, load_state, save_state, set_phone_messages_off};
+use thumbnail::image_thumbnail;
+#[cfg(test)]
+use tools::bounded_tool_input;
+use tools::{append_tool_summary, serialized_byte_len, structured_tools};
+use wire_payload::message_chunks;
+pub use wire_payload::wire_messages;
+#[cfg(test)]
+use wire_payload::{attached_images, generated_images};
 
 #[cfg(test)]
 #[path = "mobile_sync_backoff_tests.rs"]
 mod backoff_tests;
 #[cfg(test)]
+#[path = "mobile_sync_byte_count_tests.rs"]
+mod byte_count_tests;
+#[cfg(test)]
+#[path = "mobile_sync_diagnostics_tests.rs"]
+mod diagnostics_tests;
+#[cfg(test)]
+#[path = "mobile_sync_direct_count_tests.rs"]
+mod direct_count_tests;
+#[cfg(test)]
 #[path = "mobile_sync_http_tests.rs"]
 mod http_tests;
 #[cfg(test)]
+#[path = "mobile_http_tests.rs"]
+mod mobile_http_tests;
+#[cfg(test)]
 #[path = "mobile_sync_tests.rs"]
 mod tests;
-
-include!("mobile_sync_helpers_01.rs");

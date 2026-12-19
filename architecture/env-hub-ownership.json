@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-env/src/directories.rs": {
+      "owner": "phase00-crate-jcode-env",
+      "kind": "first-party",
+      "role": "platform directory resolution",
+      "build_identity": "jcode-env",
+      "reusable": true,
+      "purpose": "Resolve home, config, cache and data paths against process-local overrides.",
+      "invariants": "Distinguish a missing override from a masked path. Only absolute Linux XDG overrides take precedence over home-relative paths.",
+      "public_api": ["home_dir", "config_dir", "cache_dir", "data_dir"],
+      "tests": ["crates/jcode-app-core/src/server/client_session_tests.rs"],
+      "registrations": ["lib.rs mod directories and explicit public re-exports"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "overlay_path distinguishes unset, masked and nonempty directory overrides"},
+        {"target": "external: dirs", "kind": "static", "usage": "runtime", "evidence": "home_dir, config_dir, cache_dir and data_dir supply platform defaults"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "PathBuf validates absolute paths and joins home-relative defaults"}
+      ]
+    },
+    "crates/jcode-env/src/guard.rs": {
+      "owner": "phase00-crate-jcode-env",
+      "kind": "first-party",
+      "role": "scoped environment restoration",
+      "build_identity": "jcode-env",
+      "reusable": true,
+      "purpose": "Capture an overlay-visible variable before a scoped change and restore it on drop.",
+      "invariants": "Capture the visible OS value before setting or removing the key. Restore absence by masking the key.",
+      "public_api": ["EnvVarGuard"],
+      "tests": ["crates/jcode-env/src/tests.rs"],
+      "registrations": ["lib.rs mod guard and explicit public re-exports"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "EnvVarGuard captures with var_os and updates or restores with set_var and remove_var"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OsStr and OsString preserve native keys and values across Drop"}
+      ]
+    },
+    "crates/jcode-env/src/overlay.rs": {
+      "owner": "phase00-crate-jcode-env",
+      "kind": "first-party",
+      "role": "shared environment overlay and native lookups",
+      "build_identity": "jcode-env",
+      "reusable": true,
+      "purpose": "Store process-local changes and merge them with inherited OS variables for reads and snapshots.",
+      "invariants": "Writes leave the process environment intact. Removed keys mask inherited values and Windows keys compare case-insensitively.",
+      "public_api": ["set_var", "remove_var", "var_os", "vars_os", "overlay_entries"],
+      "tests": ["crates/jcode-env/src/tests.rs"],
+      "registrations": ["lib.rs mod overlay and explicit public re-exports"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OnceLock and RwLock protect the OsString map consulted before env::var_os and env::vars_os"}
+      ]
+    },
+    "crates/jcode-env/src/process.rs": {
+      "owner": "phase00-crate-jcode-env",
+      "kind": "first-party",
+      "role": "child command environment",
+      "build_identity": "jcode-env",
+      "reusable": true,
+      "purpose": "Apply a snapshot of overlay changes to standard and Tokio child commands.",
+      "invariants": "Mask removed keys with env_remove and apply values without mutating the parent. Tokio helpers require the tokio feature.",
+      "public_api": ["apply", "command", "apply_tokio", "tokio_command"],
+      "tests": ["crates/jcode-env/src/tests.rs"],
+      "registrations": ["lib.rs mod process and explicit public re-exports"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "apply and apply_tokio read overlay_entries before configuring a command"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "process::Command constructs a child with explicit env and env_remove operations"},
+        {"target": "external: tokio", "kind": "conditional", "usage": "runtime", "evidence": "The tokio feature enables apply_tokio and conversion from a standard command in tokio_command"}
+      ]
+    },
+    "crates/jcode-env/src/unicode.rs": {
+      "owner": "phase00-crate-jcode-env",
+      "kind": "first-party",
+      "role": "Unicode environment lookups",
+      "build_identity": "jcode-env",
+      "reusable": true,
+      "purpose": "Convert native environment values to Unicode for single-key reads and iteration.",
+      "invariants": "Report missing and non-Unicode values separately for var. Skip unrepresentable keys or values in vars.",
+      "public_api": ["var", "vars"],
+      "tests": ["crates/jcode-env/src/tests.rs"],
+      "registrations": ["lib.rs mod unicode and explicit public re-exports"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "var reads var_os and vars filters the merged vars_os snapshot"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OsStr keys and VarError preserve native lookup errors across Unicode conversion"}
+      ]
+    },
+    "crates/jcode-env/src/tests.rs": {
+      "owner": "phase00-crate-jcode-env",
+      "kind": "first-party",
+      "role": "overlay and subprocess regression tests",
+      "build_identity": "jcode-env",
+      "reusable": false,
+      "purpose": "Check guarded changes, inherited key masking, child visibility and Unicode filtering.",
+      "invariants": "Use guards to restore prior values. Run raw byte and shell assertions only on Unix.",
+      "public_api": [],
+      "tests": ["crates/jcode-env/src/tests.rs"],
+      "registrations": ["lib.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "use super::* exercises the public environment exports"},
+        {"target": "crates/jcode-env/src/guard.rs", "kind": "static", "usage": "test", "evidence": "EnvVarGuard::set and EnvVarGuard::remove scope changes"},
+        {"target": "crates/jcode-env/src/overlay.rs", "kind": "static", "usage": "test", "evidence": "var_os and vars_os verify PATH masking and native values"},
+        {"target": "crates/jcode-env/src/process.rs", "kind": "conditional", "usage": "test", "evidence": "Unix command runs sh to observe an overlay value"},
+        {"target": "crates/jcode-env/src/unicode.rs", "kind": "static", "usage": "test", "evidence": "var and vars check lookup, iteration and filtering"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "env::var_os verifies the parent environment and Unix OsStrExt constructs a non-Unicode value"}
+      ]
+    }
+  }
+}

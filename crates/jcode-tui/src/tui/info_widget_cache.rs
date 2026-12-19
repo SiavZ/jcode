@@ -1,5 +1,29 @@
+// Purpose: Show session cache yield, recent rates and attributed misses with compact turn and token labels.
+// Invariants: Use observed hit rate when no reuse baseline exists. Show up to five misses and report remaining entries on the border.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_cache.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/info_widget_text.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_cache.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_yield.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// └── crates/jcode-tui/src/tui/info_widget_tests.rs
 //! Prompt-cache widget rendering and token labels.
-use super::*;
+use super::{
+    CacheHitInfo, InfoWidgetData,
+    frame::{self, Framed},
+    text::clip,
+};
+use crate::tui::color_support::rgb;
+use ratatui::prelude::*;
+use unicode_width::UnicodeWidthStr;
 
 pub(super) fn render_kv_cache_widget(data: &InfoWidgetData, inner: Rect) -> Framed {
     let Some(cache) = data.cache_hit_info.as_ref() else {

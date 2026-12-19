@@ -1,3 +1,42 @@
+// Purpose: Define persisted task status, progress history, running handles and wait results.
+// Invariants: Default legacy delivery fields compatibly and bound the event history while preserving terminal outcomes.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-background-types/src/lib.rs
+// ├── crates/jcode-base/src/background/handoff.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-todo-policy/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/adopted_output_tests.rs
+// ├── crates/jcode-base/src/background/adoption.rs
+// ├── crates/jcode-base/src/background/cancellation.rs
+// ├── crates/jcode-base/src/background/claim_tests.rs
+// ├── crates/jcode-base/src/background/cleanup.rs
+// ├── crates/jcode-base/src/background/delivery.rs
+// ├── crates/jcode-base/src/background/elapsed_review.rs
+// ├── crates/jcode-base/src/background/reconciliation.rs
+// ├── crates/jcode-base/src/background/registration.rs
+// ├── crates/jcode-base/src/background/reload.rs
+// ├── crates/jcode-base/src/background/responsiveness_tests.rs
+// ├── crates/jcode-base/src/background/snapshots.rs
+// ├── crates/jcode-base/src/background/stall_watchdog.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/background/tests.rs
+// ├── crates/jcode-base/src/background/tests/cancellation.rs
+// ├── crates/jcode-base/src/background/tests/progress.rs
+// ├── crates/jcode-base/src/background/tests/recovery.rs
+// ├── crates/jcode-base/src/background/transaction_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
+// └── crates/jcode-tui/src/tui/app/tasks_dialog.rs
 use crate::bus::{BackgroundTaskProgress, BackgroundTaskProgressEvent, BackgroundTaskStatus};
 use anyhow::Result;
 use chrono::Utc;

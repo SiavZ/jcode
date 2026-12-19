@@ -1,3 +1,12 @@
+// Purpose: Compare payload fingerprints, retained images and skip decisions across attachments.
+// Invariants: A changed role, tool payload or empty display must prevent an invalid skip.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events/history_dedup_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-protocol/src/history.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history_fingerprint.rs
+// └── external: serde_json [test]
 use super::{
     AppliedHistoryFingerprint, history_images_match_retained, history_payload_fingerprint,
     should_skip_identical_history_payload,

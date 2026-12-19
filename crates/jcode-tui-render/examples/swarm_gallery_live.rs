@@ -1,3 +1,11 @@
+// Purpose: Animate scripted workers and let keyboard input adjust the worker count, pause state and gallery height.
+// Invariants: Use the shared gallery renderer, bound the worker count and restore raw mode and alternate screen after the run loop.
+// Outbound module/file tree:
+// crates/jcode-tui-render/examples/swarm_gallery_live.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/member.rs
+// ├── external: ratatui [runtime]
+// └── external: terminal [runtime]
 //! Interactive, animated demo of the inline swarm gallery.
 //!
 //! This runs as a real full-screen terminal app so you can *see* the inline

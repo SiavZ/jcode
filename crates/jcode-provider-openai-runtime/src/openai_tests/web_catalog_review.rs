@@ -7,9 +7,11 @@
 // ├── crates/jcode-base/src/provider/models_catalog.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── external: serde_json [test]
 // ├── external: std [test]
 // ├── external: tempfile [test]

@@ -1,3 +1,24 @@
+// Purpose: Map stored user and assistant messages to stable rewind targets and optional file previews.
+// Invariants: Validate branch anchors, preserve input image order and inspect live state without storing external bytes.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_conversation.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/attributes.rs
+// ├── crates/jcode-base/src/file_history_load.rs
+// ├── crates/jcode-base/src/file_history_windows.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/rewind.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: hex [runtime]
+// ├── external: sha2 [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/file_history_conversation.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/rewind.rs
+// └── crates/jcode-base/src/file_history/transactions.rs
 //! Transcript targets are independent of optional, bounded file snapshots.
 use super::*;
 use crate::message::ContentBlock;
@@ -326,13 +347,4 @@ fn resolve_user_checkpoint(
         Vec::new()
     };
     Ok((checkpoint, images))
-}
-
-pub(super) fn retain_before(history: &mut History, boundary: usize) {
-    history
-        .checkpoints
-        .retain(|checkpoint| checkpoint.info.message_index < boundary);
-    history
-        .conversation_boundaries
-        .retain(|_, saved| saved.message_index < boundary);
 }

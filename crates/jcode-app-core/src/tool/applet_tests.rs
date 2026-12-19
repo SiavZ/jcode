@@ -1,3 +1,21 @@
+// Purpose: Check desktop capability filtering, applet actions and validation of documented views.
+// Invariants: Isolate JCODE_HOME and route the action to the mounted instance before closing it.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/applet_tests.rs
+// ├── crates/jcode-app-core/src/tool/applet.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-base/src/applets.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #![allow(clippy::await_holding_lock)]
 use super::*;
 

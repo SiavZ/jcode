@@ -1,3 +1,20 @@
+// Purpose: Separate reminder bodies from transport tags and summarize late MCP tool announcements.
+// Invariants: Keep full reminders in provider context and hide wire markup from the displayed transcript.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/turn_system_reminder.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/conversation_state.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/turn_system_reminder.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/injections.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_01.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 use super::*;
 
 /// Body of a model-facing `<system-reminder>` block, without its tags.

@@ -1,7 +1,26 @@
+// Purpose: Exercise approval, denial, slowdown, expiration, email verification, proof claims and cancellation.
+// Invariants: Use loopback responses and isolated credential storage. Keep the deployed endpoint test explicitly ignored.
+// Outbound module/file tree:
+// crates/jcode-base/src/account_login/tests.rs
+// ├── crates/jcode-base/src/account_login.rs
+// ├── crates/jcode-base/src/account_login/local_identity.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: account-service [test]
+// ├── external: base64 [test]
+// ├── external: chrono [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use std::io::{Read, Write};
 
 const DEVICE: &str = r#"{"device_code":"fixture-device-secret","flow_id":"public-flow","verification_uri":"https://jcode.sh/account","verification_uri_complete":"https://jcode.sh/account?flow=public-flow","expires_in":600,"interval":3}"#;
+
 const APPROVED: &str = r#"{"api_key":"fixture-account-secret","account_id":"acct_fixture","email":"fixture@example.invalid","tier":"none","status":"inactive"}"#;
 
 fn client() -> reqwest::Client {
@@ -187,6 +206,7 @@ impl EnvGuard {
         )
     }
 }
+
 impl Drop for EnvGuard {
     fn drop(&mut self) {
         for (key, value) in self.0.drain(..) {
@@ -395,9 +415,9 @@ fn id_token_proof_requires_matching_unexpired_email() {
     };
     let now = chrono::Utc::now().timestamp();
     let good = jwt(serde_json::json!({"email": "A@x.com", "exp": now + 600}));
-    assert!(super::id_token_fresh_for(&good, "a@x.com"));
-    assert!(!super::id_token_fresh_for(&good, "b@x.com"));
+    assert!(local_identity::id_token_fresh_for(&good, "a@x.com"));
+    assert!(!local_identity::id_token_fresh_for(&good, "b@x.com"));
     let stale = jwt(serde_json::json!({"email": "a@x.com", "exp": now - 1}));
-    assert!(!super::id_token_fresh_for(&stale, "a@x.com"));
-    assert!(!super::id_token_fresh_for("garbage", "a@x.com"));
+    assert!(!local_identity::id_token_fresh_for(&stale, "a@x.com"));
+    assert!(!local_identity::id_token_fresh_for("garbage", "a@x.com"));
 }

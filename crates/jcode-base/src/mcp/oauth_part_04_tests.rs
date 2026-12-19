@@ -1,4 +1,15 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise login, rejection, rotation, logout, storage safety and lock contention on loopback.
+// Invariants: Preserve omitted refresh tokens, prevent resurrection after logout and reject unsafe or corrupt store files.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/oauth_part_04_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/mcp/oauth/token.rs
+// ├── crates/jcode-base/src/mcp/oauth_discovery.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_01_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── external: reqwest [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 #[tokio::test(flavor = "current_thread")]
 async fn localhost_full_login_pkce_callback_401_refresh_rotation_and_logout() {

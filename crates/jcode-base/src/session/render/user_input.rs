@@ -1,3 +1,19 @@
+// Purpose: Classify incoming and stored human input for checkpoint and response boundaries.
+// Invariants: Exclude tool results, synthetic envelopes and attachment labels while admitting genuine image-only prompts.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/render/user_input.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/render/tools.rs
+// ├── crates/jcode-todo-policy/src/messages.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/render/user_input.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session/render/response_stats.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// └── crates/jcode-tui/src/tui/app/rewind/drafts.rs
 use crate::message::{ContentBlock, Role};
 use crate::session::StoredMessage;
 

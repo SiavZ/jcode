@@ -1,3 +1,18 @@
+// Purpose: Redact copied session titles, summaries, messages and replay fields for export.
+// Invariants: Detach only changed shared content, preserve opaque payloads and leave the source session unchanged.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_redaction.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session/record.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session_redaction.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session_tests/export_redaction.rs
+// ├── crates/jcode-base/src/session_tests/export_sharing.rs
+// └── crates/jcode-base/src/session_tests/shared_compaction.rs
 use crate::message::{ContentBlock, SharedContent};
 
 // Hold only changed fields while inspecting the immutable shared payload. This
@@ -152,4 +167,51 @@ pub(super) fn is_sensitive_json_key(key: &str) -> bool {
             normalized.as_str(),
             "authorization" | "cookie" | "setcookie" | "privatekey" | "clientsecret"
         )
+}
+
+use super::{Session, StoredReplayEventKind};
+
+impl Session {
+    pub fn redacted_for_export(&self) -> Self {
+        let mut redacted = self.clone();
+        if let Some(title) = redacted.title.as_mut() {
+            *title = crate::message::redact_secrets(title);
+        }
+        if let Some(title) = redacted.custom_title.as_mut() {
+            *title = crate::message::redact_secrets(title);
+        }
+        if let Some(compaction) = redacted.compaction.as_mut() {
+            let compaction = std::sync::Arc::make_mut(compaction);
+            compaction.summary_text = crate::message::redact_secrets(&compaction.summary_text);
+        }
+        for msg in &mut redacted.messages {
+            redact_shared_content(&mut msg.content);
+        }
+        for event in &mut redacted.replay_events {
+            match &mut event.kind {
+                StoredReplayEventKind::DisplayMessage { title, content, .. } => {
+                    if let Some(title) = title.as_mut() {
+                        *title = crate::message::redact_secrets(title);
+                    }
+                    *content = crate::message::redact_secrets(content);
+                }
+                StoredReplayEventKind::SwarmStatus { members } => {
+                    for member in members {
+                        if let Some(detail) = member.detail.as_mut() {
+                            *detail = crate::message::redact_secrets(detail);
+                        }
+                    }
+                }
+                StoredReplayEventKind::SwarmPlan { items, reason, .. } => {
+                    if let Some(reason) = reason.as_mut() {
+                        *reason = crate::message::redact_secrets(reason);
+                    }
+                    for item in items {
+                        item.content = crate::message::redact_secrets(&item.content);
+                    }
+                }
+            }
+        }
+        redacted
+    }
 }

@@ -1,3 +1,24 @@
+// Purpose: Build session and server labels and publish operating system process titles.
+// Invariants: Normalize display text, prefer explicit session titles and retain the Linux process name used for shutdown.
+// Outbound module/file tree:
+// crates/jcode-base/src/process_title.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/output_style.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: proctitle [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/process_title.rs
+// ├── crates/jcode-app-core/src/mobile_push/payload.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
 const LINUX_PROCESS_TITLE_LIMIT: usize = 15;
 #[cfg(target_os = "linux")]
 const KILLALL_PROCESS_NAME: &str = "jcode";

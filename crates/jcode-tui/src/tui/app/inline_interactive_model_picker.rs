@@ -1,8 +1,58 @@
+// Purpose: Choose a fresh cache, immediate route list or background build when opening the picker.
+// Invariants: Avoid expensive synchronous catalog work on large lists and keep SSH fallback server-owned.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/cache_signature.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/picker_cache.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/route_load.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs
+// └── crates/jcode-tui/src/tui/connection.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/catalog_refresh.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview_request.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options_tests.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/local/events.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_commands.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_effort_step.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/pending_model_switch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_catalog_updates.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_route_priority.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/picker_effort_routes.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/subscription_routes.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/catalog_cache.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/catalog_failures.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/cerebras_login.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_activation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/model_routes_ui.rs
+// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/provider_labels.rs
 //! Interactive model picker setup.
 
 use super::*;
 
 impl App {
+    pub(in crate::tui::app) fn open_model_picker(&mut self) {
+        self.open_model_picker_inner(false);
+    }
+
     pub(super) fn open_model_picker_inner(&mut self, preserve_input: bool) {
         let picker_started = std::time::Instant::now();
         const RECENT_AUTH_BOOST_TTL: std::time::Duration = std::time::Duration::from_secs(5 * 60);

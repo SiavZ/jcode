@@ -1,4 +1,11 @@
-// Purpose: Test that documented configuration examples parse and round-trip.
+// Purpose: Parse the documented Kagi snippet and round-trip custom search request and response settings.
+// Invariants: Use the real documentation block and compare serialized custom settings after decoding.
+// Outbound module/file tree:
+// crates/jcode-base/src/config/documented_examples_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── docs/kagi-web-search.md
+// ├── external: serde_json [test]
+// └── external: toml [test]
 use super::*;
 
 #[cfg(test)]

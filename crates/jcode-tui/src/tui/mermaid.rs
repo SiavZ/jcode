@@ -1,3 +1,56 @@
+// Purpose: Expose Mermaid rendering and attach client logging, memory and completion hooks.
+// Invariants: Publish completed renders through the shared bus and use the client memory snapshot source.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// └── crates/jcode-tui-mermaid/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_render_stats.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/targets.rs
+// ├── crates/jcode-tui/src/tui/app/navigation_diagram_fit.rs
+// ├── crates/jcode-tui/src/tui/app/remote/debug.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/history_previews.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_clicks.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_draw.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/panel_image_preview.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/wheel_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_clear.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_margin.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_preview.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_registry.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_replacement.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/streaming_commit.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_reset_tests.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/draw.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/image_paths.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/render.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/render_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_mermaid_debug.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned_tests.rs
+// ├── crates/jcode-tui/src/video_export.rs
+// └── crates/jcode-tui/src/video_export/svg.rs
 pub use jcode_tui_mermaid::{
     DiagramBlock, DiagramCacheKey, DiagramId, DiagramInfo, DiagramOrigin, DiagramRenderProfile,
     DiagramRenderRequest, ImageStateInfo, InlineFitReadiness, MermaidCacheEntry, MermaidContent,

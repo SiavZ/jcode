@@ -1,3 +1,24 @@
+// Purpose: Classify wire activity and transport fallback, calculate deadlines and manage per-model cooldowns.
+// Invariants: Keep structured response events distinct from fallback text and bound cooldowns by reason and failure streak.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/websocket_health.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai/src/websocket_health_tests.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai/src/websocket_health.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai/websocket_health.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/transport_activity.rs
+// ├── crates/jcode-provider-openai/src/lib.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openai/src/stream_benchmarks.rs
+// └── crates/jcode-provider-openai/src/websocket_health_tests.rs
 use jcode_message_types::StreamEvent;
 
 pub const WEBSOCKET_FALLBACK_NOTICE: &str = "falling back from websockets to https transport";

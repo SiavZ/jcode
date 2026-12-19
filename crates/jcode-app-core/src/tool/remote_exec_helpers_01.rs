@@ -1,5 +1,4 @@
-// Purpose: Keep remote exec helpers in bounded source units.
-
+use super::*;
 
 /// Run a shell hook command inside the session's remote execution environment
 /// so untrusted hook scripts never execute in a shared multi-tenant runtime.
@@ -31,22 +30,115 @@ pub async fn run_hook(
     rx.await
         .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?
 }
-impl Registry {
-    /// Execute a tool in this process with no hooks, policy, telemetry or
-    /// context guard. The runtime applies all of those around the remote call.
-    async fn execute_local(
-        &self,
-        name: &str,
-        input: Value,
-        ctx: ToolContext,
-    ) -> Result<ToolOutput> {
-        let tool: Arc<dyn Tool> = self
-            .tools
-            .read()
-            .await
-            .get(name)
-            .cloned()
-            .with_context(|| format!("unknown tool `{name}`"))?;
-        tool.execute(input, ctx).await
+
+// The caller keeps the leader unreaped until output is drained, so its PID
+// cannot be recycled while this guard can still signal the group.
+#[cfg(unix)]
+struct HookGroup(Option<tokio::process::Child>);
+
+#[cfg(unix)]
+impl Drop for HookGroup {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take()
+            && let Some(id) = child.id()
+        {
+            if let Err(error) = jcode_sys::kill_group(id as i32, libc::SIGKILL)
+                && error.raw_os_error() != Some(libc::ESRCH)
+            {
+                crate::logging::warn("Could not terminate remote hook process group");
+            }
+            // Aborting the request drops its future. Keep an explicit waiter:
+            // Tokio orphan cleanup need not run while a peer hook stays live.
+            tokio::spawn(async move {
+                if child.wait().await.is_err() {
+                    crate::logging::warn("Could not reap remote hook process");
+                }
+            });
+        }
+    }
+}
+
+pub(super) async fn execute_worker_hook(
+    command: &str,
+    stdin_json: &str,
+    working_dir: Option<PathBuf>,
+    timeout_ms: u64,
+) -> RemoteHookOutcome {
+    let mut cmd = jcode_env::tokio_command("sh");
+    cmd.arg("-c")
+        .arg(command)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    if let Some(dir) = working_dir {
+        cmd.current_dir(dir);
+    }
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let Ok(child) = cmd.spawn() else {
+        return RemoteHookOutcome {
+            exit_code: -1,
+            stdout: String::new(),
+            stderr: format!("failed to spawn hook command `{command}`"),
+            timed_out: false,
+        };
+    };
+    #[cfg(unix)]
+    let mut group = HookGroup(Some(child));
+    #[cfg(not(unix))]
+    let mut child = child;
+    let timeout = std::time::Duration::from_millis(timeout_ms.max(100));
+    let complete = async {
+        use tokio::io::AsyncReadExt;
+        #[cfg(unix)]
+        let child = group.0.as_mut().context("hook child unavailable")?;
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut out = child.stdout.take().context("hook stdout unavailable")?;
+        let mut err = child.stderr.take().context("hook stderr unavailable")?;
+        let stdin = child.stdin.take();
+        let input = async move {
+            if let Some(mut stdin) = stdin {
+                stdin.write_all(stdin_json.as_bytes()).await?;
+                stdin.shutdown().await?;
+            }
+            Ok::<_, std::io::Error>(())
+        };
+        tokio::try_join!(
+            async { input.await.context("failed to write hook input") },
+            async {
+                out.read_to_end(&mut stdout)
+                    .await
+                    .context("read hook stdout")
+            },
+            async {
+                err.read_to_end(&mut stderr)
+                    .await
+                    .context("read hook stderr")
+            },
+        )?;
+        let status = child.wait().await?;
+        Ok::<_, anyhow::Error>(RemoteHookOutcome {
+            exit_code: status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+            timed_out: false,
+        })
+    };
+    match tokio::time::timeout(timeout, complete).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(err)) => RemoteHookOutcome {
+            exit_code: -1,
+            stdout: String::new(),
+            stderr: format!("hook execution failed: {err:#}"),
+            timed_out: false,
+        },
+        Err(_) => RemoteHookOutcome {
+            exit_code: 124,
+            stdout: String::new(),
+            stderr: format!("hook timed out after {}ms", timeout.as_millis()),
+            timed_out: true,
+        },
     }
 }

@@ -1,3 +1,27 @@
+// Purpose: Track initial selection, transcript, workspace and frame timing distributions for one picker lifetime.
+// Invariants: Limit each distribution to 256 samples and exclude superseded, failed or mismatched completions from success timing.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/latency.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/latency.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// └── crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
 //! Bounded live handler-to-ratatui readiness measurements. Never terminal paint.
 use serde_json::{Value, json};
 use std::{collections::VecDeque, time::Instant};
@@ -148,7 +172,7 @@ impl Latency {
             self.cache_misses += 1;
         }
     }
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         json!({
             "open": true,
             "boundary": "handler entry (initial: picker initialization) to picker ratatui frame preparation complete, NOT terminal flush or emulator paint",
@@ -168,24 +192,6 @@ impl Latency {
             "preview_cache_misses": self.cache_misses,
             "workspace_note": "Only accepted asynchronous hydration completions, cache hits are not timed"
         })
-    }
-}
-impl super::SessionPicker {
-    pub fn debug_resume_latency(&self) -> Value {
-        self.resume_latency.json()
-    }
-    pub(super) fn latency_selection_id(&self) -> Option<String> {
-        self.selected_session().map(|s| s.id.clone())
-    }
-    pub(super) fn latency_input_complete(&mut self, before: Option<String>, at: Instant) {
-        let after = self.latency_selection_id();
-        if before != after {
-            if let Some(id) = after {
-                self.resume_latency.begin(id, at);
-            } else {
-                self.resume_latency.abandon();
-            }
-        }
     }
 }
 #[cfg(test)]

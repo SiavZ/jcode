@@ -1,3 +1,19 @@
+// Purpose: Exercise cancellation, session resume, instance changes, probes, forks and one-shot usage.
+// Invariants: Keep cancelled prompts unsent and never resume an old instance after switching.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/probe.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/prompt.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 

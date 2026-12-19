@@ -1,3 +1,15 @@
+// Purpose: Compare streaming hashes to a buffered reference across message shapes, mutations and serializer failures.
+// Invariants: Use cold copies for comparisons and keep CPU and allocation measurement outside normal regression assertions.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/message_hash_tests.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/shared_content.rs
+// ├── external: libc [test]
+// ├── external: serde [test]
+// └── external: serde_json [test]
 use super::*;
 #[cfg(target_os = "linux")]
 use std::hint::black_box;

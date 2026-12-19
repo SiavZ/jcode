@@ -1,3 +1,20 @@
+// Purpose: Track committed diagrams and present an ephemeral preview during streaming.
+// Invariants: Exclude previews from snapshots and avoid duplicate entries when the final diagram arrives.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/mermaid_active.rs
+// └── crates/jcode-tui-mermaid/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui-mermaid/src/mermaid_active.rs
+// ├── crates/jcode-tui-mermaid/src/debug.rs
+// ├── crates/jcode-tui-mermaid/src/deferred.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_debug.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_tests/layout.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_clear.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// └── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
 use super::ACTIVE_DIAGRAMS_MAX;
 use crate::DiagramInfo;
 use std::sync::{LazyLock, Mutex};

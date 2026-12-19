@@ -1,3 +1,10 @@
+// Purpose: Check home aliases, parent traversal, protected files, globs and scratch paths.
+// Invariants: Exercise known and unknown variable expansions with both present and missing home context.
+// Outbound module/file tree:
+// crates/jcode-command-risk/src/paths_tests.rs
+// ├── crates/jcode-command-risk/src/model.rs
+// ├── crates/jcode-command-risk/src/paths.rs
+// └── external: std [test]
 //! Path-layer tests.
 //!
 //! The catastrophic tier is the only protection that cannot be argued around,

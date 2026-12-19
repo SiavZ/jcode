@@ -1,3 +1,13 @@
+// Purpose: Compare image preflight behavior, allocations and thread CPU time against the baseline.
+// Invariants: Use an isolated counting allocator, require an optimized build and construct fixtures before sampling.
+// Outbound module/file tree:
+// crates/jcode-base/tests/image_preflight_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-base/src/image_normalize.rs
+// ├── crates/jcode-base/src/provider/image_clamp.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: base64 [test]
+// └── external: image [test]
 //! Isolated allocator: never install this in the shared base unit-test binary.
 //! Run optimized on Linux: justrust test -p jcode-base --no-default-features
 //! --release --test image_preflight_probe isolated_probe -- --ignored --nocapture

@@ -1,4 +1,22 @@
-// Purpose: Deserialize the lightweight session snapshot a remote client loads at startup.
+// Purpose: Deserialize the remote startup projection including message history and routing metadata.
+// Invariants: Keep legacy field defaults and ordered message decoding while omitting heavy auxiliary vectors.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/remote_startup_snapshot.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session/parallel_messages.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/remote_startup_snapshot.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session_tests/cases/snapshots.rs
+// └── crates/jcode-base/src/session_tests/shared_compaction.rs
 use super::*;
 
 #[derive(Debug, Deserialize)]

@@ -1,3 +1,27 @@
+// Purpose: Coalesce Claude requests and store failures on cancellation or timeout.
+// Invariants: Recheck shared state after locking and limit diagnostic details to opaque scopes and bounded hints.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/flight.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/disk_cache.rs
+// ├── crates/jcode-base/src/usage/disk_cache/locks.rs
+// ├── crates/jcode-base/src/usage/flight_tests.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── external: anyhow [runtime]
+// ├── external: hex [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/flight.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/usage/disk_cache/tests.rs
+// ├── crates/jcode-base/src/usage/disk_cache/tests/deadlines.rs
+// └── crates/jcode-base/src/usage/flight_tests.rs
 //! One Anthropic probe per account, shared by all callers and processes.
 
 use super::*;
@@ -123,5 +147,29 @@ impl Drop for RequestLog {
             self.started.elapsed().as_millis(),
             std::process::id()
         ));
+    }
+}
+
+/// A failed request keeps any last-known limits, but marks them as stale and
+/// shares the error timestamp for cross-process endpoint backoff.
+pub(super) fn cache_anthropic_usage_failure(
+    cache_key: String,
+    message: String,
+) -> Result<UsageData> {
+    cache_anthropic_usage_failure_with_hint(cache_key, message, None)
+}
+
+pub(super) fn cache_anthropic_usage_failure_with_hint(
+    cache_key: String,
+    message: String,
+    retry_after: Option<&str>,
+) -> Result<UsageData> {
+    let data = disk_cache::store_error_with_hint(&cache_key, &message, retry_after);
+    let has_good = data.last_success_at.is_some();
+    store_anthropic_usage(cache_key, data.clone());
+    if has_good {
+        Ok(data)
+    } else {
+        Err(anyhow::anyhow!(message))
     }
 }

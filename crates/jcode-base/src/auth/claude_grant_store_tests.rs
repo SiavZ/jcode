@@ -1,3 +1,29 @@
+// Purpose: Exercise legacy grant migration, interrupted publication and post-write usage indexing.
+// Invariants: Only an approved exact grant can migrate, and a failed write cannot publish a new binding or usage identity.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: uuid [test]
 //! Purpose: Regress saved Claude source authority and refresh continuity.
 use super::*;
 

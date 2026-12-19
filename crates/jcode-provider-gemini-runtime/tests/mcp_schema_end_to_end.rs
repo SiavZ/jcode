@@ -1,3 +1,22 @@
+// Purpose: Replay captured browser tools and unusual dispatch names through provider serializers and schema conformance checks.
+// Invariants: Preserve named properties and descriptions, keep aliases unique and classify the contextualized Gemini rejection.
+// Outbound module/file tree:
+// crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/tool.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// ├── crates/jcode-provider-antigravity/src/lib.rs
+// ├── crates/jcode-provider-gemini/src/lib.rs
+// ├── crates/jcode-provider-openai/src/request.rs
+// ├── crates/jcode-schema-dialect/src/conformance.rs
+// ├── crates/jcode-schema-dialect/src/dialect.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/registry.rs
+// ├── crates/jcode-schema-dialect/src/rejection.rs
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! End-to-end: a hostile MCP tool schema must reach every provider's wire
 //! format in a form that provider accepts.
 //!

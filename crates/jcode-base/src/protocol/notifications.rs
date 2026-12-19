@@ -1,3 +1,8 @@
+// Purpose: Retain the legacy notification and feature toggle definitions left beside the protocol facade.
+// Invariants: Keep this file outside the active module tree. The base facade exports the shared protocol crate.
+// Outbound module/file tree:
+// crates/jcode-base/src/protocol/notifications.rs
+// └── external: serde [runtime]
 use serde::{Deserialize, Serialize};
 
 /// Type of notification from another agent

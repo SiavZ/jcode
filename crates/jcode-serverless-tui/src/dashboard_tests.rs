@@ -1,4 +1,18 @@
-// Purpose: Preserve the dashboard tests implementation in bounded source parts.
+// Purpose: Exercise tenant labels, status colors, keyboard focus, accounting and layout at multiple widths.
+// Invariants: Keep missing usage distinct from zero and never display opaque tenant IDs in place of email.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/dashboard_tests.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/panel.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/session_columns.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: crossterm [test]
+// └── external: serde_json [test]
 use super::*;
 use crate::session_columns::closed_status_color;
 

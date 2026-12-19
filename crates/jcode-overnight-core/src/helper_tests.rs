@@ -1,5 +1,17 @@
+// Purpose: Exercise status buckets, preflight details, progress, Markdown and HTML with local manifest fixtures.
+// Invariants: Use supplied timestamps and paths without launching a coordinator or reading run artifacts.
+// Outbound module/file tree:
+// crates/jcode-overnight-core/src/helper_tests.rs
+// ├── crates/jcode-overnight-core/src/lib.rs
+// ├── crates/jcode-overnight-core/src/model.rs
+// ├── crates/jcode-overnight-core/src/review.rs
+// ├── crates/jcode-overnight-core/src/summary.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use chrono::Utc;
+use std::path::PathBuf;
 
 fn task_card(id: &str, title: &str, status: &str) -> OvernightTaskCard {
     OvernightTaskCard {

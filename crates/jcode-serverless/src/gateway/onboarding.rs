@@ -1,4 +1,23 @@
-// Purpose: Preserve the onboarding implementation in bounded source parts.
+// Purpose: Record bounded onboarding events and reconstruct early activity from tenant files.
+// Invariants: Classify sessions at first submission, leave ambiguous history unknown and keep diagnostic failures nonfatal.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/onboarding.rs
+// ├── crates/jcode-serverless/src/gateway/metrics/host.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding_part_01.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/onboarding.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/exchange.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding_part_01.rs
+// └── crates/jcode-serverless/src/gateway/turns.rs
 //! Per-tenant onboarding ledger: what happened between a user's first login and
 //! their first completed turn.
 //!
@@ -444,6 +463,7 @@ pub(super) struct OnboardingCache {
 
 impl OnboardingCache {}
 
-include!("onboarding_helpers_01.rs");
+#[path = "onboarding_helpers_01.rs"]
+mod sampling;
 
 include!("onboarding_part_01.rs");

@@ -1,3 +1,20 @@
+// Purpose: Check weak registry lifetime, accepted input shapes and attachment ordering.
+// Invariants: Drop external owners explicitly and preserve per-call opt-in values and image order through failures.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/batch_tests.rs
+// ├── crates/jcode-app-core/src/tool/batch.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use serde_json::json;
 use std::sync::Arc;

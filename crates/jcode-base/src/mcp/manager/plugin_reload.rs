@@ -1,3 +1,15 @@
+// Purpose: Refresh enabled plugin servers without rebuilding unrelated session connections.
+// Invariants: Keep explicit name collisions, disconnect changed sources before replacement and track approval changes as configuration changes.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/manager/plugin_reload.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Targeted plugin-source reconciliation. Ordinary and dynamic MCP entries stay
 //! untouched, including their live connections and cached tool proxies.
 

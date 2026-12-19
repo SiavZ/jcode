@@ -254,6 +254,8 @@ fn apply(receipt: &Receipt, connection: &str, agent: &mut Agent) -> Result<serde
 
 #[path = "account_startup_cli_tests.rs"]
 mod cli;
+#[path = "account_startup/pin_tests.rs"]
+mod pin_tests;
 #[path = "account_startup_replay_tests.rs"]
 mod replay;
 #[path = "account_startup_socket_tests.rs"]

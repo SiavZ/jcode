@@ -1,3 +1,11 @@
+// Purpose: Exercise block structure, inline styles, nested lists, math containers and measured line breaks.
+// Invariants: Check both semantic roles and visible text and preserve alignment on wrapped lines.
+// Outbound module/file tree:
+// crates/jcode-render-core/src/tests.rs
+// ├── crates/jcode-render-core/src/lib.rs
+// ├── crates/jcode-render-core/src/markdown.rs
+// ├── crates/jcode-render-core/src/model.rs
+// └── crates/jcode-render-core/src/wrap.rs
 use crate::{
     Alignment, BlockKind, ColumnWidth, FillRole, StyleRole, StyledLine, StyledSpan, WidthMeasure,
     parse_markdown, wrap_line,

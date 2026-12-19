@@ -1,4 +1,46 @@
-//! Purpose: Load persistent saved-account proofs for credential exchange and startup selectors.
+// Purpose: Capture, normalize and load account pins and export the selected cloud record.
+// Invariants: Require a resolved label for a pinned load and hold the home store lock across export resolution and serialization.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/transfer.rs
+// ├── crates/jcode-base/src/auth/transfer/cloud.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pool_rename_tests.rs
+// ├── crates/jcode-base/src/auth/account_selector_tests.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_external_selection_tests.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_intermediate_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction/exchange.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests/aliases.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants_tests.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests/admission.rs
+// ├── crates/jcode-base/src/auth/claude_source_store_tests.rs
+// ├── crates/jcode-base/src/auth/codex_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_records.rs
+// ├── crates/jcode-base/src/auth/oauth_source_refresh.rs
+// └── crates/jcode-base/src/provider/startup_account_pins.rs
+//! Load persistent saved-account proofs for credential exchange and startup selectors.
 use super::{AccountPin, AccountScope, claude, codex};
 use anyhow::{Context, Result};
 

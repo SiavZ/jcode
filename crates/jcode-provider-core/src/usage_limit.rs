@@ -1,3 +1,14 @@
+// Purpose: Encode and detect account exhaustion and distinguish distant resets from short retry windows.
+// Invariants: A closed marker is required for detection and an absent or malformed reset time remains unknown.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/usage_limit.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/usage_limit.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_rate_limit_format.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
+// └── crates/jcode-provider-openai/src/stream/metadata.rs
 //! Stable marker for "this account is out of subscription usage".
 //!
 //! Runtimes report usage-limit 429s inside the response stream, as free text.

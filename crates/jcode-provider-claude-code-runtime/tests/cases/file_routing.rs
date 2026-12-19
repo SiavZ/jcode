@@ -1,3 +1,17 @@
+// Purpose: Verify native editor replacement, readiness transitions and image-bearing tool results.
+// Invariants: Change launch shape only when required and preserve labels and error flags in MCP replies.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

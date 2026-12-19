@@ -1,3 +1,13 @@
+// Purpose: Compute exact two-by-two RGB averages for eligible thumbnail retries.
+// Invariants: Preserve color space and use the reference resizer for odd, empty, oversized or padded buffers.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/thumbnail_half.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail_half_tests.rs
+// └── external: image [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync/thumbnail_half.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// └── crates/jcode-base/src/mobile_sync/thumbnail_half_tests.rs
 //! Exact 2-by-2 RGB box averages for the thumbnail size-limit retry.
 use image::{GenericImageView, RgbImage};
 

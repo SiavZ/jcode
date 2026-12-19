@@ -1,3 +1,18 @@
+// Purpose: Persist queued soft interrupts with their sources, images, urgency and client IDs across reloads.
+// Invariants: Treat absence as empty, propagate other read failures and retain backup recovery for malformed JSON.
+// Outbound module/file tree:
+// crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-app-core/src/agent_tests/memory_history.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── crates/jcode-base/src/soft_interrupt_store_tests.rs
 use anyhow::Result;
 use jcode_agent_runtime::{SoftInterruptMessage, SoftInterruptSource};
 use serde::{Deserialize, Serialize};

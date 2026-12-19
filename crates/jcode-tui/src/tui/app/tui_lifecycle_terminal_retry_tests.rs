@@ -1,3 +1,16 @@
+// Purpose: Exercise terminal retry recovery with captioned images and pending drafts.
+// Invariants: Retain the original caption when the composer is empty and avoid duplicating attachments.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_terminal_retry_tests.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// └── external: tokio [test]
 use super::*;
 
 #[test]

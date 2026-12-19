@@ -6,7 +6,24 @@
 // Inbound consuming file tree:
 // crates/jcode-side-panel-types/src/lib.rs
 // ├── crates/jcode-base/src/artifacts/migration.rs
-// └── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-base/src/side_panel/document.rs
+// ├── crates/jcode-base/src/side_panel_tests.rs
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/session_frames.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-protocol/src/protocol_tests/history_events.rs
+// ├── crates/jcode-protocol/src/wire/events/session_events.rs
+// ├── crates/jcode-tui/src/tui/app/catchup.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_panels.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_panels_apply.rs
+// ├── crates/jcode-tui/src/tui/app/tests/attachment_redirect.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_yield.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── crates/jcode-tui/src/tui/session_picker/session_view.rs
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 

@@ -1,3 +1,12 @@
+// Purpose: Check read-only presence probing against duplicate, stale and stalled daemon snapshots.
+// Invariants: Discard uncorrelated replies and directories without a connected session.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/session_presence_tests.rs
+// ├── crates/jcode-harness-api-server/src/framing.rs
+// ├── crates/jcode-harness-api-server/src/probes.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Transport-level regression tests for globally connected user metadata.
 use super::*;
 use serde_json::json;
@@ -81,6 +90,18 @@ async fn presence_probe_is_read_only_correlated_and_deduplicated() {
             .session_ids
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn malformed_directories_preserve_connected_session_ids() {
+    let presence = snapshot(json!({
+        "type": "pong", "id": 0,
+        "user_connected_session_ids": ["active"],
+        "user_connected_session_dirs": {"active": 42}
+    }))
+    .await;
+    assert!(presence.session_ids.contains("active"));
+    assert!(presence.session_dirs.is_empty());
 }
 
 #[tokio::test]

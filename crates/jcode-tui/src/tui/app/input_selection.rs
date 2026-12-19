@@ -1,3 +1,43 @@
+// Purpose: Track typed selections, repeated clicks and keyboard range editing.
+// Invariants: Reject stale anchors after draft changes and keep endpoints on character boundaries.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui-core/src/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/hooks.rs
+// ├── crates/jcode-tui/src/tui/app/input/word_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection/state.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection/tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/core.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection/tests.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_text_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/assistant_checkpoints.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/checkpoint_composer.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
+// └── crates/jcode-tui/src/tui/app/tui_state.rs
 //! Editable text selection in the prompt composer (input box).
 //!
 //! The selection is stored as a byte-offset anchor into `App::input`; the
@@ -8,41 +48,6 @@
 
 use super::App;
 use crossterm::event::{KeyCode, KeyModifiers};
-use std::time::{Duration, Instant};
-
-/// Two presses closer together than this (and on the same or an adjacent cell)
-/// count as a multi-click. Crossterm reports no click count, so we derive it.
-pub(crate) const MULTI_CLICK_WINDOW: Duration = Duration::from_millis(400);
-
-/// Derives single/double/triple clicks from raw mouse-down events.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct ClickCounter {
-    last: Option<(Instant, u16, u16, u8)>,
-}
-
-impl ClickCounter {
-    /// Record a left press at `(column, row)` and return its click count
-    /// (1 = single, 2 = double, 3 = triple). A fourth rapid click starts over.
-    pub(crate) fn register(&mut self, now: Instant, column: u16, row: u16) -> u8 {
-        let count = match self.last {
-            Some((at, last_col, last_row, count))
-                if count < 3
-                    && now.saturating_duration_since(at) <= MULTI_CLICK_WINDOW
-                    && last_col.abs_diff(column) <= 1
-                    && last_row.abs_diff(row) <= 1 =>
-            {
-                count + 1
-            }
-            _ => 1,
-        };
-        self.last = Some((now, column, row, count));
-        count
-    }
-
-    pub(crate) fn reset(&mut self) {
-        self.last = None;
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CharClass {
@@ -109,17 +114,8 @@ pub(crate) fn line_range_at(text: &str, byte: usize) -> (usize, usize) {
     (start, end)
 }
 
-/// Anchor end of the composer selection, bound to the exact draft it was made
-/// on. Many paths replace `App::input` wholesale (history recall, transcripts,
-/// reload/prompt restore, submit, queued-message edit, slash commands); rather
-/// than trusting each of them to drop the anchor, the selection validates
-/// itself: once the draft text differs from the one the anchor was taken on,
-/// the selection is gone and can never delete unrelated text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct InputSelectionAnchor {
-    byte: usize,
-    draft: u64,
-}
+mod state;
+pub(crate) use state::{ClickCounter, InputSelectionAnchor};
 
 fn draft_fingerprint(text: &str) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -190,7 +186,7 @@ impl App {
         let removed = self.remove_input_range(start, end);
         self.input_selection_anchor = None;
         self.reset_tab_completion();
-        self.sync_model_picker_preview_from_input();
+        crate::tui::app::input::ComposerHooks::sync_model_picker_preview_from_input(self);
         Some(removed)
     }
 
@@ -378,103 +374,4 @@ pub(super) fn handle_input_selection_key(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn at(ms: u64) -> Instant {
-        // A fixed base keeps the arithmetic obvious.
-        static BASE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-        *BASE.get_or_init(Instant::now) + Duration::from_millis(ms)
-    }
-
-    #[test]
-    fn click_counter_counts_single_double_triple() {
-        let mut clicks = ClickCounter::default();
-        assert_eq!(clicks.register(at(0), 10, 5), 1);
-        assert_eq!(clicks.register(at(150), 10, 5), 2);
-        assert_eq!(clicks.register(at(300), 10, 5), 3);
-        // A fourth rapid click starts a new sequence.
-        assert_eq!(clicks.register(at(450), 10, 5), 1);
-    }
-
-    #[test]
-    fn click_counter_tolerates_one_cell_of_jitter() {
-        let mut clicks = ClickCounter::default();
-        assert_eq!(clicks.register(at(0), 10, 5), 1);
-        assert_eq!(clicks.register(at(100), 11, 5), 2);
-        assert_eq!(clicks.register(at(200), 10, 6), 3);
-    }
-
-    #[test]
-    fn click_counter_resets_after_timeout() {
-        let mut clicks = ClickCounter::default();
-        assert_eq!(clicks.register(at(0), 10, 5), 1);
-        assert_eq!(clicks.register(at(401), 10, 5), 1);
-        assert_eq!(clicks.register(at(500), 10, 5), 2);
-    }
-
-    #[test]
-    fn click_counter_resets_when_pointer_moves_away() {
-        let mut clicks = ClickCounter::default();
-        assert_eq!(clicks.register(at(0), 10, 5), 1);
-        assert_eq!(clicks.register(at(100), 13, 5), 1);
-        assert_eq!(clicks.register(at(200), 13, 5), 2);
-        assert_eq!(clicks.register(at(300), 13, 8), 1);
-    }
-
-    #[test]
-    fn word_range_selects_word_under_byte() {
-        let text = "hello big world";
-        assert_eq!(word_range_at(text, 6), Some((6, 9)));
-        assert_eq!(word_range_at(text, 8), Some((6, 9)));
-        assert_eq!(word_range_at(text, 0), Some((0, 5)));
-        // End of text resolves to the last character's word.
-        assert_eq!(word_range_at(text, text.len()), Some((10, 15)));
-        assert_eq!(word_range_at("snake_case_1 x", 3), Some((0, 12)));
-    }
-
-    #[test]
-    fn word_range_on_whitespace_selects_the_whitespace_run() {
-        assert_eq!(word_range_at("a   b", 2), Some((1, 4)));
-        assert_eq!(word_range_at("", 0), None);
-        // A click past the end of a line (caret on its newline) picks the
-        // word before it, like native editors; a newline is never selected.
-        assert_eq!(word_range_at("ab\ncd", 2), Some((0, 2)));
-        assert_eq!(word_range_at("a\n\nb", 2), None);
-    }
-
-    #[test]
-    fn word_range_groups_punctuation_runs() {
-        assert_eq!(word_range_at("foo::bar", 3), Some((3, 5)));
-    }
-
-    #[test]
-    fn word_range_respects_unicode_and_emoji_char_boundaries() {
-        let text = "café naïve 🙂🙂 end";
-        let cafe_end = "café".len();
-        assert_eq!(word_range_at(text, 1), Some((0, cafe_end)));
-        let naive_start = "café ".len();
-        let naive_end = "café naïve".len();
-        // Byte inside the multi-byte 'ï' snaps to its char.
-        assert_eq!(
-            word_range_at(text, naive_start + 3),
-            Some((naive_start, naive_end))
-        );
-        let emoji_start = "café naïve ".len();
-        let emoji_end = emoji_start + "🙂🙂".len();
-        let (s, e) = word_range_at(text, emoji_start + 1).expect("emoji run");
-        assert_eq!((s, e), (emoji_start, emoji_end));
-        assert!(text.is_char_boundary(s) && text.is_char_boundary(e));
-    }
-
-    #[test]
-    fn line_range_selects_logical_line_without_newline() {
-        let text = "first line\nsecond line\nthird";
-        assert_eq!(line_range_at(text, 3), (0, 10));
-        assert_eq!(line_range_at(text, 11), (11, 22));
-        assert_eq!(line_range_at(text, 13), (11, 22));
-        assert_eq!(line_range_at(text, text.len()), (23, 28));
-        // Single-line input: the whole input.
-        assert_eq!(line_range_at("héllo 🙂", 2), (0, "héllo 🙂".len()));
-    }
-}
+mod tests;

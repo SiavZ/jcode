@@ -1,5 +1,12 @@
+// Purpose: Measure retained layouts and process memory after many distinct diagram renders.
+// Invariants: Check that entry counts stay bounded and report estimated cache bytes separately from resident memory.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/tests/layout_cache_memory_probe.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_debug.rs
+// └── crates/jcode-tui-mermaid/src/render_pipeline.rs
 //! Memory-bound probe for the Layout-tier cache (see
-//! `mermaid_cache_render.rs`: `LayoutCache`, `LAYOUT_CACHE_MAX`,
+//! `layout_cache.rs`: `LayoutCache`, `LAYOUT_CACHE_MAX`,
 //! `approx_layout_bytes`, `layout_cache_usage`).
 //!
 //! Renders 50 distinct diagrams through the sized-render path and checks that

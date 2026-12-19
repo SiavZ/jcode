@@ -1,4 +1,20 @@
+// Purpose: Reproduce a short viewport whose resident overview grows when both repositories finish loading.
+// Invariants: Preserve the VM card while restoring the expanded overview and verify stable and local-only follow-up frames.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_cloud_reflow_tests.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/cloud_status.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/info_widget_state.rs
+// ├── external: ratatui [test]
+// └── external: std [test]
 use super::*;
+use ratatui::layout::Rect;
 
 #[test]
 fn cloud_overview_reflows_when_git_loading_finishes_in_short_viewport() {

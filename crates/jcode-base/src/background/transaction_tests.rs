@@ -1,4 +1,22 @@
-//! Purpose: Verify cancelled background status callers retain serialization, delivery preferences, and completion notifications.
+// Purpose: Drop callers while delivery updates or status reconciliations are queued.
+// Invariants: The owned job must keep serialization and deliver the settled result despite caller cancellation.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/transaction_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/cancellation.rs
+// ├── crates/jcode-base/src/background/delivery.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/registration.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use tempfile::tempdir;
 

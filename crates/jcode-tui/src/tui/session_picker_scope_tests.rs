@@ -1,3 +1,23 @@
+// Purpose: Test directory and worktree matching, automatic scope defaults and pinned transcript presentation.
+// Invariants: Keep sibling worktrees together and preserve prompt numbering when hiding pinned todo tool cards.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_scope_tests.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/render.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 //! Focused project scope regression tests.
 use super::*;
 

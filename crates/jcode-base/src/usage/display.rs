@@ -1,75 +1,33 @@
-use super::{
-    OpenAIUsageData, PROVIDER_USAGE_CACHE_TTL, ProviderUsage, RATE_LIMIT_BACKOFF, UsageData,
-};
+// Purpose: Parse reset times, check provider report freshness and format usage indicators.
+// Invariants: Expire rolled-over reports and round positive sub-minute waits up.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/display.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/display.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/model/openai.rs
+// ├── crates/jcode-base/src/usage/openai_helpers.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage/reports.rs
+// ├── crates/jcode-base/src/usage/subscription_reports.rs
+// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_usage_cards.rs
+// ├── crates/jcode-tui/src/tui/app/window_account/failover.rs
+// └── crates/jcode-tui/src/tui/info_widget_usage.rs
+use super::{PROVIDER_USAGE_CACHE_TTL, ProviderUsage, RATE_LIMIT_BACKOFF};
 use std::time::Instant;
 
 pub(super) fn reset_timestamp_passed(timestamp: Option<&str>) -> bool {
     usage_reset_passed([timestamp])
-}
-
-impl UsageData {
-    /// Returns a display-safe snapshot that avoids showing pre-reset usage after a window rolled over.
-    pub fn display_snapshot(&self) -> Self {
-        let mut snapshot = self.clone();
-
-        if reset_timestamp_passed(self.five_hour_resets_at.as_deref()) {
-            snapshot.five_hour = 0.0;
-            snapshot.five_hour_resets_at = None;
-        }
-
-        if reset_timestamp_passed(self.seven_day_resets_at.as_deref()) {
-            snapshot.seven_day = 0.0;
-            snapshot.seven_day_opus = None;
-            snapshot.seven_day_resets_at = None;
-        }
-
-        snapshot
-    }
-}
-
-impl OpenAIUsageData {
-    /// Returns a display-safe snapshot that avoids showing pre-reset exhaustion after a window rolled over.
-    pub fn display_snapshot(&self) -> Self {
-        let mut snapshot = self.clone();
-        let mut cleared_any_window = false;
-        snapshot
-            .additional_windows
-            .retain(|window| !reset_timestamp_passed(window.resets_at.as_deref()));
-
-        if let Some(window) = snapshot.five_hour.as_mut()
-            && reset_timestamp_passed(window.resets_at.as_deref())
-        {
-            window.usage_ratio = 0.0;
-            window.resets_at = None;
-            cleared_any_window = true;
-        }
-
-        if let Some(window) = snapshot.seven_day.as_mut()
-            && reset_timestamp_passed(window.resets_at.as_deref())
-        {
-            window.usage_ratio = 0.0;
-            window.resets_at = None;
-            cleared_any_window = true;
-        }
-
-        if let Some(window) = snapshot.spark.as_mut()
-            && reset_timestamp_passed(window.resets_at.as_deref())
-        {
-            window.usage_ratio = 0.0;
-            window.resets_at = None;
-            cleared_any_window = true;
-        }
-
-        if cleared_any_window {
-            snapshot.hard_limit_reached = false;
-            // The old server `allowed` flag is no longer authoritative after
-            // rollover. Wait for the existing usage refresh before suggesting
-            // an irreversible banked reset.
-            snapshot.openai_reset_credits = None;
-        }
-
-        snapshot
-    }
 }
 
 pub(super) fn provider_usage_cache_is_fresh(

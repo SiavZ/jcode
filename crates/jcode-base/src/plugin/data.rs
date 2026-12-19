@@ -1,3 +1,24 @@
+// Purpose: Derive stable qualified data paths and claim owned directories only when execution needs them.
+// Invariants: Keep version changes independent of stored data and reject symlinks, unowned content and conflicting identity markers.
+// Outbound module/file tree:
+// crates/jcode-base/src/plugin/data.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin/activation.rs
+// ├── crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: hex [runtime]
+// ├── external: libc [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/plugin/data.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/plugin_source.rs
+// ├── crates/jcode-base/src/mcp/plugin_source_tests.rs
+// └── crates/jcode-base/src/plugin.rs
 //! Persistent runtime data, separate from versioned plugin code.
 //!
 //! The Jcode home is a deliberate host mapping, not a claim about Claude's

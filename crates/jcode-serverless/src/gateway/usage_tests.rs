@@ -1,4 +1,13 @@
-// Purpose: Verify usage tests behavior for Jcode.
+// Purpose: Exercise wall-time reservation, refund, exhaustion and verified allowance updates.
+// Invariants: Check interprocess exclusion, tenant separation and local bypass using isolated stores.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/usage_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless/src/gateway/usage.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 fn store(root: &std::path::Path) -> Store {

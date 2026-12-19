@@ -1,4 +1,40 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Set up isolated registry fixtures and verify canonical names, required intent and batch alias handling.
+// Invariants: Use the mock provider and restore the test home, keeping names sorted and recursive batch aliases rejected.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-app-core/src/tool/load_tools.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/name_policy.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
+// ├── crates/jcode-app-core/src/tool/tests.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+// ├── crates/jcode-app-core/src/tool/tests/sdk.rs
+// ├── crates/jcode-app-core/src/tool/tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_02.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_03.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_04.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_05.rs
+// └── crates/jcode-app-core/src/tool/touched_path_tests.rs
 use super::*;
 
 use crate::message::{Message, ToolDefinition};

@@ -1,3 +1,23 @@
+// Purpose: Test latest external transcript choice and suggested review versus new-session actions.
+// Invariants: Default to review, accept keyboard activation and stack actions on narrow terminals.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_tests/onboarding.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// ├── external: chrono [test]
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker_tests/onboarding.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests.rs
 use super::*;
 
 #[test]

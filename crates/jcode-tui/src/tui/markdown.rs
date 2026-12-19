@@ -1,3 +1,28 @@
+// Purpose: Re-export the shared Markdown renderer and install Jcode configuration, memory and logging hooks.
+// Invariants: Preserve diagram mode conversions and distinguish unavailable LaTeX tooling from render errors.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// └── crates/jcode-tui-markdown/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/tests/latex_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/markdown_clicks.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_events.rs
+// ├── crates/jcode-tui/src/tui/app/window_fields.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/image_paths.rs
+// └── crates/jcode-tui/src/tui/ui_pinned/render.rs
 pub use jcode_tui_markdown::{
     CopyTargetKind, IncrementalMarkdownRenderer, MERMAID_PENDING_PLACEHOLDER_TEXT,
     MarkdownDebugStats, MarkdownMemoryProfile, RawCopyTarget, center_code_blocks,

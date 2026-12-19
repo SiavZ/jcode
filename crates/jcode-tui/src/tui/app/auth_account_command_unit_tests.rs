@@ -1,3 +1,13 @@
+// Purpose: Check command boundaries, named login, SSH arguments and recovery advice.
+// Invariants: Preserve labels with spaces and distinguish clearing a setting from a missing argument.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_command_unit_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/parser.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/ssh.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands_tests.rs
+// └── crates/jcode-tui/src/tui/app/auth_types.rs
 //! Purpose: check account command parsing and authentication recovery guidance.
 use super::*;
 

@@ -1,3 +1,9 @@
+// Purpose: Compare half-size RGB output, channel sums and JPEG bytes with the reference resizer.
+// Invariants: Cover every four-channel sum, fallback geometry, extra storage and color metadata.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/thumbnail_half_tests.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail_half.rs
+// └── external: image [test]
 use super::half;
 use image::{Rgb, RgbImage};
 use std::{hint::black_box, time::Instant};

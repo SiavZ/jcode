@@ -1,3 +1,17 @@
+// Purpose: Serialize message metadata with empty content and count JSON bytes through a writer.
+// Invariants: Match Message field order and optional omissions exactly and propagate serialization errors.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/message_metadata.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/message_metadata_tests.rs
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-message-types/src/message_metadata.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// └── crates/jcode-message-types/src/message_metadata_tests.rs
 use crate::{ContentBlock, Message, Role};
 
 /// Keep the field order and omission rules identical to `Message`, including

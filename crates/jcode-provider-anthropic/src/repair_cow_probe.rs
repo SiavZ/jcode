@@ -1,3 +1,12 @@
+// Purpose: Alternate old and new hoisting and deduplication repairs over varied history shapes.
+// Invariants: Run only as an ignored optimized Linux test and charge allocations to the measuring thread.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/repair_cow_probe.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/native_display_probe.rs
+// ├── crates/jcode-provider-anthropic/src/repair_cow_tests.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Alternating optimized calling-thread CPU and allocation counts for COW repairs.
 use super::*;
 use crate::native_display_probe::{measure_allocations, thread_cpu_ns};

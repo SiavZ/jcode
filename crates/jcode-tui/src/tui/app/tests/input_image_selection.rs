@@ -25,7 +25,11 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
-// └── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance/image_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_01.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/draft_undo.rs
 // Real clipboard images must track their visible selection through edits and undo.
 include!("input_image_provenance.rs");
 fn paste_selection_test_png(app: &mut App, value: u8) -> String {

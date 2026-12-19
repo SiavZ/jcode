@@ -1,4 +1,21 @@
-//! Purpose: Discover and validate trusted-origin agent definition snapshots for worker spawning.
+// Purpose: Read nested agent Markdown, classify its origin and summarize project policy for trust review.
+// Invariants: Resolve the nearest named definition first. Skip documentation, warn once about malformed definitions and retain user origins.
+// Outbound module/file tree:
+// crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/agent_def/tool_names.rs
+// ├── crates/jcode-base/src/agent_def_tests.rs
+// ├── crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: serde_yaml [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/agent_def_tests.rs
+// └── crates/jcode-base/src/lib.rs
 //! Agent definition files.
 //!
 //! A definition is a Markdown file with YAML frontmatter, compatible with

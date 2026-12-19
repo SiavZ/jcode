@@ -1,3 +1,9 @@
+// Purpose: Preserve command objects, registry text and targeted dispatch excerpts for the audit.
+// Invariants: Keep byte offsets and parse errors with the evidence for the pinned artifact.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/preserve.cjs
+// ├── external: local Claude Code artifact [runtime]
+// └── external: node:fs [runtime]
 const fs=require('node:fs');
 const root=__dirname,a=JSON.parse(fs.readFileSync(process.argv[2])),m=JSON.parse(fs.readFileSync(process.argv[3]));
 fs.writeFileSync(root+'/command-objects.json',JSON.stringify({binarySha256:a.binarySha256,chunkCount:a.chunkCount,sourceBytes:a.sourceBytes,parseErrors:a.errors,rows:a.rows},null,2)+'\n');

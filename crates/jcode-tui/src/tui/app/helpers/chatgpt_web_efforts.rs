@@ -1,3 +1,19 @@
+// Purpose: Resolve selectable ChatGPT web efforts and display names from remote metadata or local catalog choices.
+// Invariants: Scope remote choices by thread and home and suppress effort stepping for fixed-level routes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/helpers/chatgpt_web_efforts.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// └── crates/jcode-storage/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/helpers/chatgpt_web_efforts.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/effort.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/effort_step.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
+// └── crates/jcode-tui/src/tui/app/tests/chatgpt_web_efforts.rs
 use jcode_provider_core::{ModelMetadata, ModelRoute};
 use std::collections::HashMap;
 use std::path::PathBuf;

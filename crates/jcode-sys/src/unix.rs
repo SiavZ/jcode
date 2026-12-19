@@ -1,4 +1,22 @@
-//! Purpose: Process and identity syscalls.
+// Purpose: Expose identity, process group, session, signal, child exit and home directory operations.
+// Invariants: Distinguish a running child from a completed wait and preserve the difference between exits and signals.
+// Outbound module/file tree:
+// crates/jcode-sys/src/unix.rs
+// ├── external: libc [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sys/src/unix.rs
+// ├── crates/jcode-base/src/usage/startup_snapshot.rs
+// ├── crates/jcode-desktop-open/src/lib.rs
+// ├── crates/jcode-storage/src/active_pids.rs
+// ├── crates/jcode-storage/src/active_pids/tests.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/runtime_dir.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-voice/src/command_capture.rs
+// ├── crates/jcode-voice/src/global/hotkey.rs
+// └── crates/jcode-voice/src/global/session.rs
+//! Process and identity syscalls.
 //!
 //! These calls take only integers and touch no caller memory, so they cannot
 //! cause undefined behavior. Wrapping them here keeps `unsafe` out of the many
@@ -176,6 +194,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::zombie_processes,
+        reason = "waitpid_nohang reaps the child; that is what this test checks"
+    )]
     fn reap_and_passwd() {
         let child = std::process::Command::new("sh")
             .args(["-c", "exit 7"])

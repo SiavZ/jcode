@@ -1,3 +1,21 @@
+// Purpose: Read rendered borders and bodies from terminal buffers for workspace, machine, diagram and text cards.
+// Invariants: Keep contextual facts distinct from body content and preserve progress, overflow and scope on narrow cards.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_footer_tests.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// ├── crates/jcode-memory-types/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-workspace/src/workspace_map.rs
+// ├── crates/jcode-tui/src/tui/cloud_status.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_render.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tests.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// ├── external: ratatui [test]
+// └── external: std [test]
 //! Focused footers regression tests.
 use super::*;
 

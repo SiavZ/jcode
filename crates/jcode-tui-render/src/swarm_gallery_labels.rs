@@ -1,3 +1,20 @@
+// Purpose: Measure, shorten and clamp styled worker labels and align the status badge and age in panel rows.
+// Invariants: Budget glyphs by terminal columns and stop a partially fitting span before a wide character crosses the boundary.
+// Outbound module/file tree:
+// crates/jcode-tui-render/src/swarm_gallery_labels.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/member.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-render/src/swarm_gallery_labels.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/cards.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/dock.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/strip.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/vertical.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery_tests.rs
+// └── crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs
 //! Cell-width-safe gallery labels.
 
 pub(crate) fn truncate_label(s: &str, max: usize) -> String {
@@ -40,7 +57,8 @@ pub(crate) fn count_digits(n: usize) -> usize {
     d
 }
 
-use super::{GalleryMember, rgb, role_glyph, status_accent};
+use super::member::{GalleryMember, role_glyph, status_accent};
+use jcode_tui_style::color::rgb;
 use ratatui::prelude::{Line, Span, Style};
 
 /// One bounded row with the agent identity, status, and age.
@@ -109,4 +127,36 @@ pub(super) fn list_row(
         ));
     }
     Line::from(spans)
+}
+
+/// Truncate a styled line so its display width never exceeds `max_width`.
+/// Splits mid-span if needed, dropping a trailing wide glyph that would
+/// straddle the boundary.
+pub(super) fn clamp_line_to_width(line: &mut Line<'static>, max_width: usize) {
+    use unicode_width::UnicodeWidthChar;
+    let mut used = 0usize;
+    let mut clamped: Vec<Span<'static>> = Vec::new();
+    for span in line.spans.drain(..) {
+        let w = disp_w(&span.content);
+        if used + w <= max_width {
+            used += w;
+            clamped.push(span);
+            continue;
+        }
+        // Partial span: take chars while they fit.
+        let mut taken = String::new();
+        for ch in span.content.chars() {
+            let cw = ch.width().unwrap_or(0);
+            if used + cw > max_width {
+                break;
+            }
+            used += cw;
+            taken.push(ch);
+        }
+        if !taken.is_empty() {
+            clamped.push(Span::styled(taken, span.style));
+        }
+        break;
+    }
+    line.spans = clamped;
 }

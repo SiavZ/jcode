@@ -12,7 +12,9 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/onboarding_flow_helpers_01.rs
-// └── none
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs
+// └── crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs
 
 #[test]
 fn import_less_enter_on_row_toggles_instead_of_committing() {

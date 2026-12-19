@@ -1,3 +1,20 @@
+// Purpose: Resolve rendered link columns against the source and filter local Markdown image paths.
+// Invariants: Count display cells, fail closed on mismatched labels and accept only existing supported image files.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_links.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/display_helpers.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── external: pulldown-cmark [runtime]
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/markdown_links.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_link_url_tests.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// └── crates/jcode-tui-markdown/src/render_state/blocks.rs
 //! Source-aware hit testing for rendered markdown links.
 //!
 //! Ratatui spans do not carry hyperlink destinations. Resolve them against the
@@ -81,6 +98,45 @@ pub fn markdown_link_target(
         }
     }
     None
+}
+
+pub(crate) fn resolve_local_markdown_image_path(raw_url: &str) -> Option<std::path::PathBuf> {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("data:")
+        || trimmed.starts_with("mailto:")
+    {
+        return None;
+    }
+
+    let without_scheme = trimmed.strip_prefix("file://").unwrap_or(trimmed);
+    let clean = without_scheme
+        .split(['#', '?'])
+        .next()
+        .unwrap_or(without_scheme)
+        .trim();
+    if clean.is_empty() {
+        return None;
+    }
+
+    let expanded = if let Some(rest) = clean.strip_prefix("~/") {
+        let home = jcode_env::var_os("HOME")?;
+        std::path::PathBuf::from(home).join(rest)
+    } else {
+        std::path::PathBuf::from(clean)
+    };
+
+    let ext = expanded.extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "svg"
+    ) {
+        return None;
+    }
+
+    expanded.is_file().then_some(expanded)
 }
 
 #[cfg(test)]

@@ -1,10 +1,36 @@
 //! Pending voice input. Keep local utterance IDs out of provider prompts.
-use super::envelope_trigger;
 use serde_json::Value;
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
 };
+
+fn envelope_trigger(text: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Envelope {
+        background_transcript: Vec<String>,
+        trigger: String,
+        #[serde(default)]
+        #[allow(dead_code)]
+        still_speaking: bool,
+    }
+    if text.len() > 128 * 1024 {
+        return None;
+    }
+    // Ordinary chat text is not an envelope and is displayed unchanged.
+    let Ok(e) = serde_json::from_str::<Envelope>(text) else {
+        return None;
+    };
+    (e.background_transcript.len() <= 16
+        && e.background_transcript
+            .iter()
+            .all(|s| s.chars().count() <= 1024)
+        && !e.trigger.trim().is_empty()
+        && !e.trigger.contains('\0')
+        && e.trigger.len() <= 4096)
+        .then_some(e.trigger)
+}
 
 pub(super) fn trace(session: Option<&str>, id: u64, stage: &str) {
     crate::logging::info(&format!(
@@ -50,12 +76,14 @@ pub(super) struct Request {
     pub provisional: bool,
     pub continuation: bool,
 }
+
 #[derive(Default)]
 pub(super) struct Dispatch {
     queue: VecDeque<Request>,
     open: VecDeque<(u64, Instant)>,
     seen: VecDeque<u64>,
 }
+
 const LIMIT: usize = 16;
 impl Dispatch {
     pub fn enqueue(&mut self, id: u64, text: String) -> &'static str {
@@ -144,6 +172,7 @@ impl Dispatch {
         self.queue.pop_front()
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

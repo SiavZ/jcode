@@ -1,3 +1,16 @@
+// Purpose: Convert info widget placements and widget data into visual debug captures and check widget rectangles against content and bounds.
+// Invariants: Read widget state only and never draw; empty rectangles never overlap, and a widget row without a recorded free margin counts as intrusion.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui-visual-debug/src/capture.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/ui_debug_capture.rs
+// └── none
 use super::info_widget;
 use super::visual_debug::{InfoWidgetSummary, WidgetPlacementCapture};
 use ratatui::prelude::Rect;

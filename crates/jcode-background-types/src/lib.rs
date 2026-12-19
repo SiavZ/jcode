@@ -6,7 +6,27 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-background-types/src/lib.rs
-// └── crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs
+// ├── crates/jcode-app-core/src/tool/bash/progress.rs
+// ├── crates/jcode-app-core/src/tool/bash/streams.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/handoff.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs
+// ├── crates/jcode-app-core/src/tool/bg/actions.rs
+// ├── crates/jcode-app-core/src/tool/bg/wait.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_execution.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/builds.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/message/notifications.rs
+// ├── crates/jcode-base/src/message/tests/notifications.rs
+// ├── crates/jcode-harness-api-server/src/background_progress_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_helpers_01.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

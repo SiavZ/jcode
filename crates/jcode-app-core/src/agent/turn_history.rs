@@ -1,5 +1,4 @@
-// Purpose: Implement turn history behavior for Jcode.
-use super::{Agent, HistoryMessage};
+use super::*;
 
 impl Agent {
     /// Get conversation history for sync
@@ -79,5 +78,126 @@ impl Agent {
 
     pub fn get_tool_call_summaries(&self, limit: usize) -> Vec<crate::protocol::ToolCallSummary> {
         crate::session::summarize_tool_calls(&self.session, limit)
+    }
+}
+
+impl Agent {
+    /// Turn preparation runs before the streaming loop installs its sender.
+    /// Publish each newly appended context message explicitly so clients see a
+    /// new transcript entry, rather than silently changing only model history.
+    pub(super) fn emit_context_messages_since(
+        &self,
+        start: usize,
+        event_tx: &mpsc::UnboundedSender<ServerEvent>,
+    ) {
+        for message in &self.session.messages[start..] {
+            let content = message
+                .content
+                .iter()
+                .filter_map(|block| match block {
+                    ContentBlock::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            if event_tx
+                .send(ServerEvent::SoftInterruptInjected {
+                    content,
+                    display_role: Some(
+                        match message.display_role {
+                            Some(crate::session::StoredDisplayRole::JarvisUser) => "jarvis_user",
+                            Some(crate::session::StoredDisplayRole::FileActivity) => {
+                                "file_activity"
+                            }
+                            Some(crate::session::StoredDisplayRole::BackgroundTask) => {
+                                "background_task"
+                            }
+                            _ => "system",
+                        }
+                        .to_string(),
+                    ),
+                    point: "context".to_string(),
+                    tools_skipped: None,
+                    client_ids: Vec::new(),
+                })
+                .is_err()
+            {
+                logging::debug(&format!(
+                    "Context message receiver disconnected for session {}",
+                    self.session.id
+                ));
+                break;
+            }
+        }
+    }
+
+    /// Persist a model-visible `<system-reminder>` message at the tail
+    /// of the transcript so it does not disturb the cached prompt prefix.
+    pub(in crate::agent) fn append_turn_system_reminder(&mut self, reminder: &str) -> Result<()> {
+        let reminder = reminder.trim();
+        if reminder.is_empty() {
+            return Ok(());
+        }
+        self.add_message_with_display_role(
+            Role::User,
+            vec![ContentBlock::Text {
+                text: format!("<system-reminder>\n{reminder}\n</system-reminder>"),
+                cache_control: None,
+            }],
+            Some(crate::session::StoredDisplayRole::System),
+        );
+        self.session.save()
+    }
+
+    /// Append and persist a user message without starting a model turn.
+    pub(crate) fn append_user_context_message(
+        &mut self,
+        user_message: &str,
+        images: Vec<(String, String)>,
+    ) -> Result<()> {
+        let checkpoint = self.checkpoint_user_input(user_message, !images.is_empty(), false);
+        self.append_user_context_message_with_display_role(user_message, images, None, false)?;
+        self.bind_user_checkpoint(checkpoint)
+    }
+
+    pub(super) fn append_user_context_message_with_display_role(
+        &mut self,
+        user_message: &str,
+        images: Vec<(String, String)>,
+        display_role: Option<crate::session::StoredDisplayRole>,
+        // A synthetic continuation (reload recovery) resumes the previous
+        // turn, so it must not start a new model-usage turn.
+        continues_turn: bool,
+    ) -> Result<()> {
+        let mut blocks: Vec<ContentBlock> = images
+            .into_iter()
+            .map(|(media_type, data)| ContentBlock::Image { media_type, data })
+            .collect();
+        let text = if continues_turn {
+            user_message.to_string()
+        } else {
+            crate::prompt::with_swarm_user_message_reminder(
+                user_message,
+                self.provider.reasoning_effort().as_deref(),
+            )
+        };
+        blocks.push(ContentBlock::Text {
+            text,
+            cache_control: None,
+        });
+
+        if blocks.len() > 1 {
+            crate::logging::info(&format!(
+                "Agent received message with {} image(s)",
+                blocks.len() - 1
+            ));
+        }
+
+        let starts_turn = !continues_turn && (blocks.len() > 1 || !user_message.trim().is_empty());
+        let input_id = self.add_message_with_display_role(Role::User, blocks, display_role);
+        if starts_turn {
+            self.begin_model_usage_turn(&input_id);
+        }
+        self.session.save()
     }
 }

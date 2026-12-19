@@ -1,4 +1,10 @@
-// Purpose: Preserve existing jcode-tui-core regression cases in a bounded source part.
+// Purpose: Verify terminal Option escape encodings, function key parsing and directional workspace aliases.
+// Invariants: Reject default effort escape aliases after remapping and accept multiple configured workspace chords.
+// Outbound module/file tree:
+// crates/jcode-tui-core/src/keybind_tests/part_02.rs
+// ├── crates/jcode-tui-core/src/keybind.rs
+// ├── crates/jcode-tui-core/src/keybind/navigation.rs
+// └── external: crossterm [test]
 #[test]
 fn effort_switch_keys_match_macos_terminal_option_arrow_escape_encoding() {
     let keys = EffortSwitchKeys {

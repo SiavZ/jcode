@@ -1,3 +1,16 @@
+// Purpose: Compare rendered output for mixed text, tools and reasoning against the frozen implementation.
+// Invariants: Compare complete serialized output and limit the optional CPU and allocation probe to Linux.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/render/final_text_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/render/final_text_original.rs
+// ├── crates/jcode-base/src/session/render/image_context_tests.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// └── external: serde_json [test]
 use super::*;
 
 fn original(s: &Session) -> Output {

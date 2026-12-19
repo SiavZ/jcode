@@ -1,3 +1,31 @@
+// Purpose: Replace a verified login, rename an account or upsert a saved Claude record.
+// Invariants: Reject identity collisions before mutation and coordinate renamed labels with pool and transport settings.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/account_store/labels.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── external: anyhow [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_selection_tests.rs
+// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
+// ├── crates/jcode-base/src/auth/claude_replacement_tests.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants_tests.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_source_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_tests.rs
+// ├── crates/jcode-base/src/auth/claude_validation_refresh_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01.rs
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_actions.rs
 use super::{AnthropicAccount, JcodeAuthFile, account_identity, load_auth_file, save_auth_file};
 use anyhow::Result;
 

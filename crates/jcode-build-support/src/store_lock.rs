@@ -1,3 +1,22 @@
+// Purpose: Serialize publishers and pruners with a persistent kernel-locked file per canonical store.
+// Invariants: Reuse the same thread's live guard and release on final drop without unlinking the lock file.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/store_lock.rs
+// ├── crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/store_lock.rs
+// ├── crates/jcode-build-support/src/channels.rs
+// ├── crates/jcode-build-support/src/launcher.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/manifest.rs
+// ├── crates/jcode-build-support/src/prune.rs
+// ├── crates/jcode-build-support/src/publication.rs
+// ├── crates/jcode-build-support/src/publication/tests/processes.rs
+// └── crates/jcode-build-support/src/version_gc.rs
 //! Cross-process serialization of immutable-store publication and deletion.
 //!
 //! The lock file is permanent. Never unlink it: doing so permits two processes
@@ -89,7 +108,7 @@ pub(crate) fn acquire_in(builds: &Path, timeout: Duration) -> Result<BuildStoreL
 #[cfg(all(test, unix))]
 fn report_test_contention() -> Result<()> {
     use std::io::Write;
-    if let Some(socket) = std::env::var_os("JCODE_TEST_LOCK_ATTEMPT_SOCKET") {
+    if let Some(socket) = jcode_env::var_os("JCODE_TEST_LOCK_ATTEMPT_SOCKET") {
         std::os::unix::net::UnixStream::connect(socket)?.write_all(b"blocked")?;
     }
     Ok(())

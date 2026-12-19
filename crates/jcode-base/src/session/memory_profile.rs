@@ -1,3 +1,27 @@
+// Purpose: Track serialized sizes and payload statistics for stored content, compaction and caches.
+// Invariants: Count metadata separately from shared content and key compaction measurements by weak allocation identity.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/memory_profile.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/stored_message_metadata.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/memory_profile.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// └── crates/jcode-base/src/session/record.rs
 use crate::message::ContentBlock;
 use crate::process_memory::estimate_json_bytes;
 use serde::Serialize;

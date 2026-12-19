@@ -1,3 +1,21 @@
+// Purpose: Compare Pi and Hermes candidates before and after a retained rotation.
+// Invariants: Compare effective expiry while preserving source order and reject revoked or invalid retained grants.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_external_selection_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
+// ├── crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/external.rs
+// ├── crates/jcode-base/src/auth/external/sources.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Purpose: Regress saved Claude source authority and refresh continuity.
 use super::*;
 use crate::auth::external::ExternalAuthSource;

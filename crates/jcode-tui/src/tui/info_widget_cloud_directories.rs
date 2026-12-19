@@ -1,3 +1,22 @@
+// Purpose: Show the cached working directories on an attached VM with busy and agent counts.
+// Invariants: Put the current directory first, reserve count columns and sanitize remote paths before cell clipping. Show at most six entries.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_cloud_directories.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/cloud_status.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// ├── external: ratatui [runtime]
+// ├── external: std [test]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_cloud_directories.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Cached directory inventory for an attached cloud VM, separate from telemetry.
 use super::cloud_status::CloudProbeState;
 use super::info_widget::{

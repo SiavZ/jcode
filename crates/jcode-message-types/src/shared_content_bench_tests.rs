@@ -1,3 +1,11 @@
+// Purpose: Compare shared payload storage with the original two-Arc representation across construction, mutation and consumption.
+// Invariants: Require identical wire bytes and traits and release stale metrics on detach or unique mutation.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/shared_content_bench_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/shared_content.rs
+// ├── external: serde [test]
+// └── external: serde_json [test]
 use super::*;
 use std::{hint::black_box, time::Instant};
 

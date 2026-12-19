@@ -1,0 +1,1166 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-render-core/src/lib.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "render-core library exports",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Expose parsing, math layout, reasoning markup and wrapping through a backend-neutral document API.",
+      "invariants": "Keep terminal styling and pixel measurement in adapters and forbid unsafe code.",
+      "public_api": ["markdown", "math", "model", "preprocess", "reasoning", "wrap", "pub use markdown::{MarkdownParseOptions, parse_markdown, parse_markdown_with_options}", "pub use math::{render_display_latex, render_inline_latex}", "pub use model::{Alignment, Block, BlockKind, Document, FillRole, StyleRole, StyledLine, StyledSpan, TextAttrs}", "pub use preprocess::{escape_currency_dollars, normalize_latex_math}", "pub use reasoning::{REASONING_SENTINEL, reasoning_line_content, reasoning_line_markup, reasoning_partial_markup, reasoning_summary_line_markup}", "pub use wrap::{ColumnWidth, WidthMeasure, wrap_line, wrap_lines}"],
+      "tests": ["crates/jcode-render-core/src/tests.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs", "crates/jcode-render-core/src/math.rs", "crates/jcode-render-core/src/preprocess.rs", "crates/jcode-render-core/src/reasoning.rs", "crates/jcode-render-core/tests/latex_robustness.rs"],
+      "registrations": ["Cargo library jcode-render-core"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/markdown.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod markdown with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-render-core/src/math.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod math with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-render-core/src/model.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod model with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-render-core/src/preprocess.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod preprocess with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-render-core/src/reasoning.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod reasoning with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-render-core/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-render-core/src/wrap.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod wrap with public re-exports", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-render-core/src/markdown.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "Markdown event parser",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Turn extended Markdown events into blocks, styled spans, raw table cells and link labels.",
+      "invariants": "Escape currency before normalizing math and tag new blocks with the shallower list depth across each event.",
+      "public_api": ["MarkdownParseOptions", "parse_markdown", "parse_markdown_with_options"],
+      "tests": ["crates/jcode-render-core/src/tests.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs", "crates/jcode-render-core/src/markdown.rs"],
+      "registrations": ["src/lib.rs pub mod markdown"],
+      "outbound": [
+        {"target": "external: pulldown-cmark", "kind": "static", "usage": "runtime", "evidence": "Parser::new_ext with math, tables, GFM and definition lists"},
+        {"target": "crates/jcode-render-core/src/markdown/blocks.rs", "kind": "static", "usage": "runtime", "evidence": "mod blocks and Blocks::flush_current, push_code, push_math and align_ordered_markers"},
+        {"target": "crates/jcode-render-core/src/model.rs", "kind": "static", "usage": "runtime", "evidence": "Document, StyledSpan, Block::aligned_table and block list_depth"},
+        {"target": "crates/jcode-render-core/src/math.rs", "kind": "static", "usage": "runtime", "evidence": "render_inline_latex for spans and table cells"},
+        {"target": "crates/jcode-render-core/src/preprocess.rs", "kind": "static", "usage": "runtime", "evidence": "escape_currency_dollars then normalize_latex_math"}
+      ]
+    },
+    "crates/jcode-render-core/src/markdown/blocks.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "paragraph and block assembly",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Accumulate styled paragraphs and quote lines and build code, display math and aligned list blocks.",
+      "invariants": "Flush only nonempty spans, retain source LaTeX and pad ordered markers only at their own depth.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/src/tests.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/markdown.rs mod blocks"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/model.rs", "kind": "static", "usage": "runtime", "evidence": "StyledLine::aligned, Block::new, TextAttrs and StyleRole"},
+        {"target": "crates/jcode-render-core/src/math.rs", "kind": "static", "usage": "runtime", "evidence": "render_display_latex in Blocks::push_math"}
+      ]
+    },
+    "crates/jcode-render-core/src/math.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "LaTeX text entry points",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Render inline math as compact Unicode and display math as baseline-aligned text rows.",
+      "invariants": "Fall back to the trimmed nonblank source if rendering would erase all visible content.",
+      "public_api": ["render_inline_latex", "render_display_latex"],
+      "tests": ["crates/jcode-render-core/src/math.rs", "crates/jcode-render-core/tests/latex_robustness.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/lib.rs pub mod math"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/math/parser.rs", "kind": "static", "usage": "runtime", "evidence": "mod parser and Parser::new(source).parse() in both renderers"},
+        {"target": "crates/jcode-render-core/src/math/layout.rs", "kind": "static", "usage": "runtime", "evidence": "mod layout and Expr::compact, Expr::layout and MathLayout.lines"},
+        {"target": "crates/jcode-render-core/src/math/syntax.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod syntax", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-render-core/src/math/layout.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "math expressions and cell layout",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Lay out fractions, radicals, scripts and matrices from the parsed expression tree.",
+      "invariants": "Use display columns for padding and retain a grouped or stacked fallback for unsupported script characters.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/src/math.rs", "crates/jcode-render-core/tests/latex_robustness.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/math.rs mod layout"],
+      "outbound": [
+        {"target": "external: unicode-width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthStr in MathLayout::width, center and pad_right"}
+      ]
+    },
+    "crates/jcode-render-core/src/math/parser.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "recursive LaTeX parser",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Parse groups, commands, scripts and matrix environments into text-renderable expressions.",
+      "invariants": "Bound recursion at MAX_PARSE_DEPTH and preserve unknown commands and unterminated environments.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/src/math.rs", "crates/jcode-render-core/tests/latex_robustness.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/math.rs mod parser"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/math/layout.rs", "kind": "static", "usage": "runtime", "evidence": "Expr and MatrixDelimiters variants and Expr::compact for accents"},
+        {"target": "crates/jcode-render-core/src/math/syntax.rs", "kind": "static", "usage": "runtime", "evidence": "command_symbol, find_environment_end, strip_leading_braced_group and split_matrix"}
+      ]
+    },
+    "crates/jcode-render-core/src/math/syntax.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "LaTeX command and environment scanner",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Resolve supported symbols and split matrix bodies into rows and cells.",
+      "invariants": "Respect nested environments, braced groups and escaped separators and return None for unknown symbols.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/src/math.rs", "crates/jcode-render-core/tests/latex_robustness.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/math.rs mod syntax"],
+      "outbound": []
+    },
+    "crates/jcode-render-core/src/model.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "serializable document types",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Represent role-tagged text, alignment, fill, table cells and source math independently of a drawing backend.",
+      "invariants": "Default missing optional fields during deserialization and keep raw table rows separate from rendered lines.",
+      "public_api": ["StyleRole", "FillRole", "TextAttrs", "StyledSpan", "Alignment", "StyledLine", "BlockKind", "Block", "Document", "TextAttrs::none", "StyledSpan::new", "StyledSpan::plain", "StyledSpan::with_fill", "StyledSpan::with_attrs", "StyledSpan::bold", "StyledSpan::italic", "StyledLine::empty", "StyledLine::from_spans", "StyledLine::aligned", "StyledLine::plain_text", "StyledLine::is_blank", "Block::new", "Block::table", "Block::in_list", "Block::aligned_table", "Document::lines"],
+      "tests": ["crates/jcode-render-core/src/tests.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/lib.rs pub mod model"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives with defaults for optional block and span data"}
+      ]
+    },
+    "crates/jcode-render-core/src/preprocess.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "currency protection and math pass ordering",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Protect currency amounts and orchestrate math normalization before Markdown tokenization.",
+      "invariants": "Preserve literal code and escaped dollars and promote standalone delimiters before stabilizing display bodies.",
+      "public_api": ["normalize_latex_math", "escape_currency_dollars"],
+      "tests": ["crates/jcode-render-core/src/preprocess.rs", "crates/jcode-render-core/src/tests.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/lib.rs pub mod preprocess"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/preprocess/display.rs", "kind": "static", "usage": "runtime", "evidence": "mod display and normalize_math_fences, promote_standalone_inline_math and stabilize_display_math"},
+        {"target": "crates/jcode-render-core/src/preprocess/delimiters.rs", "kind": "static", "usage": "runtime", "evidence": "mod delimiters and normalize_latex_delimiters_and_environments after fence conversion"}
+      ]
+    },
+    "crates/jcode-render-core/src/preprocess/delimiters.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "math delimiter and environment recognition",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Convert balanced LaTeX markers and supported standalone environments to dollar syntax.",
+      "invariants": "Respect escapes, code spans, literal fences, existing math and bracketed prose when scanning for delimiters.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/src/preprocess.rs", "crates/jcode-render-core/src/tests.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/preprocess.rs mod delimiters"],
+      "outbound": []
+    },
+    "crates/jcode-render-core/src/preprocess/display.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "line-oriented display math normalization",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Convert explicit math fences and protect multiline equations from Markdown block boundaries.",
+      "invariants": "Preserve quote and list prefixes, literal fences and line breaks while guarding interrupting body lines.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/src/preprocess.rs", "crates/jcode-render-core/src/tests.rs", "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["src/preprocess.rs mod display"],
+      "outbound": []
+    },
+    "crates/jcode-render-core/src/reasoning.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "reasoning line codec",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Escape streamed reasoning, encode complete and partial lines and format collapsed thought counts.",
+      "invariants": "Require matching emphasis and sentinel pairs to decode and omit the newline on a partial tail.",
+      "public_api": ["REASONING_SENTINEL", "reasoning_line_content", "reasoning_line_markup", "reasoning_partial_markup", "reasoning_summary_line_markup"],
+      "tests": ["crates/jcode-render-core/src/reasoning.rs"],
+      "registrations": ["src/lib.rs pub mod reasoning"],
+      "outbound": []
+    },
+    "crates/jcode-render-core/src/tests.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "document and wrapping tests",
+      "build_identity": "jcode-render-core",
+      "reusable": false,
+      "purpose": "Exercise block structure, inline styles, nested lists, math containers and measured line breaks.",
+      "invariants": "Check both semantic roles and visible text and preserve alignment on wrapped lines.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/src/tests.rs"],
+      "registrations": ["src/lib.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "crate exports for parse_markdown, ColumnWidth, Document and wrap_line"},
+        {"target": "crates/jcode-render-core/src/markdown.rs", "kind": "static", "usage": "test", "evidence": "parse_markdown on structured Markdown samples"},
+        {"target": "crates/jcode-render-core/src/model.rs", "kind": "static", "usage": "test", "evidence": "BlockKind, StyleRole, FillRole and StyledLine assertions"},
+        {"target": "crates/jcode-render-core/src/wrap.rs", "kind": "static", "usage": "test", "evidence": "ColumnWidth and wrap_line with styled text"}
+      ]
+    },
+    "crates/jcode-render-core/src/wrap.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "styled text wrapping",
+      "build_identity": "jcode-render-core",
+      "reusable": true,
+      "purpose": "Wrap text using a caller-supplied width measure or Unicode terminal cells.",
+      "invariants": "Carry alignment and span styling across splits and return the input unchanged for a zero budget.",
+      "public_api": ["WidthMeasure", "ColumnWidth", "wrap_line", "wrap_lines", "WidthMeasure::measure", "WidthMeasure::measure_char"],
+      "tests": ["crates/jcode-render-core/src/tests.rs"],
+      "registrations": ["src/lib.rs pub mod wrap"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/model.rs", "kind": "static", "usage": "runtime", "evidence": "StyledLine and StyledSpan in wrap_line and push_token"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthStr and UnicodeWidthChar for ColumnWidth"}
+      ]
+    },
+    "crates/jcode-render-core/tests/latex_robustness.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "LaTeX renderer integration tests",
+      "build_identity": "jcode-render-core",
+      "reusable": false,
+      "purpose": "Exercise the symbol vocabulary, scripts, matrix delimiters, geometry and malformed input through the public renderer.",
+      "invariants": "Check deterministic visible output across generated input, deep groups and long flat sequences.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/tests/latex_robustness.rs"],
+      "registrations": ["Cargo integration test latex_robustness"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_render_core imports for both public LaTeX renderers"},
+        {"target": "crates/jcode-render-core/src/math.rs", "kind": "static", "usage": "test", "evidence": "render_inline_latex and render_display_latex across the generated corpus"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "test", "evidence": "UnicodeWidthStr for display geometry"},
+        {"target": "crates/jcode-render-core/tests/latex_robustness/markdown.rs", "kind": "declaration", "usage": "test", "evidence": "mod markdown", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-render-core/tests/latex_robustness/markdown.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "Markdown math integration tests",
+      "build_identity": "jcode-render-core",
+      "reusable": false,
+      "purpose": "Verify fence spellings, environment nesting, delimiter escapes and math roles inside Markdown containers.",
+      "invariants": "Keep code literal, reject unbalanced transformations and retain math source and surrounding prose.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/tests/latex_robustness/markdown.rs"],
+      "registrations": ["tests/latex_robustness.rs mod markdown"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_render_core re-exports for the normalization and parsing pipeline"},
+        {"target": "crates/jcode-render-core/src/preprocess.rs", "kind": "static", "usage": "test", "evidence": "normalize_latex_math on escaped, nested and literal examples"},
+        {"target": "crates/jcode-render-core/src/markdown.rs", "kind": "static", "usage": "test", "evidence": "parse_markdown for container parity"},
+        {"target": "crates/jcode-render-core/src/model.rs", "kind": "static", "usage": "test", "evidence": "BlockKind and StyleRole assertions"}
+      ]
+    },
+    "crates/jcode-render-core/tests/latex_streaming_regressions.rs": {
+      "owner": "phase00-crate-jcode-render-core",
+      "kind": "first-party",
+      "role": "streaming math regression tests",
+      "build_identity": "jcode-render-core",
+      "reusable": false,
+      "purpose": "Replay equation prefixes, quoted lists, CRLF blocks and escaped prose against the public parser.",
+      "invariants": "Require deterministic prefixes, stable normalization and the expected final display block count.",
+      "public_api": [],
+      "tests": ["crates/jcode-render-core/tests/latex_streaming_regressions.rs"],
+      "registrations": ["Cargo integration test latex_streaming_regressions"],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_render_core imports for streaming checks"},
+        {"target": "crates/jcode-render-core/src/preprocess.rs", "kind": "static", "usage": "test", "evidence": "normalize_latex_math idempotence checks"},
+        {"target": "crates/jcode-render-core/src/markdown.rs", "kind": "static", "usage": "test", "evidence": "parse_markdown on streaming prefixes and complete responses"},
+        {"target": "crates/jcode-render-core/src/model.rs", "kind": "static", "usage": "test", "evidence": "BlockKind::MathDisplay count"}
+      ]
+    },
+    "crates/jcode-terminal-image/src/display.rs": {
+      "owner": "phase00-crate-jcode-terminal-image",
+      "kind": "first-party",
+      "role": "terminal protocol selection and output",
+      "build_identity": "jcode-terminal-image",
+      "reusable": true,
+      "purpose": "Detect Kitty, iTerm2 or Sixel and emit the selected protocol to terminal stdout.",
+      "invariants": "Check terminal support before reading the image, require iTerm2 opt-in and propagate file and output errors.",
+      "public_api": ["ImageProtocol", "ImageDisplayParams", "display_image", "ImageProtocol::detect", "ImageProtocol::is_supported", "ImageDisplayParams::from_terminal"],
+      "tests": ["crates/jcode-terminal-image/src/display/tests.rs"],
+      "registrations": ["src/lib.rs #[cfg(feature = \"display\")] pub mod display"],
+      "outbound": [
+        {"target": "crates/jcode-terminal-image/src/display/dimensions.rs", "kind": "static", "usage": "runtime", "evidence": "mod dimensions and get_image_dimensions and calculate_display_size before protocol emission"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var for terminal and tmux detection and command for ImageMagick"},
+        {"target": "external: base64", "kind": "static", "usage": "runtime", "evidence": "STANDARD.encode for Kitty and iTerm2 payloads"},
+        {"target": "external: crossterm", "kind": "conditional", "usage": "runtime", "evidence": "terminal::size in ImageDisplayParams::from_terminal"},
+        {"target": "external: ImageMagick convert", "kind": "host-service", "usage": "runtime", "evidence": "Cached --version probe and sixel:- conversion in display_sixel"},
+        {"target": "external: std::fs", "kind": "host-service", "usage": "runtime", "evidence": "read(path) after can_display_to_stdout"},
+        {"target": "external: std::io", "kind": "host-service", "usage": "runtime", "evidence": "IsTerminal guard and locked stdout writes and flushes"},
+        {"target": "crates/jcode-terminal-image/src/display/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-terminal-image/src/display/dimensions.rs": {
+      "owner": "phase00-crate-jcode-terminal-image",
+      "kind": "first-party",
+      "role": "image header and cell geometry",
+      "build_identity": "jcode-terminal-image",
+      "reusable": true,
+      "purpose": "Read PNG, JPEG, GIF and WebP dimensions and fit image aspect ratios to terminal cells.",
+      "invariants": "Check header bounds before indexing and use bounded fallback sizes for unknown dimensions.",
+      "public_api": [],
+      "tests": ["crates/jcode-terminal-image/src/display/tests.rs"],
+      "registrations": ["src/display.rs mod dimensions"],
+      "outbound": []
+    },
+    "crates/jcode-terminal-image/src/display/tests.rs": {
+      "owner": "phase00-crate-jcode-terminal-image",
+      "kind": "first-party",
+      "role": "terminal image protocol tests",
+      "build_identity": "jcode-terminal-image",
+      "reusable": false,
+      "purpose": "Check redirection, desktop detection, iTerm2 opt-in, tmux payloads and terminal sizing.",
+      "invariants": "Run environment-dependent desktop detection in an exact-name child test and verify the child executed.",
+      "public_api": [],
+      "tests": ["crates/jcode-terminal-image/src/display/tests.rs"],
+      "registrations": ["src/display.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-terminal-image/src/display.rs", "kind": "static", "usage": "test", "evidence": "ImageProtocol::detect, can_display_to_stdout and iterm2_payload"},
+        {"target": "crates/jcode-terminal-image/src/display/dimensions.rs", "kind": "static", "usage": "test", "evidence": "calculate_display_size for wide, tall and square images"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os and command for the isolated desktop detection test"},
+        {"target": "external: std::env", "kind": "host-service", "usage": "test", "evidence": "current_exe to rerun display::tests::jcode_desktop_environment_uses_kitty_graphics"}
+      ]
+    },
+    "crates/jcode-terminal-image/src/lib.rs": {
+      "owner": "phase00-crate-jcode-terminal-image",
+      "kind": "first-party",
+      "role": "terminal image feature boundary",
+      "build_identity": "jcode-terminal-image",
+      "reusable": true,
+      "purpose": "Expose pure image metadata helpers and optional terminal protocol output.",
+      "invariants": "Gate both the display module and its re-exports on the display feature.",
+      "public_api": ["display", "metadata", "pub use display::{ImageDisplayParams, ImageProtocol, display_image}"],
+      "tests": ["crates/jcode-terminal-image/src/metadata.rs", "crates/jcode-terminal-image/src/display/tests.rs"],
+      "registrations": ["Cargo library jcode-terminal-image"],
+      "outbound": [
+        {"target": "crates/jcode-terminal-image/src/display.rs", "kind": "declaration", "usage": "runtime", "evidence": "#[cfg(feature = \"display\")] pub mod display with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-terminal-image/src/metadata.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod metadata", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-terminal-image/src/metadata.rs": {
+      "owner": "phase00-crate-jcode-terminal-image",
+      "kind": "first-party",
+      "role": "image metadata formatting",
+      "build_identity": "jcode-terminal-image",
+      "reusable": true,
+      "purpose": "Format file labels, MIME names, dimensions, aspect ratios and binary byte units and estimate decoded payload lengths.",
+      "invariants": "Reject zero aspect dimensions and invalid payload lengths without reading files or decoding image bytes.",
+      "public_api": ["compact_path_label", "compact_image_format", "format_dimensions", "aspect_ratio", "format_byte_count", "estimate_base64_decoded_len"],
+      "tests": ["crates/jcode-terminal-image/src/metadata.rs"],
+      "registrations": ["src/lib.rs pub mod metadata"],
+      "outbound": []
+    },
+    "crates/jcode-tui-render/examples/swarm_gallery_live.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "interactive gallery demonstration",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Animate scripted workers and let keyboard input adjust the worker count, pause state and gallery height.",
+      "invariants": "Use the shared gallery renderer, bound the worker count and restore raw mode and alternate screen after the run loop.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["Cargo example swarm_gallery_live"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery.rs", "kind": "static", "usage": "runtime", "evidence": "render_gallery in render_gallery_lines"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "GalleryMember and humanize_age in workers_to_members"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Terminal, CrosstermBackend, execute!, event polling and frame widgets"},
+        {"target": "external: terminal", "kind": "host-service", "usage": "runtime", "evidence": "Raw mode, alternate screen and key input in main and run"}
+      ]
+    },
+    "crates/jcode-tui-render/examples/swarm_gallery_preview.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "static gallery demonstration",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Print synthetic grids, panels, strips, docks and compact plan summaries at different widths.",
+      "invariants": "Keep mock streams local and use the shared renderers to produce each preview.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["Cargo example swarm_gallery_preview"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_tiles.rs", "kind": "static", "usage": "runtime", "evidence": "SwarmTile, SwarmGalleryConfig and render_swarm_gallery"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery.rs", "kind": "static", "usage": "runtime", "evidence": "render_swarm_panel at full and narrow widths"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "GalleryMember and SwarmStripHint mock data"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/strip.rs", "kind": "static", "usage": "runtime", "evidence": "render_swarm_strip in both focus states"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/vertical.rs", "kind": "static", "usage": "runtime", "evidence": "render_swarm_strip_vertical with task labels"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/dock.rs", "kind": "static", "usage": "runtime", "evidence": "render_swarm_compact and render_swarm_dock plan previews"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Color, Line and Span for headers and print_lines"}
+      ]
+    },
+    "crates/jcode-tui-render/src/chrome.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "frame clearing and rail layout",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Clear frame regions, pad centered content and draw right rail borders and titles.",
+      "invariants": "Intersect clears with the buffer and reserve a title row only when the rail has usable content space.",
+      "public_api": ["clear_area", "left_aligned_content_inset", "centered_content_block_width", "left_pad_lines_to_block_width", "right_rail_border_style", "draw_right_rail_chrome", "align_if_unset"],
+      "tests": ["crates/jcode-tui-render/src/chrome.rs"],
+      "registrations": ["src/lib.rs pub mod chrome"],
+      "outbound": [
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame buffer ranges, Rect intersections, Block borders and Paragraph title"}
+      ]
+    },
+    "crates/jcode-tui-render/src/layout.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "terminal geometry",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Parse width, height and offsets into rectangles and test containment and point hits.",
+      "invariants": "Reject malformed or extra geometry fields and use saturating, half-open bounds for points.",
+      "public_api": ["rect_contains", "point_in_rect", "parse_area_spec"],
+      "tests": ["crates/jcode-tui-render/src/layout.rs"],
+      "registrations": ["src/lib.rs pub mod layout"],
+      "outbound": [
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "layout::Rect coordinates and dimensions"}
+      ]
+    },
+    "crates/jcode-tui-render/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "line clipping and renderer exports",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Draw rounded boxes and clip styled lines with optional ellipses and suffix preservation.",
+      "invariants": "Measure graphemes in terminal cells and reserve suffix space before truncating a prefix.",
+      "public_api": ["chrome", "layout", "memory_tiles", "swarm_gallery", "swarm_tiles", "render_rounded_box", "truncate_line_to_width", "truncate_line_with_ellipsis_to_width", "truncate_line_preserving_suffix_to_width", "line_plain_text"],
+      "tests": ["crates/jcode-tui-render/src/lib.rs", "crates/jcode-tui-render/src/chrome.rs", "crates/jcode-tui-render/src/layout.rs", "crates/jcode-tui-render/src/swarm_tiles/tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs", "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs", "crates/jcode-tui/src/tui/ui_tests/rendering.rs"],
+      "registrations": ["Cargo library jcode-tui-render"],
+      "outbound": [
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line, Span, Style and styled_graphemes"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthStr for clipped graphemes and ellipsis"},
+        {"target": "crates/jcode-tui-render/src/chrome.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod chrome", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/layout.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod layout", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/memory_tiles.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod memory_tiles", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod swarm_gallery", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_tiles.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod swarm_tiles", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-render/src/memory_tiles.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "memory entry and box planning",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Parse categorized memories and update timestamps, group entries and choose wrapped tile dimensions and spans.",
+      "invariants": "Preserve category order, use display widths for text and choose wider spans only when they improve the layout.",
+      "public_api": ["MemoryTilePlan", "MemoryTile", "MemoryTileItem", "parse_memory_display_entries", "group_into_tiles", "split_by_display_width", "plan_memory_tile", "choose_memory_tile_span", "pub use grid::render_memory_tiles"],
+      "tests": ["crates/jcode-tui/src/tui/ui_tests/rendering.rs"],
+      "registrations": ["src/lib.rs pub mod memory_tiles"],
+      "outbound": [
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime::parse_from_rfc3339 and Utc::now for update age and tint"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Styled spans and lines for memory boxes and MemoryTilePlan"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthChar and UnicodeWidthStr for splitting, titles and body layout"},
+        {"target": "crates/jcode-tui-render/src/memory_tiles/grid.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod grid with public re-exports", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-render/src/memory_tiles/grid.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "memory tile placement",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Pack planned memory boxes into candidate column layouts and compose the selected grid into rows.",
+      "invariants": "Place each span above the tallest occupied column it covers and keep the optional header before the grid.",
+      "public_api": ["render_memory_tiles"],
+      "tests": ["crates/jcode-tui/src/tui/ui_tests/rendering.rs"],
+      "registrations": ["src/memory_tiles.rs mod grid"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/memory_tiles.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryTile, MemoryTilePlan and choose_memory_tile_span for each candidate"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line and Span composition of placed boxes"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "swarm gallery and selection panel",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Map ordered members to tiles and compose the gallery grid or a selectable list with a detail viewport.",
+      "invariants": "Use the same display order for selection and tiles, clamp selected indices and bound every output row.",
+      "public_api": ["gallery_header", "members_to_tiles", "render_gallery", "render_swarm_panel", "pub use cards::{render_swarm_chat_cards, render_swarm_live_card}", "pub use dock::{render_swarm_compact, render_swarm_dock}", "pub use member::{GalleryMember, GalleryTodo, GalleryToolIntent, STRIP_SPINNER_FPS, STRIP_SPINNER_FRAME_MS, STRIP_SPINNER_FRAMES, SwarmStripHint, display_order, humanize_age, is_active_status, role_glyph, status_accent, status_glyph}", "pub use strip::render_swarm_strip", "pub use vertical::render_swarm_strip_vertical"],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs", "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs"],
+      "registrations": ["src/lib.rs pub mod swarm_gallery"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "mod member and sort_members_for_display, status_accent, role_glyph and is_active_status"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_labels.rs", "kind": "static", "usage": "runtime", "evidence": "mod labels and list_row and clamp_line_to_width for the list and grid"},
+        {"target": "crates/jcode-tui-render/src/swarm_tiles.rs", "kind": "static", "usage": "runtime", "evidence": "SwarmTile::new, render_swarm_gallery and render_single_tile"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for gallery and panel headers"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line, Span and Style for gallery and focused panel chrome"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/cards.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod cards with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/dock.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod dock with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/strip.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod strip with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/vertical.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod vertical with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery/cards.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "transcript cards and live details",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Render stable worker summaries in chat and detailed live cards, transcript tails and todo progress on demand.",
+      "invariants": "Exclude changing elapsed times and tool progress from chat and fit live details to their row budget.",
+      "public_api": ["render_swarm_chat_cards", "render_swarm_live_card"],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs"],
+      "registrations": ["src/swarm_gallery.rs mod cards"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "GalleryMember, status glyphs, sort_members_for_display and format_route"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_labels.rs", "kind": "static", "usage": "runtime", "evidence": "disp_w, truncate_label and clamp_line_to_width for card headings and detail rows"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for card headings and todo lines"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line and styled Span composition for card headings and todo lines"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery/dock.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "swarm dock and compact plan summary",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Window a narrow agent list around selection and draw an optional plan progress row below the compact tally.",
+      "invariants": "Clamp the dock to its height budget, skip metadata in worker tails and omit the progress row without space or a plan.",
+      "public_api": ["render_swarm_dock", "render_swarm_compact"],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs", "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs"],
+      "registrations": ["src/swarm_gallery.rs mod dock"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "sort_members_for_display, role_glyph, status_glyph and is_active_status"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_labels.rs", "kind": "static", "usage": "runtime", "evidence": "disp_w, truncate_label and clamp_line_to_width for dock rows"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for dock hints and plan progress cells"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line and styled Span composition for dock hints and plan progress cells"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery/member.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "worker data and display ordering",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Describe members, tasks and hints and derive status glyphs, routing labels, colors and stable display order.",
+      "invariants": "Rank coordinators first and keep waiting members near active workers with a stationary clock glyph.",
+      "public_api": ["status_accent", "role_glyph", "humanize_age", "is_active_status", "STRIP_SPINNER_FRAME_MS", "STRIP_SPINNER_FPS", "STRIP_SPINNER_FRAMES", "status_glyph", "GalleryMember", "GalleryTodo", "GalleryToolIntent", "SwarmStripHint", "display_order"],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs", "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs"],
+      "registrations": ["src/swarm_gallery.rs mod member"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "status_accent selects terminal-aware rgb values"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Color returned by status_accent"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery/strip.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "horizontal swarm strip",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Fit worker chips, a right-aligned activity tally and controls into a strip with focused detail.",
+      "invariants": "Degrade task labels before hiding workers and clamp the chip, detail and hint rows to the width budget.",
+      "public_api": ["render_swarm_strip"],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs", "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs"],
+      "registrations": ["src/swarm_gallery.rs mod strip"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "GalleryMember, SwarmStripHint, status_glyph, CHIP_TASK_MIN_W and sort_members_for_display"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_labels.rs", "kind": "static", "usage": "runtime", "evidence": "count_digits, disp_w, truncate_label and clamp_line_to_width for overflow and chip sizing"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for chip labels and key hints"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line and styled Span composition for chip labels and key hints"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/cards.rs", "kind": "static", "usage": "runtime", "evidence": "render_hovered_detail for the focused worker"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery/vertical.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "vertical swarm strip",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Render one worker per row with task text, optional usage metadata and an expanded selection.",
+      "invariants": "Keep selection visible in the row window and shed metadata to preserve task space before clipping rows.",
+      "public_api": ["render_swarm_strip_vertical"],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs"],
+      "registrations": ["src/swarm_gallery.rs mod vertical"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "sort_members_for_display, status_glyph, format_model, format_route and CHIP_TASK_MIN_W"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_labels.rs", "kind": "static", "usage": "runtime", "evidence": "disp_w, truncate_label and clamp_line_to_width for row and tail budgets"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for worker rows and hint keys"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line and styled Span composition for worker rows and hint keys"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/cards.rs", "kind": "static", "usage": "runtime", "evidence": "hovered_detail_body for the selected accordion"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "dock selection tests",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Verify selected worker tails, attention counts, focus hints and overflow in narrow docks.",
+      "invariants": "Require width and height bounds while varying selection and terminal size.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs"],
+      "registrations": ["src/swarm_gallery_tests.rs mod dock"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests.rs", "kind": "static", "usage": "test", "evidence": "member and plain_line via super::*"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "test", "evidence": "GalleryMember data for render_swarm_dock"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/dock.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_dock across synthetic worker sets"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "test", "evidence": "UnicodeWidthStr on plain dock rows"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery_labels.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "gallery label sizing",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Measure, shorten and clamp styled worker labels and align the status badge and age in panel rows.",
+      "invariants": "Budget glyphs by terminal columns and stop a partially fitting span before a wide character crosses the boundary.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs", "crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs", "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs"],
+      "registrations": ["src/swarm_gallery.rs mod labels"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "runtime", "evidence": "GalleryMember, role_glyph and status_accent in list_row"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for marker, label and age colors"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line, Span and Style in list_row and clamp_line_to_width"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthStr for disp_w and UnicodeWidthChar for clipping"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery_tests.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "gallery fixtures, panel and card tests",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Check worker ranking, grid parity, panel selection and the separation between stable chat and live detail.",
+      "invariants": "Exercise wide names and degenerate sizes and share the same member and hint fixtures across views.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests.rs"],
+      "registrations": ["src/swarm_gallery.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery.rs", "kind": "static", "usage": "test", "evidence": "members_to_tiles, render_gallery and render_swarm_panel"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "test", "evidence": "GalleryMember fixtures, display_order, status_rank and card status assertions"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/cards.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_chat_cards and render_swarm_live_card for changing metadata"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/strip.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_strip for degenerate sizes and large counts"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_labels.rs", "kind": "static", "usage": "test", "evidence": "disp_w on rendered cards"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Line content and width in plain_line and panel checks"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "test", "evidence": "UnicodeWidthStr for wide panel labels"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod dock", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs", "kind": "declaration", "usage": "test", "evidence": "mod compact", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs", "kind": "declaration", "usage": "test", "evidence": "mod strip", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs", "kind": "declaration", "usage": "test", "evidence": "mod vertical", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "compact swarm tests",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Verify activity and node totals, optional plan bars and empty compact and dock output.",
+      "invariants": "Check nonempty progress classes receive space and rows stay within the requested dimensions.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests/compact.rs"],
+      "registrations": ["src/swarm_gallery_tests.rs mod compact"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests.rs", "kind": "static", "usage": "test", "evidence": "member and plain_line via super::*"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "test", "evidence": "GalleryMember data for render_swarm_compact and render_swarm_dock"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/dock.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_compact and render_swarm_dock across synthetic worker sets"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_labels.rs", "kind": "static", "usage": "test", "evidence": "disp_w on plan progress text"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "test", "evidence": "rgb expectations for completed and running progress"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "test", "evidence": "UnicodeWidthStr on compact output"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "horizontal strip tests",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Check chip labels, todo counters, overflow, hints, focused expansion and activity tally alignment.",
+      "invariants": "Sweep terminal widths and assert that optional labels give way before additional agents disappear.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests/strip.rs"],
+      "registrations": ["src/swarm_gallery_tests.rs mod strip"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests.rs", "kind": "static", "usage": "test", "evidence": "member, hints and plain_line via super::*"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "test", "evidence": "GalleryMember data for render_swarm_strip"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/strip.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_strip across synthetic worker sets"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "test", "evidence": "UnicodeWidthStr for right alignment and chip row bounds"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Line::width on focused and unfocused output"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "vertical strip tests",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Exercise worker icons, active todo priority, selection windows and focused accordion details.",
+      "invariants": "Keep inactive rows collapsed and check expanded output against both terminal dimensions.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/src/swarm_gallery_tests/vertical.rs"],
+      "registrations": ["src/swarm_gallery_tests.rs mod vertical"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery_tests.rs", "kind": "static", "usage": "test", "evidence": "member, hints and plain_line via super::*"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "test", "evidence": "GalleryMember data for render_swarm_strip_vertical"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/vertical.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_strip_vertical across synthetic worker sets"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Line::width on expanded worker rows"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_tiles.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "swarm tile grid",
+      "build_identity": "jcode-tui-render",
+      "reusable": true,
+      "purpose": "Choose a rectangular worker grid and render bordered cells with a recent output tail and overflow count.",
+      "invariants": "Guard zero budgets and inverted height limits and retain the newest wrapped lines in each cell.",
+      "public_api": ["SwarmTile", "SwarmGalleryConfig", "render_single_tile", "render_swarm_gallery", "SwarmTile::new", "SwarmTile::with_role_glyph", "SwarmTile::with_body"],
+      "tests": ["crates/jcode-tui-render/src/swarm_tiles/tests.rs", "crates/jcode-tui-render/src/swarm_gallery_tests.rs", "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs"],
+      "registrations": ["src/lib.rs pub mod swarm_tiles"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/memory_tiles.rs", "kind": "static", "usage": "runtime", "evidence": "split_by_display_width in wrap_tail"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthStr for title, body and border budgets"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "SwarmTile accents and Line, Span and Style cell composition"},
+        {"target": "crates/jcode-tui-render/src/swarm_tiles/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-render/src/swarm_tiles/tests.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "grid geometry tests",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Exercise cell sizing, tail wrapping, wide labels and overflow in single and multiple worker grids.",
+      "invariants": "Include empty bodies, zero dimensions, inverted limits and hundreds of tiles on narrow screens.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/src/swarm_tiles/tests.rs"],
+      "registrations": ["src/swarm_tiles.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_tiles.rs", "kind": "static", "usage": "test", "evidence": "SwarmTile, SwarmGalleryConfig, render_single_tile, render_swarm_gallery, wrap_tail and truncate_w"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Color::Rgb fixtures and rendered Line widths"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "test", "evidence": "UnicodeWidthStr on plain rendered cell text"}
+      ]
+    },
+    "crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs": {
+      "owner": "phase00-crate-jcode-tui-render",
+      "kind": "first-party",
+      "role": "swarm dimension sweep",
+      "build_identity": "jcode-tui-render",
+      "reusable": false,
+      "purpose": "Sweep gallery, panel, dock and horizontal strip dimensions across empty, wide and large member sets.",
+      "invariants": "Check output by terminal columns and assert dock height limits for degenerate inputs.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs"],
+      "registrations": ["Cargo integration test swarm_gallery_fuzz_audit"],
+      "outbound": [
+        {"target": "crates/jcode-tui-render/src/swarm_gallery.rs", "kind": "static", "usage": "test", "evidence": "render_gallery and render_swarm_panel under varying dimensions"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/member.rs", "kind": "static", "usage": "test", "evidence": "GalleryMember and SwarmStripHint fixtures"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/strip.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_strip bounds sweep"},
+        {"target": "crates/jcode-tui-render/src/swarm_gallery/dock.rs", "kind": "static", "usage": "test", "evidence": "render_swarm_dock bounds sweep"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Line spans in plain"},
+        {"target": "external: unicode-width", "kind": "static", "usage": "test", "evidence": "UnicodeWidthStr for visible row widths"}
+      ]
+    },
+    "crates/jcode-tui-style/examples/light_bench.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "light palette benchmark",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Print and compare flipped, hand-tuned, generated and locally optimized palette scores.",
+      "invariants": "Use the same white background and break overall score ties with the sum of criterion scores.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["Cargo example light_bench"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "analyze_harmony, Oklab and HarmonyReport public imports"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "ALL_ROLES, Role, Palette, parse_hex and to_hex for color candidates"},
+        {"target": "crates/jcode-tui-style/src/harmony.rs", "kind": "static", "usage": "runtime", "evidence": "analyze and HarmonyReport::top_findings for output"},
+        {"target": "crates/jcode-tui-style/src/harmony/generate.rs", "kind": "static", "usage": "runtime", "evidence": "generate_from_seed for the generated candidate"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "runtime", "evidence": "Oklab for tuning lightness, hue and chroma"}
+      ]
+    },
+    "crates/jcode-tui-style/src/color.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "terminal color capabilities",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Detect terminal color support, quantize RGB to xterm indices and clear bounded buffer regions.",
+      "invariants": "Respect the glyph safety override and compare cube and grayscale candidates before choosing an index.",
+      "public_api": ["ColorCapability", "color_capability", "pin_truecolor_for_tests", "has_truecolor", "clear_buf", "rgb", "indexed_to_rgb"],
+      "tests": ["crates/jcode-tui-style/src/color/tests.rs", "crates/jcode-tui-style/src/palette/tests.rs", "crates/jcode-tui-style/src/theme_mode/tests.rs"],
+      "registrations": ["src/lib.rs pub mod color"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var for JCODE_GLYPH_SAFE_MODE, TERM_PROGRAM, COLORTERM and terminal hints"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Color::Rgb, Color::Indexed and Buffer with Rect in clear_buf"},
+        {"target": "crates/jcode-tui-style/src/color/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-style/src/color/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "color capability and quantization tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Check terminal overrides, hue ties, grayscale mapping and the number of glyph color keys.",
+      "invariants": "Restore the environment after scoped detection checks and keep quantized colors in the indexed range.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/color/tests.rs"],
+      "registrations": ["src/color.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "test", "evidence": "rgb_to_xterm256, indexed_to_rgb, fragile_glyph_cache_terminal and detect_color_capability"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "temp_env_scope reads, sets and restores terminal variables"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Color variants for rgb_via and SGR assertions"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "harmony report and scoring",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Combine palette criteria into a weighted score, grade and ranked findings for a supplied or active background.",
+      "invariants": "Only critical criteria can pull the weighted mean toward the weakest score.",
+      "public_api": ["graph", "HarmonyReport", "analyze", "analyze_active", "HarmonyReport::grade", "HarmonyReport::top_findings", "pub use criteria::Criterion", "pub use oklab::Oklab", "pub use generate::generate_from_seed", "pub use graph::{Topology, adjacent_separation, hue_concentration}"],
+      "tests": ["crates/jcode-tui-style/src/harmony.rs", "crates/jcode-tui-style/src/harmony/calibration.rs", "crates/jcode-tui-style/src/harmony/generate/generation.rs"],
+      "registrations": ["src/lib.rs pub mod harmony"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "Palette and palette() in analyze_active"},
+        {"target": "crates/jcode-tui-style/src/theme_mode.rs", "kind": "static", "usage": "runtime", "evidence": "is_light_theme selects the active background"},
+        {"target": "crates/jcode-tui-style/src/harmony/criteria.rs", "kind": "static", "usage": "runtime", "evidence": "mod criteria and readability, distinctness, hue_harmony, chroma_coherence and colorblind_safety in analyze"},
+        {"target": "crates/jcode-tui-style/src/harmony/measured.rs", "kind": "static", "usage": "runtime", "evidence": "mod measured and visual_variety and neighbour_separation in analyze"},
+        {"target": "crates/jcode-tui-style/src/harmony/calibration.rs", "kind": "static", "usage": "test", "evidence": "#[cfg(test)] pub(crate) mod calibration and score_probe uses reference palettes to print documented scores"},
+        {"target": "crates/jcode-tui-style/src/harmony/generate.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod generate with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/harmony/graph.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod graph with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub(crate) mod oklab with public re-exports and Oklab conversion tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony/calibration.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "harmony calibration tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Compare respected terminal palettes with deliberately hostile examples and assess role coverage.",
+      "invariants": "Use fixed RGB fixtures and the same dark background for all calibration comparisons.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/harmony/calibration.rs"],
+      "registrations": ["src/harmony.rs #[cfg(test)] pub(crate) mod calibration"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "ALL_ROLES, parse_hex, Palette and Role for reference palettes"},
+        {"target": "crates/jcode-tui-style/src/harmony.rs", "kind": "static", "usage": "test", "evidence": "analyze for ranking and per-role degradation checks"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony/criteria.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "palette scoring criteria",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Score readability, distinguishing role pairs, hue schemes, chroma and color vision safety.",
+      "invariants": "Use shared role-pair targets and report concrete offending colors while bounding criterion scores.",
+      "public_api": ["Criterion"],
+      "tests": ["crates/jcode-tui-style/src/harmony.rs", "crates/jcode-tui-style/src/harmony/calibration.rs", "crates/jcode-tui-style/src/harmony/generate/generation.rs"],
+      "registrations": ["src/harmony.rs mod criteria"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "ALL_ROLES, Palette::rgb, Role and to_hex for measured findings"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "runtime", "evidence": "Oklab distances, chroma, hue and simulate_cvd for pair tests"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony/generate.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "seed palette generation",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Build foreground, background and status colors from a seed and separate confusable role pairs.",
+      "invariants": "Respect the target background, conventional status hues and color vision constraints during deterministic refinement.",
+      "public_api": ["generate_from_seed"],
+      "tests": ["crates/jcode-tui-style/src/harmony/generate/generation.rs", "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs"],
+      "registrations": ["src/harmony.rs mod generate"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/harmony/criteria.rs", "kind": "static", "usage": "runtime", "evidence": "MUST_DISTINGUISH, contrast and distance targets and hue_delta"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "runtime", "evidence": "Oklab conversions and simulate_cvd for worst-case pair distance"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "Palette::set and Role assignments for generated colors"},
+        {"target": "crates/jcode-tui-style/src/harmony/generate/generation.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod generation", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony/generate/generation.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "seed generation tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Evaluate generated palettes across seed extremes and dark and light backgrounds.",
+      "invariants": "Check determinism, pair separation, conventional hues, readability and calibration scores.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/harmony/generate/generation.rs"],
+      "registrations": ["src/harmony/generate.rs #[cfg(test)] mod generation"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/harmony/generate.rs", "kind": "static", "usage": "test", "evidence": "generate_from_seed on fixed seed and background sets"},
+        {"target": "crates/jcode-tui-style/src/harmony.rs", "kind": "static", "usage": "test", "evidence": "analyze for grade and criterion comparisons"},
+        {"target": "crates/jcode-tui-style/src/harmony/calibration.rs", "kind": "static", "usage": "test", "evidence": "solarized_dark, gruvbox_dark, dracula and nord reference fixtures"},
+        {"target": "crates/jcode-tui-style/src/harmony/criteria.rs", "kind": "static", "usage": "test", "evidence": "MUST_DISTINGUISH, DISTINCT_TARGET and hue_delta"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "test", "evidence": "Oklab and simulate_cvd on generated pairs"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "Palette, ALL_ROLES and Role for seed controls"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony/graph.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "measured palette topology",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Model painted cell area and neighboring role contacts to measure hue concentration, chroma and separation.",
+      "invariants": "Weight contributions by observed counts and keep adjacency neutral for topologies without measured edges.",
+      "public_api": ["NodeWeight", "Edge", "Topology", "default_topology", "hue_concentration", "area_chroma", "adjacent_separation", "Topology::total_cells", "Topology::area_fraction", "Topology::from_counts", "Topology::uniform"],
+      "tests": ["crates/jcode-tui-style/src/harmony/graph.rs", "crates/jcode-tui-style/src/harmony.rs", "crates/jcode-tui-style/src/harmony/calibration.rs", "crates/jcode-tui-style/src/harmony/generate/generation.rs"],
+      "registrations": ["src/harmony.rs pub mod graph"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "Role, Palette::rgb and ALL_ROLES in topology and metrics"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "runtime", "evidence": "Oklab hue, chroma and distance for observed colors"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony/measured.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "frame-weighted harmony criteria",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Score visual variety and neighboring color contrast using measured terminal role coverage.",
+      "invariants": "Distinguish a washed-out dominant tint from a saturated scheme and weight adjacent pairs by contact frequency.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/harmony.rs", "crates/jcode-tui-style/src/harmony/calibration.rs", "crates/jcode-tui-style/src/harmony/generate/generation.rs"],
+      "registrations": ["src/harmony.rs mod measured"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/harmony/graph.rs", "kind": "static", "usage": "runtime", "evidence": "default_topology, hue_concentration, area_chroma and adjacent_separation"},
+        {"target": "crates/jcode-tui-style/src/harmony/criteria.rs", "kind": "static", "usage": "runtime", "evidence": "Criterion, DISTINCT_TARGET and as_percent for report entries"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "runtime", "evidence": "Oklab::from_rgb for dominant color findings"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "Palette::rgb and Role for visible color rankings"}
+      ]
+    },
+    "crates/jcode-tui-style/src/harmony/oklab.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "perceptual color conversion",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Convert sRGB to Oklab and back, measure perceptual differences and simulate two color vision deficiencies.",
+      "invariants": "Reduce chroma toward the display gamut before clamping and apply deficiency projections in linear RGB.",
+      "public_api": ["Oklab", "Oklab::from_rgb", "Oklab::to_rgb", "Oklab::distance", "Oklab::chroma", "Oklab::hue_degrees"],
+      "tests": ["crates/jcode-tui-style/src/harmony.rs", "crates/jcode-tui-style/src/harmony/calibration.rs", "crates/jcode-tui-style/src/harmony/generate/generation.rs", "crates/jcode-tui-style/src/harmony/graph.rs"],
+      "registrations": ["src/harmony.rs pub(crate) mod oklab"],
+      "outbound": []
+    },
+    "crates/jcode-tui-style/src/lib.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "style exports and terminal lifecycle",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Expose colors and themes, initialize the terminal and restore it on unrecovered panics.",
+      "invariants": "Track recovery depth per thread and log restore failures without printing to a broken terminal.",
+      "public_api": ["color", "harmony", "palette", "theme", "theme_mode", "restore_terminal_quietly", "catch_recoverable_panic", "panic_will_be_recovered", "init_terminal", "pub use color::{ColorCapability, clear_buf, color_capability, has_truecolor, indexed_to_rgb, rgb}", "pub use harmony::{Criterion, HarmonyReport, Oklab, analyze as analyze_harmony, analyze_active}", "pub use palette::{ALL_ROLES, Palette, Role, palette, role_color, set_palette}", "pub use theme_mode::{ThemeMode, adapt_buffer, adapt_buffer_for_display, adapt_buffer_for_theme, adapt_color_for_theme, adapt_foreground_for_display, adapt_foreground_for_theme, is_light_theme, set_theme_mode, theme_mode}"],
+      "tests": ["crates/jcode-tui-style/src/lib.rs", "crates/jcode-tui-style/src/color/tests.rs", "crates/jcode-tui-style/src/theme.rs", "crates/jcode-tui-style/src/palette/tests.rs", "crates/jcode-tui-style/src/palette/buffer_tests.rs", "crates/jcode-tui-style/src/palette/light_theme_interaction.rs", "crates/jcode-tui-style/src/palette/named_colors.rs", "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs", "crates/jcode-tui-style/src/theme_mode/tests.rs", "crates/jcode-tui-style/src/harmony.rs", "crates/jcode-tui-style/src/harmony/calibration.rs", "crates/jcode-tui-style/src/harmony/generate/generation.rs"],
+      "registrations": ["init_terminal installs the terminal restoration panic hook", "Cargo library jcode-tui-style"],
+      "outbound": [
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "warn on failed restoration and error on recovered panic"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "try_restore, DefaultTerminal and CrosstermBackend"},
+        {"target": "external: terminal", "kind": "host-service", "usage": "runtime", "evidence": "Raw mode and alternate screen in init_terminal"},
+        {"target": "external: std::panic", "kind": "host-service", "usage": "runtime", "evidence": "take_hook, set_hook and catch_unwind for recoverable draws"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod color with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/harmony.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod harmony with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod palette with public re-exports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/theme.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod theme", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/theme_mode.rs", "kind": "declaration", "usage": "runtime", "evidence": "pub mod theme_mode with public re-exports", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-style/src/palette.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "semantic palette storage and resolution",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Define role keys and defaults, parse overrides and resolve colors against the active palette.",
+      "invariants": "Keep native role colors stable and match explicit overrides in RGB or indexed space before theme adaptation.",
+      "public_api": ["Role", "ALL_ROLES", "Palette", "parse_hex", "to_hex", "set_palette", "palette", "role_color", "remap_named_with", "role_for_rendered", "Role::key", "Role::from_key", "Role::default_rgb", "Role::is_background", "Palette::rgb", "Palette::color", "Palette::is_overridden", "Palette::set", "Palette::has_overrides", "Palette::from_pairs"],
+      "tests": ["crates/jcode-tui-style/src/palette/tests.rs", "crates/jcode-tui-style/src/palette/buffer_tests.rs", "crates/jcode-tui-style/src/palette/light_theme_interaction.rs", "crates/jcode-tui-style/src/palette/named_colors.rs", "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs", "crates/jcode-tui-style/src/theme_mode/tests.rs"],
+      "registrations": ["src/lib.rs pub mod palette"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb, indexed_to_rgb and rgb_to_xterm256 for native and configured role colors"},
+        {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "runtime", "evidence": "role_for_rendered uses Oklab::from_rgb and distance to classify rendered colors"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Color matching for named, indexed, RGB and reset values"},
+        {"target": "crates/jcode-tui-style/src/palette/buffer_tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod buffer_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod default_palette_is_frozen", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/palette/light_theme_interaction.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod light_theme_interaction", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/palette/named_colors.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod named_colors", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-style/src/palette/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-style/src/palette/buffer_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "buffer recoloring tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Verify default frame identity, configured role substitution and idempotence in dark mode.",
+      "invariants": "Hold the shared style lock across palette changes and restore the active palette after each fixture.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/palette/buffer_tests.rs"],
+      "registrations": ["src/palette.rs #[cfg(test)] mod buffer_tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/lib.rs", "kind": "static", "usage": "test", "evidence": "STYLE_TEST_LOCK while changing process-wide palette or theme"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "set_palette, Palette and Role fixtures"},
+        {"target": "crates/jcode-tui-style/src/theme_mode.rs", "kind": "static", "usage": "test", "evidence": "set_theme_mode and adapt_buffer_for_display"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "test", "evidence": "pin_truecolor_for_tests and rgb comparisons"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Buffer::empty and Rect for synthetic cells"}
+      ]
+    },
+    "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "default RGB regression tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Compare every shipped role color with an independent hand-tuned table before and after generation and scoring.",
+      "invariants": "Keep the unconfigured palette free of overrides and detect drift in the default values.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs"],
+      "registrations": ["src/palette.rs #[cfg(test)] mod default_palette_is_frozen"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "ALL_ROLES, Role::default_rgb and Palette::default"},
+        {"target": "crates/jcode-tui-style/src/harmony.rs", "kind": "static", "usage": "test", "evidence": "analyze against a dark background"},
+        {"target": "crates/jcode-tui-style/src/harmony/generate.rs", "kind": "static", "usage": "test", "evidence": "generate_from_seed before rechecking defaults"}
+      ]
+    },
+    "crates/jcode-tui-style/src/palette/light_theme_interaction.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "palette and light theme interaction test",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Check that explicitly configured colors survive light theme adaptation of a rendered buffer.",
+      "invariants": "Serialize global changes and restore the palette and dark mode on scope exit.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/palette/light_theme_interaction.rs"],
+      "registrations": ["src/palette.rs #[cfg(test)] mod light_theme_interaction"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/lib.rs", "kind": "static", "usage": "test", "evidence": "STYLE_TEST_LOCK while changing process-wide palette or theme"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "Palette, Role and set_palette for configured test colors"},
+        {"target": "crates/jcode-tui-style/src/theme_mode.rs", "kind": "static", "usage": "test", "evidence": "set_theme_mode and adapt_buffer_for_display"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "test", "evidence": "indexed_to_rgb and rgb for adapted cell comparisons"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Buffer, Rect and Color for foreground and panel fixtures"}
+      ]
+    },
+    "crates/jcode-tui-style/src/palette/named_colors.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "named color substitution tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Exercise the role mapping for named terminal colors and the reset sentinel.",
+      "invariants": "Each configurable named color must respond to its override while Reset stays unchanged.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/palette/named_colors.rs"],
+      "registrations": ["src/palette.rs #[cfg(test)] mod named_colors"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "remap_named_with on a configured Palette"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Named Color variants and Reset"}
+      ]
+    },
+    "crates/jcode-tui-style/src/palette/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "palette mapping tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Check role key uniqueness, hex parsing, partial configuration errors and exact default matching.",
+      "invariants": "Retain valid overrides after input errors and exercise quantized default matching separately.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/palette/tests.rs"],
+      "registrations": ["src/palette.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "Role, ALL_ROLES, parse_hex, Palette::from_pairs and configured_native_color"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "test", "evidence": "rgb and rgb_to_xterm256 to build quantized fixtures"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Color::Indexed and RGB match cases"}
+      ]
+    },
+    "crates/jcode-tui-style/src/palette_literals.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "light theme RGB fixture",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Supply the collected TUI RGB literals to the light foreground contrast sweep.",
+      "invariants": "Keep the array a single Rust expression of byte triples for inclusion in the test.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/theme_mode/tests.rs"],
+      "registrations": ["theme_mode/tests.rs include! in every_tui_literal_has_readable_light_text_on_default_and_tinted_panels"],
+      "outbound": []
+    },
+    "crates/jcode-tui-style/src/theme.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "semantic theme and animation helpers",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Map UI accents to palette roles and compute timed spinners, activity indicators and prompt effects.",
+      "invariants": "Use terminal-aware color conversion and advance liveness frames even when decorative animations are disabled.",
+      "public_api": ["user_color", "ai_color", "tool_color", "file_link_color", "dim_color", "accent_color", "system_message_color", "queued_color", "asap_color", "pending_color", "user_text", "user_bg", "ai_text", "header_icon_color", "header_name_color", "header_session_color", "success_color", "warning_color", "error_color", "info_color", "border_color", "selection_bg_color", "LIVENESS_INDICATOR_FPS", "LIVENESS_SPINNER_FPS", "spinner_frame_index", "spinner_frame", "is_activity_indicator_frame", "activity_indicator_frame_index", "activity_indicator", "color_to_floats", "blend_color", "rainbow_prompt_color", "prompt_entry_color", "prompt_entry_bg_color", "prompt_entry_shimmer_color", "animated_tool_color"],
+      "tests": ["crates/jcode-tui-style/src/theme.rs"],
+      "registrations": ["src/lib.rs pub mod theme"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "role_color and Role for user, assistant, status and chrome colors"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb and indexed_to_rgb in color interpolation and effects"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Color::Rgb and Color::Indexed in color_to_floats"}
+      ]
+    },
+    "crates/jcode-tui-style/src/theme_mode.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "theme adaptation and contrast",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Adapt native colors and buffers to the selected display theme with palette overrides and contrast correction.",
+      "invariants": "Resolve overrides before light-mode repair and treat the logical background as visible ink in reversed cells.",
+      "public_api": ["ThemeMode", "set_theme_mode", "theme_mode", "is_light_theme", "adapt_color_for_theme", "adapt_foreground_for_theme", "adapt_buffer_for_theme", "adapt_buffer_for_display", "adapt_foreground_for_display", "adapt_buffer"],
+      "tests": ["crates/jcode-tui-style/src/theme_mode/tests.rs", "crates/jcode-tui-style/src/palette/buffer_tests.rs", "crates/jcode-tui-style/src/palette/light_theme_interaction.rs"],
+      "registrations": ["src/lib.rs pub mod theme_mode"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "indexed_to_rgb and rgb during luminance conversion and contrast search"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "runtime", "evidence": "configured_palette and configured_native_color for explicit choices"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Buffer cell colors, underline_color and Modifier::REVERSED"},
+        {"target": "crates/jcode-tui-style/src/theme_mode/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-style/src/theme_mode/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "light theme and buffer tests",
+      "build_identity": "jcode-tui-style",
+      "reusable": false,
+      "purpose": "Check luminance flips and foreground contrast on default, tinted and reversed surfaces.",
+      "invariants": "Serialize theme changes, restore dark mode and verify explicit low-contrast overrides survive both modes.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-style/src/theme_mode/tests.rs"],
+      "registrations": ["src/theme_mode.rs #[cfg(test)] mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-style/src/theme_mode.rs", "kind": "static", "usage": "test", "evidence": "adapt_buffer_impl, readable_light_foreground, HSL conversion and theme setters"},
+        {"target": "crates/jcode-tui-style/src/lib.rs", "kind": "static", "usage": "test", "evidence": "STYLE_TEST_LOCK while changing process-wide palette or theme"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "test", "evidence": "indexed_to_rgb and rgb in foreground comparisons"},
+        {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "Palette and Role overrides for panels and text"},
+        {"target": "crates/jcode-tui-style/src/palette_literals.rs", "kind": "include", "usage": "test", "evidence": "include!(\"../palette_literals.rs\") as RGB tuples for foreground contrast"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Rect, Buffer, Modifier and Color for test surfaces"}
+      ]
+    }
+  }
+}

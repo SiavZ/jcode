@@ -1,3 +1,24 @@
+// Purpose: Subscribe to account-scoped WebSocket hints and wake the HTTP poller on availability.
+// Invariants: Accept only the expected hint shape. Coalesce bursts, reconnect on scope changes and retain timer fallback.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_runner_events.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/mobile_runner_events_tests.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── external: Jcode mobile events [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio_tungstenite [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_runner_events.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/mobile_runner/cloud.rs
+// ├── crates/jcode-base/src/mobile_runner_events_tests.rs
+// └── crates/jcode-base/src/mobile_runner_local.rs
 //! Optional command wakeup hints. HTTP claims remain the only queue authority.
 //! A disconnected, disabled or old API never disables the five-second fallback.
 

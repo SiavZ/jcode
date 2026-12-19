@@ -1,3 +1,68 @@
+// Purpose: Isolate home and config files, provider variables and cached state for authentication tests.
+// Invariants: Hold the environment lock, write owner-only credential fixtures and restore globals before releasing the sandbox.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-app-core/src/agent/compaction/image_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/response_recovery/malformed_tool_call_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_remote_cache/refresh.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/api_routes.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/identity.rs
+// ├── crates/jcode-app-core/src/server/credential_watch/tests.rs
+// ├── crates/jcode-app-core/src/session_accounts/metadata_tests.rs
+// ├── crates/jcode-app-core/src/session_accounts/migrate_pin_identity_tests.rs
+// ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
+// ├── crates/jcode-app-core/src/tool/skill_generation_tests.rs
+// ├── crates/jcode-base/src/auth/account_control_tests.rs
+// ├── crates/jcode-base/src/auth/account_pin_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/account_store/tests.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests/aliases.rs
+// ├── crates/jcode-base/src/auth/claude_source_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_usage_rotation_tests.rs
+// ├── crates/jcode-base/src/auth/claude_validation_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/google/tests.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/activation_matrix.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/mod.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/muse_tests.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/openai_refresh_deadline.rs
+// ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
+// ├── crates/jcode-base/src/auth/refresh_state/tests.rs
+// ├── crates/jcode-base/src/instruction_sources_tests.rs
+// ├── crates/jcode-base/src/mcp/channel_project_tests.rs
+// ├── crates/jcode-base/src/mcp/trust_compat_tests.rs
+// ├── crates/jcode-base/src/provider/multi_provider.rs
+// ├── crates/jcode-base/src/provider/tests/context_budget.rs
+// ├── crates/jcode-base/src/provider_catalog_muse_tests.rs
+// ├── crates/jcode-base/src/provider_catalog_tests/models.rs
+// ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
+// ├── crates/jcode-base/src/usage/claude_refresh_source_tests.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/muse_native_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
+// └── crates/jcode-voice/src/tests.rs
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 

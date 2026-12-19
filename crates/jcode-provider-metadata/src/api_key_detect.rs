@@ -1,4 +1,14 @@
-use crate::{LoginProviderDescriptor, LoginProviderTarget, resolve_login_provider_loose};
+// Purpose: Normalize pasted values and resolve vendor prefixes or ambiguous provider choices.
+// Invariants: Prefer specific prefixes, require an API-key login target and keep Muse subscription out of key login.
+// Outbound module/file tree:
+// crates/jcode-provider-metadata/src/api_key_detect.rs
+// ├── crates/jcode-provider-metadata/src/catalog.rs
+// └── crates/jcode-provider-metadata/src/types.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-metadata/src/api_key_detect.rs
+// └── crates/jcode-provider-metadata/src/lib.rs
+use crate::catalog::resolve_login_provider_loose;
+use crate::types::{LoginProviderDescriptor, LoginProviderTarget};
 
 /// Result of inspecting a pasted API key to determine its provider.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,7 +113,7 @@ pub fn detect_api_key_provider(raw_key: &str) -> ApiKeyDetection {
     for (prefix, provider_id) in UNAMBIGUOUS_KEY_PREFIXES {
         if key.starts_with(prefix)
             && key.len() > prefix.len()
-            && let Some(provider) = crate::resolve_login_provider(provider_id)
+            && let Some(provider) = crate::catalog::resolve_login_provider(provider_id)
         {
             return ApiKeyDetection::Matched(provider);
         }
@@ -136,7 +146,7 @@ pub fn resolve_api_key_provider_input(
 
     if let Ok(index) = trimmed.parse::<usize>()
         && let Some(candidate_id) = index.checked_sub(1).and_then(|idx| candidates.get(idx))
-        && let Some(provider) = crate::resolve_login_provider(candidate_id)
+        && let Some(provider) = crate::catalog::resolve_login_provider(candidate_id)
         && is_api_key_login_provider(provider)
     {
         return Some(provider);
@@ -158,7 +168,7 @@ pub fn format_api_key_candidates(candidates: &[&str]) -> String {
         .iter()
         .enumerate()
         .filter_map(|(idx, id)| {
-            crate::resolve_login_provider(id)
+            crate::catalog::resolve_login_provider(id)
                 .map(|provider| format!("{}. {}", idx + 1, provider.display_name))
         })
         .collect::<Vec<_>>()
@@ -221,7 +231,7 @@ mod tests {
                 assert!(candidates.contains(&"openai-api"));
                 assert!(candidates.contains(&"deepseek"));
                 for id in candidates {
-                    let provider = crate::resolve_login_provider(id)
+                    let provider = crate::catalog::resolve_login_provider(id)
                         .unwrap_or_else(|| panic!("missing candidate provider {id}"));
                     assert!(is_api_key_login_provider(provider));
                 }

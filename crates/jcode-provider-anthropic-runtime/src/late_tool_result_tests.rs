@@ -1,3 +1,14 @@
+// Purpose: Replay delayed tool results containing images, labels and tool references.
+// Invariants: Require immediate answers to earlier calls and keep their original attachments.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/late_tool_result_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/messages.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 /// Reported 400: "`tool_use` ids were found without `tool_result` blocks

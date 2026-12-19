@@ -1,3 +1,14 @@
+// Purpose: Prune old session backups under a shared daily rate limit.
+// Invariants: Only remove expired backup files and skip pruning when the timestamp claim fails.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/maintenance.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/maintenance.rs
+// └── crates/jcode-base/src/session.rs
 //! Background maintenance for the on-disk session store.
 //!
 //! Session transcripts (`<id>.json`) are kept forever, but the atomic-write

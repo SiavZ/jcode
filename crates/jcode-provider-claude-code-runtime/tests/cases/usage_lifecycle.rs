@@ -1,3 +1,15 @@
+// Purpose: Drop one session while observing another live session’s CLI quota registration.
+// Invariants: Release exactly the evicted session’s usage ownership.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
 //! Purpose: release evicted sessions' quota ownership while preserving other live sessions.
 use super::*;
 

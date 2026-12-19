@@ -1,0 +1,242 @@
+// Purpose: Classify task status, resolve prerequisites, detect cycles and rank runnable items.
+// Invariants: Keep failed work separate from completed prerequisites and exclude cyclic or missing dependencies from ready work.
+// Outbound module/file tree:
+// crates/jcode-plan/src/graph.rs
+// ├── crates/jcode-plan/src/model.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-plan/src/graph.rs
+// ├── crates/jcode-plan/src/lib.rs
+// ├── crates/jcode-plan/src/mermaid.rs
+// └── crates/jcode-plan/src/tests.rs
+use crate::model::PlanItem;
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlanGraphSummary {
+    pub ready_ids: Vec<String>,
+    pub blocked_ids: Vec<String>,
+    pub active_ids: Vec<String>,
+    pub completed_ids: Vec<String>,
+    /// Terminal without completing: failed, stopped, or crashed items. These are
+    /// finished from the scheduler's perspective but must not read as success.
+    pub failed_ids: Vec<String>,
+    pub terminal_ids: Vec<String>,
+    pub unresolved_dependency_ids: Vec<String>,
+    pub cycle_ids: Vec<String>,
+}
+
+pub fn is_completed_status(status: &str) -> bool {
+    matches!(status, "completed" | "done")
+}
+
+pub fn is_terminal_status(status: &str) -> bool {
+    matches!(
+        status,
+        "completed" | "done" | "failed" | "stopped" | "crashed"
+    )
+}
+
+pub fn is_active_status(status: &str) -> bool {
+    matches!(status, "running" | "running_stale")
+}
+
+/// Terminal without completing: the item is finished from the scheduler's
+/// perspective but did not succeed (failed, stopped, or crashed).
+pub fn is_failed_status(status: &str) -> bool {
+    is_terminal_status(status) && !is_completed_status(status)
+}
+
+pub fn is_runnable_status(status: &str) -> bool {
+    matches!(status, "queued" | "ready" | "pending" | "todo")
+}
+
+pub fn priority_rank(priority: &str) -> u8 {
+    match priority {
+        "high" | "urgent" | "p0" => 0,
+        "medium" | "normal" | "p1" => 1,
+        "low" | "p2" => 2,
+        _ => 1,
+    }
+}
+
+pub fn completed_item_ids(items: &[PlanItem]) -> HashSet<String> {
+    items
+        .iter()
+        .filter(|item| is_completed_status(&item.status))
+        .map(|item| item.id.clone())
+        .collect()
+}
+
+pub fn unresolved_dependencies<'a>(
+    item: &'a PlanItem,
+    known_ids: &HashSet<&'a str>,
+    completed_ids: &HashSet<&str>,
+) -> Vec<String> {
+    item.blocked_by
+        .iter()
+        .filter(|dep| known_ids.contains(dep.as_str()) && !completed_ids.contains(dep.as_str()))
+        .cloned()
+        .collect()
+}
+
+pub fn missing_dependencies<'a>(item: &'a PlanItem, known_ids: &HashSet<&'a str>) -> Vec<String> {
+    item.blocked_by
+        .iter()
+        .filter(|dep| !known_ids.contains(dep.as_str()))
+        .cloned()
+        .collect()
+}
+
+pub fn is_unblocked<'a>(
+    item: &'a PlanItem,
+    known_ids: &HashSet<&'a str>,
+    completed_ids: &HashSet<&str>,
+) -> bool {
+    missing_dependencies(item, known_ids).is_empty()
+        && unresolved_dependencies(item, known_ids, completed_ids).is_empty()
+}
+
+pub fn cycle_item_ids(items: &[PlanItem]) -> Vec<String> {
+    let item_ids: HashSet<&str> = items.iter().map(|item| item.id.as_str()).collect();
+    let mut indegree: HashMap<&str, usize> = HashMap::new();
+    let mut dependents: HashMap<&str, Vec<&str>> = HashMap::new();
+
+    for item in items {
+        indegree.entry(item.id.as_str()).or_insert(0);
+    }
+
+    for item in items {
+        for dependency in item
+            .blocked_by
+            .iter()
+            .filter(|dependency| item_ids.contains(dependency.as_str()))
+        {
+            *indegree.entry(item.id.as_str()).or_insert(0) += 1;
+            dependents
+                .entry(dependency.as_str())
+                .or_default()
+                .push(item.id.as_str());
+        }
+    }
+
+    let mut queue: Vec<&str> = indegree
+        .iter()
+        .filter_map(|(id, degree)| (*degree == 0).then_some(*id))
+        .collect();
+    let mut visited = HashSet::new();
+
+    while let Some(id) = queue.pop() {
+        if !visited.insert(id) {
+            continue;
+        }
+        if let Some(children) = dependents.get(id) {
+            for child in children {
+                if let Some(degree) = indegree.get_mut(child) {
+                    *degree = degree.saturating_sub(1);
+                    if *degree == 0 {
+                        queue.push(child);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut cycle_ids: Vec<String> = indegree
+        .into_iter()
+        .filter_map(|(id, degree)| (degree > 0 && !visited.contains(id)).then_some(id.to_string()))
+        .collect();
+    cycle_ids.sort();
+    cycle_ids
+}
+
+pub fn summarize_plan_graph(items: &[PlanItem]) -> PlanGraphSummary {
+    let known_ids: HashSet<&str> = items.iter().map(|item| item.id.as_str()).collect();
+    let completed_ids = completed_item_ids(items);
+    let completed_refs: HashSet<&str> = completed_ids.iter().map(String::as_str).collect();
+    let cycle_ids = cycle_item_ids(items);
+    let cycle_set: HashSet<&str> = cycle_ids.iter().map(String::as_str).collect();
+
+    let mut ready_ids = Vec::new();
+    let mut blocked_ids = Vec::new();
+    let mut active_ids = Vec::new();
+    let mut completed = BTreeSet::new();
+    let mut failed = BTreeSet::new();
+    let mut terminal = BTreeSet::new();
+    let mut unresolved = BTreeSet::new();
+
+    for item in items {
+        let missing = missing_dependencies(item, &known_ids);
+        let unresolved_for_item = unresolved_dependencies(item, &known_ids, &completed_refs);
+        let is_cyclic = cycle_set.contains(item.id.as_str());
+
+        unresolved.extend(missing.iter().cloned());
+
+        if is_active_status(&item.status) {
+            active_ids.push(item.id.clone());
+        }
+        if is_completed_status(&item.status) {
+            completed.insert(item.id.clone());
+        }
+        if is_failed_status(&item.status) {
+            failed.insert(item.id.clone());
+        }
+        if is_terminal_status(&item.status) {
+            terminal.insert(item.id.clone());
+        }
+
+        let has_dependency_blocker = !unresolved_for_item.is_empty() || is_cyclic;
+        if is_runnable_status(&item.status) && missing.is_empty() && !has_dependency_blocker {
+            ready_ids.push(item.id.clone());
+        } else if !is_terminal_status(&item.status)
+            && !is_active_status(&item.status)
+            && (!missing.is_empty() || has_dependency_blocker || item.status == "blocked")
+        {
+            blocked_ids.push(item.id.clone());
+        }
+    }
+
+    ready_ids.sort();
+    blocked_ids.sort();
+    active_ids.sort();
+
+    PlanGraphSummary {
+        ready_ids,
+        blocked_ids,
+        active_ids,
+        completed_ids: completed.into_iter().collect(),
+        failed_ids: failed.into_iter().collect(),
+        terminal_ids: terminal.into_iter().collect(),
+        unresolved_dependency_ids: unresolved.into_iter().collect(),
+        cycle_ids,
+    }
+}
+
+pub fn next_runnable_item_ids(items: &[PlanItem], limit: Option<usize>) -> Vec<String> {
+    let ready_ids: HashSet<String> = summarize_plan_graph(items).ready_ids.into_iter().collect();
+    let mut ready_items: Vec<&PlanItem> = items
+        .iter()
+        .filter(|item| ready_ids.contains(&item.id))
+        .collect();
+
+    ready_items.sort_by(|left, right| {
+        priority_rank(&left.priority)
+            .cmp(&priority_rank(&right.priority))
+            .then_with(|| left.id.cmp(&right.id))
+    });
+
+    let iter = ready_items.into_iter().map(|item| item.id.clone());
+    match limit {
+        Some(limit) => iter.take(limit).collect(),
+        None => iter.collect(),
+    }
+}
+
+pub fn newly_ready_item_ids(before: &[PlanItem], after: &[PlanItem]) -> Vec<String> {
+    let before_ready: HashSet<String> =
+        summarize_plan_graph(before).ready_ids.into_iter().collect();
+    let mut after_ready = summarize_plan_graph(after).ready_ids;
+    after_ready.retain(|item_id| !before_ready.contains(item_id));
+    after_ready
+}

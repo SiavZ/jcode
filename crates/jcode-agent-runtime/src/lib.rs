@@ -7,7 +7,16 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec/tests.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/handoff.rs
+// ├── crates/jcode-base/src/background/handoff.rs
 // ├── crates/jcode-base/src/provider/stream_start.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
+// ├── crates/jcode-provider-core/src/provider.rs
 // └── crates/jcode-tool-core/src/lib.rs
 #![deny(unsafe_code)]
 use std::sync::Arc;

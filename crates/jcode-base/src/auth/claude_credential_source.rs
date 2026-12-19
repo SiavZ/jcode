@@ -1,4 +1,37 @@
-//! Purpose: Resolve Claude credentials together with their approved source witness.
+// Purpose: Choose an approved credential and retain the evidence needed to refresh that exact source.
+// Invariants: Prefer fresh credentials, keep staged native validation separate from import and never fall back from a missing pin.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/external.rs
+// ├── crates/jcode-base/src/auth/external/sources.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: jcode_provider_core [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_selection_tests.rs
+// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests/admission.rs
+// ├── crates/jcode-base/src/auth/claude_source_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_tests/external.rs
+// ├── crates/jcode-base/src/auth/claude_validation_refresh_tests.rs
+// └── crates/jcode-base/src/external_auth/validation.rs
 use super::*;
 
 /// Load credentials for the active Anthropic account.
@@ -196,4 +229,79 @@ fn load_jcode_credentials(
         },
         saved_grants::captured_account_source(&auth, account)?,
     ))
+}
+
+// ---- Credential loading (used by provider) ----
+
+/// Check if OAuth credentials are available (quick check, doesn't validate)
+pub fn has_credentials() -> bool {
+    load_credentials().is_ok()
+}
+
+/// Get the subscription type (e.g., "pro", "max") if available.
+pub fn get_subscription_type() -> Option<String> {
+    load_credentials().ok().and_then(|c| c.subscription_type)
+}
+
+/// Check if the subscription is Claude Max (allows Opus models).
+/// Returns true if subscription type is "max" or unknown (benefit of the doubt).
+pub fn is_max_subscription() -> bool {
+    match get_subscription_type() {
+        Some(t) => t != "pro",
+        None => true,
+    }
+}
+
+fn credentials_from_account(account: &AnthropicAccount) -> ClaudeCredentials {
+    ClaudeCredentials {
+        access_token: account.access.clone(),
+        refresh_token: account.refresh.clone(),
+        expires_at: account.expires,
+        scopes: account.scopes.clone(),
+        subscription_type: account
+            .subscription_type
+            .clone()
+            .or_else(|| Some("max".to_string())),
+    }
+}
+
+/// Load credentials for `scope`, returning the jcode account label they came
+/// from (`None` when an external source such as Claude Code served them).
+///
+/// `Default` behaves exactly like [`load_credentials`]. `Pinned` reads only
+/// the jcode-stored account the pin resolves to, never an external source,
+/// and fails with [`crate::auth::account_store::PinnedAccountMissing`] when
+/// that account is gone.
+pub fn load_credentials_scoped(
+    scope: crate::auth::AccountScope<'_>,
+) -> Result<(ClaudeCredentials, Option<String>)> {
+    match scope {
+        crate::auth::AccountScope::Default => {
+            let creds = load_credentials()?;
+            let label = load_auth_file().ok().and_then(|auth| {
+                auth.anthropic_accounts
+                    .iter()
+                    .find(|account| {
+                        account.refresh == creds.refresh_token
+                            && account.access == creds.access_token
+                    })
+                    .map(|account| account.label.clone())
+            });
+            Ok((creds, label))
+        }
+        crate::auth::AccountScope::Pinned(pin) => {
+            let auth = load_auth_file()?;
+            let label = resolve_pin_in(pin, &auth).ok_or_else(|| {
+                anyhow::Error::new(crate::auth::account_store::PinnedAccountMissing(
+                    pin.label.clone(),
+                ))
+            })?;
+            let account = auth
+                .anthropic_accounts
+                .iter()
+                .find(|account| account.label == label)
+                .context("pinned Claude account disappeared")?;
+            Ok((credentials_from_account(account), Some(label)))
+        }
+    }
 }

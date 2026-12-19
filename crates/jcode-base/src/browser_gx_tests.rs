@@ -1,4 +1,16 @@
-//! Purpose: preserve exact Opera GX native-host ownership and status routing.
+// Purpose: Check signed application clones and the Opera GX status route.
+// Invariants: Reject clone paths outside the expected user root and preserve the requested Opera variant.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_gx_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/attestation.rs
+// ├── crates/jcode-base/src/browser/readiness.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/browser_detect/resolution.rs
+// ├── crates/jcode-base/src/browser_tests.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

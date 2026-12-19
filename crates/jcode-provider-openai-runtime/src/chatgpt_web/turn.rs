@@ -13,6 +13,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/protocol.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/refusal.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/sandbox.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
 // ├── external: anyhow [runtime]
 // ├── external: serde_json [runtime]
@@ -22,6 +23,8 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // └── crates/jcode-provider-openai-runtime/tests/chatgpt_web_live.rs
 
 use super::network::*;

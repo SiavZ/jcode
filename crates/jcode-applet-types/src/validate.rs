@@ -1,3 +1,19 @@
+// Purpose: Check manifest compatibility, tree constraints, asset references and permissions before rendering.
+// Invariants: Reject duplicate keys, missing capabilities and oversized resources throughout the recursive walk.
+// Outbound module/file tree:
+// crates/jcode-applet-types/src/validate.rs
+// ├── crates/jcode-applet-types/src/asset.rs
+// ├── crates/jcode-applet-types/src/document.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// └── crates/jcode-applet-types/src/view.rs
+// Inbound consuming file tree:
+// crates/jcode-applet-types/src/validate.rs
+// ├── crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/tests/applet_types.rs
+// └── crates/jcode-base/src/subscription_notice.rs
 //! Structural validation and resource limits. Hosts call
 //! [`validate_document`] on every mounted or patched document before rendering.
 use crate::asset::{IMAGE_MIME_TYPES, ImageSource};

@@ -1,3 +1,14 @@
+// Purpose: Route multiple registered slash commands through the shared local command boundary.
+// Invariants: Display both results without staging a model turn.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_tests/prepared_command.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 // PreparedInput carries composer provenance even when dispatch chooses a command boundary.
 #[test]
 fn remote_multiple_known_slash_commands_use_the_local_command_boundary() {

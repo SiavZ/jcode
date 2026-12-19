@@ -5,7 +5,7 @@
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
-// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/full.rs
 // ├── crates/jcode-base/src/provider/catalog_scheduler.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/pricing.rs
@@ -21,14 +21,39 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/catalog_memo.rs
 // ├── crates/jcode-base/src/provider/account_selection.rs
+// ├── crates/jcode-base/src/provider/auth_change.rs
 // ├── crates/jcode-base/src/provider/catalog_refresh.rs
 // ├── crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/profile_switch.rs
+// ├── crates/jcode-base/src/provider/provider_impl.rs
+// ├── crates/jcode-base/src/provider/request.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_catalog.rs
+// ├── crates/jcode-base/src/provider/runtime_identity.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
+// ├── crates/jcode-base/src/provider/startup/session_pool.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-base/src/provider/tests/account_failover.rs
 // ├── crates/jcode-base/src/provider/tests/account_pins.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
+// ├── crates/jcode-base/src/provider/tests/auth_refresh.rs
+// ├── crates/jcode-base/src/provider/tests/billing_failover.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
 // ├── crates/jcode-base/src/provider/tests/claude_code.rs
+// ├── crates/jcode-base/src/provider/tests/compatible_identity.rs
+// ├── crates/jcode-base/src/provider/tests/credential_defaults.rs
+// ├── crates/jcode-base/src/provider/tests/external_auth_refresh.rs
 // ├── crates/jcode-base/src/provider/tests/fallback_failover.rs
+// ├── crates/jcode-base/src/provider/tests/fork_identity.rs
 // ├── crates/jcode-base/src/provider/tests/issue_534_profile_preservation.rs
-// └── crates/jcode-base/src/provider/tests/resolution_cases_1_tests.rs
+// ├── crates/jcode-base/src/provider/tests/model_resolution.rs
+// ├── crates/jcode-base/src/provider/tests/named_defaults.rs
+// ├── crates/jcode-base/src/provider/tests/openai_credentials.rs
+// ├── crates/jcode-base/src/provider/tests/profile_catalog.rs
+// ├── crates/jcode-base/src/provider/tests/profile_refresh.rs
+// ├── crates/jcode-base/src/provider/tests/resolution_cases_1_tests.rs
+// └── crates/jcode-base/src/provider/tests/route_transitions.rs
 
 use super::*;
 

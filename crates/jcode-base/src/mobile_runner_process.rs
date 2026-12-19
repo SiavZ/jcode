@@ -1,3 +1,17 @@
+// Purpose: Drain child output, track its session ID and refresh the busy marker during a mobile turn.
+// Invariants: Share one deadline across both pipes and process exit. Bound the stderr tail and release the marker on drop.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_runner_process.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_runner_process.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/mobile_runner/cloud.rs
+// └── crates/jcode-base/src/mobile_runner_process_tests.rs
 //! Structured child supervision. Both pipes and process exit share one deadline.
 use anyhow::{Context, Result};
 use std::{path::PathBuf, time::Duration};

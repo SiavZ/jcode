@@ -1,5 +1,86 @@
+// Purpose: Define account and grant records, parse Claude Code credentials and expose the Claude account operations.
+// Invariants: Skip private proof state in generic serialization and require an absolute Claude configuration override.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/claude_replacement_tests.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/auth/claude_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: jcode_env [runtime]
+// ├── external: jcode_provider_core [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude.rs
+// ├── ./crates/jcode-app-core/src/agent_tests/session_accounts/{identity.rs}
+// ├── ./crates/jcode-app-core/src/server/credential_watch/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs}
+// ├── ./crates/jcode-base/src/auth/{account_control.rs, account_control_tests.rs, account_pin_tests.rs, account_pins.rs}
+// ├── ./crates/jcode-base/src/auth/{account_pool.rs, account_pool_rename_tests.rs, account_selector_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{account_selectors.rs, claude_cli_completion.rs, claude_credential_source.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_external_binding.rs, claude_external_refresh.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_grant_store_part_1_tests.rs, claude_native_selection.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_publication_tests.rs, claude_refresh_cas.rs, claude_refresh_transaction_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_replacement.rs, claude_replacement_tests.rs, claude_saved_grants.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_saved_grants_tests.rs, claude_source_store.rs, claude_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{credential_sources.rs, external.rs, mod.rs, oauth.rs, oauth_source_refresh.rs}
+// ├── ./crates/jcode-base/src/auth/{provider_keys_1_tests.rs, status_detail.rs, status_lookup.rs, status_probes.rs}
+// ├── ./crates/jcode-base/src/auth/account_pool/{routes.rs} ./crates/jcode-base/src/auth/account_store/{display.rs, tests.rs}
+// ├── ./crates/jcode-base/src/auth/claude/{accounts.rs, external.rs}
+// ├── ./crates/jcode-base/src/auth/claude_cli_completion/{validation.rs}
+// ├── ./crates/jcode-base/src/auth/claude_tests/{external.rs} ./crates/jcode-base/src/auth/oauth/{claude_profile.rs}
+// ├── ./crates/jcode-base/src/auth/oauth/{claude_records.rs, claude_tokens.rs}
+// ├── ./crates/jcode-base/src/auth/oauth_tests/{basic.rs} ./crates/jcode-base/src/auth/transfer/{cloud.rs, local.rs}
+// ├── ./crates/jcode-base/src/auth/transfer/cloud/{import.rs} ./crates/jcode-base/src/{external_auth.rs}
+// ├── ./crates/jcode-base/src/{sidecar_part_01_tests.rs} ./crates/jcode-base/src/external_auth/{import.rs}
+// ├── ./crates/jcode-base/src/external_auth/{rerun_safety_tests.rs} ./crates/jcode-base/src/provider/{accessors.rs}
+// ├── ./crates/jcode-base/src/provider/{account_failover.rs, account_selection.rs, auth_change.rs}
+// ├── ./crates/jcode-base/src/provider/{catalog_routes_claude_code.rs, completion.rs, multi_provider.rs, routing.rs}
+// ├── ./crates/jcode-base/src/provider/{runtime_switch.rs} ./crates/jcode-base/src/provider/account_failover/{exhaustion.rs}
+// ├── ./crates/jcode-base/src/provider/catalog_routes/{full.rs, picker.rs}
+// ├── ./crates/jcode-base/src/provider/models/{availability.rs, catalog_scope.rs}
+// ├── ./crates/jcode-base/src/provider/pricing/{auth_memo.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, refresh.rs, session_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_exhaustion.rs, account_failover.rs, account_pins.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_rotation.rs, anthropic_scopes.rs, auth_refresh.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{catalog_subscription.rs, claude_code.rs, credential_defaults.rs, environment.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{fork_identity.rs, pool_billing.rs, startup_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/startup_pool/{defaults.rs} ./crates/jcode-base/src/sidecar/{client.rs}
+// ├── ./crates/jcode-base/src/sidecar/{response_helpers.rs, transport.rs} ./crates/jcode-base/src/usage/{accessors.rs}
+// ├── ./crates/jcode-base/src/usage/{account_fetch.rs, account_probes.rs, anthropic_fetch.rs, anthropic_reset.rs}
+// ├── ./crates/jcode-base/src/usage/{anthropic_response.rs, cache_snapshot_tests.rs, claude_refresh_source_tests.rs}
+// ├── ./crates/jcode-base/src/usage/{credential_cache_tests.rs, flight_tests.rs, recovery.rs, saved_accounts.rs, tasks.rs}
+// ├── ./crates/jcode-base/src/usage/tests/{accounts.rs} ./crates/jcode-tui/src/tui/app/auth/{claude_oauth.rs, login_input.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{logout.rs} ./crates/jcode-tui/src/tui/app/{auth_account_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_account_management.rs, auth_account_picker_inline_claude.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_account_picker_input.rs, auth_account_picker_saved_accounts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_account_usage.rs, auth_claude_cli.rs, auth_login_exchange.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{completion_arguments_accounts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{targets.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_management/{actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{account_center.rs, combined.rs, credentials.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/{management.rs, tables.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{account_actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{command_catalog.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{window_accounts_local.rs}
+// └── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs} ./src/cli/dispatch/{server_lifecycle.rs}
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 pub const CLAUDE_CODE_AUTH_SOURCE_ID: &str = "claude_code_credentials";
@@ -57,23 +138,6 @@ pub struct ClaudeCredentials {
     pub subscription_type: Option<String>,
 }
 
-#[derive(Clone)]
-pub enum ClaudeRefreshSource {
-    Saved(SavedRefresh),
-    Account(jcode_provider_core::AccountPin),
-    External(ExternalClaudeRefreshSource),
-}
-
-impl ClaudeRefreshSource {
-    pub fn account_label(&self) -> Option<&str> {
-        match self {
-            Self::Account(pin) => Some(&pin.label),
-            Self::Saved(saved) => Some(&saved.expected.label),
-            Self::External(_) => None,
-        }
-    }
-}
-
 /// Represents a named Anthropic OAuth account stored in jcode's auth.json.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnthropicAccount {
@@ -91,6 +155,34 @@ pub struct AnthropicAccount {
     pub scopes: Vec<String>,
 }
 
+type Bindings = BTreeMap<String, jcode_provider_core::AccountPin>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ledger {
+    home: String,
+    records: BTreeMap<String, Grant>,
+    #[serde(default)]
+    revoked: std::collections::BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Grant {
+    epoch: String,
+    refresh: String,
+    retired: bool,
+    #[serde(default)]
+    aliases: std::collections::BTreeSet<String>,
+}
+
+#[derive(Clone)]
+pub struct SavedRefresh {
+    expected: AnthropicAccount,
+    home: String,
+    epoch: String,
+}
+
 /// Multi-account jcode auth.json format.
 /// Backwards-compatible: also reads the old single-account `{"anthropic": {...}}` layout.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -104,9 +196,9 @@ pub struct JcodeAuthFile {
     anthropic: Option<LegacyAnthropicAuth>,
     // Generic serialization must never import or export local source authority.
     #[serde(skip)]
-    source_bindings: source_store::Bindings,
+    source_bindings: Bindings,
     #[serde(skip)]
-    saved_grants: Option<saved_grants::Ledger>,
+    saved_grants: Option<Ledger>,
     #[serde(skip)]
     verified_refresh: Vec<(String, String)>,
     #[serde(skip)]
@@ -139,68 +231,17 @@ pub(in crate::auth) use refresh_cas::{
     capture_refresh_account, capture_refresh_pin, commit_captured_refresh,
 };
 #[path = "claude_external_refresh.rs"]
-mod external_refresh;
-pub use external_refresh::ExternalClaudeRefreshSource;
+pub(super) mod external_refresh;
+use external_refresh::LoginSource;
+pub use external_refresh::{ClaudeRefreshSource, ExternalClaudeRefreshSource};
 pub(in crate::auth) use external_refresh::{grant_flight_key, prepare_saved_refresh};
 #[path = "claude_credential_source.rs"]
 mod credential_source;
 pub use credential_source::{
-    load_credentials, load_credentials_with_source, load_credentials_with_staged_native,
+    get_subscription_type, has_credentials, is_max_subscription, load_credentials,
+    load_credentials_scoped, load_credentials_with_source, load_credentials_with_staged_native,
     load_default_credentials_with_source,
 };
-
-/// Set the runtime override for the active account label.
-/// This allows `/accounts switch <label>` to take effect without rewriting the file.
-pub fn set_active_account_override(label: Option<String>) {
-    if get_active_account_override() != label {
-        crate::usage::observe_selected_key(None);
-    }
-    crate::auth::account_store::set_runtime_active_override(ACCOUNT_LABEL_PREFIX, label);
-}
-
-pub fn get_active_account_override() -> Option<String> {
-    crate::auth::account_store::runtime_active_override(ACCOUNT_LABEL_PREFIX)
-}
-
-pub fn primary_account_label() -> String {
-    crate::auth::account_store::canonical_account_label(ACCOUNT_LABEL_PREFIX, 1)
-}
-
-pub fn next_account_label() -> Result<String> {
-    let auth = load_auth_file()?;
-    Ok(crate::auth::account_store::next_account_label(
-        ACCOUNT_LABEL_PREFIX,
-        auth.anthropic_accounts
-            .iter()
-            .map(|account| account.label.as_str()),
-    ))
-}
-
-pub fn login_target_label(requested: Option<&str>) -> Result<String> {
-    let auth = load_auth_file()?;
-    Ok(crate::auth::account_store::login_target_label(
-        ACCOUNT_LABEL_PREFIX,
-        requested,
-        auth.active_anthropic_account,
-        &auth.anthropic_accounts,
-        |account| account.label.as_str(),
-    ))
-}
-
-fn relabel_accounts(auth: &mut JcodeAuthFile) -> bool {
-    let outcome = crate::auth::account_store::relabel_accounts(
-        ACCOUNT_LABEL_PREFIX,
-        &mut auth.anthropic_accounts,
-        &mut auth.active_anthropic_account,
-        get_active_account_override(),
-        |account| account.label.as_str(),
-        |account, label| account.label = label,
-    );
-    if let Some(label) = outcome.canonical_override_label {
-        set_active_account_override(Some(label));
-    }
-    outcome.changed
-}
 
 // -- Claude Code credentials file format --
 #[derive(Deserialize)]
@@ -359,185 +400,6 @@ pub fn jcode_path() -> Result<PathBuf> {
     Ok(crate::storage::jcode_dir()?.join("auth.json"))
 }
 
-// ---- Multi-account helpers ----
-
-/// Read the jcode auth file, auto-migrating from legacy format if needed.
-pub fn load_auth_file() -> Result<JcodeAuthFile> {
-    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
-    let path = jcode_path()?;
-    if !path.exists() {
-        crate::usage::update_anthropic_usage_credentials(std::iter::empty());
-        return Ok(JcodeAuthFile::default());
-    }
-
-    crate::storage::harden_secret_file_permissions(&path);
-
-    let mut auth: JcodeAuthFile = crate::storage::read_json::<serde_json::Value>(&path)
-        .and_then(|value| {
-            let bindings = source_store::bindings(&value)?;
-            let mut auth: JcodeAuthFile = serde_json::from_value(value.clone())?;
-            auth.source_bindings = bindings;
-            auth.saved_grants = saved_grants::read(&value, &crate::storage::jcode_dir()?)?;
-            Ok(auth)
-        })
-        .inspect_err(|_| crate::usage::update_anthropic_usage_credentials(std::iter::empty()))
-        .with_context(|| format!("Could not read jcode credentials from {:?}", path))?;
-
-    if auth.anthropic_accounts.is_empty()
-        && let Some(legacy) = auth.anthropic.take()
-        && !legacy.access.is_empty()
-    {
-        crate::logging::info("Migrating legacy single-account auth.json to multi-account format");
-        auth.anthropic_accounts.push(AnthropicAccount {
-            record_id: None,
-            label: primary_account_label(),
-            access: legacy.access,
-            refresh: legacy.refresh,
-            expires: legacy.expires,
-            email: None,
-            subscription_type: Some("max".to_string()),
-            scopes: Vec::new(),
-        });
-        auth.active_anthropic_account = Some(primary_account_label());
-        let _ = save_auth_file(&auth);
-    }
-
-    let mut migrated = false;
-    for account in &mut auth.anthropic_accounts {
-        if account.record_id.is_none() {
-            account.record_id = Some(uuid::Uuid::new_v4().to_string());
-            migrated = true;
-        }
-    }
-    let relabeled = relabel_accounts(&mut auth);
-    if migrated || relabeled {
-        crate::logging::info(
-            "Renaming Claude accounts to animal labels (claude-otter, claude-fox, ...)",
-        );
-        save_auth_file(&auth)?;
-    }
-
-    if auth.saved_grants.is_none() {
-        save_auth_file(&auth)?;
-        let value: serde_json::Value = crate::storage::read_json(&path)?;
-        auth.saved_grants = saved_grants::read(&value, &crate::storage::jcode_dir()?)?;
-    }
-    crate::usage::update_anthropic_usage_credentials_with_active(
-        auth.anthropic_accounts
-            .iter()
-            .map(|account| (account.label.as_str(), account.access.as_str())),
-        auth.active_anthropic_account.clone(),
-    );
-    Ok(auth)
-}
-
-/// Write the jcode auth file (multi-account format).
-pub fn save_auth_file(auth: &JcodeAuthFile) -> Result<()> {
-    source_store::save(auth, &source_store::Bindings::new())
-}
-
-/// List all configured Anthropic accounts.
-pub fn list_accounts() -> Result<Vec<AnthropicAccount>> {
-    let auth = load_auth_file()?;
-    Ok(auth.anthropic_accounts)
-}
-
-/// Get the label of the currently active account (runtime override > file > first account).
-pub fn active_account_label() -> Option<String> {
-    let auth = load_auth_file().ok()?;
-    crate::auth::account_store::active_account_label(
-        get_active_account_override(),
-        auth.active_anthropic_account,
-        &auth.anthropic_accounts,
-        |account| account.label.as_str(),
-    )
-}
-
-/// Persist the active account choice to disk (and set the runtime override).
-pub fn set_active_account(label: &str) -> Result<()> {
-    set_default_account(label)?;
-    set_active_account_override(Some(label.to_string()));
-    Ok(())
-}
-
-/// Persist the stored default account without setting the runtime override.
-pub fn set_default_account(label: &str) -> Result<()> {
-    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
-    let mut auth = load_auth_file()?;
-    crate::auth::account_store::set_active_account(
-        label,
-        &auth.anthropic_accounts,
-        &mut auth.active_anthropic_account,
-        "No account with label '{}' found",
-        |account| account.label.as_str(),
-    )?;
-    save_auth_file(&auth)
-}
-
-/// Remove an account by label.
-pub fn remove_account(label: &str) -> Result<()> {
-    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
-    let mut auth = load_auth_file()?;
-    let before = auth.anthropic_accounts.len();
-    auth.anthropic_accounts.retain(|a| a.label != label);
-    if auth.anthropic_accounts.len() == before {
-        anyhow::bail!("No account with label '{}' found", label);
-    }
-
-    if auth.active_anthropic_account.as_deref() == Some(label) {
-        auth.active_anthropic_account = auth.anthropic_accounts.first().map(|a| a.label.clone());
-    }
-
-    save_auth_file(&auth)?;
-
-    if get_active_account_override().as_deref() == Some(label) {
-        set_active_account_override(auth.active_anthropic_account.clone());
-    }
-    if crate::config::config()
-        .provider
-        .claude_code
-        .uses_native(label)
-    {
-        crate::config::Config::set_claude_account_native(label, false, None)?;
-    }
-
-    Ok(())
-}
-
-/// Remove every stored Anthropic account in one write.
-pub fn clear_accounts() -> Result<usize> {
-    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
-    let mut auth = load_auth_file()?;
-    let removed = auth.anthropic_accounts.len();
-    auth.anthropic_accounts.clear();
-    auth.active_anthropic_account = None;
-    save_auth_file(&auth)?;
-    set_active_account_override(None);
-    Ok(removed)
-}
-
-/// Update tokens for a specific account (called after token refresh).
-pub fn update_account_tokens(label: &str, access: &str, refresh: &str, expires: i64) -> Result<()> {
-    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
-    let mut auth = load_auth_file()?;
-    if let Some(account) = auth
-        .anthropic_accounts
-        .iter_mut()
-        .find(|a| a.label == label)
-    {
-        if let Some(id) = &account.record_id {
-            auth.retired_grants.insert(id.clone());
-        }
-        account.access = access.to_string();
-        account.refresh = refresh.to_string();
-        account.expires = expires;
-        save_auth_file(&auth)?;
-        Ok(())
-    } else {
-        anyhow::bail!("No account with label '{}' found for token update", label);
-    }
-}
-
 #[path = "claude_replacement.rs"]
 mod replacement;
 #[cfg(test)]
@@ -548,617 +410,25 @@ pub use replacement::{rename_account, replace_account_if_unchanged, upsert_accou
 #[path = "claude_replacement_tests.rs"]
 mod replacement_tests;
 
-/// Update profile metadata for a specific account.
-pub fn update_account_profile(label: &str, email: Option<String>) -> Result<()> {
-    update_account_profile_metadata(label, email, None)
-}
-
-/// Merge discovered profile fields in one locked write, preserving credentials
-/// and last-known metadata when the profile endpoint omits a field.
-pub fn update_account_profile_metadata(
-    label: &str,
-    email: Option<String>,
-    subscription_type: Option<String>,
-) -> Result<()> {
-    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
-    let mut auth = load_auth_file()?;
-    if let Some(account) = auth
-        .anthropic_accounts
-        .iter_mut()
-        .find(|a| a.label == label)
-    {
-        if let Some(email) = email.filter(|value| !value.trim().is_empty()) {
-            account.email = Some(email);
-        }
-        if let Some(subscription_type) = subscription_type.filter(|value| !value.trim().is_empty())
-        {
-            account.subscription_type = Some(subscription_type);
-        }
-        save_auth_file(&auth)?;
-        Ok(())
-    } else {
-        anyhow::bail!("No account with label '{}' found for profile update", label);
-    }
-}
-
-// ---- Credential loading (used by provider) ----
-
-/// Check if OAuth credentials are available (quick check, doesn't validate)
-pub fn has_credentials() -> bool {
-    load_credentials().is_ok()
-}
-
-pub fn preferred_external_auth_source() -> Option<ExternalClaudeAuthSource> {
-    [
-        ExternalClaudeAuthSource::ClaudeCode,
-        ExternalClaudeAuthSource::OpenCode,
-    ]
-    .into_iter()
-    .find(|source| match source {
-        ExternalClaudeAuthSource::ClaudeCode => {
-            source.path().map(|path| path.exists()).unwrap_or(false)
-        }
-        ExternalClaudeAuthSource::OpenCode => {
-            source.path().map(|path| path.exists()).unwrap_or(false)
-                && crate::auth::external::source_has_anthropic_oauth(
-                    crate::auth::external::ExternalAuthSource::OpenCode,
-                )
-        }
-    })
-}
-
-pub fn has_unconsented_external_auth() -> Option<ExternalClaudeAuthSource> {
-    let source = preferred_external_auth_source()?;
-    let allowed = source
-        .path()
-        .ok()
-        .map(|path| match source {
-            ExternalClaudeAuthSource::OpenCode => {
-                crate::config::Config::external_auth_source_allowed_for_path(
-                    source.source_id(),
-                    &path,
-                ) || crate::config::Config::external_auth_source_allowed_for_path(
-                    crate::auth::external::OPENCODE_AUTH_JSON_SOURCE_ID,
-                    &path,
-                )
-            }
-            ExternalClaudeAuthSource::ClaudeCode => {
-                crate::config::Config::external_auth_source_allowed_for_path(
-                    source.source_id(),
-                    &path,
-                )
-            }
-        })
-        .unwrap_or(false);
-    if allowed { None } else { Some(source) }
-}
-
-pub fn trust_external_auth_source(source: ExternalClaudeAuthSource) -> Result<()> {
-    let path = source.path()?;
-    crate::config::Config::allow_external_auth_source_for_path(source.source_id(), &path)?;
-    if matches!(source, ExternalClaudeAuthSource::OpenCode) {
-        crate::config::Config::allow_external_auth_source_for_path(
-            crate::auth::external::OPENCODE_AUTH_JSON_SOURCE_ID,
-            &path,
-        )?;
-    }
-    super::AuthStatus::invalidate_cache();
-    Ok(())
-}
-
-/// Get the subscription type (e.g., "pro", "max") if available.
-pub fn get_subscription_type() -> Option<String> {
-    load_credentials().ok().and_then(|c| c.subscription_type)
-}
-
-/// Check if the subscription is Claude Max (allows Opus models).
-/// Returns true if subscription type is "max" or unknown (benefit of the doubt).
-pub fn is_max_subscription() -> bool {
-    match get_subscription_type() {
-        Some(t) => t != "pro",
-        None => true,
-    }
-}
-
-/// Stable identity of a stored account (see [`crate::auth::AccountPin`]).
-pub fn account_identity(account: &AnthropicAccount) -> Option<String> {
-    crate::auth::account_store::account_identity(account.email.as_deref(), None, &account.refresh)
-}
-
-fn credentials_from_account(account: &AnthropicAccount) -> ClaudeCredentials {
-    ClaudeCredentials {
-        access_token: account.access.clone(),
-        refresh_token: account.refresh.clone(),
-        expires_at: account.expires,
-        scopes: account.scopes.clone(),
-        subscription_type: account
-            .subscription_type
-            .clone()
-            .or_else(|| Some("max".to_string())),
-    }
-}
-
-/// Load credentials for `scope`, returning the jcode account label they came
-/// from (`None` when an external source such as Claude Code served them).
-///
-/// `Default` behaves exactly like [`load_credentials`]. `Pinned` reads only
-/// the jcode-stored account the pin resolves to, never an external source,
-/// and fails with [`crate::auth::account_store::PinnedAccountMissing`] when
-/// that account is gone.
-pub fn load_credentials_scoped(
-    scope: crate::auth::AccountScope<'_>,
-) -> Result<(ClaudeCredentials, Option<String>)> {
-    match scope {
-        crate::auth::AccountScope::Default => {
-            let creds = load_credentials()?;
-            let label = load_auth_file().ok().and_then(|auth| {
-                auth.anthropic_accounts
-                    .iter()
-                    .find(|account| {
-                        account.refresh == creds.refresh_token
-                            && account.access == creds.access_token
-                    })
-                    .map(|account| account.label.clone())
-            });
-            Ok((creds, label))
-        }
-        crate::auth::AccountScope::Pinned(pin) => {
-            let auth = load_auth_file()?;
-            let label = resolve_pin_in(pin, &auth).ok_or_else(|| {
-                anyhow::Error::new(crate::auth::account_store::PinnedAccountMissing(
-                    pin.label.clone(),
-                ))
-            })?;
-            let account = auth
-                .anthropic_accounts
-                .iter()
-                .find(|account| account.label == label)
-                .context("pinned Claude account disappeared")?;
-            Ok((credentials_from_account(account), Some(label)))
-        }
-    }
-}
-
-fn resolve_pin_in(pin: &crate::auth::AccountPin, auth: &JcodeAuthFile) -> Option<String> {
-    crate::auth::account_store::resolve_pin(
-        pin,
-        &auth.anthropic_accounts,
-        |account| account.label.as_str(),
-        account_identity,
-        |account| account.record_id.as_deref(),
-    )
-}
-
-/// Current label of the stored account a pin names (identity first, then label).
-pub fn resolve_pin(pin: &crate::auth::AccountPin) -> Option<String> {
-    let auth = load_auth_file().ok()?;
-    resolve_pin_in(pin, &auth)
-}
-
-/// Stored default account (persisted active, else first). Unlike
-/// [`active_account_label`] this ignores the one-shot runtime override.
-pub fn default_account_label() -> Option<String> {
-    let auth = load_auth_file().ok()?;
-    crate::auth::account_store::default_account_label(
-        auth.active_anthropic_account.as_deref(),
-        &auth.anthropic_accounts,
-        |account| account.label.as_str(),
-    )
-}
-
-/// Build a pin (label plus identity) for the stored account at `label`.
-pub fn pin_for_label(label: &str) -> Result<crate::auth::AccountPin> {
-    let auth = load_auth_file()?;
-    crate::auth::account_store::pin_for_label(
-        label,
-        &auth.anthropic_accounts,
-        |account| account.label.as_str(),
-        account_identity,
-        |account| account.record_id.as_deref(),
-        "No account with label '{}' found",
-    )
-}
-
-/// Load credentials for a specific jcode account by label.
-pub fn load_credentials_for_account(label: &str) -> Result<ClaudeCredentials> {
-    let auth = load_auth_file()?;
-    let account = auth
-        .anthropic_accounts
-        .iter()
-        .find(|a| a.label == label)
-        .with_context(|| format!("No account with label '{}'", label))?;
-
-    Ok(ClaudeCredentials {
-        access_token: account.access.clone(),
-        refresh_token: account.refresh.clone(),
-        expires_at: account.expires,
-        scopes: account.scopes.clone(),
-        subscription_type: account.subscription_type.clone(),
-    })
-}
-
-// Load credentials from the active jcode account (multi-account aware).
-
-/// Read the `CLAUDE_CODE_OAUTH_TOKEN` env var if it holds a usable credential.
-///
-/// Claude Code (and the recovery workflow for SSH sessions) sets this to the
-/// JSON blob `claude setup-token` produces. We also tolerate a bare access
-/// token string for forward compatibility.
-pub fn load_claude_code_credentials() -> Result<ClaudeCredentials> {
-    let path = crate::storage::validate_external_auth_file(&claude_code_path()?)?;
-    let content = std::fs::read_to_string(&path)
-        .with_context(|| format!("Could not read credentials from {:?}", path))?;
-
-    parse_claude_code_credentials_blob(&content)
-        .with_context(|| format!("Could not parse Claude credentials from {:?}", path))
-}
-
-fn load_claude_code_env_credentials() -> Option<ClaudeCredentials> {
-    let raw = jcode_env::var(CLAUDE_CODE_OAUTH_TOKEN_ENV).ok()?;
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    if let Ok(creds) = parse_claude_code_credentials_blob(trimmed) {
-        return Some(creds);
-    }
-
-    // Bare token (no JSON wrapper): treat as an access token with unknown
-    // expiry. expires_at = 0 marks it expired so a refresh is attempted, but a
-    // bare token has no refresh token, so it is only useful while still valid.
-    if !trimmed.contains('{') {
-        return Some(ClaudeCredentials {
-            access_token: trimmed.to_string(),
-            refresh_token: String::new(),
-            expires_at: 0,
-            scopes: Vec::new(),
-            subscription_type: None,
-        });
-    }
-
-    None
-}
-
-/// macOS: read Claude Code's OAuth credentials from the login Keychain item
-/// (`Claude Code-credentials`). Returns `None` on non-macOS platforms, when the
-/// item is missing, or when the Keychain is locked/inaccessible (e.g. over SSH).
-#[cfg(target_os = "macos")]
-fn load_claude_code_keychain_credentials() -> Option<ClaudeCredentials> {
-    let blob = read_claude_code_keychain_blob()?;
-    match parse_claude_code_credentials_blob(&blob) {
-        Ok(creds) => Some(creds),
-        Err(err) => {
-            crate::logging::warn(&format!(
-                "Found Claude Code Keychain item but could not parse it: {err}"
-            ));
-            None
-        }
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn load_claude_code_keychain_credentials() -> Option<ClaudeCredentials> {
-    None
-}
-
-/// Shell out to `security find-generic-password -w` to read the Claude Code
-/// Keychain secret. Bounded by a short timeout so a locked Keychain prompt can
-/// never hang startup/auth probes.
-#[cfg(target_os = "macos")]
-fn read_claude_code_keychain_blob() -> Option<String> {
-    use std::io::Read;
-    use std::process::Stdio;
-    use std::time::Duration;
-
-    let mut child = jcode_env::command("/usr/bin/security")
-        .args([
-            "find-generic-password",
-            "-s",
-            CLAUDE_CODE_KEYCHAIN_SERVICE,
-            "-w",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-
-    let timeout = Duration::from_secs(5);
-    let start = std::time::Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                if !status.success() {
-                    return None;
-                }
-                let mut out = String::new();
-                child.stdout.take()?.read_to_string(&mut out).ok()?;
-                let trimmed = out.trim();
-                if trimmed.is_empty() {
-                    return None;
-                }
-                return Some(trimmed.to_string());
-            }
-            Ok(None) => {
-                if start.elapsed() >= timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    crate::logging::warn(
-                        "Timed out reading Claude Code credentials from macOS Keychain (locked or prompting?)",
-                    );
-                    return None;
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            Err(_) => return None,
-        }
-    }
-}
-
-/// Whether Claude sign-in should default to the installed Claude Code CLI
-/// (`claude auth login`) instead of Jcode's own OAuth browser flow.
-///
-/// On by default whenever the `claude` binary is installed, so Claude Code
-/// accounts sign in the way Claude Code itself does. Opt out with
-/// `JCODE_CLAUDE_LOGIN_METHOD=oauth`, or force it with `=cli`.
-pub fn prefer_claude_code_cli_login() -> bool {
-    match jcode_env::var("JCODE_CLAUDE_LOGIN_METHOD")
-        .map(|value| value.trim().to_ascii_lowercase())
-        .as_deref()
-    {
-        Ok("oauth" | "jcode") => false,
-        Ok("cli" | "claude-code" | "claude_code") => true,
-        _ => crate::auth::command_exists("claude"),
-    }
-}
-
-/// Whether Claude Code's native credentials (Keychain or env token) appear to
-/// be present, regardless of trust. Used to surface an import candidate even
-/// when the JSON credentials file does not exist (the common macOS case).
-///
-/// Detection is intentionally cheap and must not prompt: it checks for the
-/// env var and for the Keychain item's existence (attributes only), never
-/// reading the secret value. The secret is only read during an approved
-/// import or at runtime load.
-pub fn native_credentials_present() -> bool {
-    if jcode_env::var(CLAUDE_CODE_OAUTH_TOKEN_ENV)
-        .map(|value| !value.trim().is_empty())
-        .unwrap_or(false)
-    {
-        return true;
-    }
-    if crate::storage::running_with_sandboxed_home() {
-        return false;
-    }
-    claude_code_keychain_item_exists()
-}
-
-/// macOS: cheaply check whether the Claude Code Keychain item exists without
-/// reading (and therefore without unlocking/prompting for) its secret value.
-#[cfg(target_os = "macos")]
-fn claude_code_keychain_item_exists() -> bool {
-    use std::process::Stdio;
-    jcode_env::command("/usr/bin/security")
-        .args(["find-generic-password", "-s", CLAUDE_CODE_KEYCHAIN_SERVICE])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn claude_code_keychain_item_exists() -> bool {
-    false
-}
-
-/// Load Claude Code's native (Keychain or env) credentials, preferring the env
-/// token (which Claude Code itself prioritizes), then the Keychain.
-pub fn load_native_credentials() -> Result<ClaudeCredentials> {
-    if let Some(creds) = load_claude_code_env_credentials() {
-        return Ok(creds);
-    }
-    if let Some(creds) = load_claude_code_keychain_credentials() {
-        return Ok(creds);
-    }
-    anyhow::bail!(
-        "No Claude Code native credentials found ({CLAUDE_CODE_OAUTH_TOKEN_ENV} env or macOS Keychain)"
-    )
-}
-
-/// Whether the user has approved importing Claude Code's native credentials.
-pub fn native_source_allowed() -> bool {
-    crate::config::Config::external_auth_source_allowed(CLAUDE_CODE_NATIVE_AUTH_SOURCE_ID)
-}
-
-/// Whether unapproved Claude Code native credentials (macOS Keychain or
-/// `CLAUDE_CODE_OAUTH_TOKEN`) are present and ready for import.
-pub fn has_unconsented_native_auth() -> bool {
-    native_credentials_present() && !native_source_allowed()
-}
-
-/// Human-facing name for the Claude Code native credential source, reflecting
-/// where the credentials actually live on this platform.
-pub fn native_source_display_name() -> &'static str {
-    if jcode_env::var(CLAUDE_CODE_OAUTH_TOKEN_ENV)
-        .map(|value| !value.trim().is_empty())
-        .unwrap_or(false)
-    {
-        return "Claude Code (CLAUDE_CODE_OAUTH_TOKEN)";
-    }
-    if cfg!(target_os = "macos") {
-        "Claude Code (macOS Keychain)"
-    } else {
-        "Claude Code (native credentials)"
-    }
-}
-
-/// A display-only "path" hint for the native source, used by review UIs that
-/// expect a location string. The Keychain/env credentials have no real file
-/// path, so this returns a descriptive pseudo-location.
-pub fn native_source_path_hint() -> PathBuf {
-    if jcode_env::var(CLAUDE_CODE_OAUTH_TOKEN_ENV)
-        .map(|value| !value.trim().is_empty())
-        .unwrap_or(false)
-    {
-        return PathBuf::from(format!("env:{CLAUDE_CODE_OAUTH_TOKEN_ENV}"));
-    }
-    if cfg!(target_os = "macos") {
-        PathBuf::from(format!("keychain:{CLAUDE_CODE_KEYCHAIN_SERVICE}"))
-    } else {
-        PathBuf::from("claude-code-native")
-    }
-}
-
-/// Remember approval to import Claude Code's native credentials.
-pub fn trust_native_source() -> Result<()> {
-    crate::config::Config::allow_external_auth_source(CLAUDE_CODE_NATIVE_AUTH_SOURCE_ID)?;
-    super::AuthStatus::invalidate_cache();
-    Ok(())
-}
-
-/// Read Claude Code's native credentials once (Keychain or env token) and copy
-/// them into a jcode-managed Anthropic account so future loads and token
-/// refreshes are served from jcode's own `auth.json`.
-///
-/// This is the durable import path for the macOS Keychain: we do not want to
-/// hit the Keychain on every request (it can prompt to unlock), so we snapshot
-/// the credentials at import time. The OAuth refresh token is long-lived and
-/// rotates into jcode's store on refresh, so the copy stays usable after the
-/// original Claude Code token expires.
-///
-/// Returns the label of the account the credentials were stored under.
-pub fn import_native_credentials_into_account() -> Result<String> {
-    let creds = load_native_credentials()
-        .context("Could not read Claude Code native credentials to import")?;
-    import_native_credentials_into_account_from(creds)
-}
-
-/// Store the credential snapshot read after the user approved native import.
-pub fn import_native_credentials_into_account_from(creds: ClaudeCredentials) -> Result<String> {
-    if creds.refresh_token.trim().is_empty() {
-        // Without a refresh token we cannot keep the account alive past the
-        // current access token, so we do not persist a dead-end account.
-        // The env-token path still works live via `load_claude_code_env_credentials`.
-        anyhow::bail!(
-            "Claude Code native credentials have no refresh token; nothing durable to import"
-        );
-    }
-
-    // Never use the current login target: native reuse must not overwrite an
-    // unrelated active account. Match an existing snapshot or allocate a label
-    // from the latest store, skipping holes and arbitrary user labels.
-    let _store_lock = crate::auth::account_store::lock_home_store("auth.json")?;
-    let source = if native_source_allowed()
-        && load_claude_code_env_credentials().is_some_and(|native| {
-            native.access_token == creds.access_token && native.refresh_token == creds.refresh_token
-        }) {
-        ExternalClaudeRefreshSource::capture_login(
-            &creds,
-            &crate::auth::claude_cli_completion::LoginSource::Native,
-        )?
-    } else {
-        ExternalClaudeRefreshSource::capture_optional(&creds.access_token, &creds.refresh_token)?
-    };
-    if source.is_none()
-        && native_source_allowed()
-        && let Some(pin) = saved_grants::native_admission(&creds)?
-    {
-        return crate::auth::account_pins::resolve_claude(&pin);
-    }
-    if let Some(source) = &source
-        && let Some(pin) = source.saved_pin()
-    {
-        source.bind_saved(pin)?;
-        return crate::auth::account_pins::resolve_claude(pin);
-    }
-    let creds = match &source {
-        Some(source) => source.reload()?,
-        None => creds,
-    };
-    let mut auth = load_auth_file()?;
-    if let Some(account) = auth.anthropic_accounts.iter().find(|account| {
-        account.access == creds.access_token && account.refresh == creds.refresh_token
-    }) {
-        return Ok(account.label.clone());
-    }
-    let mut index = 1;
-    let label = loop {
-        let candidate =
-            crate::auth::account_store::canonical_account_label(ACCOUNT_LABEL_PREFIX, index);
-        if !auth
-            .anthropic_accounts
-            .iter()
-            .any(|account| account.label == candidate)
-        {
-            break candidate;
-        }
-        index += 1;
-    };
-    auth.anthropic_accounts.push(AnthropicAccount {
-        record_id: Some(uuid::Uuid::new_v4().to_string()),
-        label: label.clone(),
-        access: creds.access_token,
-        refresh: creds.refresh_token,
-        expires: creds.expires_at,
-        email: None,
-        subscription_type: creds.subscription_type.or_else(|| Some("max".to_string())),
-        scopes: creds.scopes,
-    });
-    if auth.active_anthropic_account.is_none() {
-        auth.active_anthropic_account = Some(label.clone());
-    }
-    if let Some(source) = source {
-        let account = auth
-            .anthropic_accounts
-            .iter()
-            .find(|account| account.label == label)
-            .context("Native admission record is unavailable")?;
-        source.publish_account_admission(account, &auth, &account.refresh)?;
-    } else {
-        save_auth_file(&auth)?;
-    }
-    Ok(label)
-}
-
-pub fn load_opencode_credentials() -> Result<ClaudeCredentials> {
-    let path = crate::storage::validate_external_auth_file(&opencode_path()?)?;
-    let content = std::fs::read_to_string(&path)
-        .with_context(|| format!("Could not read OpenCode credentials from {:?}", path))?;
-
-    let anthropic = serde_json::from_str::<OpenCodeAuth>(&content)
-        .ok()
-        .and_then(|auth| auth.anthropic)
-        .map(|anthropic| ClaudeCredentials {
-            access_token: anthropic.access,
-            refresh_token: anthropic.refresh,
-            expires_at: anthropic.expires,
-            scopes: Vec::new(),
-            subscription_type: Some("max".to_string()),
-        })
-        .context("No anthropic OAuth credentials in OpenCode auth file")?;
-
-    let now_ms = chrono::Utc::now().timestamp_millis();
-    if anthropic.expires_at <= now_ms {
-        crate::logging::info("OpenCode Anthropic token expired; will attempt refresh.");
-    }
-    crate::logging::info("Using OpenCode Anthropic credentials");
-
-    Ok(anthropic)
-}
-
 #[cfg(test)]
 #[path = "claude_tests.rs"]
 mod tests;
 
 #[path = "claude_native_selection.rs"]
 mod native_selection;
-pub use native_selection::{activate_native_credentials_if_unchanged, native_import_selection};
+pub use native_selection::{
+    activate_native_credentials_if_unchanged, import_native_credentials_into_account,
+    import_native_credentials_into_account_from, native_import_selection,
+};
 
 #[path = "claude_saved_grants.rs"]
 mod saved_grants;
 pub(crate) use saved_grants::list_accounts_with_refresh_sources;
-pub use saved_grants::{SavedRefresh, source_for_pin};
-pub(in crate::auth) use saved_grants::{initialize_transfer_grants, transfer_lineage};
+pub use saved_grants::source_for_pin;
+pub(in crate::auth) use source_store::{initialize_transfer_grants, transfer_lineage};
+
+mod accounts;
+pub use accounts::*;
+
+mod external;
+pub use external::*;

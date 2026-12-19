@@ -1,3 +1,9 @@
+// Purpose: Drive repeated and changed margin observations across scrolling and terminal resizes.
+// Invariants: Track absolute transcript lines, reset changed rows independently and flush all observations on width changes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_settle_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// └── crates/jcode-tui/src/tui/info_widget_settle.rs
 //! Tests for [`SettlementTracker`]: negative space must hold still for
 //! [`SETTLE_AFTER_FRAMES`] frames before it may host a new widget, churn resets
 //! the counter, scrolled-in rows inherit prior observations, and a width change

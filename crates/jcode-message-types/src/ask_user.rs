@@ -1,3 +1,16 @@
+// Purpose: Share selectable options, questions and answers between the ask_user tool and protocol.
+// Invariants: Encode multi_select as multiSelect with a false default and represent unanswered questions by an empty answer list.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/ask_user.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-message-types/src/ask_user.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/protocol_tests/comm_requests.rs
+// ├── crates/jcode-protocol/src/wire/events/control_events.rs
+// ├── crates/jcode-protocol/src/wire/settings_requests.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// └── crates/jcode-tui/src/tui/app/tests/attachment_redirect/redirect_recovery.rs
 //! Payload types for the `ask_user` tool, shared by the tool and the wire.
 
 use serde::{Deserialize, Serialize};

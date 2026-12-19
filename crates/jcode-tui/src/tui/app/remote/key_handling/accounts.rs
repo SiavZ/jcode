@@ -1,3 +1,22 @@
+// Purpose: Dispatch account navigation, prompts and remote account operations from the picker.
+// Invariants: Preserve managed account selection and route account changes through the attached connection.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling/accounts.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_add_replace.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
 //! Account-picker command handling for the remote key handler.
 
 use super::*;

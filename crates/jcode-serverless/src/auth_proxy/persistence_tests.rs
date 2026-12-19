@@ -1,4 +1,14 @@
-// Purpose: Verify persistence tests behavior for Jcode.
+// Purpose: Exercise seed migration, failed writes, malformed snapshots and concurrent tenant imports.
+// Invariants: Reopen temporary vaults and verify last durable state, isolation and secret-free diagnostics.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/auth_proxy/persistence_tests.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence.rs
+// ├── crates/jcode-serverless/src/auth_proxy/routing.rs
+// ├── crates/jcode-serverless/src/auth_proxy/vault.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 #[cfg(test)]
 mod tests {

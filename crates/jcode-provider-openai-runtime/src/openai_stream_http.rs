@@ -32,31 +32,11 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
-// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_tests/http_idle.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs
 // └── crates/jcode-provider-openai-runtime/src/tenant.rs
 
 use super::*;
-
-pub(crate) async fn stream_response(
-    client: Client,
-    credentials: Arc<RwLock<CodexCredentials>>,
-    account_pin: AccountPinSlot,
-    request: &Value,
-    initial_status_detail: String,
-    tx: mpsc::Sender<Result<StreamEvent>>,
-) -> Result<(), OpenAIStreamFailure> {
-    stream_response_explicit(
-        client,
-        credentials,
-        account_pin,
-        request,
-        initial_status_detail,
-        tx,
-        None,
-    )
-    .await
-}
 
 /// The tenant variant shares the complete native HTTP parser but does not read
 /// saved credentials, account quota state, or persist model/usage caches.

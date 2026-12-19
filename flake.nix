@@ -1,3 +1,8 @@
+# Purpose: Expose the optional Rust development shell for Linux and Darwin on x86_64 and ARM64.
+# Invariants: Derive all supported shells from the same Nixpkgs input with platform-specific setup.
+# Outbound module/file tree:
+# flake.nix
+# └── external: nixpkgs [build]
 {
   description = "Optional Jcode Rust development environment";
 

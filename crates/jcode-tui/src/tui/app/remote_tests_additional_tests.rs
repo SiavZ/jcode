@@ -1,3 +1,11 @@
+// Purpose: Check reload handoff detection and initial client focus behavior.
+// Invariants: Expire only unconfirmed focus and preserve explicit focus changes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// └── crates/jcode-tui/src/tui/app/turn_fields.rs
 use super::*;
 
 #[test]

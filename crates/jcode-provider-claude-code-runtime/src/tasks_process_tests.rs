@@ -1,12 +1,39 @@
+// Purpose: Exercise native task inspection and stopping through a child process and JSON router.
+// Invariants: Stopping one agent must keep the parent and sibling agent available.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/tasks_process_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/translate.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/translate/events.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Purpose: Exercise native task controls through the real child process and JSON router.
 
 use super::*;
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 
-#[tokio::test]
-async fn native_task_process_controls_keep_the_parent_and_other_agent_running() {
+#[test]
+fn native_task_process_controls_keep_the_parent_and_other_agent_running() {
+    // The env lock is a std mutex: hold it here, outside the future, not across its awaits.
     let _env = jcode_base::storage::lock_test_env();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(run_native_task_process_controls());
+}
+
+async fn run_native_task_process_controls() {
     let temp = tempfile::tempdir().unwrap();
     struct Env(Vec<(&'static str, Option<std::ffi::OsString>)>);
     impl Drop for Env {

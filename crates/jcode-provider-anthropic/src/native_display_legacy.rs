@@ -1,3 +1,17 @@
+// Purpose: Reproduce the earlier native text fallback, replay downgrade and block conversion.
+// Invariants: Keep the comparison implementation independent of the current content formatter.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/native_display_legacy.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-core/src/anthropic.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic/src/native_display_legacy.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// └── crates/jcode-provider-anthropic/src/native_display_probe.rs
 // Frozen pre-optimization oracle. Keep independent of optimized function bodies.
 use super::*;
 

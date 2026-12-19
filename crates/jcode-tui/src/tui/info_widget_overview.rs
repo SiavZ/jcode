@@ -1,3 +1,25 @@
+// Purpose: Select the expanded memory or compact overview page that fits the inner height.
+// Invariants: Reserve two usage rows only for a pending OpenAI OAuth snapshot. Expanded memory replaces its compact row.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_overview.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_git.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_utils.rs
+// ├── crates/jcode-tui/src/tui/info_widget_model.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/info_widget_usage.rs
+// ├── external: ratatui [runtime]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_overview.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_cloud_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_placement_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_render.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// ├── crates/jcode-tui/src/tui/info_widget_startup_tests.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 use super::info_widget::{
     AuthMethod, InfoWidgetData, changes_section_height, compact_usage_rows,
     is_traceworthy_memory_event, model_info_height,

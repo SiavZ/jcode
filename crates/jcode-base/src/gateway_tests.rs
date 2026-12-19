@@ -1,3 +1,12 @@
+// Purpose: Exercise pairing, re-pairing, header framing and authorization through the gateway module.
+// Invariants: Consume pairing codes once and check that unknown and revoked tokens fail before upgrade.
+// Outbound module/file tree:
+// crates/jcode-base/src/gateway_tests.rs
+// ├── crates/jcode-base/src/gateway.rs
+// ├── crates/jcode-base/src/gateway/auth.rs
+// ├── crates/jcode-base/src/gateway/http.rs
+// ├── crates/jcode-base/src/gateway/registry.rs
+// └── external: tokio-tungstenite [test]
 use super::*;
 use tokio_tungstenite::tungstenite::handshake::server::Request;
 

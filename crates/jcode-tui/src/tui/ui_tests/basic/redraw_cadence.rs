@@ -1,3 +1,18 @@
+// Purpose: Check redraw intervals for status notices, streaming, typing, idle animation, deep idle and unfocused clients.
+// Invariants: Pin the full performance tier for policy-sensitive cases and restore the idle animation environment after each test.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-telemetry-core/src/oauth_account.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/oauth_telemetry.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// ├── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 // Redraw-cadence policy: which app states justify repainting at animation
 // speed, and which must not.
 //

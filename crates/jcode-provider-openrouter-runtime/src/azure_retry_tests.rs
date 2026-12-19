@@ -1,3 +1,17 @@
+// Purpose: Exercise completion markers and structured Azure failures against a loopback server.
+// Invariants: Replay rolls back partial output and permanent failures terminate without a second attempt.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/azure_retry_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs
+// ├── external: anyhow [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Real HTTP regressions for the built-in Azure Responses retry boundary.
 use super::*;
 use std::io::{Read, Write};

@@ -1,3 +1,13 @@
+// Purpose: Run the synthetic test child through pipe pressure, timeouts, cancellation and marker cleanup.
+// Invariants: Select only the fake child by its exact test name and check Unicode tail length and resumed ID precedence.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_runner_process_tests.rs
+// ├── crates/jcode-base/src/mobile_runner_process.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Only launches this test executable as an isolated synthetic child, never Jcode turns.
 use super::*;
 use std::io::Write;
@@ -68,12 +78,11 @@ fn fake_child() {
         if mode == "eof" {
             // This fixture is its own process, so closing its pipe descriptors cannot
             // affect the parent test harness. Keep running after both pipe EOFs.
+            // Nothing in this fixture process writes to stdout/stderr again before it exits.
             #[cfg(unix)]
-            // SAFETY: closing fds 1 and 2 has no memory-safety preconditions. Nothing in
-            // this fixture process writes to stdout/stderr again before it exits.
-            unsafe {
-                libc::close(1);
-                libc::close(2);
+            {
+                jcode_sys::close_raw(1);
+                jcode_sys::close_raw(2);
             }
         }
         std::thread::sleep(Duration::from_secs(30));

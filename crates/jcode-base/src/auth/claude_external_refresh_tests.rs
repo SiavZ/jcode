@@ -1,3 +1,32 @@
+// Purpose: Exercise refresh, cancellation, competing generations and router export using a temporary Claude login.
+// Invariants: Keep foreign bytes unchanged and exclude local rotation proofs from exported credentials.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_external_selection_tests.rs
+// ├── crates/jcode-base/src/auth/claude_intermediate_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
+// ├── crates/jcode-base/src/auth/claude_shared_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_standalone_usage_tests.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/router_transfer.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: hex [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Purpose: Regress saved Claude source authority and refresh continuity.
 use super::*;
 

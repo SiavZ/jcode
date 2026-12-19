@@ -1,3 +1,12 @@
+// Purpose: Track signed changes in heap bytes on the allocating thread for worker RAM estimates.
+// Invariants: Delegate allocation to System and report unknown until the global counter is marked installed.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/alloc_meter.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/alloc_meter.rs
+// ├── crates/jcode-serverless/src/gateway/hardware.rs
+// └── crates/jcode-serverless/src/lib.rs
 //! Purpose: Per-thread net heap counter used to attribute RAM to serverless sessions.
 //!
 //! Install [`CountingAlloc`] as the global allocator to enable it. Without it,

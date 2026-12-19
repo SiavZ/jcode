@@ -1,3 +1,15 @@
+// Purpose: Summarize remote plan counts and graph blockers for the status notice.
+// Invariants: Prefer authoritative graph counts and omit graph hints for absent or empty summaries.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/swarm_plan_core.rs
+// ├── crates/jcode-plan/src/model.rs
+// └── crates/jcode-protocol/src/plan_status.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/swarm_plan_core.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/collaboration.rs
+// └── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
 use crate::plan::PlanItem;
 use crate::protocol::PlanGraphStatus;
 

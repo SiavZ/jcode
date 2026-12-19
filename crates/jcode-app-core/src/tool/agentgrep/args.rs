@@ -1,4 +1,108 @@
+// Purpose: Decode search inputs and translate path, glob and term restrictions for the linked engine.
+// Invariants: Map a single file to its parent plus exact basename and reject empty unscoped find requests.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/agentgrep/args.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: agentgrep [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/agentgrep/args.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/history.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/trace.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep_args_tests.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep_search_tests.rs
+// └── crates/jcode-app-core/src/tool/agentgrep_tests.rs
 use super::*;
+use serde::Deserialize;
+
+pub(super) fn normalize_context_path(
+    path: &str,
+    search_root: &Path,
+    ctx: &ToolContext,
+) -> Option<String> {
+    let path = path.trim().trim_matches('"').trim_matches('\'');
+    let path = path.strip_prefix("./").unwrap_or(path);
+    let resolved = ctx.resolve_path(Path::new(path));
+    if let Ok(relative) = resolved.strip_prefix(search_root) {
+        return Some(relative.display().to_string());
+    }
+    if Path::new(path).is_relative() {
+        return Some(path.to_string());
+    }
+    None
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct AgentGrepInput {
+    #[serde(default = "default_agentgrep_mode")]
+    pub(super) mode: String,
+    // `pattern` accepted for legacy grep-tool calls aliased to agentgrep.
+    #[serde(default, alias = "pattern")]
+    pub(super) query: Option<String>,
+    // `file_path` accepted because agents frequently pass it instead of `file`.
+    #[serde(default, alias = "file_path")]
+    pub(super) file: Option<String>,
+    #[serde(default)]
+    pub(super) terms: Option<Vec<String>>,
+    #[serde(default)]
+    pub(super) regex: Option<bool>,
+    #[serde(default)]
+    pub(super) path: Option<String>,
+    // `include` accepted for legacy grep-tool calls aliased to agentgrep.
+    #[serde(default, alias = "include")]
+    pub(super) glob: Option<String>,
+    #[serde(rename = "type", default)]
+    pub(super) file_type: Option<String>,
+    #[serde(default)]
+    pub(super) hidden: Option<bool>,
+    #[serde(default)]
+    pub(super) no_ignore: Option<bool>,
+    #[serde(default)]
+    pub(super) max_files: Option<usize>,
+    #[serde(default)]
+    pub(super) max_regions: Option<usize>,
+    #[serde(default)]
+    pub(super) full_region: Option<String>,
+    #[serde(default)]
+    pub(super) debug_plan: Option<bool>,
+    #[serde(default)]
+    pub(super) debug_score: Option<bool>,
+    #[serde(default)]
+    pub(super) paths_only: Option<bool>,
+}
+
+fn default_agentgrep_mode() -> String {
+    "grep".to_string()
+}
+
+pub(super) fn resolve_path_arg(ctx: &ToolContext, path: &str) -> PathBuf {
+    ctx.resolve_path(Path::new(path))
+}
+
+fn normalized_agentgrep_glob(glob: Option<&str>) -> Option<&str> {
+    let glob = glob?.trim();
+    if glob.is_empty() {
+        return None;
+    }
+
+    if is_match_all_glob(glob) {
+        return None;
+    }
+
+    Some(glob)
+}
+
+fn normalized_agentgrep_glob_owned(glob: Option<&str>) -> Option<String> {
+    normalized_agentgrep_glob(glob).map(ToOwned::to_owned)
+}
+
+fn is_match_all_glob(glob: &str) -> bool {
+    matches!(glob, "*" | "**" | "**/*" | "./*" | "./**" | "./**/*")
+}
 
 struct ResolvedSearchScope {
     root: Option<String>,

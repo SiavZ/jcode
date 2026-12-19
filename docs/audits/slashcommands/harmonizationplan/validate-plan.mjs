@@ -1,15 +1,13 @@
-// Purpose: validate phase ownership, dependency ordering and local planning links, then generate command coverage navigation.
+// Purpose: Check phase ownership, milestone order and planning links and render command coverage.
+// Invariants: Require one primary delivery owner per audited command and write navigation only on request.
 // Outbound module/file tree:
-// validate-plan.mjs
-// ├── Node standard library: fs, path, url
-// ├── command-ownership.json
-// ├── milestone-graph.json
-// ├── ../jcode-evidence/registry.json
-// └── ../commands/*.md and phase/research Markdown evidence
-// Inbound consuming file tree:
-// validate-plan.mjs
-// ├── README.md reproduction instructions
-// └── COMMAND-COVERAGE.md generated navigation
+// docs/audits/slashcommands/harmonizationplan/validate-plan.mjs
+// ├── docs/audits/slashcommands/harmonizationplan/command-ownership.json
+// ├── docs/audits/slashcommands/harmonizationplan/milestone-graph.json
+// ├── docs/audits/slashcommands/jcode-evidence/registry.json
+// ├── external: node:fs [test]
+// ├── external: node:path [test]
+// └── external: node:url [test]
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

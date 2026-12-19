@@ -1,5 +1,57 @@
-//! Purpose: Describe the credential authority used by each provider status row.
+// Purpose: Describe the environment, configuration, local store or approved external source behind each provider status.
+// Invariants: Use nonempty assignments and provider trust checks. Return labels and source descriptions without secret values.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/credential_sources.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/auth/azure.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/cursor.rs
+// ├── crates/jcode-base/src/auth/external.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/auth/google.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/credential_sources.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// └── crates/jcode-base/src/auth/status_assessment.rs
+//! Describe the credential authority used by each provider status row.
 use super::*;
+use std::path::Path;
+
+fn env_var_nonempty(key: &str) -> bool {
+    jcode_env::var(key)
+        .ok()
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false)
+}
+
+fn config_file_has_key(file_name: &str, env_key: &str) -> bool {
+    let Ok(config_dir) = crate::storage::app_config_dir() else {
+        return false;
+    };
+    let path = config_dir.join(file_name);
+    config_file_contains_assignment(&path, env_key)
+}
+
+fn config_file_contains_assignment(path: &Path, env_key: &str) -> bool {
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let prefix = format!("{env_key}=");
+    content.lines().any(|line| {
+        line.strip_prefix(&prefix)
+            .map(|value| !value.trim().trim_matches('"').trim_matches('\'').is_empty())
+            .unwrap_or(false)
+    })
+}
+
 pub(super) fn env_source(env_key: &str) -> Option<(AuthCredentialSource, String)> {
     env_var_nonempty(env_key).then(|| {
         (

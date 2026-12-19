@@ -11,6 +11,7 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/extension_runtime/mod.rs
+//! ├── crates/jcode-app-core/src/tool/skill_generation.rs
 //! ├── crates/jcode-base/src/extension_runtime/manifest.rs
 //! ├── crates/jcode-base/src/extension_runtime/native.rs
 //! ├── crates/jcode-base/src/extension_runtime/native_tests.rs

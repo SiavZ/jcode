@@ -1,3 +1,15 @@
+// Purpose: Exercise phone commands, image delivery and session synchronization through a local worker and desktop runner.
+// Invariants: Use the opt-in loopback fixture and verify busy, completed and failed deliveries without redelivery.
+// Outbound module/file tree:
+// crates/jcode-base/tests/mobile_local_backend_acceptance.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/tests/fixtures/mobile_local_backend.mjs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: node [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Cross-repository acceptance, deliberately opt-in: needs Node with node:sqlite and
 //! solosystems-backend beside this checkout (or SOLOSYSTEMS_API_DIR).
 //! Build with justrust test -p jcode-base --test mobile_local_backend_acceptance --no-run,

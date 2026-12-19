@@ -27,7 +27,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
-// └── none
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01.rs
 // Inspect emitted actions without starting OAuth or changing saved credentials.
 fn assert_accounts_overlay_actions(app: &mut App, providers: &[&str]) {
     use crate::tui::account_picker::{AccountPickerCommand, AccountProviderKind, OverlayAction};

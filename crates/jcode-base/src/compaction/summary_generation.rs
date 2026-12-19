@@ -1,3 +1,28 @@
+// Purpose: Run focused or automatic summaries through native compaction and bounded text completion.
+// Invariants: Account for provider usage, reject refusals and never replace encrypted-only history with a lossy text fallback.
+// Outbound module/file tree:
+// crates/jcode-base/src/compaction/summary_generation.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/accounting.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/compaction/summary_generation.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/strategy.rs
+// ├── crates/jcode-base/src/compaction_budget_tests.rs
+// ├── crates/jcode-base/src/compaction_native_usage_tests.rs
+// ├── crates/jcode-base/src/compaction_tests.rs
+// ├── crates/jcode-base/src/compaction_tests_additional_tests.rs
+// └── crates/jcode-base/src/compaction_transfer.rs
 use super::*;
 
 /// The user's `/compact <instructions>` as quoted user text, never as system

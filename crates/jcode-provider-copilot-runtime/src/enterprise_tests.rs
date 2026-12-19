@@ -1,5 +1,31 @@
-//! Purpose: Offline tests for Copilot runtime host capture, catalog lifecycle, and model choice.
-//! Invariants: Tests use loopback fixtures and a private JCODE_HOME.
+// Purpose: Exercise host isolation, discovery, bearer renewal, forks and parallel chat streaming against local fixtures.
+// Invariants: Restore private home and configuration overrides and count usage only for valid stream endings.
+// Outbound module/file tree:
+// crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/copilot_usage.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-copilot-runtime/src/transport.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Offline tests for Copilot runtime host capture, catalog lifecycle, and model choice.
+//! Tests use loopback fixtures and a private JCODE_HOME.
 
 use super::*;
 use futures::StreamExt;

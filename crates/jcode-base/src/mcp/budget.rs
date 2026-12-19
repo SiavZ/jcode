@@ -1,3 +1,13 @@
+// Purpose: Fit MCP results to a token estimate by shortening JSON strings, sampling arrays or keeping text boundaries.
+// Invariants: Pass through small results unchanged and keep the trim notice parseable without cutting UTF-8.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/budget.rs
+// ├── external: jcode_core [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/budget.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// └── crates/jcode-base/src/mcp/tool.rs
 //! Adaptive token budgets for MCP results.
 //!
 //! MCP servers return anything from a one-line acknowledgement to megabytes

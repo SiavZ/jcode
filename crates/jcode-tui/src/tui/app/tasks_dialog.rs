@@ -1,3 +1,42 @@
+// Purpose: Build a task list from shell rows, provider tasks and swarm members and handle footer selection.
+// Invariants: Bound status file reads, verify ownership and never regress a terminal row from stale disk data.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation/actions.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/task_output.rs
+// ├── crates/jcode-tui/src/tui/dialog_tasks.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── external: chrono [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/replies.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 //! Glue for the background tasks dialog: the footer pill's ↓ selection, the
 //! data snapshot (refreshed about once a second while open), entering an
 //! agent and stopping a task.

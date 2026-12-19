@@ -31,32 +31,34 @@
     "crates/jcode-base/src/provider/account_selection.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
-      "role": "saved account selection",
+      "role": "request account binding",
       "build_identity": "jcode-base",
       "reusable": true,
-      "purpose": "Bind automatic and explicitly selected accounts to requests and route eligible Claude logins through the CLI.",
-      "invariants": "A saved account must exist before selection. The new runtime must accept its pin and model before it replaces the previous slot.",
-      "public_api": ["MultiProvider::bind_auto_account_for_request", "MultiProvider::set_model_on_saved_account", "MultiProvider::saved_account_binding_exists", "MultiProvider::claude_cli_instance", "MultiProvider::claude_selection_via_cli", "MultiProvider::claude_pin_via_cli", "MultiProvider::select_claude_via_cli", "MultiProvider::selected_account_for_provider"],
-      "tests": ["crates/jcode-base/src/provider/tests/saved_account_selection.rs", "crates/jcode-base/src/provider/tests/claude_code.rs", "crates/jcode-base/src/provider/tests/account_failover.rs"],
-      "registrations": ["crates/jcode-base/src/provider/mod.rs"],
+      "purpose": "Bind automatic and explicitly selected accounts and redirect applicable Claude pins to the CLI.",
+      "invariants": "Verify stored account identity before use and configure replacement runtimes before publishing them.",
+      "public_api": ["MultiProvider::bind_auto_account_for_request", "MultiProvider::set_model_on_saved_account", "MultiProvider::saved_account_binding_exists", "MultiProvider::claude_pin_via_cli"],
+      "tests": ["crates/jcode-base/src/provider/tests/account_pins.rs", "crates/jcode-base/src/provider/tests/pool_targets.rs", "crates/jcode-base/src/provider/tests/account_failover_api_pin.rs"],
+      "registrations": ["crates/jcode-base/src/provider/mod.rs mod account_selection"],
       "outbound": [
         {"target": "crates/jcode-base/src/auth/account_store.rs", "kind": "static", "usage": "runtime", "evidence": "provider_account_name"},
-        {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "runtime", "evidence": "list_accounts, resolve_pin, active_account_label"},
-        {"target": "crates/jcode-base/src/auth/claude_code.rs", "kind": "static", "usage": "runtime", "evidence": "instance_for_account, pin_for_label"},
+        {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "runtime", "evidence": "list_accounts, resolve_pin"},
         {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "runtime", "evidence": "list_accounts, resolve_pin"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "info"},
-        {"target": "crates/jcode-base/src/provider/accessors.rs", "kind": "static", "usage": "runtime", "evidence": "account_runtime"},
-        {"target": "crates/jcode-base/src/provider/account_failover.rs", "kind": "static", "usage": "runtime", "evidence": "same_provider_account_candidates"},
+        {"target": "crates/jcode-base/src/provider/accessors.rs", "kind": "static", "usage": "runtime", "evidence": "account_runtime, reconcile_auth_if_provider_missing, anthropic_provider, openai_provider"},
+        {"target": "crates/jcode-base/src/provider/account_failover.rs", "kind": "static", "usage": "runtime", "evidence": "multi_account_provider_kind, same_provider_account_failover_config, same_provider_account_candidates, active_account_label_for_provider"},
+        {"target": "crates/jcode-base/src/provider/account_failover/session.rs", "kind": "static", "usage": "runtime", "evidence": "enabled for automatic account binding"},
         {"target": "crates/jcode-base/src/provider/catalog_memo.rs", "kind": "static", "usage": "runtime", "evidence": "invalidate_routes_memo"},
-        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "set_model_on_provider"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"},
         {"target": "crates/jcode-base/src/provider/model_provider_availability.rs", "kind": "static", "usage": "runtime", "evidence": "provider_unavailability_detail_for_account_label"},
-        {"target": "crates/jcode-base/src/provider/multi_provider.rs", "kind": "static", "usage": "runtime", "evidence": "record_approved_account_switch"},
-        {"target": "crates/jcode-base/src/provider/selection.rs", "kind": "static", "usage": "runtime", "evidence": "set_active_provider"},
+        {"target": "crates/jcode-base/src/provider/multi_provider.rs", "kind": "static", "usage": "runtime", "evidence": "approved_account_switch_origin, record_approved_account_switch"},
+        {"target": "crates/jcode-base/src/provider/profile_switch.rs", "kind": "static", "usage": "runtime", "evidence": "set_active_provider"},
+        {"target": "crates/jcode-base/src/provider/runtime_switch.rs", "kind": "static", "usage": "runtime", "evidence": "select_claude_via_cli, claude_cli_instance"},
+        {"target": "crates/jcode-base/src/provider/selection.rs", "kind": "static", "usage": "runtime", "evidence": "provider_key, provider_label"},
         {"target": "crates/jcode-base/src/provider/startup.rs", "kind": "static", "usage": "runtime", "evidence": "active_provider"},
         {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "runtime", "evidence": "account_known_exhausted"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var"},
-        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "is_chatgpt_web_model, AccountProviderKind, CredentialMode, model_name_for_provider"},
-        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "bail!"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "is_chatgpt_web_model, AccountPin, AccountProviderKind, ActiveProvider, CredentialMode, is_chatgpt_web_model"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, bail!"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc"}
       ]
     },
@@ -184,6 +186,21 @@
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AuthRoute::parse, DualAuthProvider::OpenAI, AuthMode::ApiKey"}
       ]
     },
+    "crates/jcode-base/src/provider/catalog_generation.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "catalog generation counter",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Hold the process-wide provider catalog generation that invalidates memoized route catalogs.",
+      "invariants": "The counter only increases. Every bump invalidates all memo entries recorded under an earlier generation.",
+      "public_api": ["catalog_generation", "bump_catalog_generation"],
+      "tests": ["crates/jcode-base/src/provider/tests/catalog_discovery.rs", "crates/jcode-base/src/provider/tests/catalog_memo.rs"],
+      "registrations": ["crates/jcode-base/src/provider/mod.rs"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "sync::atomic::AtomicU64, sync::atomic::Ordering"}
+      ]
+    },
     "crates/jcode-base/src/provider/catalog_memo.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
@@ -199,9 +216,8 @@
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "config_reload_generation"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn"},
         {"target": "crates/jcode-base/src/provider/accessors.rs", "kind": "static", "usage": "runtime", "evidence": "anthropic_provider"},
-        {"target": "crates/jcode-base/src/provider/catalog_routes.rs", "kind": "static", "usage": "runtime", "evidence": "multiprovider_model_routes"},
         {"target": "crates/jcode-base/src/provider/catalog_scheduler.rs", "kind": "static", "usage": "runtime", "evidence": "ensure_started and re-exports of catalog_generation and bump_catalog_generation"},
-        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "explicit_provider_pin_for_current_model"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider and Provider for explicit_provider_pin_for_current_model"},
         {"target": "crates/jcode-base/src/provider/pricing.rs", "kind": "static", "usage": "runtime", "evidence": "auth_pricing_generation"},
         {"target": "crates/jcode-base/src/provider/registry.rs", "kind": "static", "usage": "runtime", "evidence": "active_compatible_profile_id"},
         {"target": "crates/jcode-base/src/provider/route_builders.rs", "kind": "static", "usage": "runtime", "evidence": "listable_model_names_from_routes"},
@@ -211,7 +227,8 @@
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var_os"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "time::Instant, sync::atomic::AtomicU64, sync::atomic::AtomicU64::new, sync::atomic::Ordering::Relaxed"}
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "time::Instant, sync::atomic::AtomicU64, sync::atomic::AtomicU64::new, sync::atomic::Ordering::Relaxed"},
+        {"target": "crates/jcode-base/src/provider/catalog_routes/full.rs", "kind": "static", "usage": "runtime", "evidence": "multiprovider_model_routes via catalog_routes"}
       ]
     },
     "crates/jcode-base/src/provider/catalog_refresh.rs": {
@@ -231,14 +248,15 @@
         {"target": "crates/jcode-base/src/provider/catalog_memo.rs", "kind": "static", "usage": "runtime", "evidence": "invalidate_routes_memo_globally"},
         {"target": "crates/jcode-base/src/provider/chatgpt_web.rs", "kind": "static", "usage": "runtime", "evidence": "refresh_models"},
         {"target": "crates/jcode-base/src/provider/chatgpt_web_instance.rs", "kind": "static", "usage": "runtime", "evidence": "enabled"},
-        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "prefetch_openai_or_web_catalog, promote_bedrock_placeholder_default"},
         {"target": "crates/jcode-base/src/provider/registry.rs", "kind": "static", "usage": "runtime", "evidence": "active_compatible_profile_id"},
         {"target": "crates/jcode-base/src/provider/startup.rs", "kind": "static", "usage": "runtime", "evidence": "active_provider"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Provider, ActiveProvider"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, anyhow!"},
         {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "future::join_all"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc"},
-        {"target": "external: tokio", "kind": "macro", "usage": "runtime", "evidence": "join!"}
+        {"target": "external: tokio", "kind": "macro", "usage": "runtime", "evidence": "join!"},
+        {"target": "crates/jcode-base/src/provider/provider_defaults.rs", "kind": "static", "usage": "runtime", "evidence": "prefetch_openai_or_web_catalog, promote_bedrock_placeholder_default"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"}
       ]
     },
     "crates/jcode-base/src/provider/catalog_remote_routes.rs": {
@@ -287,9 +305,9 @@
         {"target": "crates/jcode-base/src/provider/accessors.rs", "kind": "static", "usage": "runtime", "evidence": "claude_code_provider"},
         {"target": "crates/jcode-base/src/provider/catalog_routes.rs", "kind": "static", "usage": "runtime", "evidence": "use super::* imports MultiProvider and ModelRoute"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"},
-        {"target": "crates/jcode-base/src/provider/models.rs", "kind": "static", "usage": "runtime", "evidence": "known_anthropic_model_ids_for_scope"},
         {"target": "crates/jcode-base/src/provider/multi_provider.rs", "kind": "static", "usage": "runtime", "evidence": "saved_account_can_serve_model"},
-        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "claude_code_api_method"}
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "claude_code_api_method"},
+        {"target": "crates/jcode-base/src/provider/models/availability.rs", "kind": "static", "usage": "runtime", "evidence": "known_anthropic_model_ids_for_scope"}
       ]
     },
     "crates/jcode-base/src/provider/catalog_scheduler.rs": {
@@ -305,10 +323,11 @@
       "registrations": ["crates/jcode-base/src/provider/mod.rs"],
       "outbound": [
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "info"},
+        {"target": "crates/jcode-base/src/provider/catalog_generation.rs", "kind": "static", "usage": "runtime", "evidence": "re-exports catalog_generation, bump_catalog_generation"},
         {"target": "crates/jcode-base/src/provider/direct_profile_routes.rs", "kind": "static", "usage": "runtime", "evidence": "cached_live_models_for_openai_compatible_profile"},
         {"target": "crates/jcode-base/src/provider/openrouter.rs", "kind": "static", "usage": "runtime", "evidence": "maybe_schedule_openai_compatible_profile_catalog_refresh, maybe_schedule_standard_openrouter_catalog_refresh"},
         {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "OpenAiCompatibleProfile, resolve_openai_compatible_profile, openai_compatible_profiles, openai_compatible_profile_is_configured"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "sync::OnceLock, time::Duration, sync::atomic::AtomicU64, sync::atomic::AtomicU64::new"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "sync::OnceLock, time::Duration"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "runtime::Handle::try_current, time::sleep"}
       ]
     },
@@ -630,14 +649,14 @@
         {"target": "crates/jcode-base/src/provider/copilot.rs", "kind": "static", "usage": "runtime", "evidence": "PremiumMode"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"},
         {"target": "crates/jcode-base/src/provider/models.rs", "kind": "static", "usage": "runtime", "evidence": "ensure_model_allowed_for_subscription"},
-        {"target": "crates/jcode-base/src/provider/startup.rs", "kind": "static", "usage": "runtime", "evidence": "new_fast"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
         {"target": "crates/jcode-base/src/subscription_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "apply_runtime_env, default_model, is_runtime_mode_enabled, JcodeTier"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SessionLaunchContext, ToolApprovalBinding, ProviderTask"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result"},
         {"target": "external: async_trait", "kind": "macro", "usage": "runtime", "evidence": "async_trait"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc, RwLock"},
-        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "runtime::Runtime::new"}
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "runtime::Runtime::new"},
+        {"target": "crates/jcode-base/src/provider/startup/bootstrap.rs", "kind": "static", "usage": "runtime", "evidence": "new_fast"}
       ]
     },
     "crates/jcode-base/src/provider/model_catalog_refresh.rs": {
@@ -666,11 +685,12 @@
       "reusable": true,
       "purpose": "Track model availability, refresh attempts, freshness and temporary runtime failures by scope.",
       "invariants": "Empty updates cannot replace a catalog. Forced refresh bypasses freshness and retry delays while respecting active requests until expiry.",
-      "public_api": ["RuntimeModelUnavailability", "ModelCatalogService", "ModelCatalogService::new", "ModelCatalogService::model_ids", "ModelCatalogService::contains_model", "ModelCatalogService::replace_scope_models", "ModelCatalogService::hydrate_scope_models_from_snapshot", "ModelCatalogService::record_runtime_model_unavailable", "ModelCatalogService::runtime_model_unavailability", "ModelCatalogService::clear_runtime_model_unavailable", "ModelCatalogService::clear_runtime_model_unavailable_scope", "ModelCatalogService::is_fresh", "ModelCatalogService::observed_at", "ModelCatalogService::note_attempt", "ModelCatalogService::refresh_throttled", "ModelCatalogService::should_refresh", "ModelCatalogService::begin_refresh", "ModelCatalogService::begin_forced_refresh", "ModelCatalogService::finish_refresh"],
-      "tests": ["crates/jcode-base/src/provider/model_catalog_service.rs", "crates/jcode-base/src/provider/models/catalog_scope_tests.rs"],
-      "registrations": ["crates/jcode-base/src/provider/models.rs"],
+      "public_api": ["RuntimeModelUnavailability", "ModelCatalogService", "ModelCatalogService::new", "ModelCatalogService::model_ids", "ModelCatalogService::contains_model", "ModelCatalogService::replace_scope_models", "ModelCatalogService::hydrate_scope_models_from_snapshot", "ModelCatalogService::record_runtime_model_unavailable", "ModelCatalogService::runtime_model_unavailability", "ModelCatalogService::clear_runtime_model_unavailable", "ModelCatalogService::clear_runtime_model_unavailable_scope", "ModelCatalogService::is_fresh", "ModelCatalogService::observed_at", "ModelCatalogService::note_attempt", "ModelCatalogService::refresh_throttled", "ModelCatalogService::should_refresh", "ModelCatalogService::begin_refresh", "ModelCatalogService::begin_forced_refresh", "ModelCatalogService::finish_refresh", "ModelCatalogService::revision", "ModelCatalogService::backdate_in_flight_for_tests", "ModelCatalogService::reset_for_tests"],
+      "tests": ["crates/jcode-base/src/provider/models/service_tests.rs", "crates/jcode-base/src/provider/models/catalog_scope_tests.rs"],
+      "registrations": ["crates/jcode-base/src/provider/models.rs mod catalog_service"],
       "outbound": [
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap, HashSet, RwLock, Duration, Instant, SystemTime"}
+        {"target": "crates/jcode-base/src/provider/models/service_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration, HashMap, HashSet, Instant, RwLock, RwLock, HashMap, HashSet, Duration, Instant and SystemTime"}
       ]
     },
     "crates/jcode-base/src/provider/model_picker_routes.rs": {
@@ -978,36 +998,34 @@
       "outbound": [
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn, auth_event"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"},
-        {"target": "crates/jcode-base/src/provider/selection.rs", "kind": "static", "usage": "runtime", "evidence": "model_switch_request_for_session_route"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AuthRoute::parse_explicit_credential_prefix, runtime_env_auth_route"},
-        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow!"}
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow!"},
+        {"target": "crates/jcode-base/src/provider/selection/session.rs", "kind": "static", "usage": "runtime", "evidence": "model_switch_request_for_session_route"}
       ]
     },
     "crates/jcode-base/src/provider/startup_account_pins.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
-      "role": "startup account pins",
+      "role": "startup account selectors",
       "build_identity": "jcode-base",
       "reusable": true,
-      "purpose": "Construct native provider slots with captured startup account identities.",
-      "invariants": "Startup normalizes selectors. Applying a matching saved login revalidates the pin under the account store lock and preserves explicit API-key routing.",
-      "public_api": ["MultiProvider::startup_account_runtime", "MultiProvider::with_startup_account_pins", "MultiProvider::with_preference", "MultiProvider::with_preference_fast", "apply_model"],
-      "tests": ["crates/jcode-base/src/provider/tests/startup_pool.rs", "crates/jcode-base/src/provider/tests/account_pins.rs"],
-      "registrations": ["crates/jcode-base/src/provider/mod.rs"],
+      "purpose": "Construct providers with normalized startup pins and apply matching models to stored identities.",
+      "invariants": "Revalidate requested pins before accepting startup and preserve explicitly selected API credentials under the account store lock.",
+      "public_api": ["MultiProvider::with_startup_account_pins", "MultiProvider::with_preference", "MultiProvider::with_preference_fast", "apply_model"],
+      "tests": ["crates/jcode-base/src/provider/tests/account_pins.rs", "crates/jcode-base/src/provider/tests/saved_account_selection.rs"],
+      "registrations": ["crates/jcode-base/src/provider/mod.rs mod startup_account_pins"],
       "outbound": [
         {"target": "crates/jcode-base/src/auth/account_pins.rs", "kind": "static", "usage": "runtime", "evidence": "normalize_claude_pin, normalize_openai_pin, normalize_claude_code_pin"},
         {"target": "crates/jcode-base/src/auth/account_selectors.rs", "kind": "static", "usage": "runtime", "evidence": "normalize"},
         {"target": "crates/jcode-base/src/auth/account_store.rs", "kind": "static", "usage": "runtime", "evidence": "lock_home_store"},
-        {"target": "crates/jcode-base/src/auth/mod.rs", "kind": "static", "usage": "runtime", "evidence": "AuthStatus::check_fast"},
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn"},
+        {"target": "crates/jcode-base/src/auth/mod.rs", "kind": "static", "usage": "runtime", "evidence": "check_fast, AuthStatus"},
         {"target": "crates/jcode-base/src/provider/accessors.rs", "kind": "static", "usage": "runtime", "evidence": "openai_provider"},
-        {"target": "crates/jcode-base/src/provider/external.rs", "kind": "static", "usage": "runtime", "evidence": "instantiate_expected_external_provider"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"},
         {"target": "crates/jcode-base/src/provider/models.rs", "kind": "static", "usage": "runtime", "evidence": "provider_for_model"},
-        {"target": "crates/jcode-base/src/provider/startup.rs", "kind": "static", "usage": "runtime", "evidence": "new_with_startup_pins, new_fast"},
-        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AuthMode, CredentialMode, DualAuthProvider, AuthRoute::parse_explicit_credential_prefix"},
-        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "ensure!"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "collections::BTreeMap"}
+        {"target": "crates/jcode-base/src/provider/startup/bootstrap.rs", "kind": "static", "usage": "runtime", "evidence": "new_fast, new_with_startup_pins"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AuthRoute, AccountPin, AccountProviderKind, ActiveProvider, CredentialMode, Provider"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, ensure!"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "BTreeMap"}
       ]
     },
     "crates/jcode-base/src/provider/state.rs": {
@@ -1064,19 +1082,19 @@
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn"},
         {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "ConnectionPhase, StreamEvent"},
         {"target": "crates/jcode-base/src/provider/account_failover.rs", "kind": "static", "usage": "runtime", "evidence": "account_kind, provider_uses_oauth_accounts"},
-        {"target": "crates/jcode-base/src/provider/account_selection.rs", "kind": "static", "usage": "runtime", "evidence": "selected_account_for_provider"},
         {"target": "crates/jcode-base/src/provider/dispatch.rs", "kind": "static", "usage": "runtime", "evidence": "complete_candidate, estimate_request_input"},
         {"target": "crates/jcode-base/src/provider/failover.rs", "kind": "static", "usage": "runtime", "evidence": "classify_failover_error"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"},
         {"target": "crates/jcode-base/src/provider/model_provider_availability.rs", "kind": "static", "usage": "runtime", "evidence": "record_provider_unavailable_for_account_label"},
-        {"target": "crates/jcode-base/src/provider/multi_provider.rs", "kind": "static", "usage": "runtime", "evidence": "pool_prompt_before_priority, session_account_label"},
+        {"target": "crates/jcode-base/src/provider/multi_provider.rs", "kind": "static", "usage": "runtime", "evidence": "selected_account_for_provider, session_account_label"},
         {"target": "crates/jcode-base/src/provider/selection.rs", "kind": "static", "usage": "runtime", "evidence": "provider_key, provider_label"},
         {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "runtime", "evidence": "auto_reset_weekly_usage, auto_reset_fable_usage"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ActiveProvider, ProviderFailoverPrompt, EventStream"},
         {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow!"},
         {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "StreamExt, stream::iter"},
         {"target": "external: std", "kind": "static", "usage": "test", "evidence": "time::Duration::from_millis"},
-        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test, time::timeout"}
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test, time::timeout"},
+        {"target": "crates/jcode-base/src/provider/multi_provider/pool.rs", "kind": "static", "usage": "runtime", "evidence": "pool_prompt_before_priority"}
       ]
     },
     "crates/jcode-base/src/provider/stream_timeout.rs": {

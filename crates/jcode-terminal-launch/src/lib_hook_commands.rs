@@ -1,4 +1,17 @@
-use super::*;
+// Purpose: Split a configured hook into arguments and expand a leading home directory shorthand.
+// Invariants: Keep quoted empty arguments and reject empty commands, trailing escapes and unclosed quotes.
+// Outbound module/file tree:
+// crates/jcode-terminal-launch/src/lib_hook_commands.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-terminal-launch/src/lib_hook_commands.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
+// ├── crates/jcode-terminal-launch/src/lib.rs
+// └── crates/jcode-terminal-launch/src/lib_tests/part_02.rs
+use anyhow::Result;
+use std::path::PathBuf;
 
 /// Parse an external spawn-hook command line into argv parts.
 ///

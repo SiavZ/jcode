@@ -1,3 +1,20 @@
+// Purpose: Exercise image capability selection from wire metadata, memory and disk.
+// Invariants: A known memory entry overrides disk and absent evidence retains the provider fallback.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_input_modalities_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_cache.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/models_catalog_parse.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Regression tests for input modalities declared in the model catalog.
 //!
 //! The OpenRouter catalog states which modalities each model accepts under

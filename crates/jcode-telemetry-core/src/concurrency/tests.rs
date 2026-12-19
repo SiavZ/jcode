@@ -1,5 +1,14 @@
+// Purpose: Exercise lease acquisition, racing joins, process death and interrupted publication.
+// Invariants: Use temporary registries and child processes to verify peak retention and pruning by lock ownership.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/concurrency/tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/concurrency.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: uuid [test]
 use super::*;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdout, Stdio};
 use std::sync::{Arc, Barrier};
 

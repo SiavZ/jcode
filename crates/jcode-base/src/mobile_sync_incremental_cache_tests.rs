@@ -1,3 +1,18 @@
+// Purpose: Compare cached suffixes and fingerprints against full transcript conversion over edits and rewinds.
+// Invariants: Invalidate changed visible inputs and cover mutable images and oversized prefixes that bypass caching.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_incremental_cache_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: base64 [test]
+// ├── external: chrono [test]
+// ├── external: image [test]
+// └── external: serde_json [test]
 use super::*;
 
 fn legacy(session: &Session, progress: &SessionProgress) -> (Vec<WireMessage>, u64) {

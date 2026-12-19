@@ -16,6 +16,7 @@
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/gateway.rs
 //! ├── crates/jcode-base/src/gateway/lifecycle_tests.rs
+//! ├── crates/jcode-base/src/gateway_tests.rs
 //! └── crates/jcode-base/src/lib.rs
 use crate::logging;
 use anyhow::Result;

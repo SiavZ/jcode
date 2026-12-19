@@ -1,6 +1,13 @@
-// Purpose: Keep hardware helpers in bounded source units.
-
-
+// Purpose: Sum logical session bytes per tenant and per JSON file with a bounded traversal.
+// Invariants: Check directory and file metadata without following symlinks and validate tenant directory names.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/hardware_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/hardware_helpers_01.rs
+// └── crates/jcode-serverless/src/gateway/hardware.rs
 fn real_dir(path: &Path) -> Option<fs::ReadDir> {
     fs::symlink_metadata(path)
         .map_or_else(

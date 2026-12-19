@@ -1,3 +1,14 @@
+// Purpose: Retain recent accepted transcript and audio pairs in memory for the current session.
+// Invariants: Discard oversized or stale-generation clips and expire entries after ten minutes without persistence.
+// Outbound module/file tree:
+// crates/jcode-voice/src/continuous/history.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-voice/src/continuous/history.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// ├── crates/jcode-voice/src/continuous/recording.rs
+// ├── crates/jcode-voice/src/continuous/tests/events.rs
+// └── crates/jcode-voice/src/continuous_capture_loop.rs
 //! Session-local, opt-in retention. Nothing in this module writes to disk or network.
 use std::{
     collections::VecDeque,

@@ -81,13 +81,13 @@
           "evidence": "openai_access_token"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "Provider::set_oauth_account"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_http.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "stream_response"
@@ -198,7 +198,7 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider and catalog_scope_for"
+          "evidence": "OpenAIProvider"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_credentials.rs",
@@ -207,10 +207,16 @@
           "evidence": "force_refresh_openai_token and openai_access_token"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "Provider account methods, service tiers and fork"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/response_endpoints.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "catalog_scope_for"
         },
         {
           "target": "external: chrono",
@@ -550,6 +556,12 @@
           "evidence": "SandboxCall::from_state and sandbox_command"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_best_effort for nonterminal stream delivery or cleanup"
+        },
+        {
           "target": "external: anyhow",
           "kind": "static",
           "usage": "runtime",
@@ -652,6 +664,12 @@
           "evidence": "SandboxCall::from_state"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_best_effort for nonterminal stream delivery or cleanup"
+        },
+        {
           "target": "external: anyhow",
           "kind": "static",
           "usage": "runtime",
@@ -719,6 +737,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "strip_web_markup and envelope delimiters"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_best_effort for nonterminal stream delivery or cleanup"
         },
         {
           "target": "external: anyhow",
@@ -975,6 +999,12 @@
           "evidence": "redirected_response and with_sandbox_correction"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_best_effort for nonterminal stream delivery or cleanup"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
           "kind": "static",
           "usage": "runtime",
@@ -1092,16 +1122,34 @@
           "evidence": "is_openai_api_only_pro_model"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "catalog_scope and set_credential_mode"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "OpenAIProvider catalog_scope, set_credential_mode, clear_persistent_ws_try and revalidate_reasoning_effort"
+          "evidence": "OpenAIProvider, CHATGPT_WEB_MODEL and browser mode"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "is_chatgpt_web_model"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "revalidate_reasoning_effort"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/ws_keepalive.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "clear_persistent_ws_try"
         },
         {
           "target": "external: anyhow",
@@ -1166,10 +1214,16 @@
           "evidence": "http_error_body via jcode_base::util"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "sync_credentials and model_id"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "OpenAIProvider, OpenAINativeCompactionMode and model_id"
+          "evidence": "OpenAIProvider and is_chatgpt_mode"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/native_web_search.rs",
@@ -1181,7 +1235,13 @@
           "target": "crates/jcode-provider-openai-runtime/src/openai_credentials.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "sync_credentials and openai_access_token"
+          "evidence": "openai_access_token"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/request_modes.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "OpenAINativeCompactionMode::Explicit"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/response_endpoints.rs",
@@ -1447,7 +1507,8 @@
       "purpose": "Refresh runtime catalogs using one captured endpoint and credential route.",
       "invariants": "Retry an OAuth authorization failure once and discard results when the credential identity or resolved account changed.",
       "public_api": [
-        "prefetch_model_catalog"
+        "prefetch_model_catalog",
+        "apply_browser_catalog_refresh"
       ],
       "tests": [
         "crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_review.rs",
@@ -1512,6 +1573,12 @@
           "evidence": "Provider::model and resolved_account_label"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "sync_credentials, selected_catalog_scope_for, catalog_credential_identity and resolve_account_label"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs",
           "kind": "static",
           "usage": "runtime",
@@ -1521,7 +1588,7 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "OpenAIProvider, selected_catalog_scope_for and catalog_credential_identity"
+          "evidence": "OpenAIProvider, current_model and browser_model_unset"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
@@ -1530,22 +1597,34 @@
           "evidence": "is_chatgpt_web_model"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn_unsupported_service_tier and revalidate_reasoning_effort"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/model_selection.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "select_model for first available browser model"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/openai_credentials.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "sync_credentials, openai_access_token and force_refresh_openai_token"
-        },
-        {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "apply_browser_catalog_refresh, resolved_account_label and catalog_error_is_auth_rejection"
+          "evidence": "openai_access_token and force_refresh_openai_token"
         },
         {
           "target": "external: anyhow",
           "kind": "static",
           "usage": "runtime",
           "evidence": "Result and auth rejection context"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "AtomicOrdering::Acquire"
         }
       ]
     },
@@ -1569,8 +1648,7 @@
         "commit_openai_refresh",
         "scoped_catalog_scope",
         "native_available_efforts",
-        "reload_capabilities",
-        "sync_credentials"
+        "reload_capabilities"
       ],
       "tests": [
         "crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs",
@@ -1664,7 +1742,7 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "OpenAIProvider, is_chatgpt_mode and catalog_scope_for"
+          "evidence": "OpenAIProvider::is_chatgpt_mode and CHATGPT_API_BASE"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
@@ -1680,10 +1758,10 @@
           "relation": "module-declaration"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/response_endpoints.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "Provider::model for browser-only credential sync"
+          "evidence": "catalog_scope_for"
         },
         {
           "target": "external: anyhow",
@@ -1782,22 +1860,34 @@
           "evidence": "OpenAICredentialMode alias for CredentialMode"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reload_credentials_now, set_credential_mode and sync_credentials"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider::new, reload_credentials_now and set_credential_mode"
+          "evidence": "OpenAIProvider"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_credentials.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "sync_selected_credentials, adopt_stored, sync_credentials and force_refresh_openai_token"
+          "evidence": "sync_selected_credentials, adopt_stored and force_refresh_openai_token"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "available_efforts"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/provider_setup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OpenAIProvider::new"
         },
         {
           "target": "external: anyhow",
@@ -1848,7 +1938,7 @@
           "evidence": "measure_allocations and Linux thread_cpu_ns"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "serialize_fresh_ws_request"
@@ -1902,7 +1992,7 @@
           "evidence": "add_cache_comparison"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/replay.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "persistent_ws_delta_request and persistent_ws_full_replay_request"
@@ -1950,13 +2040,19 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider and effective_prompt_cache_retention"
+          "evidence": "OpenAIProvider"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "model_supports_image_generation"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "effective_prompt_cache_retention"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs",
@@ -2033,10 +2129,16 @@
           "evidence": "Provider::model"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reload_cached_reasoning_efforts"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "OpenAITransportMode, is_browser_only and reload_cached_reasoning_efforts"
+          "evidence": "OpenAIProvider, current_model and is_browser_only"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
@@ -2057,16 +2159,16 @@
           "evidence": "sync_locked"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "Provider::model"
-        },
-        {
           "target": "crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "PrewarmSlot::start_at_endpoint"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/request_modes.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "OpenAITransportMode"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/response_request.rs",
@@ -2297,7 +2399,6 @@
       "purpose": "Authenticate and send a Responses request, then forward SSE events through the terminal message.",
       "invariants": "Tenant requests bypass host account state. Count heartbeat traffic for idle detection and require a completion marker before accepting EOF.",
       "public_api": [
-        "stream_response",
         "stream_response_explicit"
       ],
       "tests": [
@@ -2374,7 +2475,7 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "OpenAIStreamFailure, emit_connection_phase, emit_status_detail and catalog_scope_for"
+          "evidence": "OpenAIStreamFailure, emit_connection_phase and emit_status_detail"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai/stream.rs",
@@ -2434,7 +2535,7 @@
           "target": "crates/jcode-provider-openai-runtime/src/response_endpoints.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "responses_url"
+          "evidence": "responses_url and catalog_scope_for"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/stream_status.rs",
@@ -2795,10 +2896,16 @@
           "evidence": "DualAuthProvider"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "catalog_credential_identity"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider, OpenAITransportMode and PersistentWsState"
+          "evidence": "OpenAIProvider and PersistentWsState"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_credentials.rs",
@@ -2807,7 +2914,7 @@
           "evidence": "openai_access_token"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "set_model, available_efforts and set_reasoning_effort"
@@ -2981,6 +3088,12 @@
           "evidence": "connect_ws"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/provider_setup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "new and new_browser_only"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/ws_input.rs",
           "kind": "static",
           "usage": "test",
@@ -3083,10 +3196,16 @@
           "evidence": "AccountProviderKind"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "resolve_access_token"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider and resolve_access_token"
+          "evidence": "OpenAIProvider"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_credentials.rs",
@@ -3095,16 +3214,22 @@
           "evidence": "commit_openai_refresh"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "fork_concrete and set_account_pin"
+          "evidence": "set_account_pin"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_tests.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "EnvVarGuard"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/provider_setup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "fork_concrete"
         },
         {
           "target": "external: chrono",
@@ -3170,16 +3295,22 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "cache_routing_key and PersistentWsState"
+          "evidence": "PersistentWsState"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "cache_routing_key"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "set_session_id and fork"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "try_persistent_ws_continuation"
@@ -3272,16 +3403,22 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "PersistentWsState and cache_routing_key"
+          "evidence": "PersistentWsState"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "cache_routing_key"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "complete and set_transport"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "try_persistent_ws_continuation"
@@ -3392,13 +3529,25 @@
           "evidence": "lock_test_env and app_config_dir"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "catalog_scope"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider constructor, catalog_scope and service tier resolution"
+          "evidence": "OpenAIProvider"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "service tier resolution"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "available_service_tiers, model_capabilities_need_refresh, set_model and fork"
@@ -3414,6 +3563,18 @@
           "kind": "static",
           "usage": "test",
           "evidence": "routing_header"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/provider_setup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OpenAIProvider constructor"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/response_endpoints.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "catalog_scope_for"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/response_request.rs",
@@ -3494,7 +3655,7 @@
           "evidence": "AccountPinSlot"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_http.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "stream_response"
@@ -3575,7 +3736,7 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider::new and new_browser_only"
+          "evidence": "OpenAIProvider"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
@@ -3590,7 +3751,7 @@
           "evidence": "select_model through set_model"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "available_models_for_switching, available_models_display, context_window and set_model"
@@ -3600,6 +3761,12 @@
           "kind": "static",
           "usage": "test",
           "evidence": "EnvVarGuard"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/provider_setup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OpenAIProvider::new and new_browser_only"
         },
         {
           "target": "external: serde_json",
@@ -3662,16 +3829,22 @@
           "evidence": "OpenAIProvider and PersistentWsState"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "set_transport and complete"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "recover_opaque_ws_rejection and socket continuation"
+          "evidence": "socket continuation"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "recover_opaque_ws_rejection"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_tests.rs",
@@ -3791,7 +3964,13 @@
           "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "complete and retry handling"
+          "evidence": "fresh attempt retry handling"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "complete"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_retry_diagnostics.rs",
@@ -3989,16 +4168,16 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "PersistentWsState and spawn_persistent_ws_keepalive_with_interval"
+          "evidence": "PersistentWsState"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "set_transport and complete"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "try_persistent_ws_continuation"
@@ -4032,6 +4211,12 @@
           "kind": "static",
           "usage": "test",
           "evidence": "persistent_ws_input_item_hashes"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/ws_keepalive.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "spawn_persistent_ws_keepalive_with_interval"
         },
         {
           "target": "external: futures",
@@ -4106,7 +4291,7 @@
           "evidence": "OpenAIProvider and persistent_ws state"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "complete, set_model and set_transport"
@@ -4205,7 +4390,13 @@
           "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "try_persistent_ws_continuation and PersistentWsResult"
+          "evidence": "PersistentWsResult"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "try_persistent_ws_continuation"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs",
@@ -4319,13 +4510,25 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider effort resolution and OpenAITransportMode::for_request"
+          "evidence": "OpenAIProvider"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reasoning effort resolution"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "set_model and set_reasoning_effort"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/request_modes.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OpenAITransportMode::for_request"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/response_request.rs",
@@ -4385,7 +4588,13 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "parse_max_output_tokens and DEFAULT_MAX_OUTPUT_TOKENS"
+          "evidence": "DEFAULT_MAX_OUTPUT_TOKENS"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "parse_max_output_tokens"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs",
@@ -4545,7 +4754,13 @@
           "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "try_persistent_ws_continuation and PersistentWsResult"
+          "evidence": "PersistentWsResult"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "try_persistent_ws_continuation"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_tests.rs",
@@ -4647,10 +4862,10 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "ensure_persistent_ws_is_healthy and keepalive task"
+          "evidence": "PersistentWsState"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "set_model, set_transport and set_service_tier"
@@ -4672,6 +4887,12 @@
           "kind": "static",
           "usage": "test",
           "evidence": "summarize_ws_input and WsInputStats"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/ws_keepalive.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ensure_persistent_ws_is_healthy and keepalive task"
         },
         {
           "target": "external: serde_json",
@@ -4731,16 +4952,22 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "PersistentWsState and cache_routing_key"
+          "evidence": "PersistentWsState"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "cache_routing_key"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "complete and set_transport"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "try_persistent_ws_continuation"
@@ -4953,7 +5180,7 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAITransportMode and should_prefer_websocket"
+          "evidence": "should_prefer_websocket"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai/websocket_health.rs",
@@ -4966,6 +5193,12 @@
           "kind": "static",
           "usage": "test",
           "evidence": "live_openai_catalog and live_openai_smoke"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/request_modes.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OpenAITransportMode"
         },
         {
           "target": "external: anyhow",
@@ -5061,7 +5294,13 @@
           "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "prefetch_models and optional browser refresh export"
+          "evidence": "spawn_optional_browser_catalog_refresh export"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "prefetch_models"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_tests.rs",
@@ -5145,13 +5384,19 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "OpenAIProvider::new_browser_only and CHATGPT_WEB_MODEL"
+          "evidence": "OpenAIProvider and CHATGPT_WEB_MODEL"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "apply_browser_catalog_refresh, prefetch_models and fork"
+          "evidence": "apply_browser_catalog_refresh"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "prefetch_models and fork"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_tests.rs",
@@ -5164,6 +5409,12 @@
           "kind": "static",
           "usage": "test",
           "evidence": "api_key_creds and oauth_creds"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/provider_setup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "new_browser_only"
         },
         {
           "target": "external: serde_json",
@@ -5247,7 +5498,7 @@
           "evidence": "prewarm_request under test"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "prewarm, set_model and complete"
@@ -5571,7 +5822,7 @@
           "evidence": "OpenAIProvider and ORIGINATOR"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "set_model, prewarm and complete"
@@ -5806,13 +6057,13 @@
       "role": "Responses endpoint selection",
       "build_identity": "jcode-provider-openai-runtime",
       "reusable": true,
-      "purpose": "Derive HTTP, WebSocket and compaction URLs from the loaded credential shape.",
+      "purpose": "Derive the model catalog scope and Responses URLs from the credential shape and endpoint.",
       "invariants": "OAuth uses the fixed Codex backend. API-key URLs follow the scoped base unless the test response override is active.",
       "public_api": [
         "responses_url",
-        "resolve_api_base",
         "responses_ws_url",
-        "responses_compact_url"
+        "responses_compact_url",
+        "catalog_scope_for"
       ],
       "tests": [
         "crates/jcode-provider-openai-runtime/src/openai_tests/response_endpoints.rs",
@@ -5826,13 +6077,13 @@
           "target": "crates/jcode-base/src/auth/codex.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "CodexCredentials"
+          "evidence": "list_accounts and account_label_for_credentials"
         },
         {
-          "target": "crates/jcode-base/src/provider/openai.rs",
+          "target": "crates/jcode-base/src/provider/models/catalog_scope.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "resolve_api_base"
+          "evidence": "openai_catalog_scope_for_endpoint and openai_catalog_scope_for_credential"
         },
         {
           "target": "crates/jcode-env/src/lib.rs",
@@ -5904,10 +6155,16 @@
           "evidence": "supports_openai_persistent"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/account_binding.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "model_id and model_context_window"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "model_id, cache_routing_key, api_reasoning_effort and effective_service_tier"
+          "evidence": "OpenAIProvider and is_chatgpt_mode"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/model_capabilities.rs",
@@ -5916,16 +6173,16 @@
           "evidence": "model_supports_image_generation"
         },
         {
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "cache_routing_key, api_reasoning_effort, effective_service_tier and native compaction threshold"
+        },
+        {
           "target": "crates/jcode-provider-openai-runtime/src/native_web_search.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "hosted_tools_for_request and without_local_websearch"
-        },
-        {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "Provider::context_window"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs",
@@ -6119,6 +6376,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "is_chatgpt_web_model"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/model_options.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "default_reasoning_effort_for_model"
         },
         {
           "target": "crates/jcode-provider-openai-runtime/src/native_web_search.rs",
@@ -6395,13 +6658,19 @@
           "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "public OpenAIProvider constructor"
+          "evidence": "public OpenAIProvider export"
         },
         {
-          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs",
+          "target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs",
           "kind": "static",
           "usage": "test",
           "evidence": "Provider::complete, set_model and set_reasoning_effort"
+        },
+        {
+          "target": "crates/jcode-provider-openai-runtime/src/provider_setup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OpenAIProvider constructor"
         },
         {
           "target": "external: anyhow",
@@ -6516,10 +6785,16 @@
       ],
       "outbound": [
         {
-          "target": "crates/jcode-provider-openai-runtime/src/lib.rs",
+          "target": "crates/jcode-base/src/logging.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "WEBSOCKET_PERSISTENT_HEALTHCHECK_IDLE_SECS and WEBSOCKET_PERSISTENT_IDLE_RECONNECT_SECS"
+          "evidence": "report disabled, configured and invalid reconnect thresholds"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JCODE_OPENAI_WS_IDLE_RECONNECT_SECS"
         },
         {
           "target": "external: std",

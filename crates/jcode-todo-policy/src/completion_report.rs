@@ -1,3 +1,14 @@
+// Purpose: Render all todos, goals, current weaknesses and prior assessment histories as Markdown.
+// Invariants: Escape user-controlled punctuation and controls. Reporting neither caps the item list nor schedules follow-ups.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/completion_report.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// ├── crates/jcode-todo-policy/src/completion_report_tests.rs
+// └── crates/jcode-todo-policy/src/quality.rs
+// Inbound consuming file tree:
+// crates/jcode-todo-policy/src/completion_report.rs
+// ├── crates/jcode-todo-policy/src/completion_report_tests.rs
+// └── crates/jcode-todo-policy/src/lib.rs
 //! Display-only, uncapped completion reports. This module never schedules work.
 use crate::*;
 

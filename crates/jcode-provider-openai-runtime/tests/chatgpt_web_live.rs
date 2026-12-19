@@ -8,7 +8,8 @@
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── external: anyhow [test]
 // ├── external: futures [test]
 // ├── external: serde_json [test]

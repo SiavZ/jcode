@@ -1,3 +1,26 @@
+// Purpose: Parse Retry-After headers and JSON delay hints and carry deadlines on provider errors.
+// Invariants: In-request waits are capped at sixty seconds. Raw body seconds remain available to longer-lived scheduling policy.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-core/src/attempt_tracker.rs
+// ├── external: anyhow [runtime]
+// ├── external: httpdate [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-gemini-runtime/src/http.rs
+// ├── crates/jcode-provider-gemini-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/stream_status.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/azure_retry_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs
+// └── crates/jcode-tui/src/tui/app/helpers_rate_limit_parse.rs
 //! Shared handling for provider `Retry-After` hints.
 //!
 //! Provider runtimes keep their own retry classification and request logic, but

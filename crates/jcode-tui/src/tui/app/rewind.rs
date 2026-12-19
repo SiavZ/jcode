@@ -1,20 +1,60 @@
+// Purpose: Coordinate checkpoint selection, remote list and restore replies and composer restoration.
+// Invariants: Correlate requests by session and ID and require the matching history for a conversation restore.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-session-types/src/rewind.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation.rs
+// ├── crates/jcode-tui/src/tui/app/input/hooks.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/chat.rs
+// ├── crates/jcode-tui/src/tui/app/rewind/drafts.rs
+// ├── crates/jcode-tui/src/tui/app/rewind/local.rs
+// ├── crates/jcode-tui/src/tui/app/rewind/state.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── crates/jcode-tui/src/tui/dialog.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/rewind/local.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/assistant_checkpoints.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/checkpoint_composer.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
 //! Checkpoint rewind UI state shared by the local and wire clients.
 use super::*;
 use crate::protocol::{RewindCheckpoint, RewindMode, RewindResult, RewindTargetKind, ServerEvent};
 use crate::tui::backend::{RemoteConnection, RemoteEventState};
 use crate::tui::dialog::Dialog;
 
-#[derive(Default)]
-pub(super) struct RewindUiState {
-    pub last_empty_escape: Option<Instant>,
-    pub list_request: Option<(u64, String)>,
-    pub restore_request: Option<(u64, String, RewindMode)>,
-    /// A conversation restore completes only after its own History arrived.
-    pub restore_history_received: bool,
-    pub replaced_session: Option<String>,
-    pub local_restore: Option<(String, RewindMode)>,
-    pub local_provider_reset_pending: bool,
-}
+mod drafts;
+mod local;
+mod state;
+pub(super) use state::RewindUiState;
 
 impl App {
     pub(super) fn conversation_rewind_history_pending(&self, session_id: &str) -> bool {
@@ -152,297 +192,6 @@ impl App {
         }
     }
 
-    pub(super) async fn process_local_rewind(&mut self) {
-        let Some((checkpoint_id, mode)) = self.rewind_ui.local_restore.take() else {
-            return;
-        };
-        if self.is_processing || self.pending_turn {
-            self.rewind_dialog_error(
-                "Wait for the current turn to finish before rewinding.".to_string(),
-            );
-            return;
-        }
-        let previous_message_count = self.session.messages.len();
-        let undo = (mode == RewindMode::ConversationOnly
-            && checkpoint_id.starts_with("assistant:"))
-        .then(|| LocalRewindUndoSnapshot {
-            messages: self.session.messages.clone(),
-            visible_message_count: self.session.rewind_target_count(),
-        });
-        let result = self.session.rewind_checkpoint(&checkpoint_id, mode).await;
-        self.apply_local_rewind_result(previous_message_count, result, undo)
-            .await;
-    }
-
-    pub(super) async fn apply_local_rewind_result(
-        &mut self,
-        previous_message_count: usize,
-        result: std::result::Result<RewindResult, String>,
-        undo: Option<LocalRewindUndoSnapshot>,
-    ) {
-        let conversation_changed = self.session.messages.len() != previous_message_count;
-        let reset_result = if conversation_changed {
-            self.reconcile_local_rewind_conversation();
-            // Install before awaiting provider reset: cancellation or a reset
-            // error must not lose undo for an already committed truncation.
-            if self.session.messages.len() < previous_message_count {
-                self.rewind_undo_snapshot = undo;
-            }
-            self.ensure_local_rewind_provider_reset().await
-        } else {
-            Ok(())
-        };
-        match result {
-            Ok(result) => {
-                self.finish_checkpoint_rewind(result);
-                if let Err(error) = reset_result {
-                    self.set_status_notice(format!("Conversation restored; {error}"));
-                }
-            }
-            Err(error) => {
-                let error = match reset_result {
-                    Ok(()) => error,
-                    Err(reset_error) => format!("{error}; {reset_error}"),
-                };
-                self.rewind_dialog_error(error);
-            }
-        }
-    }
-
-    pub(super) fn rewind_local_to_message(&mut self, message_index: usize) {
-        let targets = self.session.rewind_target_stored_indices();
-        let Some(&stored_index) = message_index
-            .checked_sub(1)
-            .and_then(|index| targets.get(index))
-        else {
-            self.push_display_message(DisplayMessage::error(format!(
-                "Invalid message number: {}. Valid range: 1-{}",
-                message_index,
-                targets.len()
-            )));
-            return;
-        };
-        let snapshot = LocalRewindUndoSnapshot {
-            messages: self.session.messages.clone(),
-            visible_message_count: targets.len(),
-        };
-        let removed = targets.len() - message_index;
-        let previous_len = self.session.messages.len();
-        let result = self.session.rewind_conversation_to_len(stored_index + 1);
-        if self.session.messages.len() < previous_len {
-            self.reconcile_local_rewind_conversation();
-            self.rewind_undo_snapshot = Some(snapshot);
-        }
-        match result {
-            Ok(()) => self.push_display_message(DisplayMessage::system(format!(
-                "✓ Rewound to message {}. Removed {} message{}. Undo anytime with /rewind undo.",
-                message_index,
-                removed,
-                if removed == 1 { "" } else { "s" }
-            ))),
-            Err(error) => self.push_display_message(DisplayMessage::error(format!(
-                "Could not finish conversation rewind: {error:#}"
-            ))),
-        }
-    }
-
-    pub(super) fn undo_local_rewind(&mut self) {
-        let Some(snapshot) = self.rewind_undo_snapshot.take() else {
-            self.push_display_message(DisplayMessage::system("No rewind to undo.".to_string()));
-            return;
-        };
-        let restored = snapshot
-            .visible_message_count
-            .saturating_sub(self.session.rewind_target_count());
-        let previous_ids = self
-            .session
-            .messages
-            .iter()
-            .map(|message| message.id.clone())
-            .collect::<Vec<_>>();
-        let result = self
-            .session
-            .restore_rewind_messages(snapshot.messages.clone());
-        let changed = !self
-            .session
-            .messages
-            .iter()
-            .map(|message| &message.id)
-            .eq(previous_ids.iter());
-        if result.is_err() && !changed {
-            self.rewind_undo_snapshot = Some(snapshot);
-        } else {
-            self.reconcile_local_rewind_conversation();
-        }
-        match result {
-            Ok(()) => self.push_display_message(DisplayMessage::system(format!(
-                "✓ Undid rewind. Restored {} message{}.",
-                restored,
-                if restored == 1 { "" } else { "s" }
-            ))),
-            Err(error) => self.push_display_message(DisplayMessage::error(format!(
-                "Could not finish rewind undo: {error:#}"
-            ))),
-        }
-    }
-
-    fn reconcile_local_rewind_conversation(&mut self) {
-        self.provider_session_id = None;
-        self.session.provider_session_id = None;
-        self.rewind_undo_snapshot = None;
-        self.rewind_ui.local_provider_reset_pending = true;
-        self.clear_rewind_continuation_state();
-        let provider_messages = self.session.messages_for_provider_uncached();
-        self.replace_provider_messages(provider_messages);
-        self.clear_display_messages();
-        self.stream_buffer.clear();
-        self.clear_streaming_render_state();
-        self.streaming_tool_calls.clear();
-        let restored = crate::session::render_messages(&self.session)
-            .into_iter()
-            .map(|rendered| DisplayMessage {
-                role: rendered.role,
-                content: rendered.content,
-                tool_calls: rendered.tool_calls,
-                duration_secs: None,
-                title: None,
-                tool_data: rendered.tool_data,
-            })
-            .collect();
-        self.replace_display_messages(restored);
-        self.follow_chat_bottom();
-    }
-
-    pub(super) async fn ensure_local_rewind_provider_reset(&mut self) -> Result<()> {
-        if self.rewind_ui.local_provider_reset_pending {
-            self.provider
-                .reset_conversation_state()
-                .await
-                .map_err(|error| {
-                    anyhow::anyhow!("provider reset failed, retry before continuing: {error}")
-                })?;
-            self.rewind_ui.local_provider_reset_pending = false;
-        }
-        Ok(())
-    }
-
-    pub(super) fn clear_rewind_continuation_state(&mut self) {
-        self.preserve_rewind_queued_drafts();
-        self.clear_pending_remote_retry();
-        self.clear_pending_fallback_offer();
-        self.last_submitted_input = None;
-        self.pending_turn = false;
-        self.pending_queued_dispatch = false;
-        self.account_change_resend_at = None;
-        self.local_usage_limit_resume_attempts = 0;
-        self.submit_input_on_startup = false;
-        self.compacted_history_lazy = Default::default();
-        self.pending_history_anchor = None;
-        self.pending_resize_anchor = None;
-    }
-
-    fn preserve_rewind_queued_drafts(&mut self) {
-        let submitted = self
-            .last_submitted_draft
-            .take()
-            .map(|(_, prepared)| prepared)
-            .into_iter()
-            .chain(self.pending_prompt_after_model_switch.take())
-            .chain(self.pending_prompt_before_history.take())
-            .filter(|prepared| {
-                crate::session::is_authentic_user_input(
-                    &prepared.expanded,
-                    !prepared.images.is_empty(),
-                )
-            })
-            .collect::<Vec<_>>();
-        // Retry/fallback holds are not replayed after a restore; keep human
-        // payloads that differ from the submitted draft as editable drafts.
-        let mut held: Vec<(String, Vec<(String, String)>)> = Vec::new();
-        for (text, images, system) in [
-            self.rate_limit_pending_message
-                .as_ref()
-                .map(|p| (&p.content, &p.images, p.is_system)),
-            self.pending_fallback_resend
-                .as_ref()
-                .map(|p| (&p.content, &p.images, p.is_system)),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if !system
-                && !super::commands::is_poke_message(text)
-                && submitted
-                    .iter()
-                    .all(|p| p.expanded != *text || p.images != *images)
-                && !held.iter().any(|(t, i)| t == text && i == images)
-            {
-                held.push((text.clone(), images.clone()));
-            }
-        }
-        let mut prompts = std::mem::take(&mut self.pending_soft_interrupts);
-        self.pending_soft_interrupt_requests.clear();
-        if let Some(prompt) = self.interleave_message.take() {
-            prompts.push(prompt);
-        }
-        prompts.append(&mut self.queued_messages);
-        prompts.retain(|prompt| !super::commands::is_poke_message(prompt));
-        let mut images = std::mem::take(&mut self.interleave_images);
-        images.append(&mut self.queued_message_images);
-        let commands = std::mem::take(&mut self.queued_commands);
-        if !prompts.is_empty()
-            || !images.is_empty()
-            || !commands.is_empty()
-            || !submitted.is_empty()
-            || !held.is_empty()
-        {
-            // Saving queued drafts must not normalize legacy image markers in
-            // the live composer. Assistant restores leave that draft exact.
-            self.input_typing_undo = None;
-            let draft = self.input_draft_snapshot();
-            self.save_rewind_draft(draft);
-            for prepared in submitted {
-                let cursor = prepared.raw_input.len();
-                self.save_rewind_draft((
-                    prepared.raw_input,
-                    cursor,
-                    std::sync::Arc::new(prepared.images),
-                    prepared.image_markers,
-                    std::sync::Arc::new(prepared.pasted_contents),
-                ));
-            }
-            for (text, images) in held {
-                self.save_rewind_queued_draft(text, images);
-            }
-            for command in commands {
-                self.save_rewind_queued_draft(command, Vec::new());
-            }
-            if !prompts.is_empty() || !images.is_empty() {
-                self.save_rewind_queued_draft(prompts.join("\n\n"), images);
-            }
-        }
-        self.hidden_queued_system_messages.clear();
-        self.remote_interrupt_ack_deadline = None;
-        self.queued_followup_starved_since = None;
-    }
-
-    fn save_rewind_queued_draft(&mut self, text: String, images: Vec<(String, String)>) {
-        self.save_rewind_draft(super::input_images::draft_for_payload(text, images));
-    }
-
-    fn save_rewind_draft(&mut self, draft: super::input_images::InputUndoSnapshot) {
-        let image_count = draft.2.len();
-        if self.input_undo_stack.last() == Some(&draft)
-            && self.input_undo_image_counts.last() == Some(&image_count)
-        {
-            return;
-        }
-        self.push_input_undo_snapshot(draft);
-        if let Some(count) = self.input_undo_image_counts.last_mut() {
-            *count = image_count;
-        }
-    }
-
     pub(super) fn finish_checkpoint_rewind(&mut self, result: RewindResult) {
         if self
             .dialog
@@ -468,7 +217,7 @@ impl App {
             self.history_draft = None;
             self.prompt_history_search = None;
             self.reset_tab_completion();
-            self.sync_model_picker_preview_from_input();
+            crate::tui::app::input::ComposerHooks::sync_model_picker_preview_from_input(self);
             self.submit_input_on_startup = false;
             self.follow_chat_bottom();
         }

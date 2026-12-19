@@ -1,3 +1,25 @@
+// Purpose: Capture login targets and file versions and commit a verified grant with the configured host.
+// Invariants: Lock config and credentials, reject retargeted paths or newer writes and restore the old hosts file on config failure.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/copilot_login.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sha2 [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/copilot_login.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot/credentials.rs
+// ├── crates/jcode-base/src/auth/copilot_enterprise_tests.rs
+// └── crates/jcode-base/src/auth/copilot_login_link_tests.rs
 //! Purpose: Bind a Copilot device grant to its original host and local selection.
 //! Invariants: A login commits only if config and hosts.json are unchanged since it began.
 

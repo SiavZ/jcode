@@ -1,3 +1,13 @@
+// Purpose: Sweep gallery, panel, dock and horizontal strip dimensions across empty, wide and large member sets.
+// Invariants: Check output by terminal columns and assert dock height limits for degenerate inputs.
+// Outbound module/file tree:
+// crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/dock.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/member.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/strip.rs
+// ├── external: ratatui [test]
+// └── external: unicode-width [test]
 //! Audit sweep: panic-safety and width-bound checks for the swarm gallery,
 //! panel, and strip renderers across degenerate inputs (empty members, huge
 //! member counts, tiny widths/heights, wide glyphs).

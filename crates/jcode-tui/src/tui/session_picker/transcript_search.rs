@@ -1,7 +1,48 @@
+// Purpose: Share unchanged corpus entries across edits and combine literal, phrase, intent and fuzzy metadata evidence.
+// Invariants: Cancel superseded workers, preserve prior results during refresh and prefetch only a bounded recent subset.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-fuzzy/src/search_scores.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/queued_submission_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_speed_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/paths.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/scan.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/text_cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/token_cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/warmup.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search_tests.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/queued_submission_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_speed_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/typing_bench.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests.rs
 //! Incremental fuzzy and full-transcript search without typing delays.
 //! All matching, including literal metadata and identity fields, runs on
 //! cancellable workers. The UI only consumes bounded batches of rank evidence.
-use super::loading::search_query_tokens;
+use source::search_query_tokens;
 #[path = "transcript_search_shard_search.rs"]
 mod shard_search;
 
@@ -29,6 +70,15 @@ mod warmup;
 use source::Source;
 mod entry;
 use entry::{Candidate, Entry, build_candidates};
+
+mod paths;
+mod scan;
+#[cfg(test)]
+use entry::normalized_equals;
+use entry::transcript_paths;
+use paths::*;
+use scan::*;
+pub(super) use source::lowercase_field;
 
 #[cfg(test)]
 const IMMEDIATE_METADATA_BYTES: usize = 1024 * 1024;
@@ -95,23 +145,6 @@ pub(super) fn literal_metadata_rank(index: &str, tokens: &[String]) -> SearchRan
     }
 }
 
-fn normalized_equals(field: &str, query: &str) -> bool {
-    let field = field.trim();
-    if field.is_ascii() && query.is_ascii() {
-        field.eq_ignore_ascii_case(query)
-    } else {
-        field.to_lowercase() == query
-    }
-}
-
-pub(super) fn lowercase_field(field: &str) -> std::borrow::Cow<'_, str> {
-    if field.is_ascii() && !field.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        std::borrow::Cow::Borrowed(field)
-    } else {
-        std::borrow::Cow::Owned(field.to_lowercase())
-    }
-}
-
 impl SearchRank {
     pub(super) fn with_source_weight(mut self, weight: u32) -> Self {
         self.source_weight = weight;
@@ -142,13 +175,6 @@ fn fuzzy_metadata_rank_with_scores(
         .filter_map(|token| scores.best_score(token, index, false).map(i64::from))
         .sum();
     rank
-}
-
-/// Transcript evidence: the first-match fuzzy score plus per-token origins.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Evidence {
-    score: i64,
-    sources: Vec<Option<Source>>,
 }
 
 /// Rank in memory before publishing results or opening transcripts. Keep this
@@ -189,194 +215,6 @@ fn prioritize_candidates(
     }
     ranked.sort_by_key(|(_, rank)| std::cmp::Reverse(*rank));
     ranked
-}
-
-// A retyped request is stronger evidence than words scattered throughout a
-// huge transcript. Compare contiguous word windows, allowing a few misspelled
-// words without requiring every short function word to match literally.
-#[cfg(test)]
-fn opening_prompt_rank(prompt: &str, query: &str) -> usize {
-    PhraseQuery::new(query).map_or(0, |phrase| phrase.rank(prompt))
-}
-
-fn phrase_words(text: &str, limit: usize) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .take(limit)
-        .map(str::to_lowercase)
-        .collect()
-}
-
-/// A multiword query prepared once and compared against many user prompts.
-struct PhraseQuery {
-    words: Vec<String>,
-    compact: String,
-    prepared: Vec<jcode_fuzzy::PreparedTokenQuery>,
-}
-
-impl PhraseQuery {
-    fn new(query: &str) -> Option<Self> {
-        let words = phrase_words(query, 256);
-        if !(2..=64).contains(&words.len()) {
-            return None;
-        }
-        Some(Self {
-            compact: words.concat(),
-            prepared: words
-                .iter()
-                .map(|word| jcode_fuzzy::PreparedTokenQuery::new(word))
-                .collect(),
-            words,
-        })
-    }
-
-    fn rank(&self, prompt: &str) -> usize {
-        let prompt = phrase_words(prompt, 2048);
-        let last_idx = self.words.len() - 1;
-        if self.words.len() < 4 {
-            // Short keyword queries need all words in one user message, not
-            // necessarily adjacent or in the order the user remembers them.
-            // Allow prefix matching on the last token so mid-word typing keeps
-            // the phrase rank stable.
-            return if self.words.iter().enumerate().all(|(i, word)| {
-                let needed = self.words[..=i].iter().filter(|w| *w == word).count();
-                let is_last = i == last_idx;
-                prompt
-                    .iter()
-                    .filter(|w| {
-                        *w == word || (is_last && word.len() >= 2 && w.starts_with(word.as_str()))
-                    })
-                    .take(needed)
-                    .count()
-                    == needed
-            }) {
-                self.words.len()
-            } else {
-                0
-            };
-        }
-        if prompt.len() + 1 < self.words.len() * 4 / 5 {
-            return 0;
-        }
-        // Missing spaces ("ofhow") should not hide an otherwise exact request.
-        if self.compact.chars().count() >= 16 && prompt.concat().contains(&self.compact) {
-            return self.words.len();
-        }
-        prompt
-            .windows(self.words.len())
-            .filter_map(|window| {
-                let matched = self
-                    .words
-                    .iter()
-                    .zip(&self.prepared)
-                    .zip(window)
-                    .enumerate()
-                    .filter(|(i, ((word, prepared), candidate))| {
-                        word == candidate
-                            || (*i == last_idx
-                                && word.len() >= 2
-                                && candidate.starts_with(word.as_str()))
-                            || (word.len() >= 4
-                                && candidate.len() <= 128
-                                && prepared.matches_search_text(candidate))
-                    })
-                    .count();
-                (matched * 5 >= self.words.len() * 4).then_some(matched)
-            })
-            .max()
-            .unwrap_or(0)
-    }
-}
-
-/// Best retyped-request match across every user prompt in a transcript, not
-/// only the opening one. Later follow-ups ("okay lets do that") are what
-/// people remember and retype just as often.
-fn user_prompt_phrase_rank(paths: &[PathBuf], phrase: &PhraseQuery, cancel: &AtomicBool) -> usize {
-    let mut sink = PhraseSink {
-        phrase,
-        best: 0,
-        cancel,
-    };
-    for path in paths {
-        if cancel.load(Ordering::Relaxed) || sink.best == phrase.words.len() {
-            break;
-        }
-        if let Some(segments) = text_cache::segments(path, cancel) {
-            for (text, source) in segments.iter() {
-                if cancel.load(Ordering::Relaxed) {
-                    return 0;
-                }
-                if source == Source::User {
-                    sink.best = sink.best.max(phrase.rank(text));
-                    if sink.best == phrase.words.len() {
-                        return sink.best;
-                    }
-                }
-            }
-            continue;
-        }
-        stream_file(path, &mut sink, cancel);
-    }
-    sink.best
-}
-
-struct PhraseSink<'a> {
-    phrase: &'a PhraseQuery,
-    best: usize,
-    cancel: &'a AtomicBool,
-}
-
-impl source::Sink for PhraseSink<'_> {
-    fn text(&mut self, text: &str, source: Source) -> Result<(), &'static str> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err("search cancelled");
-        }
-        if source == Source::User {
-            self.best = self.best.max(self.phrase.rank(text));
-            if self.best == self.phrase.words.len() {
-                return Err("search complete");
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Stream a transcript too large for the text cache through a sink.
-fn stream_file<S: source::Sink>(path: &Path, sink: &mut S, cancel: &AtomicBool) {
-    let Ok(file) = std::fs::File::open(path) else {
-        return;
-    };
-    let mut reader = BufReader::with_capacity(
-        64 * 1024,
-        CancellableReader {
-            reader: file,
-            cancel,
-        },
-    );
-    if path.extension().is_some_and(|ext| ext == "jsonl") {
-        let mut line = Vec::new();
-        while !cancel.load(Ordering::Relaxed) {
-            line.clear();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {
-                    if let Err(error) = source::Walk::new(&mut *sink)
-                        .deserialize(&mut serde_json::Deserializer::from_slice(&line))
-                    {
-                        crate::logging::debug(&format!(
-                            "Skipping invalid transcript search record: {error}"
-                        ));
-                    }
-                }
-            }
-        }
-        return;
-    }
-    let mut deserializer = serde_json::Deserializer::from_reader(reader);
-    while source::Walk::new(&mut *sink)
-        .deserialize(&mut deserializer)
-        .is_ok()
-    {}
 }
 
 type IdentityRanks = HashMap<String, (bool, bool, bool)>;
@@ -535,459 +373,6 @@ pub(super) fn prefetch_recent<'a>(sessions: impl Iterator<Item = &'a SessionInfo
         .flat_map(|session| transcript_paths(session).into_iter().take(1))
         .collect();
     warmup::prefetch(paths);
-}
-
-fn transcript_paths(session: &SessionInfo) -> Vec<PathBuf> {
-    if opencode::target(session).is_some() {
-        return Vec::new();
-    }
-    match &session.resume_target {
-        ResumeTarget::JcodeSession { session_id } => {
-            // IDs must remain filename stems, not arbitrary paths.
-            if session_id.contains(['/', '\\', '\0']) {
-                return Vec::new();
-            }
-            let home = match crate::storage::jcode_dir() {
-                Ok(home) => home,
-                Err(error) => {
-                    crate::logging::debug(&format!(
-                        "Cannot locate transcripts for session {session_id}: {error}"
-                    ));
-                    return Vec::new();
-                }
-            };
-            let dir = home.join("sessions");
-            vec![
-                // JSONL records use serde's fast slice parser, while snapshots
-                // require its streaming reader. Search the journal first and
-                // retain the snapshot fallback for compacted/legacy sessions.
-                dir.join(format!("{session_id}.journal.jsonl")),
-                dir.join(format!("{session_id}.json")),
-            ]
-        }
-        ResumeTarget::ClaudeCodeSession { session_path, .. }
-        | ResumeTarget::CodexSession { session_path, .. }
-        | ResumeTarget::PiSession { session_path }
-        | ResumeTarget::OpenCodeSession { session_path, .. }
-        | ResumeTarget::CursorSession { session_path, .. } => vec![PathBuf::from(session_path)],
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ScanMode {
-    /// Stop once every token is found.
-    Literal,
-    /// Typo-tolerant matching. Stop once every token is found.
-    Fuzzy,
-    /// Literal matching that keeps reading until every token was seen in a
-    /// user prompt, so the rank reflects the strongest origin of each word.
-    Classify,
-}
-
-struct Scan<'a> {
-    tokens: &'a [String],
-    found: Vec<bool>,
-    /// Strongest origin each token was seen in so far.
-    sources: Vec<Option<Source>>,
-    cancel: &'a AtomicBool,
-    fuzzy: bool,
-    classify: bool,
-    score: i64,
-    scores: &'a mut WordScores,
-}
-
-impl<'a> Scan<'a> {
-    /// `prior` marks tokens already satisfied by metadata and their origin.
-    fn new(
-        tokens: &'a [String],
-        prior: &[Option<Source>],
-        cancel: &'a AtomicBool,
-        mode: ScanMode,
-        scores: &'a mut WordScores,
-    ) -> Self {
-        let sources: Vec<_> = (0..tokens.len())
-            .map(|index| prior.get(index).copied().flatten())
-            .collect();
-        Self {
-            tokens,
-            found: sources.iter().map(Option::is_some).collect(),
-            sources,
-            cancel,
-            fuzzy: mode == ScanMode::Fuzzy,
-            classify: mode == ScanMode::Classify,
-            score: 0,
-            scores,
-        }
-    }
-
-    fn complete(&self) -> bool {
-        if self.classify {
-            self.sources
-                .iter()
-                .all(|source| *source == Some(Source::User))
-        } else {
-            self.found.iter().all(|found| *found)
-        }
-    }
-
-    fn all_found(&self) -> bool {
-        self.found.iter().all(|found| *found)
-    }
-
-    fn evidence(&self) -> Option<Evidence> {
-        self.all_found().then(|| Evidence {
-            score: self.score,
-            sources: self.sources.clone(),
-        })
-    }
-
-    fn normalized_text<E: serde::de::Error>(
-        &mut self,
-        lower: &str,
-        source: Source,
-    ) -> Result<(), E> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(E::custom("search cancelled"));
-        }
-        for ((token, found), best) in self
-            .tokens
-            .iter()
-            .zip(&mut self.found)
-            .zip(&mut self.sources)
-        {
-            if *found {
-                // Only a stronger origin can change the rank. Skipping weaker
-                // segments keeps tool dumps cheap once a token is found.
-                if best.is_none_or(|best| source.weight() > best.weight())
-                    && lower.contains(token.as_str())
-                {
-                    *best = Some(source);
-                }
-                continue;
-            }
-            if lower.contains(token.as_str()) {
-                *found = true;
-                *best = Some(source);
-                if self.fuzzy {
-                    self.score += i64::from(jcode_fuzzy::fuzzy_score(token, token).unwrap_or(0));
-                }
-            } else if self.fuzzy
-                && token.chars().count() >= 4
-                && token.chars().all(char::is_alphabetic)
-            {
-                // Score the words that actually matched, not unrelated
-                // metadata. Bound DP work for URLs and minified output.
-                // Transcript evidence prefers the closest word length
-                // over an incidental longer prefix or suffix match.
-                if let Some(score) = self.scores.best_search_score(token, lower) {
-                    *found = true;
-                    *best = Some(source);
-                    self.score += i64::from(score);
-                }
-            }
-        }
-        if self.complete() {
-            return Err(E::custom("search complete"));
-        }
-        Ok(())
-    }
-}
-
-// Decode one JSON string at a time, including escaped Unicode and newlines.
-// Do not materialize a many-MB session or mistake JSON field names for prose.
-impl source::Sink for Scan<'_> {
-    fn text(&mut self, text: &str, source: Source) -> Result<(), &'static str> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err("search cancelled");
-        }
-        self.normalized_text::<serde::de::value::Error>(&text.to_lowercase(), source)
-            .map_err(|_| {
-                if self.cancel.load(Ordering::Relaxed) {
-                    "search cancelled"
-                } else {
-                    "search complete"
-                }
-            })
-    }
-}
-
-/// Tokens outside `missing` were already satisfied by metadata.
-fn fuzzy_prior(
-    tokens: &[String],
-    prior: &[Option<Source>],
-    missing: &[String],
-) -> Vec<Option<Source>> {
-    tokens
-        .iter()
-        .enumerate()
-        .map(|(index, token)| {
-            if missing.contains(token) {
-                None
-            } else {
-                prior
-                    .get(index)
-                    .copied()
-                    .flatten()
-                    .or(Some(Source::ToolOutput))
-            }
-        })
-        .collect()
-}
-
-struct CancellableReader<'a> {
-    reader: std::fs::File,
-    cancel: &'a AtomicBool,
-}
-impl Read for CancellableReader<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(std::io::Error::other("search cancelled"));
-        }
-        self.reader.read(buf)
-    }
-}
-
-#[cfg(test)]
-fn paths_match(paths: &[PathBuf], tokens: &[String], cancel: &AtomicBool) -> bool {
-    paths_match_mode(paths, tokens, cancel, true)
-}
-
-#[cfg(test)]
-fn paths_match_scored(paths: &[PathBuf], tokens: &[String], cancel: &AtomicBool) -> Option<i64> {
-    scan_paths(paths, tokens, cancel, true)
-}
-
-#[cfg(test)]
-fn paths_match_mode(
-    paths: &[PathBuf],
-    tokens: &[String],
-    cancel: &AtomicBool,
-    fuzzy: bool,
-) -> bool {
-    scan_paths(paths, tokens, cancel, fuzzy).is_some()
-}
-
-#[cfg(test)]
-fn mode(fuzzy: bool) -> ScanMode {
-    if fuzzy {
-        ScanMode::Fuzzy
-    } else {
-        ScanMode::Literal
-    }
-}
-
-#[cfg(test)]
-fn scan_paths(
-    paths: &[PathBuf],
-    tokens: &[String],
-    cancel: &AtomicBool,
-    fuzzy: bool,
-) -> Option<i64> {
-    scan_paths_with_scores(
-        paths,
-        tokens,
-        &[],
-        cancel,
-        mode(fuzzy),
-        &mut WordScores::default(),
-    )
-    .map(|evidence| evidence.score)
-}
-
-fn scan_paths_with_scores(
-    paths: &[PathBuf],
-    tokens: &[String],
-    prior: &[Option<Source>],
-    cancel: &AtomicBool,
-    mode: ScanMode,
-    scores: &mut WordScores,
-) -> Option<Evidence> {
-    let mut scan = Scan::new(tokens, prior, cancel, mode, scores);
-    for path in paths {
-        if cancel.load(Ordering::Relaxed) {
-            return None;
-        }
-        if scan.complete() {
-            break;
-        }
-        scan_file(path, &mut scan);
-    }
-    if cancel.load(Ordering::Relaxed) {
-        return None;
-    }
-    scan.evidence()
-}
-
-fn apply_token_matches(scan: &mut Scan<'_>, matches: Vec<Option<token_cache::Hit>>) {
-    for ((found, best), hit) in scan
-        .found
-        .iter_mut()
-        .zip(scan.sources.iter_mut())
-        .zip(matches)
-    {
-        let Some(hit) = hit else { continue };
-        if !*found {
-            *found = true;
-            scan.score += hit.score;
-        }
-        *best = source::stronger(*best, Some(hit.source));
-    }
-}
-
-/// Outer None means at least one file needs cold work. Inner None is a
-/// definitive resident nonmatch. Literal evidence can succeed on a subset,
-/// but fuzzy scores require all earlier paths to preserve first-match scoring.
-#[cfg(test)]
-fn cached_paths_scan(
-    paths: &[PathBuf],
-    tokens: &[String],
-    cancel: &AtomicBool,
-    fuzzy: bool,
-) -> Option<Option<i64>> {
-    cached_paths_scan_with_scores(
-        paths,
-        tokens,
-        &[],
-        cancel,
-        fuzzy,
-        &mut WordScores::default(),
-    )
-    .map(|evidence| evidence.map(|evidence| evidence.score))
-}
-
-fn cached_paths_scan_with_scores(
-    paths: &[PathBuf],
-    tokens: &[String],
-    prior: &[Option<Source>],
-    cancel: &AtomicBool,
-    fuzzy: bool,
-    scores: &mut WordScores,
-) -> Option<Option<Evidence>> {
-    let mode = if fuzzy {
-        ScanMode::Fuzzy
-    } else {
-        ScanMode::Literal
-    };
-    let mut scan = Scan::new(tokens, prior, cancel, mode, scores);
-    let mut all_resident = true;
-    for path in paths {
-        if cancel.load(Ordering::Relaxed) {
-            return None;
-        }
-        if let Some(matches) =
-            token_cache::matches_cached_with_scores(path, tokens, cancel, fuzzy, scan.scores)
-        {
-            apply_token_matches(&mut scan, matches);
-            if scan.complete() && (!fuzzy || all_resident) {
-                return Some(scan.evidence());
-            }
-        } else if !std::fs::metadata(path)
-            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-        {
-            // Missing journal/snapshot alternatives need no cold read. Other
-            // errors and existing uncached files still require normal fallback.
-            all_resident = false;
-        }
-    }
-    if cancel.load(Ordering::Relaxed) || !all_resident {
-        None
-    } else {
-        Some(scan.evidence())
-    }
-}
-
-fn scan_file(path: &Path, scan: &mut Scan<'_>) {
-    if let Some(matches) =
-        token_cache::matches_with_scores(path, scan.tokens, scan.cancel, scan.fuzzy, scan.scores)
-    {
-        apply_token_matches(scan, matches);
-        return;
-    }
-    scan_file_streaming(path, scan);
-}
-
-fn scan_file_streaming(path: &Path, scan: &mut Scan<'_>) {
-    if scan.cancel.load(Ordering::Relaxed) {
-        return;
-    }
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        // Snapshot and journal paths are alternatives and may not both exist.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-        Err(error) => {
-            crate::logging::debug(&format!(
-                "Cannot open transcript {}: {error}",
-                path.display()
-            ));
-            return;
-        }
-    };
-    let mut reader = BufReader::with_capacity(
-        64 * 1024,
-        CancellableReader {
-            reader: file,
-            cancel: scan.cancel,
-        },
-    );
-    if path.extension().is_some_and(|ext| ext == "jsonl") {
-        // Parse records independently: a partial or corrupt record must not
-        // hide later valid messages. from_slice is also much faster here than
-        // serde's byte-at-a-time reader adapter.
-        let mut line = Vec::new();
-        let mut record = 0;
-        while !scan.cancel.load(Ordering::Relaxed) {
-            line.clear();
-            match reader.read_until(b'\n', &mut line) {
-                Ok(0) => break,
-                Err(error) => {
-                    if !scan.cancel.load(Ordering::Relaxed) {
-                        crate::logging::debug(&format!(
-                            "Cannot read transcript {}: {error}",
-                            path.display()
-                        ));
-                    }
-                    break;
-                }
-                Ok(_) => {
-                    record += 1;
-                    if let Err(error) = source::Walk::new(&mut *scan)
-                        .deserialize(&mut serde_json::Deserializer::from_slice(&line))
-                    {
-                        log_scan_error(path, Some(record), scan, &error);
-                    }
-                    if scan.complete() {
-                        break;
-                    }
-                }
-            }
-        }
-        return;
-    }
-    let mut deserializer = serde_json::Deserializer::from_reader(reader);
-    // The stream can be one snapshot or multiple JSONL records.
-    loop {
-        match source::Walk::new(&mut *scan).deserialize(&mut deserializer) {
-            Ok(()) => {}
-            Err(error) => {
-                // EOF is normal between values or in a live, partially written record.
-                if !error.is_eof() {
-                    log_scan_error(path, None, scan, &error);
-                }
-                break;
-            }
-        }
-    }
-}
-
-fn log_scan_error(path: &Path, record: Option<usize>, scan: &Scan<'_>, error: &serde_json::Error) {
-    // The visitor uses errors for successful early exit and cancellation.
-    if scan.complete() || scan.cancel.load(Ordering::Relaxed) {
-        return;
-    }
-    crate::logging::debug(&format!(
-        "Cannot decode transcript {} (record {record:?}): {error}",
-        path.display()
-    ));
 }
 
 #[cfg(test)]

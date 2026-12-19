@@ -1,3 +1,28 @@
+// Purpose: Exercise inventory projection, account eligibility, verified leases and refreshed remote metadata.
+// Invariants: Isolate the home, preserve newer or returned ownership and reject host mismatches, unsafe IDs and unverified rows.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
+// ├── crates/jcode-app-core/src/catchup.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── crates/jcode-storage/src/session_lease.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/cloud_git/transport.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
+// ├── external: serde_json [test]
+// ├── external: sh [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[cfg(unix)]

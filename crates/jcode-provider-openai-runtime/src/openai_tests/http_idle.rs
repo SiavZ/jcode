@@ -7,7 +7,7 @@
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-core/src/account_pin.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── external: reqwest [test]
 // ├── external: rustls [test]

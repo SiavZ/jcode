@@ -1,3 +1,20 @@
+// Purpose: Resolve the selected session lease and probe the corresponding workspace for Git facts.
+// Invariants: Prefer the indexed directory and never probe a local path for a cloud row without an authoritative host.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_metadata.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/session_lease.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_io.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_metadata.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// └── crates/jcode-tui/src/tui/session_picker/preview_load.rs
 //! Selected-workspace facts. All filesystem and SSH work runs in the preview loader.
 use crate::tui::info_widget::InfoWidgetData;
 

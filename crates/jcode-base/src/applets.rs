@@ -1,8 +1,31 @@
+// Purpose: Persist mounted applets, convert MCP resources to documents and import selected instances as artifacts.
+// Invariants: Serialize state updates under the session store lock and require an explicit authorized snapshot import.
+// Outbound module/file tree:
+// crates/jcode-base/src/applets.rs
+// ├── crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-base/src/artifacts/migration.rs
+// ├── crates/jcode-base/src/artifacts/mod.rs
+// ├── crates/jcode-base/src/artifacts/schema.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/applets.rs
+// ├── crates/jcode-app-core/src/tool/applet.rs
+// ├── crates/jcode-app-core/src/tool/applet_tests.rs
+// ├── crates/jcode-base/src/artifacts/migration_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/mcp/tool.rs
+// └── crates/jcode-base/src/subscription_notice.rs
 //! Persistence for agent-mounted applet instances, one file per session at
 //! `~/.jcode/agent_applets/<session_id>.json`.
-//! Purpose: legacy applet persistence and explicit immutable artifact import.
-//! Outbound: storage, bus, artifacts::migration, jcode-applet-types.
-//! Inbound: app-core applet tools, server hydration, artifacts migration tests.
 use anyhow::{Context, Result, anyhow, bail};
 pub use jcode_applet_types::agent::{self, AgentApplets};
 use jcode_applet_types::{

@@ -7,7 +7,7 @@
 // ├── crates/jcode-base/src/provider/copilot.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/models.rs
-// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-base/src/subscription_catalog.rs
 // ├── crates/jcode-provider-core/src/lib.rs
@@ -17,7 +17,8 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/jcode.rs
-// └── none
+// ├── crates/jcode-base/src/provider/mod.rs
+// └── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
 
 use super::{EventStream, ModelRoute, MultiProvider, NativeToolResultSender, Provider, copilot};
 use crate::message::{Message, ToolDefinition};

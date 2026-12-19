@@ -1,3 +1,25 @@
+// Purpose: Load and save model lists with metadata and restore cached effort and routing state.
+// Invariants: Partition enterprise snapshots by host, reject empty caches and serialize borrowed data in the existing format.
+// Outbound module/file tree:
+// crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-copilot/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/routing_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// └── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
 //! Live model discovery and persistent catalog lifecycle.
 
 use super::*;
@@ -96,7 +118,7 @@ impl CopilotApiProvider {
         if let Ok(mut source) = self.catalog_source.try_write() {
             *source = CatalogSource::Cached;
         }
-        self.reconcile_reasoning_effort(&self.model());
+        self.reconcile_reasoning_effort(&self.selected_model());
     }
 
     pub(super) fn model_catalog_detail_impl(&self) -> String {

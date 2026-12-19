@@ -11,15 +11,20 @@
 // ├── crates/jcode-base/src/provider/models_catalog.rs
 // ├── crates/jcode-provider-core/src/account_pin.rs
 // ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_selection.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
-// └── external: anyhow [runtime]
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
-// └── none
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_review.rs
 
 //! Purpose: refresh runtime catalogs using one captured endpoint and credential route.
 //! Inbound: native OpenAI prefetch and explicit refresh.
@@ -28,8 +33,38 @@
 use super::*;
 
 impl OpenAIProvider {
-    pub(super) async fn prefetch_model_catalog(&self) -> Result<()> {
-        if self.is_browser_only() || is_chatgpt_web_model(&self.model()) {
+    pub(crate) fn apply_browser_catalog_refresh(
+        &self,
+        models: Vec<jcode_base::provider::chatgpt_web::ChatGptWebModel>,
+    ) -> Result<()> {
+        if self.browser_model_unset.load(AtomicOrdering::Acquire)
+            && self.current_model() == CHATGPT_WEB_MODEL
+            && !models
+                .iter()
+                .any(|model| model.available && model.model == CHATGPT_WEB_MODEL)
+        {
+            let model = models.iter().find(|model| model.available).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "No selectable ChatGPT web models were observed in the connected browser"
+                )
+            })?;
+            self.select_model(&model.model)?;
+        }
+        self.revalidate_reasoning_effort();
+        Ok(())
+    }
+}
+
+/// Whether a model catalog fetch error is an auth rejection (401/403) that a
+/// token force-refresh may fix, as opposed to a network/server failure.
+fn catalog_error_is_auth_rejection(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<jcode_base::provider::ModelCatalogHttpStatus>()
+        .is_some_and(|status| status.0 == 401 || status.0 == 403)
+}
+
+impl OpenAIProvider {
+    pub(crate) async fn prefetch_model_catalog(&self) -> Result<()> {
+        if self.is_browser_only() || is_chatgpt_web_model(&self.current_model()) {
             return self.apply_browser_catalog_refresh(
                 jcode_base::provider::chatgpt_web::refresh_models().await?,
             );
@@ -47,7 +82,7 @@ impl OpenAIProvider {
         // while the mode stays Auto; routing by mode would send that platform
         // key to the ChatGPT/Codex endpoint and get a 401.
         let endpoint = self.api_base.clone();
-        let account_label = self.resolved_account_label(AccountProviderKind::OpenAi);
+        let account_label = self.resolve_account_label(AccountProviderKind::OpenAi);
         let (access_token, is_chatgpt_mode, credential_identity, scope) = {
             let creds = self.credentials.read().await;
             (
@@ -114,7 +149,7 @@ impl OpenAIProvider {
             Self::catalog_credential_identity(&credentials)
         };
         if current_credential_identity != credential_identity
-            || self.resolved_account_label(AccountProviderKind::OpenAi) != account_label
+            || self.resolve_account_label(AccountProviderKind::OpenAi) != account_label
         {
             jcode_base::logging::info(
                 "Discarding OpenAI model catalog fetched for credentials that are no longer active",

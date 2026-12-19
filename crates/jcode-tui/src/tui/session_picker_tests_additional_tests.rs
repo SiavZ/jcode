@@ -1,3 +1,24 @@
+// Purpose: Check clipboard identifiers and feedback, cloud filtering and independent preview alignment.
+// Invariants: Copy the highlighted resume identity, leave search editing intact and restore Markdown context.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_tests_additional_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: chrono [test]
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
 use super::*;
 
 /// Copy the highlighted session without changing selection and report failures.

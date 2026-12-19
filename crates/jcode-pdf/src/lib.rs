@@ -7,7 +7,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-pdf/src/lib.rs
-// └── none
+// └── crates/jcode-app-core/src/tool/read/pdf.rs
 #![deny(unsafe_code)]
 use anyhow::{Result, anyhow};
 use std::panic::AssertUnwindSafe;

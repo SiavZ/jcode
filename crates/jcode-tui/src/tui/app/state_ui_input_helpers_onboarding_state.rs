@@ -1,3 +1,13 @@
+// Purpose: Decide which onboarding phases control the welcome area.
+// Invariants: Pending login and account input take precedence over guided welcome screens.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding_state.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// └── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding_state.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 // Purpose: Decide whether the guided onboarding flow drives the welcome screen body.
 use super::*;
 

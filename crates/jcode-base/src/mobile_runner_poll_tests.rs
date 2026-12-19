@@ -1,3 +1,10 @@
+// Purpose: Advance a paused clock through immediate work, idle waits, errors and cancellation.
+// Invariants: Drain successful commands without sleeping and keep the error delay independent of the idle interval.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_runner_poll_tests.rs
+// ├── crates/jcode-base/src/mobile_runner/cloud.rs
+// ├── external: anyhow [test]
+// └── external: tokio [test]
 //! Controlled scheduler tests. These use no live mobile API or network service.
 
 use super::poll_commands;

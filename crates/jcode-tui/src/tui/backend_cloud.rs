@@ -1,3 +1,23 @@
+// Purpose: Track tool registration acknowledgements and forward results from the local client.
+// Invariants: Only accept the outstanding registration ID. Revoke local authority on expiry without writing a mid-turn configuration.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend_cloud.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── crates/jcode-tui/src/tui/jarvis.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend_cloud.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/conversation.rs
+// ├── crates/jcode-tui/src/tui/backend/event_state.rs
+// ├── crates/jcode-tui/src/tui/backend/tests/controls.rs
+// ├── crates/jcode-tui/src/tui/backend_screen.rs
+// └── crates/jcode-tui/src/tui/backend_tests.rs
 //! Cloud tool capability lifecycle and callback delivery.
 use super::*;
 

@@ -1,3 +1,42 @@
+// Purpose: Hold a saved account identity and the last resolved label for a provider instance.
+// Invariants: Clones share a slot. Forks copy its values into independent locks and changing the pin clears the resolved label.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/account_pin.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-provider-core/src/provider/runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests/catalog_binding.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests/http_idle.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// ├── crates/jcode-tui/src/tui/app/window_account/local.rs
+// └── crates/jcode-tui/src/tui/app/window_account/tests.rs
 //! Per-session account pins.
 //!
 //! A pin names one stored jcode account for one provider family. It lives on

@@ -1,4 +1,12 @@
 \* Purpose: Model persisted account pins and runtime selection across upgrades and recovery.
+\* Invariants: Track the intended runtime independently from replacement defaults and bound client and daemon generations.
+\* Outbound module/file tree:
+\* verification/tla/ReloadRecovery.tla
+\* ├── external: Naturals [test]
+\* └── external: TLC [test]
+\* Inbound consuming file tree:
+\* verification/tla/ReloadRecovery.tla
+\* └── verification/tla/run.sh
 --------------------------- MODULE ReloadRecovery ---------------------------
 EXTENDS Naturals, TLC
 CONSTANTS LegacyUpgrade, DropPinGuard, RecoverBeforeStart

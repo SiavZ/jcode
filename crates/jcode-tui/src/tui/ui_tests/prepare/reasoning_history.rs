@@ -1,3 +1,18 @@
+// Purpose: Check that reasoning messages render dim italic without sentinels and that restored history renders tool rows like live turns.
+// Invariants: Hold the render lock across the changelog override; restored and live transcripts must be identical.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/prepare/reasoning_history.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-render-core/src/reasoning.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_transitions.rs
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

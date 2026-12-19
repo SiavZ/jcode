@@ -1,3 +1,13 @@
+// Purpose: Hold a session streaming marker and sleep assertion for an active model response.
+// Invariants: Tie both resources to guard lifetime so dropping the guard releases them on all exits.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/streaming.rs
+// ├── crates/jcode-base/src/platform.rs
+// └── crates/jcode-base/src/storage.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/streaming.rs
+// ├── crates/jcode-base/src/session.rs
+// └── crates/jcode-base/src/session_tests/cases.rs
 /// RAII guard that marks a session as actively streaming for its lifetime.
 ///
 /// Wraps the on-disk streaming marker from `jcode-storage` (cleared on every

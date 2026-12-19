@@ -1,3 +1,16 @@
+// Purpose: Switch Claude accounts between Messages attempts and inspect the next bearer.
+// Invariants: Re-resolve the changed pin before issuing the retry.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/message_cases_1_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/endpoint.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 

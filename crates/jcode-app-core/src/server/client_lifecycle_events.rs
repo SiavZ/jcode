@@ -162,13 +162,12 @@ impl Connection<'_> {
                                     command,
                                 })
                                 .is_err()
-                        {
-                            if self.client_debug_response_tx.send((
+                            && self.client_debug_response_tx.send((
                                 request_id,
                                 "No TUI client connected".to_string(),
-                            )).is_err() {
-                                crate::logging::debug("Debug response receiver disconnected");
-                            }
+                            )).is_err()
+                        {
+                            crate::logging::debug("Debug response receiver disconnected");
                         }
                         continue;
                     }
@@ -280,10 +279,10 @@ impl Connection<'_> {
                 let target = Arc::clone(&self.agent);
                 let tx = self.client_event_tx.clone();
                 tokio::spawn(async move {
-                    if let Some(event) = poll_agent_compaction_completion(target).await {
-                        if tx.send(event).is_err() {
-                            crate::logging::debug("Client disconnected before compaction update");
-                        }
+                    if let Some(event) = poll_agent_compaction_completion(target).await
+                        && tx.send(event).is_err()
+                    {
+                        crate::logging::debug("Client disconnected before compaction update");
                     }
                 });
             }

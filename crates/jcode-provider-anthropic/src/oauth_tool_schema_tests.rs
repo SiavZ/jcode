@@ -1,3 +1,10 @@
+// Purpose: Compare Bash, scheduling and other OAuth tool definitions with the supplied registry.
+// Invariants: Retain timeout units, justification and intent fields through renaming and schema conversion.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/oauth_tool_schema_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// └── external: serde_json [test]
 //! Regression coverage for the curated Anthropic OAuth tool schemas.
 //!
 //! The OAuth (subscription) endpoint expects Claude-Code builtin tool *names*,

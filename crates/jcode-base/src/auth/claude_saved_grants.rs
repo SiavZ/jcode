@@ -1,192 +1,32 @@
-//! Purpose: Keep captured saved Claude grants valid only through verified rotations in their original home.
+// Purpose: Capture a saved record and resolve pins or native snapshots through its verified grant history.
+// Invariants: Check home, record, epoch and current digest before following a successor and reject retired or ambiguous aliases.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants_tests.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// └── external: jcode_provider_core [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests/aliases.rs
+// ├── crates/jcode-base/src/auth/claude_source_store_tests.rs
+// ├── crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// └── crates/jcode-base/src/usage/tasks.rs
 use super::*;
-use std::collections::BTreeMap;
+use source_store::{digest, home_key, pair};
 
-pub(super) const FIELD: &str = "_claude_saved_grants";
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Ledger {
-    home: String,
-    records: BTreeMap<String, Grant>,
-    #[serde(default)]
-    revoked: std::collections::BTreeSet<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Grant {
-    epoch: String,
-    refresh: String,
-    retired: bool,
-    #[serde(default)]
-    aliases: std::collections::BTreeSet<String>,
-}
-
-fn home_key(home: &std::path::Path) -> Result<String> {
-    Ok(external_refresh::fingerprint(&[std::fs::canonicalize(
-        home,
-    )?
-    .as_os_str()
-    .as_encoded_bytes()]))
-}
-fn digest(refresh: &str) -> String {
-    external_refresh::fingerprint(&[refresh.as_bytes()])
-}
-fn pair(access: &str, refresh: &str) -> String {
-    external_refresh::fingerprint(&[access.as_bytes(), refresh.as_bytes()])
-}
-
-pub(super) fn parse(value: &serde_json::Value) -> Result<Option<Ledger>> {
-    let Some(value) = value.get(FIELD) else {
-        return Ok(None);
-    };
-    let ledger: Ledger = serde_json::from_value(value.clone())
-        .map_err(|_| anyhow::anyhow!("Invalid private saved Claude grants"))?;
-    let hash = |s: &str| s.len() == 64 && hex::decode(s).is_ok();
-    anyhow::ensure!(
-        hash(&ledger.home)
-            && ledger.revoked.iter().all(|value| hash(value))
-            && ledger
-                .records
-                .iter()
-                .all(|(id, grant)| uuid::Uuid::parse_str(id).is_ok()
-                    && uuid::Uuid::parse_str(&grant.epoch).is_ok()
-                    && hash(&grant.refresh)
-                    && grant.aliases.iter().all(|alias| hash(alias))),
-        "Invalid private saved Claude grants"
-    );
-    Ok(Some(ledger))
-}
-
-pub(super) fn read(value: &serde_json::Value, home: &std::path::Path) -> Result<Option<Ledger>> {
-    let ledger = parse(value)?;
-    let home = home_key(home)?;
-    Ok(ledger.filter(|ledger| ledger.home == home))
-}
-
-/// The writer compares on-disk generations; serde input never carries write authority.
-pub(super) fn publish(
-    current: &serde_json::Value,
-    auth: &JcodeAuthFile,
-    output: &mut serde_json::Value,
-) -> Result<()> {
-    publish_at(&crate::storage::jcode_dir()?, current, auth, output)
-}
-
-fn publish_at(
-    home: &std::path::Path,
-    current: &serde_json::Value,
-    auth: &JcodeAuthFile,
-    output: &mut serde_json::Value,
-) -> Result<()> {
-    let mut ledger = read(current, home)?.unwrap_or(Ledger {
-        home: home_key(home)?,
-        records: BTreeMap::new(),
-        revoked: std::collections::BTreeSet::new(),
-    });
-    for (id, grant) in &mut ledger.records {
-        let mut matches = auth
-            .anthropic_accounts
-            .iter()
-            .filter(|row| row.record_id.as_deref() == Some(id));
-        let row = matches.next();
-        anyhow::ensure!(
-            matches.next().is_none(),
-            "Saved Claude record UUID is ambiguous"
-        );
-        if let Some(row) = row {
-            anyhow::ensure!(
-                !grant.retired,
-                "A removed Claude grant cannot be restored by a stale write"
-            );
-            let next = digest(&row.refresh);
-            if auth.retired_grants.contains(id) {
-                grant.epoch = uuid::Uuid::new_v4().to_string();
-                ledger.revoked.extend(grant.aliases.iter().cloned());
-                retire_bindings(&mut ledger.revoked, current, id)?;
-                grant.aliases.clear();
-            }
-            if next != grant.refresh {
-                let verified = auth
-                    .verified_refresh
-                    .iter()
-                    .any(|(record, original)| record == id && digest(original) == grant.refresh);
-                if !verified {
-                    grant.epoch = uuid::Uuid::new_v4().to_string();
-                    ledger.revoked.extend(grant.aliases.iter().cloned());
-                    retire_bindings(&mut ledger.revoked, current, id)?;
-                    grant.aliases.clear();
-                }
-                grant.refresh = next;
-            }
-            grant.aliases.insert(pair(&row.access, &row.refresh));
-        } else {
-            grant.retired = true;
-        }
-    }
-    for row in &auth.anthropic_accounts {
-        let id = row
-            .record_id
-            .as_ref()
-            .context("Saved Claude grant requires a record UUID")?;
-        ledger.records.entry(id.clone()).or_insert_with(|| Grant {
-            epoch: uuid::Uuid::new_v4().to_string(),
-            refresh: digest(&row.refresh),
-            retired: false,
-            aliases: std::collections::BTreeSet::from([pair(&row.access, &row.refresh)]),
-        });
-    }
-    output[FIELD] = serde_json::to_value(ledger)?;
-    Ok(())
-}
-
-fn binding_digest(key: &str) -> String {
-    external_refresh::fingerprint(&[b"source-binding", key.as_bytes()])
-}
-fn retire_bindings(
-    revoked: &mut std::collections::BTreeSet<String>,
-    value: &serde_json::Value,
-    id: &str,
-) -> Result<()> {
-    for (key, pin) in source_store::bindings(value)? {
-        if pin.record_id.as_deref() == Some(id) {
-            revoked.insert(binding_digest(&key));
-        }
-    }
-    Ok(())
-}
-pub(super) fn check_source_binding(auth: &JcodeAuthFile, key: &str, refresh: &str) -> Result<()> {
-    if let Some(ledger) = &auth.saved_grants {
-        anyhow::ensure!(
-            !ledger.revoked.contains(&binding_digest(key)),
-            "Claude source grant was explicitly replaced"
-        );
-        if !refresh.is_empty() {
-            anyhow::ensure!(
-                !ledger
-                    .revoked
-                    .contains(&binding_digest(&external_refresh::grant_key(refresh)?)),
-                "Claude source grant was explicitly replaced"
-            );
-        }
-    }
-    Ok(())
-}
-pub(in crate::auth) fn initialize_transfer_grants(
-    home: &std::path::Path,
-    store: &mut serde_json::Value,
-) -> Result<()> {
-    let mut auth: JcodeAuthFile = serde_json::from_value(store.clone())?;
-    auth.anthropic_accounts
-        .retain(|row| row.record_id.is_some());
-    publish_at(home, &store.clone(), &auth, store)
-}
-
-#[derive(Clone)]
-pub struct SavedRefresh {
-    pub(super) expected: AnthropicAccount,
-    home: String,
-    epoch: String,
-}
 impl SavedRefresh {
     pub(super) fn capture(auth: &JcodeAuthFile, account: &AnthropicAccount) -> Result<Self> {
         let id = account
@@ -286,52 +126,6 @@ pub(crate) fn list_accounts_with_refresh_sources()
         .iter()
         .map(|account| Ok((account.clone(), captured_account_source(&auth, account)?)))
         .collect()
-}
-
-/// A baseline-checked return is a verified successor; incoming private fields are ignored.
-pub(in crate::auth) fn transfer_lineage(
-    home: &std::path::Path,
-    store: &mut serde_json::Value,
-    previous: &serde_json::Value,
-    new_refresh: &str,
-    verified: bool,
-) -> Result<()> {
-    let Some(id) = previous["record_id"].as_str() else {
-        return Ok(());
-    };
-    let Some(mut ledger) = read(store, home)? else {
-        return Ok(());
-    };
-    if let Some(grant) = ledger.records.get_mut(id) {
-        anyhow::ensure!(
-            !grant.retired
-                && grant.refresh
-                    == digest(
-                        previous["refresh"]
-                            .as_str()
-                            .context("Invalid previous Claude refresh")?
-                    ),
-            "Claude return grant changed"
-        );
-        if !verified {
-            grant.epoch = uuid::Uuid::new_v4().to_string();
-            ledger.revoked.extend(grant.aliases.iter().cloned());
-            retire_bindings(&mut ledger.revoked, store, id)?;
-            grant.aliases.clear();
-        }
-        grant.refresh = digest(new_refresh);
-        if let Some(row) = store["anthropic_accounts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|row| row["record_id"].as_str() == Some(id))
-            && let Some(access) = row["access"].as_str()
-        {
-            grant.aliases.insert(pair(access, new_refresh));
-        }
-    }
-    store[FIELD] = serde_json::to_value(ledger)?;
-    Ok(())
 }
 
 pub fn source_for_pin(pin: &jcode_provider_core::AccountPin) -> Result<ClaudeRefreshSource> {

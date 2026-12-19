@@ -1,3 +1,15 @@
+// Purpose: Exercise the embedded projector against temporary snapshots, journals, leases and malformed input.
+// Invariants: Preserve wire framing, bounded recent messages, late journal updates and private error output.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/cloud_preview/projection_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/native.rs
+// ├── external: python3 [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 // Read-only production sample, 2026-11-08 UTC: Swan snapshot 97,722,380 bytes,
 // journal 264,881 bytes. Ran this exact embedded projector over existing managed
 // SSH (python3 stdin only), three samples per mode. Snapshot/journal size and

@@ -1,17 +1,34 @@
-// Purpose: Run the Antigravity ACP child process over JSON-RPC, with model catalog, prompt limits and persisted session mapping.
-use super::*;
-const MAX_MESSAGE: usize = 1024 * 1024;
-pub(super) const MAX_PROMPT_BYTES: usize = 24 * 1024 * 1024;
-const MAX_OUTGOING_MESSAGE: usize = MAX_PROMPT_BYTES + 64 * 1024;
-
-#[derive(Debug)]
-pub(super) struct ServiceUnavailable;
-impl std::fmt::Display for ServiceUnavailable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Antigravity upstream service unavailable (HTTP 503). The request was not automatically replayed. Check tool progress before resending.")
-    }
-}
-impl std::error::Error for ServiceUnavailable {}
+// Purpose: Start agy, negotiate ACP capabilities, select models and persist scoped session identifiers.
+// Invariants: Check executable, application and canonical directory scope on restore, save before prompting and drop the child on cancellation.
+// Outbound module/file tree:
+// crates/jcode-provider-antigravity-runtime/src/transport.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/inherited_children.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/rpc.rs
+// ├── crates/jcode-provider-antigravity/src/catalog.rs
+// ├── crates/jcode-provider-antigravity/src/lib.rs
+// ├── external: agy [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-antigravity-runtime/src/transport.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// └── crates/jcode-provider-antigravity-runtime/src/lib.rs
+use super::rpc::Rpc;
+use anyhow::{Context, Result, ensure};
+use jcode_message_types::StreamEvent;
+use jcode_provider_antigravity::{CatalogModel, CatalogSnapshot};
+use serde_json::{Value, json};
+use std::{process::Stdio, time::Duration};
+use tokio::{
+    process::{Child, ChildStdin, ChildStdout},
+    sync::mpsc,
+};
 
 pub(super) struct Agent {
     // kill_on_drop applies even when cancellation interrupts a read or handshake.
@@ -331,180 +348,6 @@ fn push_model(snapshot: &mut CatalogSnapshot, id: &str, name: Option<&str>) {
         available: true,
         remaining_fraction_milli: None,
     });
-}
-
-pub(super) struct Rpc<R, W> {
-    reader: BufReader<R>,
-    writer: W,
-    next: u64,
-}
-impl<R: tokio::io::AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin> Rpc<R, W> {
-    pub fn new(reader: R, writer: W) -> Self {
-        Self {
-            reader: BufReader::new(reader),
-            writer,
-            next: 0,
-        }
-    }
-    async fn send(&mut self, value: Value) -> Result<()> {
-        let mut bytes = serde_json::to_vec(&value)?;
-        ensure!(
-            bytes.len() <= MAX_OUTGOING_MESSAGE,
-            "ACP outgoing message exceeds size limit"
-        );
-        bytes.push(b'\n');
-        self.writer.write_all(&bytes).await?;
-        self.writer.flush().await?;
-        Ok(())
-    }
-    async fn read(&mut self) -> Result<Value> {
-        let mut bytes = Vec::new();
-        loop {
-            let available = self.reader.fill_buf().await?;
-            ensure!(!available.is_empty(), "ACP subprocess closed stdout");
-            let n = available
-                .iter()
-                .position(|b| *b == b'\n')
-                .map(|n| n + 1)
-                .unwrap_or(available.len());
-            ensure!(
-                bytes.len().saturating_add(n) <= MAX_MESSAGE,
-                "ACP incoming message exceeds size limit"
-            );
-            let done = available[n - 1] == b'\n';
-            bytes.extend_from_slice(&available[..n]);
-            self.reader.consume(n);
-            if done {
-                break;
-            }
-        }
-        let value: Value = serde_json::from_slice(&bytes).context("Invalid ACP JSON")?;
-        ensure!(value["jsonrpc"] == "2.0", "Invalid ACP JSON-RPC envelope");
-        Ok(value)
-    }
-    pub async fn request(
-        &mut self,
-        method: &str,
-        params: Value,
-        session: Option<&str>,
-        tx: Option<&mpsc::Sender<Result<StreamEvent>>>,
-    ) -> Result<Value> {
-        self.next += 1;
-        let id = self.next;
-        let mut titles = std::collections::HashMap::<String, String>::new();
-        self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
-            .await?;
-        loop {
-            let message = self.read().await?;
-            if let Some(method) = message["method"].as_str() {
-                if let Some(id) = message.get("id") {
-                    let response = if method == "session/request_permission" {
-                        // Do not silently authorize destructive operations. agy settings
-                        // govern automatic approvals, interactive approvals fail closed.
-                        if let Some(tx) = tx {
-                            tx.send(Ok(StreamEvent::StatusDetail { detail: "Antigravity permission request declined. Configure approvals in the official agy CLI settings".into() })).await.context("ACP stream closed")?;
-                        }
-                        json!({"jsonrpc":"2.0","id":id,"result":{"outcome":{"outcome":"cancelled"}}})
-                    } else {
-                        json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Client method not supported"}})
-                    };
-                    self.send(response).await?;
-                } else if method == "session/update"
-                    && session.is_some()
-                    && message["params"]["sessionId"].as_str() == session
-                {
-                    let update = &message["params"]["update"];
-                    // ACP reports occupied context, not billable input/output tokens.
-                    // Keep it separate from TokenUsage and account quota.
-                    if update["sessionUpdate"] == "usage_update"
-                        && let (Some(tx), Some(used), Some(size)) =
-                            (tx, update["used"].as_u64(), update["size"].as_u64())
-                    {
-                        tx.send(Ok(StreamEvent::StatusDetail {
-                            detail: format!("Antigravity context: {used}/{size} tokens"),
-                        }))
-                        .await
-                        .context("ACP stream closed")?;
-                    }
-                    if matches!(
-                        update["sessionUpdate"].as_str(),
-                        Some("tool_call" | "tool_call_update")
-                    ) && let Some(tx) = tx
-                    {
-                        let id = update["toolCallId"].as_str();
-                        let title = update["title"].as_str();
-                        if let (Some(id), Some(title)) = (id, title) {
-                            titles.insert(id.into(), title.into());
-                        }
-                        let title = title
-                            .or_else(|| id.and_then(|id| titles.get(id).map(String::as_str)))
-                            .or(id)
-                            .unwrap_or("native tool");
-                        let status = update["status"].as_str().unwrap_or("updated");
-                        tx.send(Ok(StreamEvent::StatusDetail {
-                            detail: format!("Antigravity: {title} ({status})"),
-                        }))
-                        .await
-                        .context("ACP stream closed")?;
-                    }
-                    if update["sessionUpdate"] == "agent_message_chunk"
-                        && update["content"]["type"] == "text"
-                        && let (Some(tx), Some(text)) = (tx, update["content"]["text"].as_str())
-                    {
-                        tx.send(Ok(StreamEvent::TextDelta(text.into())))
-                            .await
-                            .context("ACP stream closed")?;
-                    }
-                }
-                continue;
-            }
-            ensure!(
-                message.get("id") == Some(&json!(id)),
-                "Unexpected ACP response id"
-            );
-            if let Some(error) = message.get("error") {
-                let code = error["code"].as_i64();
-                let detail: String = error["message"]
-                    .as_str()
-                    .unwrap_or("")
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(200)
-                    .collect();
-                if code == Some(503)
-                    || error["data"]["status"].as_u64() == Some(503)
-                    || error["data"]["code"].as_u64() == Some(503)
-                    || detail
-                        .split(|c: char| !c.is_ascii_alphanumeric())
-                        .any(|word| word == "503")
-                {
-                    return Err(ServiceUnavailable.into());
-                }
-                if detail
-                    .to_ascii_lowercase()
-                    .contains("authentication required")
-                {
-                    anyhow::bail!(
-                        "Antigravity is not signed in (ACP {method}: {detail}). Run `agy acp --login` (or /login antigravity) and resend"
-                    );
-                }
-                if detail.is_empty() {
-                    anyhow::bail!(
-                        "ACP {method} failed (code {}). Check agy authentication and configuration",
-                        code.map_or("unknown".into(), |c| c.to_string())
-                    );
-                }
-                anyhow::bail!(
-                    "ACP {method} failed: {detail} (code {}). Check agy authentication and configuration",
-                    code.map_or("unknown".into(), |c| c.to_string())
-                );
-            }
-            return message
-                .get("result")
-                .cloned()
-                .context("ACP response omitted result");
-        }
-    }
 }
 
 /// Only public ACP identifiers and their exact scope are persisted, never credentials.

@@ -5,7 +5,33 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/comm_format.rs
+// ├── crates/jcode-protocol/src/comm_format/members.rs
 // ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-protocol/src/protocol_tests.rs
+// ├── crates/jcode-protocol/src/protocol_tests/comm_format_awaited.rs
+// ├── crates/jcode-protocol/src/protocol_tests/comm_requests.rs
+// ├── crates/jcode-protocol/src/protocol_tests/comm_responses.rs
+// ├── crates/jcode-protocol/src/wire/events/control_events.rs
+// ├── crates/jcode-protocol/src/wire/events/session_events.rs
+// ├── crates/jcode-protocol/src/wire/events/stream_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/swarm_status_core.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_inline_swarm.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_inline_swarm_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_background.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_members.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
 // └── crates/jcode-tui/src/tui/ui_tests/prepare/swarm.rs
 

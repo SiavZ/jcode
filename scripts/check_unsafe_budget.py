@@ -5,6 +5,11 @@
 Raw OS calls belong in `crates/jcode-sys` (and the desktop equivalent), behind
 safe functions. Every other Rust file, test code included, is counted here.
 
+Only real code is counted. Comments and string/char literals are masked by the
+shared `rust_safety_scan.code_only` lexer, so prose such as an invariant comment
+or an error message that says "unsafe path in zip" is not a finding, and a `//`
+inside a string literal (a URL, say) no longer truncates the rest of the line.
+
 Policy:
 - Existing files may not increase their `unsafe` count.
 - New files outside jcode-sys may not introduce `unsafe`.
@@ -21,6 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from rust_safety_scan import code_only
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_FILE = REPO_ROOT / "scripts" / "unsafe_budget.json"
@@ -48,13 +54,8 @@ def rust_files() -> list[Path]:
 
 
 def code_lines(path: Path) -> list[str]:
-    out: list[str] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        stripped = line.lstrip()
-        if stripped.startswith("//"):
-            continue
-        out.append(line.split("//", 1)[0])
-    return out
+    """Source lines with comments and string/char literals blanked out."""
+    return code_only(path.read_text(encoding="utf-8", errors="replace")).splitlines()
 
 
 def current_counts() -> dict[str, int]:

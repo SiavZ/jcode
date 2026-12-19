@@ -1,4 +1,17 @@
-//! Purpose: `env` tool: list, switch, and wait for execution environments.
+// Purpose: List workers, change the active environment or wait for availability within the session.
+// Invariants: Require a name to switch and limit waits to an hour without activating a newly online worker.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/environments.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+//! `env` tool: list, switch, and wait for execution environments.
 //!
 //! A serverless session keeps its agent loop in the runtime while workspace
 //! tools run in an execution environment (the user's laptop, jcode cloud, a

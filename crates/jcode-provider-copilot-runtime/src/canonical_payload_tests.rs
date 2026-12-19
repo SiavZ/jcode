@@ -1,5 +1,22 @@
-//! Purpose: Tests for the canonical Copilot request payload and its fingerprint.
-//! Invariants: Pure payload tests; no network.
+// Purpose: Compare both endpoint payloads and fingerprint inputs with the original builders.
+// Invariants: Use synthetic requests and preserve discovered output limits and parallel-tool capability flags.
+// Outbound module/file tree:
+// crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/copilot_metadata.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-copilot/src/lib.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-provider-openai/src/request.rs
+// ├── crates/jcode-provider-openai/src/request/tools.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+//! Tests for the canonical Copilot request payload and its fingerprint.
+//! Pure payload tests; no network.
 
 use super::*;
 use jcode_provider_core::fingerprint::stable_hash_json;

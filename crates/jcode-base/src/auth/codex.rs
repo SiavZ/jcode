@@ -1,3 +1,89 @@
+// Purpose: Define OpenAI credential formats, migrate records and extract workspace and expiry claims.
+// Invariants: Serialize writers on a stable sidecar lock and prefer an explicit expiry over JWT fallback.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/account_store/labels.rs
+// ├── crates/jcode-base/src/auth/codex/accounts.rs
+// ├── crates/jcode-base/src/auth/codex/credentials.rs
+// ├── crates/jcode-base/src/auth/codex_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/codex_replacement_tests.rs
+// ├── crates/jcode-base/src/auth/codex_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: base64 [runtime]
+// ├── external: jcode_env [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/codex.rs
+// ├── ./crates/jcode-app-core/src/server/credential_watch/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_transfer_snapshot.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{byok.rs}
+// ├── ./crates/jcode-app-core/src/session_accounts/{metadata_tests.rs}
+// ├── ./crates/jcode-base/src/account_login/{local_identity.rs} ./crates/jcode-base/src/auth/{account_control.rs}
+// ├── ./crates/jcode-base/src/auth/{account_control_tests.rs, account_pin_tests.rs, account_pins.rs, account_pool.rs}
+// ├── ./crates/jcode-base/src/auth/{account_pool_rename_tests.rs, account_selector_tests.rs, account_selectors.rs}
+// ├── ./crates/jcode-base/src/auth/{codex_refresh_cas.rs, codex_refresh_cas_tests.rs, codex_replacement_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{codex_tests.rs, credential_sources.rs, mod.rs, oauth_refresh_cas_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{oauth_source_refresh.rs, status_detail.rs, status_lookup.rs, status_probes.rs}
+// ├── ./crates/jcode-base/src/auth/account_pool/{routes.rs} ./crates/jcode-base/src/auth/account_store/{display.rs, tests.rs}
+// ├── ./crates/jcode-base/src/auth/codex/{accounts.rs, credentials.rs} ./crates/jcode-base/src/auth/codex_tests/{claims.rs}
+// ├── ./crates/jcode-base/src/auth/oauth/{openai_tokens.rs} ./crates/jcode-base/src/auth/oauth_tests/{basic.rs}
+// ├── ./crates/jcode-base/src/auth/oauth_tests/{openai_refresh_deadline.rs} ./crates/jcode-base/src/auth/transfer/{cloud.rs}
+// ├── ./crates/jcode-base/src/auth/transfer/{cloud_identity.rs, local.rs} ./crates/jcode-base/src/{detected_emails.rs}
+// ├── ./crates/jcode-base/src/{external_auth.rs, sidecar_part_01_tests.rs} ./crates/jcode-base/src/external_auth/{import.rs}
+// ├── ./crates/jcode-base/src/external_auth/{validation.rs} ./crates/jcode-base/src/provider/{accessors.rs}
+// ├── ./crates/jcode-base/src/provider/{account_failover.rs, account_selection.rs, auth_change.rs, catalog_routes_tests.rs}
+// ├── ./crates/jcode-base/src/provider/{completion.rs, multi_provider.rs}
+// ├── ./crates/jcode-base/src/provider/account_failover/{exhaustion.rs}
+// ├── ./crates/jcode-base/src/provider/catalog_routes/{picker.rs} ./crates/jcode-base/src/provider/models/{catalog_scope.rs}
+// ├── ./crates/jcode-base/src/provider/pricing/{auth_memo.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, session_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_failover.rs, account_pins.rs, account_rotation.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_routing_pool.rs, agent_failover.rs, agent_pool_priority.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{auth_refresh.rs, automatic_reset.rs, catalog_subscription.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{credential_defaults.rs, environment.rs, fork_identity.rs, openai_credentials.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{pool_billing.rs, pool_targets.rs, saved_account_selection.rs, startup_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/startup_pool/{defaults.rs} ./crates/jcode-base/src/sidecar/{client.rs}
+// ├── ./crates/jcode-base/src/sidecar/{transport.rs} ./crates/jcode-base/src/usage/{account_fetch.rs, account_probes.rs}
+// ├── ./crates/jcode-base/src/usage/{openai_reset.rs, provider_fetch.rs, recovery.rs, saved_accounts.rs, tasks.rs, tests.rs}
+// ├── ./crates/jcode-base/src/usage/openai_reset/{automatic.rs, tests.rs}
+// ├── ./crates/jcode-provider-doctor/src/provider_e2e/{providers.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{account_binding.rs, account_binding_tests.rs, lib.rs, openai_credentials.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_credentials_tests.rs, openai_provider_impl.rs, openai_stream_http.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_stream_runtime.rs, openai_tests.rs, openai_usage_recording.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_websocket_prewarm.rs, provider_setup.rs, response_endpoints.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{tenant.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/account_binding_tests/{catalog_binding.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_provider_impl/{provider.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{continuation.rs, fresh.rs, handshake.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{http_recovery.rs, stream_runtime_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{account_refresh.rs, catalog_tiers.rs, http_idle.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{models_state.rs, reasoning_payloads.rs, response_endpoints.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{socket_state.rs, websocket_prewarm.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{logout.rs, openai_oauth.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_account_commands.rs, auth_account_management.rs, auth_account_picker_input.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_account_picker_saved_accounts.rs, auth_account_usage.rs, auth_login_exchange.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{completion_arguments_accounts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{targets.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_management/{actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{account_center.rs, combined.rs, credentials.rs, providers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/{management.rs, tables.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{account_actions.rs, account_overview.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{account_routing.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/onboarding_flow/{import_recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs} ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs}
+// └── ./src/cli/dispatch/{server_lifecycle.rs}
 use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -64,6 +150,9 @@ mod refresh_cas;
 pub(super) use refresh_cas::{
     capture_refresh_account, capture_refresh_pin, commit_refresh_account,
 };
+fn lock_auth_file() -> Result<crate::auth::account_store::StoreLockGuard> {
+    crate::auth::account_store::lock_home_store("openai-auth.json")
+}
 
 /// Set the runtime override for the active account label.
 /// This allows `/accounts switch <label>` to take effect without rewriting the file.
@@ -127,15 +216,6 @@ pub fn legacy_auth_file_path() -> Result<PathBuf> {
     legacy_auth_path()
 }
 
-pub fn trust_legacy_auth_for_future_use() -> Result<()> {
-    crate::config::Config::allow_external_auth_source_for_path(
-        LEGACY_CODEX_AUTH_SOURCE_ID,
-        &legacy_auth_path()?,
-    )?;
-    super::AuthStatus::invalidate_cache();
-    Ok(())
-}
-
 pub fn legacy_auth_allowed() -> bool {
     jcode_env::var(ALLOW_LEGACY_AUTH_ENV)
         .ok()
@@ -168,7 +248,7 @@ pub fn has_unconsented_legacy_credentials() -> bool {
 }
 
 pub fn load_auth_file() -> Result<JcodeOpenAiAuthFile> {
-    let _lock = refresh_cas::lock_auth_file()?;
+    let _lock = lock_auth_file()?;
     load_auth_file_unlocked()
 }
 
@@ -201,7 +281,7 @@ fn load_auth_file_unlocked() -> Result<JcodeOpenAiAuthFile> {
 }
 
 pub fn save_auth_file(auth: &JcodeOpenAiAuthFile) -> Result<()> {
-    let _lock = refresh_cas::lock_auth_file()?;
+    let _lock = lock_auth_file()?;
     save_auth_file_unlocked(auth)
 }
 
@@ -221,337 +301,6 @@ fn save_auth_file_unlocked(auth: &JcodeOpenAiAuthFile) -> Result<()> {
     Ok(())
 }
 
-pub fn list_accounts() -> Result<Vec<OpenAiAccount>> {
-    let mut auth = load_auth_file()?;
-    // Older saved logins may only have email metadata in the ID token.
-    for account in &mut auth.openai_accounts {
-        if account
-            .email
-            .as_deref()
-            .is_none_or(|email| email.trim().is_empty())
-        {
-            account.email = account.id_token.as_deref().and_then(extract_email);
-        }
-    }
-    Ok(auth.openai_accounts)
-}
-
-/// Label of the saved account whose tokens these credentials are. This is the
-/// account a request actually authenticates as, which can differ from the
-/// globally active login when a session loaded its credentials earlier.
-pub fn account_label_for_credentials(
-    accounts: &[OpenAiAccount],
-    credentials: &CodexCredentials,
-) -> Option<String> {
-    accounts
-        .iter()
-        .find(|account| {
-            (!credentials.access_token.is_empty()
-                && account.access_token == credentials.access_token)
-                || (!credentials.refresh_token.is_empty()
-                    && account.refresh_token == credentials.refresh_token)
-        })
-        .or_else(|| {
-            // Tokens rotate; the ChatGPT account id is stable per login.
-            let account_id = credentials.account_id.as_deref()?;
-            let mut matches = accounts
-                .iter()
-                .filter(|account| account.account_id.as_deref() == Some(account_id));
-            let account = matches.next()?;
-            matches.next().is_none().then_some(account)
-        })
-        .map(|account| account.label.clone())
-}
-
-pub fn active_account_label() -> Option<String> {
-    let auth = load_auth_file().ok()?;
-    crate::auth::account_store::active_account_label(
-        get_active_account_override(),
-        auth.active_openai_account,
-        &auth.openai_accounts,
-        |account| account.label.as_str(),
-    )
-}
-
-pub fn set_active_account(label: &str) -> Result<()> {
-    set_default_account(label)?;
-    set_active_account_override(Some(label.to_string()));
-    Ok(())
-}
-
-/// Persist the stored default account without setting the runtime override.
-pub fn set_default_account(label: &str) -> Result<()> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let mut auth = load_auth_file_unlocked()?;
-    crate::auth::account_store::set_active_account(
-        label,
-        &auth.openai_accounts,
-        &mut auth.active_openai_account,
-        "No OpenAI account with label '{}' found",
-        |account| account.label.as_str(),
-    )?;
-    save_auth_file_unlocked(&auth)
-}
-
-pub fn upsert_account(account: OpenAiAccount) -> Result<String> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    upsert_account_unlocked(account)
-}
-
-fn upsert_account_unlocked(mut account: OpenAiAccount) -> Result<String> {
-    let mut auth = load_auth_file_unlocked()?;
-    account.record_id = auth
-        .openai_accounts
-        .iter()
-        .find(|stored| {
-            stored.label == account.label
-                && ((!account.refresh_token.is_empty()
-                    && stored.refresh_token == account.refresh_token)
-                    || (account.refresh_token.is_empty()
-                        && !account.access_token.is_empty()
-                        && stored.access_token == account.access_token))
-        })
-        .and_then(|stored| stored.record_id.clone())
-        .or_else(|| Some(uuid::Uuid::new_v4().to_string()));
-    let label = crate::auth::account_store::upsert_account(
-        ACCOUNT_LABEL_PREFIX,
-        &mut auth.openai_accounts,
-        &mut auth.active_openai_account,
-        account,
-        |account| account.label.as_str(),
-        |account, label| account.label = label,
-    );
-    save_auth_file_unlocked(&auth)?;
-    Ok(label)
-}
-
-pub fn remove_account(label: &str) -> Result<()> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let mut auth = load_auth_file_unlocked()?;
-    let before = auth.openai_accounts.len();
-    auth.openai_accounts
-        .retain(|account| account.label != label);
-    if auth.openai_accounts.len() == before {
-        anyhow::bail!("No OpenAI account with label '{}' found", label);
-    }
-
-    if auth.active_openai_account.as_deref() == Some(label) {
-        auth.active_openai_account = auth.openai_accounts.first().map(|a| a.label.clone());
-    }
-
-    save_auth_file_unlocked(&auth)?;
-
-    if get_active_account_override().as_deref() == Some(label) {
-        set_active_account_override(auth.active_openai_account.clone());
-    }
-
-    Ok(())
-}
-
-/// Rename an account's label (the human-facing name shown in the picker).
-/// References to the old label (active account and runtime override) are
-/// migrated; identity-based session pins continue resolving to the renamed login.
-pub fn rename_account(old_label: &str, new_label: &str) -> Result<()> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let new_label = new_label.trim();
-    if new_label.is_empty() {
-        anyhow::bail!("New account name cannot be empty");
-    }
-    if matches!(new_label, "default" | "main")
-        || new_label
-            .strip_prefix("openai-")
-            .is_some_and(|suffix| !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()))
-    {
-        anyhow::bail!("That name is reserved for legacy account migration; choose a custom name");
-    }
-    let mut auth = load_auth_file_unlocked()?;
-    if new_label == old_label {
-        if auth
-            .openai_accounts
-            .iter()
-            .any(|account| account.label == old_label)
-        {
-            return Ok(());
-        }
-        anyhow::bail!("No OpenAI account with label '{}' found", old_label);
-    }
-    if auth.openai_accounts.iter().any(|a| a.label == new_label) {
-        anyhow::bail!("An account named '{}' already exists", new_label);
-    }
-    let Some(account) = auth
-        .openai_accounts
-        .iter_mut()
-        .find(|a| a.label == old_label)
-    else {
-        anyhow::bail!("No OpenAI account with label '{}' found", old_label);
-    };
-    account.label = new_label.to_string();
-
-    if auth.active_openai_account.as_deref() == Some(old_label) {
-        auth.active_openai_account = Some(new_label.to_string());
-    }
-
-    super::account_pool::save_renamed_account("openai", old_label, new_label, || {
-        save_auth_file_unlocked(&auth)
-    })?;
-
-    if get_active_account_override().as_deref() == Some(old_label) {
-        set_active_account_override(Some(new_label.to_string()));
-    }
-
-    Ok(())
-}
-
-pub fn clear_accounts() -> Result<usize> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let mut auth = load_auth_file_unlocked()?;
-    let removed = auth.openai_accounts.len();
-    auth.openai_accounts.clear();
-    auth.active_openai_account = None;
-    save_auth_file_unlocked(&auth)?;
-    set_active_account_override(None);
-    Ok(removed)
-}
-
-pub fn update_account_tokens(
-    label: &str,
-    access_token: &str,
-    refresh_token: &str,
-    id_token: Option<String>,
-    account_id: Option<String>,
-    expires_at: Option<i64>,
-) -> Result<()> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let mut auth = load_auth_file_unlocked()?;
-    if let Some(account) = auth
-        .openai_accounts
-        .iter_mut()
-        .find(|account| account.label == label)
-    {
-        account.access_token = access_token.to_string();
-        account.refresh_token = refresh_token.to_string();
-        // Refresh grants may omit id_token. Keep identity hints from login so
-        // cloud return can still verify the same account after token rotation.
-        if let Some(email) = id_token.as_deref().and_then(extract_email) {
-            account.email = Some(email);
-        }
-        if let Some(identity) =
-            account_id.or_else(|| id_token.as_deref().and_then(extract_account_id))
-        {
-            account.account_id = Some(identity);
-        }
-        if id_token.is_some() {
-            account.id_token = id_token;
-        }
-        account.expires_at = expires_at;
-        save_auth_file_unlocked(&auth)?;
-        Ok(())
-    } else {
-        anyhow::bail!(
-            "No OpenAI account with label '{}' found for token update",
-            label
-        );
-    }
-}
-
-/// Replace exactly one existing saved login, without adding a label or moving defaults.
-pub fn replace_account_if_unchanged(
-    label: &str,
-    expected_identity: Option<&str>,
-    replacement: OpenAiAccount,
-) -> Result<()> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let mut auth = load_auth_file_unlocked()?;
-    replace_saved_login(&mut auth, label, expected_identity, replacement)?;
-    save_auth_file_unlocked(&auth)
-}
-
-fn replace_saved_login(
-    auth: &mut JcodeOpenAiAuthFile,
-    label: &str,
-    expected_identity: Option<&str>,
-    mut replacement: OpenAiAccount,
-) -> Result<()> {
-    let index = auth
-        .openai_accounts
-        .iter()
-        .position(|a| a.label == label)
-        .ok_or_else(|| {
-            anyhow::anyhow!("The saved login was removed or renamed. No credentials were replaced.")
-        })?;
-    if account_identity(&auth.openai_accounts[index]).as_deref() != expected_identity {
-        anyhow::bail!(
-            "The saved login changed while authentication was pending. No credentials were replaced."
-        );
-    }
-    // Only claims from the new login establish its identity, never old metadata
-    // or the refresh-token fingerprint used as a last-resort session pin.
-    let identity = account_identity(&replacement)
-        .filter(|id| !id.starts_with("rt:"))
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "Could not verify the replacement login identity. No credentials were replaced."
-            )
-        })?;
-    if auth
-        .openai_accounts
-        .iter()
-        .enumerate()
-        .any(|(i, a)| i != index && account_identity(a).as_deref() == Some(identity.as_str()))
-    {
-        anyhow::bail!(
-            "This identity is already saved under another account. Use that saved login instead. No credentials were replaced."
-        );
-    }
-    replacement.label = label.to_string();
-    replacement.record_id = Some(uuid::Uuid::new_v4().to_string());
-    auth.openai_accounts[index] = replacement;
-    Ok(())
-}
-
-#[cfg(test)]
-#[path = "codex_replacement_tests.rs"]
-mod replacement_tests;
-
-pub fn update_account_profile(label: &str, email: Option<String>) -> Result<()> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let mut auth = load_auth_file_unlocked()?;
-    if let Some(account) = auth
-        .openai_accounts
-        .iter_mut()
-        .find(|account| account.label == label)
-    {
-        account.email = email;
-        save_auth_file_unlocked(&auth)?;
-        Ok(())
-    } else {
-        anyhow::bail!(
-            "No OpenAI account with label '{}' found for profile update",
-            label
-        );
-    }
-}
-
-pub fn load_credentials() -> Result<CodexCredentials> {
-    if let Ok(creds) = load_oauth_credentials_internal(false) {
-        return Ok(creds);
-    }
-
-    if let Ok(creds) = load_api_key_credentials() {
-        return Ok(creds);
-    }
-
-    if let Ok(creds) = load_oauth_credentials_internal(true) {
-        return Ok(creds);
-    }
-
-    anyhow::bail!("No OpenAI tokens or API key found")
-}
-
-pub fn load_oauth_credentials() -> Result<CodexCredentials> {
-    load_oauth_credentials_internal(true)
-}
-
 /// Stable identity of a stored account (see [`crate::auth::AccountPin`]).
 pub fn account_identity(account: &OpenAiAccount) -> Option<String> {
     let account_id = account
@@ -567,274 +316,6 @@ pub fn account_identity(account: &OpenAiAccount) -> Option<String> {
     crate::auth::account_store::account_identity(None, account_id.as_deref(), "").or_else(|| {
         crate::auth::account_store::account_identity(email.as_deref(), None, &account.refresh_token)
     })
-}
-
-/// Load OAuth credentials for `scope`, returning the jcode account label they
-/// came from (`None` when a legacy/external source served them).
-///
-/// `Default` behaves exactly like [`load_oauth_credentials`]. `Pinned` reads
-/// only the jcode-stored account the pin resolves to and fails with
-/// [`crate::auth::account_store::PinnedAccountMissing`] when it is gone.
-pub fn load_oauth_credentials_scoped(
-    scope: crate::auth::AccountScope<'_>,
-) -> Result<(CodexCredentials, Option<String>)> {
-    match scope {
-        crate::auth::AccountScope::Default => {
-            let creds = load_oauth_credentials()?;
-            let label = load_auth_file().ok().and_then(|auth| {
-                auth.openai_accounts
-                    .iter()
-                    .find(|account| {
-                        account.refresh_token == creds.refresh_token
-                            && account.access_token == creds.access_token
-                    })
-                    .map(|account| account.label.clone())
-            });
-            Ok((creds, label))
-        }
-        crate::auth::AccountScope::Pinned(pin) => {
-            let auth = load_auth_file()?;
-            let label = resolve_pin_in(pin, &auth).ok_or_else(|| {
-                if pin.identity.as_deref().is_some_and(|id| id.contains('@') && !id.starts_with("id:") && !id.starts_with("rt:")) {
-                    return anyhow::anyhow!("OpenAI email-only account pin is missing or ambiguous; select the workspace account again");
-                }
-                anyhow::Error::new(crate::auth::account_store::PinnedAccountMissing(
-                    pin.label.clone(),
-                ))
-            })?;
-            let account = auth
-                .openai_accounts
-                .iter()
-                .find(|account| account.label == label)
-                .context("pinned OpenAI account disappeared")?;
-            Ok((credentials_from_account(account), Some(label)))
-        }
-    }
-}
-
-fn resolve_pin_in(pin: &crate::auth::AccountPin, auth: &JcodeOpenAiAuthFile) -> Option<String> {
-    // Older sessions stored email-only pins. Migrate only when the email names
-    // exactly one saved account, never use the positional label to guess a
-    // workspace when multiple subscriptions share that email.
-    if pin.record_id.is_none()
-        && let Some(identity) = pin.identity.as_deref()
-        && identity.contains('@')
-        && !identity.starts_with("id:")
-        && !identity.starts_with("rt:")
-    {
-        let mut matches = auth.openai_accounts.iter().filter(|account| {
-            account
-                .email
-                .clone()
-                .or_else(|| account.id_token.as_deref().and_then(extract_email))
-                .is_some_and(|email| email.trim().eq_ignore_ascii_case(identity))
-        });
-        let account = matches.next()?;
-        return matches.next().is_none().then(|| account.label.clone());
-    }
-    crate::auth::account_store::resolve_pin(
-        pin,
-        &auth.openai_accounts,
-        |account| account.label.as_str(),
-        account_identity,
-        |account| account.record_id.as_deref(),
-    )
-}
-
-/// Current label of the stored account a pin names (identity first, then label).
-pub fn resolve_pin(pin: &crate::auth::AccountPin) -> Option<String> {
-    let auth = load_auth_file().ok()?;
-    resolve_pin_in(pin, &auth)
-}
-
-/// Stored default account (persisted active, else first). Unlike
-/// [`active_account_label`] this ignores the one-shot runtime override.
-pub fn default_account_label() -> Option<String> {
-    let auth = load_auth_file().ok()?;
-    crate::auth::account_store::default_account_label(
-        auth.active_openai_account.as_deref(),
-        &auth.openai_accounts,
-        |account| account.label.as_str(),
-    )
-}
-
-/// Build a pin (label plus identity) for the stored account at `label`.
-pub fn pin_for_label(label: &str) -> Result<crate::auth::AccountPin> {
-    let auth = load_auth_file()?;
-    crate::auth::account_store::pin_for_label(
-        label,
-        &auth.openai_accounts,
-        |account| account.label.as_str(),
-        account_identity,
-        |account| account.record_id.as_deref(),
-        "No OpenAI account with label '{}' found",
-    )
-}
-
-fn load_oauth_credentials_internal(return_expired: bool) -> Result<CodexCredentials> {
-    let now_ms = chrono::Utc::now().timestamp_millis();
-    let mut expired_candidates: Vec<(&str, CodexCredentials)> = Vec::new();
-    let legacy_allowed = legacy_auth_allowed();
-
-    if let Ok(creds) = load_jcode_credentials() {
-        if creds
-            .expires_at
-            .map(|expires_at| expires_at > now_ms)
-            .unwrap_or(true)
-        {
-            return Ok(creds);
-        }
-        expired_candidates.push(("jcode", creds));
-    }
-
-    if legacy_allowed && let Ok(creds) = load_legacy_oauth_credentials() {
-        if creds
-            .expires_at
-            .map(|expires_at| expires_at > now_ms)
-            .unwrap_or(true)
-        {
-            return Ok(creds);
-        }
-        expired_candidates.push(("legacy", creds));
-    }
-
-    if let Some(tokens) = crate::auth::external::load_openai_oauth_tokens() {
-        let creds = CodexCredentials {
-            access_token: tokens.access_token,
-            refresh_token: tokens.refresh_token,
-            id_token: None,
-            account_id: None,
-            expires_at: Some(tokens.expires_at),
-        };
-        if creds
-            .expires_at
-            .map(|expires_at| expires_at > now_ms)
-            .unwrap_or(true)
-        {
-            return Ok(creds);
-        }
-        expired_candidates.push(("external", creds));
-    }
-
-    if return_expired && let Some((_source, creds)) = expired_candidates.into_iter().next() {
-        return Ok(creds);
-    }
-
-    anyhow::bail!("No OpenAI OAuth tokens found")
-}
-
-pub fn load_api_key_credentials() -> Result<CodexCredentials> {
-    if let Some(api_key) = load_env_api_key() {
-        return Ok(CodexCredentials {
-            access_token: api_key,
-            refresh_token: String::new(),
-            id_token: None,
-            account_id: None,
-            expires_at: None,
-        });
-    }
-
-    if legacy_auth_allowed()
-        && let Ok(creds) = load_legacy_api_key_credentials()
-    {
-        return Ok(creds);
-    }
-
-    anyhow::bail!("No OpenAI API key found")
-}
-
-pub fn load_credentials_for_account(label: &str) -> Result<CodexCredentials> {
-    let auth = load_auth_file()?;
-    let account = auth
-        .openai_accounts
-        .iter()
-        .find(|account| account.label == label)
-        .with_context(|| format!("No OpenAI account with label '{}'", label))?;
-    Ok(credentials_from_account(account))
-}
-
-pub fn upsert_account_from_tokens(
-    label: &str,
-    access_token: &str,
-    refresh_token: &str,
-    id_token: Option<String>,
-    expires_at: Option<i64>,
-) -> Result<String> {
-    let _lock = refresh_cas::lock_auth_file()?;
-    let creds = CodexCredentials {
-        access_token: access_token.to_string(),
-        refresh_token: refresh_token.to_string(),
-        account_id: id_token.as_deref().and_then(extract_account_id),
-        id_token,
-        expires_at,
-    };
-    let email = creds.id_token.as_deref().and_then(extract_email);
-    let mut account = account_from_credentials(label, &creds, email);
-    // A refresh response without an id_token must not erase the identity
-    // (email/account id) that per-session account pins resolve against.
-    if let Some(existing) = load_auth_file_unlocked()
-        .ok()
-        .and_then(|auth| auth.openai_accounts.into_iter().find(|a| a.label == label))
-    {
-        if account.email.is_none() {
-            account.email = existing.email;
-        }
-        if account.account_id.is_none() {
-            account.account_id = existing.account_id;
-        }
-    }
-    upsert_account_unlocked(account)
-}
-
-fn load_jcode_credentials() -> Result<CodexCredentials> {
-    let auth = load_auth_file()?;
-    if auth.openai_accounts.is_empty() {
-        anyhow::bail!("No OpenAI accounts configured in jcode auth file")
-    }
-
-    let active_label = get_active_account_override()
-        .or(auth.active_openai_account)
-        .unwrap_or_else(primary_account_label);
-
-    let account = auth
-        .openai_accounts
-        .iter()
-        .find(|account| account.label == active_label)
-        .or_else(|| auth.openai_accounts.first())
-        .context("No OpenAI accounts in jcode auth file")?;
-
-    Ok(credentials_from_account(account))
-}
-
-fn load_legacy_oauth_credentials() -> Result<CodexCredentials> {
-    let file = load_legacy_auth_file()?;
-    let tokens = file
-        .tokens
-        .context("No OAuth tokens found in legacy Codex auth file")?;
-    Ok(credentials_from_legacy_tokens(&tokens))
-}
-
-fn load_legacy_api_key_credentials() -> Result<CodexCredentials> {
-    let file = load_legacy_auth_file()?;
-    let api_key = file
-        .api_key
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .context("No API key found in legacy Codex auth file")?;
-    Ok(CodexCredentials {
-        access_token: api_key,
-        refresh_token: String::new(),
-        id_token: None,
-        account_id: None,
-        expires_at: None,
-    })
-}
-
-fn load_legacy_auth_file() -> Result<LegacyAuthFile> {
-    let path = crate::storage::validate_external_auth_file(&legacy_auth_path()?)?;
-    let content = std::fs::read_to_string(&path)
-        .with_context(|| format!("Could not read credentials from {:?}", path))?;
-    serde_json::from_str(&content).context("Could not parse Codex credentials")
 }
 
 fn credentials_from_account(account: &OpenAiAccount) -> CodexCredentials {
@@ -881,16 +362,6 @@ fn account_from_credentials(
         expires_at: credentials.expires_at,
         email,
     }
-}
-
-fn load_env_api_key() -> Option<String> {
-    jcode_env::var("OPENAI_API_KEY")
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            crate::provider_catalog::load_api_key_from_env_or_config("OPENAI_API_KEY", "openai.env")
-        })
 }
 
 pub fn extract_account_id(id_token: &str) -> Option<String> {
@@ -948,6 +419,16 @@ pub(crate) fn expires_at_from_access_token(access_token: &str) -> Option<i64> {
 fn resolve_expires_at(explicit: Option<i64>, access_token: &str) -> Option<i64> {
     explicit.or_else(|| expires_at_from_access_token(access_token))
 }
+
+mod accounts;
+pub use accounts::*;
+
+mod credentials;
+pub use credentials::*;
+
+#[cfg(test)]
+#[path = "codex_replacement_tests.rs"]
+mod replacement_tests;
 
 #[cfg(test)]
 #[path = "codex_tests.rs"]

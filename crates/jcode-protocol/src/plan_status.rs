@@ -7,7 +7,12 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-protocol/src/plan_status.rs
-//! └── crates/jcode-protocol/src/lib.rs
+//! ├── crates/jcode-protocol/src/comm_format.rs
+//! ├── crates/jcode-protocol/src/lib.rs
+//! ├── crates/jcode-protocol/src/protocol_tests/comm_responses.rs
+//! ├── crates/jcode-protocol/src/wire/events/control_events.rs
+//! ├── crates/jcode-protocol/src/wire/events/stream_events.rs
+//! └── crates/jcode-tui/src/tui/app/remote/swarm_plan_core.rs
 
 use jcode_plan::{VersionedPlan, next_runnable_item_ids, summarize_plan_graph};
 use serde::{Deserialize, Serialize};

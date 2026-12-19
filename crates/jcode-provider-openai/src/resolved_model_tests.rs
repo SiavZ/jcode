@@ -1,3 +1,14 @@
+// Purpose: Drive lifecycle frames through the HTTP stream and observe reported model changes.
+// Invariants: Suppress repeated model notifications, reject invalid metadata and retain usage and tier ordering.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/resolved_model_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── external: anyhow [test]
+// ├── external: bytes [test]
+// ├── external: futures [test]
+// ├── external: reqwest [test]
+// └── external: serde_json [test]
 use super::*;
 use futures::StreamExt;
 use serde_json::json;

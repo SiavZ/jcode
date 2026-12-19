@@ -1,3 +1,21 @@
+// Purpose: Validate command maps and discover contained skill, agent and command files under plugin roots.
+// Invariants: Keep discovery inert, enforce canonical containment and extend default skill directories while replacing explicitly specified command and agent paths.
+// Outbound module/file tree:
+// crates/jcode-base/src/plugin_components.rs
+// ├── crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/plugin_components.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/plugin/dependencies.rs
+// ├── crates/jcode-base/src/skill/plugin_commands.rs
+// ├── crates/jcode-base/src/skill/plugin_commands_tests.rs
+// ├── crates/jcode-base/src/skill/plugin_tests.rs
+// └── crates/jcode-base/src/skill/plugins.rs
 //! Shared, contained component discovery for enabled plugin registries.
 use std::path::{Path, PathBuf};
 

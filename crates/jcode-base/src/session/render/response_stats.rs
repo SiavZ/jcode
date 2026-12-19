@@ -1,3 +1,21 @@
+// Purpose: Attach persisted response measurements to the final assistant row of each completed turn.
+// Invariants: Include hidden provider rounds, skip pending tool calls and preserve unknown or overflowing measurements.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/render/response_stats.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session/render/history.rs
+// ├── crates/jcode-base/src/session/render/user_input.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/render/response_stats.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session/render/final_text_original.rs
+// └── crates/jcode-base/src/session/render/image_context_original.rs
 //! Aggregate persisted provider calls, not rendered rows (tool-only calls may
 //! render no assistant row). Work over the full record even for a compacted view.
 use super::{ContentBlock, RenderedMessage, Role};

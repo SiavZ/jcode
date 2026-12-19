@@ -1,3 +1,29 @@
+// Purpose: Combine local process, Claude, recent closure and remote streaming records for live row predicates.
+// Invariants: Ignore the current session for recent closure and replace synthetic cloud markers only for matching cloud rows.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_presence.rs
+// ├── crates/jcode-base/src/claude_live.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/session/window_closures.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-storage/src/active_pids.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// └── external: chrono [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/rows.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/live_presence.rs
 use super::*;
 
 impl SessionPicker {
@@ -28,33 +54,6 @@ impl SessionPicker {
             ));
         self.merge_cloud_presence();
         self.live_presence_refreshed_at = Some(std::time::Instant::now());
-    }
-
-    /// Periodically re-snapshot live presence while the picker is on screen so
-    /// working/ready badges track reality. Rebuilds the list when the Active
-    /// view is showing and membership or streaming state changed (a session
-    /// finished its turn, went idle, or exited). Returns true when anything
-    /// changed so callers can redraw.
-    pub fn maybe_refresh_live_presence(&mut self) -> bool {
-        if self.loading_message.is_some() {
-            return false;
-        }
-        let cloud_changed = self.maybe_refresh_cloud_presence();
-        let due = self
-            .live_presence_refreshed_at
-            .is_none_or(|at| at.elapsed() >= LIVE_PRESENCE_REFRESH_INTERVAL);
-        if !due {
-            return cloud_changed;
-        }
-        let before = std::mem::take(&mut self.live_presence);
-        let closures_before = std::mem::take(&mut self.recent_window_closures);
-        self.refresh_live_presence();
-        let closures_changed = closures_before != self.recent_window_closures;
-        let changed = before != self.live_presence || closures_changed;
-        if closures_changed || (changed && self.filter_mode == SessionFilterMode::Active) {
-            self.rebuild_items();
-        }
-        changed || cloud_changed
     }
 
     /// A recent final-client EOF, not recent messages or a daemon-owned Agent.
@@ -108,5 +107,56 @@ impl SessionPicker {
                     }
                 },
             )
+    }
+}
+
+impl SessionPicker {
+    pub(super) fn presence_sessions(&self) -> impl Iterator<Item = &SessionInfo> {
+        self.all_sessions
+            .iter()
+            .chain(self.all_orphan_sessions.iter())
+            .chain(
+                self.all_server_groups
+                    .iter()
+                    .flat_map(|group| group.sessions.iter()),
+            )
+    }
+
+    /// Overlay remote running turns onto the local presence snapshot.
+    pub(super) fn merge_cloud_presence(&mut self) {
+        self.live_presence
+            .retain(|_, presence| !(presence.pid == 0 && presence.streaming));
+        for (session_id, since) in &self.cloud_presence.streaming {
+            let is_cloud = self.presence_sessions().any(|session| {
+                session.id == *session_id && session.server_icon.as_deref() == Some("☁")
+            });
+            if !is_cloud {
+                continue;
+            }
+            self.live_presence.insert(
+                session_id.clone(),
+                crate::session::SessionPresence {
+                    session_id: session_id.clone(),
+                    pid: 0,
+                    streaming: true,
+                    streaming_since: *since,
+                    internal: false,
+                },
+            );
+        }
+    }
+    pub(super) fn selected_live_claude_target(&self) -> Option<ResumeTarget> {
+        let session = self.selected_session()?;
+        if session.source != SessionSource::ClaudeCode || !self.session_is_live(session) {
+            return None;
+        }
+        Some(session.resume_target.clone())
+    }
+
+    /// Whether the current picker view contains a running session whose status
+    /// glyph needs animated redraws.
+    pub(crate) fn has_visible_running_sessions(&self) -> bool {
+        self.visible_session_iter()
+            .any(|session| self.session_is_streaming(session))
     }
 }

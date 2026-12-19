@@ -1,3 +1,16 @@
+// Purpose: Apply common remote tool and token operations to live connections and replay state.
+// Invariants: Replay maintains its own diff tracker and never switches a live session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/event_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/connection_state.rs
+// ├── crates/jcode-tui/src/tui/backend/conversation.rs
+// ├── crates/jcode-tui/src/tui/backend_cloud.rs
+// ├── crates/jcode-tui/src/tui/remote_diff.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend/event_state.rs
+// └── crates/jcode-tui/src/tui/backend.rs
 use super::*;
 
 impl RemoteEventState for RemoteConnection {

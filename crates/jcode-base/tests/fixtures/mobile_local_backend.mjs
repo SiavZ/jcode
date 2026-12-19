@@ -1,3 +1,15 @@
+// Purpose: Run the companion API worker against a temporary in-memory SQLite database and two synthetic accounts.
+// Invariants: Listen only on loopback with an ephemeral port and roll back failed database batches.
+// Outbound module/file tree:
+// crates/jcode-base/tests/fixtures/mobile_local_backend.mjs
+// ├── external: node:fs [test]
+// ├── external: node:http [test]
+// ├── external: node:path [test]
+// ├── external: node:sqlite [test]
+// ├── external: node:url [test]
+// ├── external: solosystems-backend/workers/api/schema.sql [test]
+// ├── external: solosystems-backend/workers/api/src/lib.js [test]
+// └── external: solosystems-backend/workers/api/src/worker.js [test]
 // Runtime fixture for mobile_local_backend_acceptance.rs. No production service is contacted.
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';

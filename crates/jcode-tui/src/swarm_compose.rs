@@ -1,3 +1,12 @@
+// Purpose: Tile recorded pane buffers on one shared playback clock.
+// Invariants: Clip each pane to its cell rectangle and retain its most recent frame between samples.
+// Outbound module/file tree:
+// crates/jcode-tui/src/swarm_compose.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/swarm_compose.rs
+// ├── crates/jcode-tui/src/lib.rs
+// └── crates/jcode-tui/src/video_export.rs
 //! Tile rendered swarm-replay panes into one frame sequence for video export.
 //!
 //! Lives in the presentation crate because it composes `ratatui` buffers.

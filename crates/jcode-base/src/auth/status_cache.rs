@@ -1,38 +1,44 @@
-//! Purpose: Cache full and fast authentication snapshots and coordinate background refresh and invalidation.
-//! Invariants: Snapshots must match the resolved home. At most one stale snapshot refresh runs at a time. Clearing cached snapshots advances the generation.
-//! Outbound module/file tree:
-//! crates/jcode-base/src/auth/status_cache.rs
-//! ├── crates/jcode-base/src/auth/copilot.rs
-//! ├── crates/jcode-base/src/auth/credential_signal.rs
-//! ├── crates/jcode-base/src/auth/mod.rs
-//! ├── crates/jcode-base/src/auth/status_probes.rs
-//! ├── crates/jcode-base/src/auth/status_types.rs
-//! ├── crates/jcode-base/src/logging.rs
-//! ├── crates/jcode-base/src/memory_rerank.rs
-//! ├── crates/jcode-base/src/provider/pricing.rs
-//! ├── crates/jcode-base/src/storage.rs
-//! └── external: std [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-base/src/auth/status_cache.rs
-//! └── crates/jcode-base/src/auth/mod.rs
+// Purpose: Cache full and fast authentication snapshots and refresh stale status off the UI thread.
+// Invariants: Snapshots must match the resolved home. At most one stale snapshot refresh runs at a time. Tests always probe synchronously.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_cache/generation.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/account_login.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/mod.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
+// ├── crates/jcode-base/src/auth/tests.rs
+// ├── crates/jcode-base/src/auth/tests/commands_and_cache.rs
+// ├── crates/jcode-base/src/auth/tests/login_sources.rs
+// ├── crates/jcode-base/src/auth/tests/provider_status.rs
+// ├── crates/jcode-base/src/external_auth/import.rs
+// ├── crates/jcode-base/src/external_auth/rerun_safety_tests.rs
+// ├── crates/jcode-base/tests/header_cost_probe.rs
+// ├── crates/jcode-provider-gemini-runtime/src/catalog_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
+// └── crates/jcode-tui/src/tui/session_picker/session_view.rs
 use super::status_probes::{AuthProbeMode, build_auth_status_uncached};
 use super::{AuthState, AuthStatus, env_truthy, running_in_test_harness};
-use std::sync::RwLock;
 use std::time::Instant;
 
-/// Cached auth status plus the `JCODE_HOME` it was computed under.
-///
-/// Auth probes read credential files relative to `JCODE_HOME`. Tests swap
-/// `JCODE_HOME` to per-test temp dirs, and a status computed under one home
-/// must never be served for another (issue #361: parallel provider tests
-/// intermittently observed another test's auth snapshot through this global
-/// cache). In production the home never changes, so the key check is free.
-type CachedAuthStatus = (AuthStatus, Instant, Option<std::ffi::OsString>);
-
-pub(super) static AUTH_STATUS_CACHE: std::sync::LazyLock<RwLock<Option<CachedAuthStatus>>> =
-    std::sync::LazyLock::new(|| RwLock::new(None));
-pub(super) static AUTH_STATUS_FAST_CACHE: std::sync::LazyLock<RwLock<Option<CachedAuthStatus>>> =
-    std::sync::LazyLock::new(|| RwLock::new(None));
+pub(super) mod generation;
+pub(super) mod invalidation;
+use generation::AUTH_STATUS_GENERATION;
+use invalidation::{AUTH_STATUS_CACHE, AUTH_STATUS_FAST_CACHE};
 
 pub(super) fn auth_cache_home_key() -> Option<std::ffi::OsString> {
     // The home this thread's probes read, so a test's pinned home counts too.
@@ -44,28 +50,6 @@ pub(super) fn auth_cache_home_key() -> Option<std::ffi::OsString> {
 
 pub(super) const AUTH_STATUS_CACHE_TTL_SECS: u64 = 30;
 const AUTH_STATUS_FAST_CACHE_TTL_SECS: u64 = 60;
-
-/// Bumped whenever the cached auth status is invalidated.
-///
-/// Lets downstream caches (notably the TUI's prepared-header cache) key on
-/// "have credentials changed" without re-running the expensive probes
-/// themselves, so a credential change repaints immediately instead of waiting
-/// out an unrelated TTL.
-static AUTH_STATUS_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Current auth-status generation; see [`AUTH_STATUS_GENERATION`].
-pub fn auth_status_generation() -> u64 {
-    AUTH_STATUS_GENERATION.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Bump the auth generation without clearing the cached status.
-///
-/// Tests that only need to observe generation-driven invalidation use this so
-/// they do not evict the process-global auth cache that sibling tests in the
-/// same binary rely on.
-pub fn bump_auth_status_generation_for_tests() {
-    AUTH_STATUS_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-}
 
 /// Guards the background refresh spawned by
 /// [`AuthStatus::check_fast_nonblocking`] so an expired snapshot triggers one
@@ -267,32 +251,6 @@ impl AuthStatus {
         }
 
         status
-    }
-
-    /// Clear only the cached auth snapshots.
-    ///
-    /// In-memory credential selection can change without waking provider
-    /// retry loops. Advance the status generation but skip the wider
-    /// invalidations performed by [`Self::invalidate_cache`].
-    pub fn invalidate_cached_status() {
-        if let Ok(mut cache) = AUTH_STATUS_CACHE.write() {
-            *cache = None;
-        }
-        if let Ok(mut cache) = AUTH_STATUS_FAST_CACHE.write() {
-            *cache = None;
-        }
-        AUTH_STATUS_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Invalidate all auth-derived state after credentials actually change.
-    pub fn invalidate_cache() {
-        Self::invalidate_cached_status();
-        // Wake provider retry loops sleeping on the previous account's limit.
-        crate::auth::credential_signal::bump();
-        crate::auth::copilot::invalidate_github_token_cache();
-        crate::provider::pricing::invalidate_auth_pricing_memos();
-        crate::memory_rerank::clear_failure_backoff();
-        crate::logging::auth_event("auth_status_cache_invalidated", "all", &[]);
     }
 
     fn check_uncached() -> Self {

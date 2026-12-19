@@ -1,0 +1,115 @@
+# Purpose: Simulate one-shot completion, initialization, usage queries and SDK MCP handshake.
+# Invariants: Keep launch recording and response ids consistent across fresh and resumed sessions.
+# Outbound module/file tree:
+# crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py
+# ├── external: json [test]
+# ├── external: os [test]
+# ├── external: sys [test]
+# └── external: uuid [test]
+# Inbound consuming file tree:
+# crates/jcode-provider-claude-code-runtime/tests/fake_claude_startup.py
+# ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+# └── crates/jcode-provider-claude-code-runtime/tests/fake_claude.py
+import json
+import os
+import sys
+import uuid
+
+
+def start(argv, log_path, state_dir):
+    if log_path:
+        with open(log_path, "a") as f:
+            f.write(json.dumps({"argv": argv, "config_dir": os.environ.get("CLAUDE_CONFIG_DIR"), "cwd": os.getcwd(),
+                                "lane": {k: os.environ.get(k) for k in ("AM_ME", "YARAN_HOME")},
+                                "oauth_refresh": os.environ.get("CLAUDE_CODE_SDK_HAS_OAUTH_REFRESH"),
+                                "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT")}) + "\n")
+
+    if "-p" in argv:
+        # One-shot mode (`complete_simple`): prompt on stdin, JSON result on stdout.
+        prompt = sys.stdin.read().strip()
+        response = {"type": "result", "subtype": "success", "is_error": False,
+                    "result": "oneshot:" + prompt,
+                    "usage": {"input_tokens": 11, "output_tokens": 7,
+                              "cache_read_input_tokens": 23, "cache_creation_input_tokens": 13},
+                    "modelUsage": {"claude-haiku-4-5-20251001": {"inputTokens": 11}}}
+        if prompt == "authfail":
+            response.update(is_error=True, api_error_status=401, result="Invalid API key")
+        print(json.dumps(response))
+        sys.exit(3 if prompt == "exitfail" else 0)
+
+    session_id = None
+    resume = None
+    model = "claude-opus-5-5"
+    for i, arg in enumerate(argv):
+        if arg.startswith("--session-id="):
+            session_id = arg.split("=", 1)[1]
+        elif arg.startswith("--resume="):
+            resume = arg.split("=", 1)[1]
+        elif arg == "--model" and i + 1 < len(argv):
+            model = argv[i + 1]
+
+    known_path = os.path.join(state_dir, "sessions.json")
+
+    def load_known():
+        try:
+            with open(known_path) as f:
+                return set(json.load(f))
+        except Exception:
+            return set()
+
+    def save_known(ids):
+        with open(known_path, "w") as f:
+            json.dump(sorted(ids), f)
+
+    known = load_known()
+    if resume is not None:
+        if resume not in known:
+            print(json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True,
+                              "num_turns": 0, "session_id": str(uuid.uuid4())}), flush=True)
+            sys.stderr.write(f"No conversation found with session ID: {resume}\n")
+            sys.exit(1)
+        session_id = resume
+    if session_id is None:
+        session_id = str(uuid.uuid4())
+    known.add(session_id)
+    save_known(known)
+    return session_id, resume, model, "--mcp-config" in argv
+
+
+def initialize(rid, state_dir):
+    response = {"subtype": "success", "response": {
+        "account": {"email": "fake@example.com", "subscriptionType": "Claude Max", "organization": "Fake Org"},
+        "models": [{"value": "default", "resolvedModel": "claude-opus-5-5"},
+                   {"value": "sonnet", "resolvedModel": "claude-sonnet-5"}],
+        "commands": [], "current_permission_mode": "default"}}
+    catalog_file = os.environ.get("FAKE_CLAUDE_CATALOG_FILE", os.path.join(state_dir, "initialize.json"))
+    if os.path.exists(catalog_file):
+        with open(catalog_file) as f:
+            response = json.load(f)
+    response["request_id"] = rid
+    return response
+
+
+def usage(rid):
+    return {"type": "control_response", "response": {"subtype": "success", "request_id": rid, "response": {
+        "subscription_type": "max", "rate_limits_available": True,
+        "rate_limits": {"limits": [
+            {"kind": "session", "percent": 42, "resets_at": "2026-10-05T02:00:00+00:00", "scope": None},
+            {"kind": "weekly_all", "percent": 17, "resets_at": "2026-10-10T05:00:00+00:00", "scope": None},
+            {"kind": "weekly_scoped", "percent": 3, "resets_at": "2026-10-10T05:00:00+00:00",
+             "scope": {"model": {"display_name": "Fable"}}}]}}}}
+
+
+def mcp_handshake(control_request, wait_response):
+    # The real CLI handshakes with the SDK server before answering.
+    r = control_request({"subtype": "mcp_message", "server_name": "jcode",
+                         "message": {"method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}},
+                                     "jsonrpc": "2.0", "id": 0}})
+    wait_response(r)
+    control_request({"subtype": "mcp_message", "server_name": "jcode",
+                     "message": {"jsonrpc": "2.0", "method": "notifications/initialized"}})
+    r = control_request({"subtype": "mcp_message", "server_name": "jcode",
+                         "message": {"method": "tools/list", "jsonrpc": "2.0", "id": 1}})
+    resp = wait_response(r)
+    tools = resp["response"]["mcp_response"]["result"]["tools"]
+    return [t["name"] for t in tools]

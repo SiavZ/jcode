@@ -1,4 +1,13 @@
-//! Purpose: Standalone harnesses include production code, not a hand-copied model.
+// Purpose: Check reload mode, startup defaults and saved account matching against production Rust.
+// Invariants: Evaluate arbitrary routing flags and account labels with the same policy the application uses.
+// Outbound module/file tree:
+// verification/kani/session_policy.rs
+// ├── crates/jcode-app-core/src/session_policy.rs
+// └── external: kani [test]
+// Inbound consuming file tree:
+// verification/kani/session_policy.rs
+// └── verification/kani/check.py
+//! Standalone harnesses include production code, not a hand-copied model.
 #![allow(dead_code)]
 
 #[path = "../../crates/jcode-app-core/src/session_policy.rs"]

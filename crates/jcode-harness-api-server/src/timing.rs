@@ -1,3 +1,14 @@
+// Purpose: Track pending request durations and append reply and slow translation measurements.
+// Invariants: Record request identifiers, kinds, timings and sizes without session content and rotate at open above 4 MiB.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/timing.rs
+// ├── crates/jcode-storage/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/timing.rs
+// ├── crates/jcode-harness-api-server/src/connection.rs
+// ├── crates/jcode-harness-api-server/src/framing.rs
+// └── crates/jcode-harness-api-server/src/lib.rs
 //! Always-on, low-volume request timing for the API bridge.
 //!
 //! One line per client request when its reply is written, plus slow event

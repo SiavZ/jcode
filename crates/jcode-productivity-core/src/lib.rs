@@ -1,3 +1,22 @@
+// Purpose: Combine transcript scans with aggregation and Markdown and PNG output, or render an existing report.
+// Invariants: Save generated PNGs under the configured Jcode directory and propagate rendering and file errors.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/src/lib.rs
+// ├── crates/jcode-productivity-core/src/aggregate.rs
+// ├── crates/jcode-productivity-core/src/dashboard.rs
+// ├── crates/jcode-productivity-core/src/markdown.rs
+// ├── crates/jcode-productivity-core/src/model.rs
+// ├── crates/jcode-productivity-core/src/png.rs
+// ├── crates/jcode-productivity-core/src/scan.rs
+// ├── crates/jcode-productivity-core/src/tests.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-productivity-core/src/lib.rs
+// ├── crates/jcode-productivity-core/examples/run.rs
+// └── crates/jcode-productivity-core/src/tests.rs
 //! Productivity report generation for jcode.
 //!
 //! Scans local session transcripts (with an incremental cache), computes
@@ -11,6 +30,7 @@ mod aggregate;
 mod dashboard;
 mod markdown;
 mod model;
+mod png;
 mod scan;
 
 pub use model::{ProductivityReport, SessionSummary, Tally};
@@ -34,7 +54,7 @@ pub struct ProductivityOutput {
 pub fn generate() -> Result<ProductivityOutput> {
     let report = compute_report()?;
     let markdown = markdown::render_markdown(&report);
-    let png = dashboard::render_png(&report)?;
+    let png = png::render_png(&report)?;
     let png_path = save_png(&png)?;
     Ok(ProductivityOutput {
         report,
@@ -57,7 +77,7 @@ pub fn render_markdown(report: &ProductivityReport) -> String {
 
 /// Render the dashboard PNG bytes for a report.
 pub fn render_png(report: &ProductivityReport) -> Result<Vec<u8>> {
-    dashboard::render_png(report)
+    png::render_png(report)
 }
 
 /// Render the dashboard SVG string for a report (useful for debugging/preview).

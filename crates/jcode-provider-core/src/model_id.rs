@@ -1,3 +1,25 @@
+// Purpose: Normalize model identifiers and isolate date, vendor and long-context suffix handling for matching.
+// Invariants: Date stripping requires an eight-digit trailing segment. Long-context normalization removes the explicit suffix only.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/model_id.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/model_id.rs
+// ├── crates/jcode-base/src/model_pricing/lookup.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-provider-core/src/anthropic.rs
+// ├── crates/jcode-provider-core/src/fallback_pick.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/models/context.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/tenant.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs
+// └── verification/model_routing/check.py
 //! Canonical model-id normalization.
 //!
 //! Model ids arrive in many shapes: mixed case, with the Anthropic `[1m]`

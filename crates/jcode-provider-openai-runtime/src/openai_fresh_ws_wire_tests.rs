@@ -3,7 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-provider-openai-runtime/src/openai_fresh_ws_wire_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_timeout.rs
 // ├── external: serde_json [test]
 // └── external: std [test]

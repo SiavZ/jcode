@@ -1,3 +1,157 @@
+// Purpose: Expose the canonical record and register lifecycle, storage, rendering and test modules.
+// Invariants: Preserve public session paths and isolate test-only helpers and fixtures from normal builds.
+// Outbound module/file tree:
+// crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/session/clone_policy.rs
+// ├── crates/jcode-base/src/session/crash.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/initial_context.rs
+// ├── crates/jcode-base/src/session/journal.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/load_telemetry.rs
+// ├── crates/jcode-base/src/session/lookup.rs
+// ├── crates/jcode-base/src/session/maintenance.rs
+// ├── crates/jcode-base/src/session/memory_profile.rs
+// ├── crates/jcode-base/src/session/message_helpers.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/metadata.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session/parallel_messages.rs
+// ├── crates/jcode-base/src/session/persist_state.rs
+// ├── crates/jcode-base/src/session/persistence.rs
+// ├── crates/jcode-base/src/session/ports.rs
+// ├── crates/jcode-base/src/session/prewarm.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/session/reload_handoff.rs
+// ├── crates/jcode-base/src/session/remote_startup_snapshot.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session/resume_cache.rs
+// ├── crates/jcode-base/src/session/rewind.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/session/streaming.rs
+// ├── crates/jcode-base/src/session/transcript.rs
+// ├── crates/jcode-base/src/session/window_closures.rs
+// ├── crates/jcode-base/src/session_redaction.rs
+// ├── crates/jcode-base/src/session_tests/mod.rs
+// ├── crates/jcode-base/src/session_tests/shared_compaction.rs
+// ├── crates/jcode-base/src/session_tests/shared_payload.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session.rs
+// ├── ./crates/jcode-app-core/src/agent/{history_state.rs, lifecycle.rs, status.rs}
+// ├── ./crates/jcode-app-core/src/agent/interrupts/{delivery.rs} ./crates/jcode-app-core/src/agent/provider/{settings.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_loops/{response.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{response.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{interrupt_delivery.rs, memory_history.rs, prompt_state.rs, session_restore.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/rewind/{recovery.rs}
+// ├── ./crates/jcode-app-core/src/ambient/prompt/{observations.rs} ./crates/jcode-app-core/src/ambient/{runner_delivery.rs}
+// ├── ./crates/jcode-app-core/src/ambient/{runner_live_delivery_tests.rs, runner_tests.rs}
+// ├── ./crates/jcode-app-core/src/mobile_push/{payload.rs} ./crates/jcode-app-core/src/server/account_startup/{identity.rs}
+// ├── ./crates/jcode-app-core/src/server/account_startup/{pin_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_startup.rs, client_lifecycle_subscribe.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_tests.rs, session_transfer_snapshot.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{session_metadata.rs, session_services.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{failover.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs}
+// ├── ./crates/jcode-app-core/src/{serverless_runtime.rs} ./crates/jcode-app-core/src/session_commands/{export.rs, lookup.rs}
+// ├── ./crates/jcode-app-core/src/session_commands/{metadata.rs, service_tests.rs, services.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/agentgrep/{history.rs} ./crates/jcode-app-core/src/tool/{creation_policy_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/{build_lock.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/reload/{finished_member_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/tests/{builds.rs, reconciliation.rs, session_actions.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{local.rs, results.rs} ./crates/jcode-base/src/agent_profile/{worker.rs}
+// ├── ./crates/jcode-base/src/{agent_profile_tools_tests.rs, compaction_transfer.rs, file_history.rs}
+// ├── ./crates/jcode-base/src/{file_history_assistant_tests.rs, file_history_conversation.rs, file_history_listing_tests.rs}
+// ├── ./crates/jcode-base/src/{file_history_tests.rs, import.rs, import_sqlite_budget_tests.rs, import_tests.rs, lib.rs}
+// ├── ./crates/jcode-base/src/{mobile_runner.rs, mobile_sync.rs, mobile_sync_backoff_tests.rs, mobile_sync_helpers_01.rs}
+// ├── ./crates/jcode-base/src/{mobile_sync_incremental_cache.rs, mobile_sync_incremental_cache_tests.rs}
+// ├── ./crates/jcode-base/src/{mobile_sync_tests_additional_tests.rs, process_title.rs, recent_session_index.rs, safety.rs}
+// ├── ./crates/jcode-base/src/{session_redaction.rs, session_telemetry.rs, sidecar_part_02_tests.rs}
+// ├── ./crates/jcode-base/src/compaction/{accounting.rs, persistence_tests.rs}
+// ├── ./crates/jcode-base/src/file_history/{rewind.rs, transactions.rs}
+// ├── ./crates/jcode-base/src/file_history_tests/{recovery.rs, transcript.rs} ./crates/jcode-base/src/import/{claude.rs}
+// ├── ./crates/jcode-base/src/import/{claude_tests.rs, history.rs, opencode.rs, sqlite_resume_tests.rs, takeover_tests.rs}
+// ├── ./crates/jcode-base/src/import/{transcript_tests.rs, transcripts.rs} ./crates/jcode-base/src/memory/{extraction.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/{wire_payload.rs} ./crates/jcode-base/src/mobile_sync_tests/{bounded_wire_tests.rs}
+// ├── ./crates/jcode-base/src/mobile_sync_tests/{images.rs, notifications.rs, structured.rs}
+// ├── ./crates/jcode-base/src/opencode_db/{wal_tests.rs} ./crates/jcode-base/src/provider/selection/{session.rs}
+// ├── ./crates/jcode-base/src/recent_session_index/{resume_tests.rs} ./crates/jcode-base/src/session/{agent_models.rs}
+// ├── ./crates/jcode-base/src/session/{clone_policy.rs, clone_policy_tests.rs, crash.rs, creation.rs, initial_context.rs}
+// ├── ./crates/jcode-base/src/session/{lifecycle.rs, lookup.rs, memory_profile.rs, messages.rs, metadata.rs}
+// ├── ./crates/jcode-base/src/session/{metadata_tests.rs, persist_state.rs, persistence.rs, ports.rs, prewarm.rs, profile.rs}
+// ├── ./crates/jcode-base/src/session/{provider_cache.rs, reload_handoff.rs, render.rs, resume_cache.rs, rewind.rs}
+// ├── ./crates/jcode-base/src/session/{transcript.rs} ./crates/jcode-base/src/session/crash/batch_crash_tests/{resume.rs}
+// ├── ./crates/jcode-base/src/session/crash/{scan.rs} ./crates/jcode-base/src/session/persistence/{load.rs, save.rs}
+// ├── ./crates/jcode-base/src/session/ports/{tests.rs} ./crates/jcode-base/src/session/render/{final_text_original.rs}
+// ├── ./crates/jcode-base/src/session/render/{final_text_tests.rs, history.rs, image_context_original.rs}
+// ├── ./crates/jcode-base/src/session/render/{image_context_tests.rs, prompt_count_tests.rs, response_stats.rs, tools.rs}
+// ├── ./crates/jcode-base/src/session/render/{user_input.rs} ./crates/jcode-base/src/session_tests/{cases.rs}
+// ├── ./crates/jcode-base/src/session_tests/{cases_additional_tests.rs, compaction_elision.rs, export_redaction.rs}
+// ├── ./crates/jcode-base/src/session_tests/{export_sharing.rs, memory_profile_tests.rs, provider_identity_tests.rs}
+// ├── ./crates/jcode-base/src/session_tests/{reasoning_render_tests.rs, shared_compaction.rs, shared_payload.rs}
+// ├── ./crates/jcode-base/src/session_tests/{tool_image_decay.rs}
+// ├── ./crates/jcode-base/src/session_tests/cases/{display_roles.rs, history_window.rs, images.rs, journal_compaction.rs}
+// ├── ./crates/jcode-base/src/session_tests/cases/{journal_metadata.rs, journal_recovery.rs, metadata.rs, rewind.rs}
+// ├── ./crates/jcode-base/src/session_tests/cases/{snapshots.rs, startup.rs} ./crates/jcode-base/src/sidecar/{client.rs}
+// ├── ./crates/jcode-base/tests/{claude_import_integration.rs} ./crates/jcode-tui/src/tui/{app.rs, memory_profile.rs}
+// ├── ./crates/jcode-tui/src/tui/{mod_helpers_01.rs, render_state.rs, session_picker.rs, workspace_client.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{catchup.rs, input_helpers_01.rs, pending_actions.rs, replay_export.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{replay_export_tests.rs, replay_live.rs, retained_contract_tests.rs, runtime_types.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{session_fields.rs, state_ui_maintenance_merge.rs, state_ui_messages_overnight.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_history.rs, tui_lifecycle_initial_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_remote_startup.rs, tui_lifecycle_runtime.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_runtime_session.rs, tui_lifecycle_startup.rs, tui_state_panel.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{turn_fields.rs} ./crates/jcode-tui/src/tui/app/commands/{metadata.rs, navigation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands/{session.rs} ./crates/jcode-tui/src/tui/app/commands_improve/{prompts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_review/{controls.rs, prompts.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/conversation_state/{recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/debug_cmds/{debug_swarm.rs} ./crates/jcode-tui/src/tui/app/debug_profile/{owned.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{agent_models.rs, session_actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{reasoning_region.rs, session_save.rs, submission.rs}
+// ├── ./crates/jcode-tui/src/tui/app/local/{background.rs, events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/onboarding_flow_control/{validation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{session_persistence.rs} ./crates/jcode-tui/src/tui/app/replay/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{clear_runtime_state.rs, command_suggestions_cache.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{image_placeholder_commands.rs, local_account_route_pins.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{long_transcript_scroll_perf.rs, recent_history.rs, remote_feedback_roles.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{rewind_recovery.rs, ssh_remote.rs, window_accounts_local.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/{session_catchup.rs, session_picker_actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{improvement_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{remote_live_status.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{interrupt_delivery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{compacted_windows.rs, history_panel_authority.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{restored_session_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{connection_header.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{part_01.rs, spawn_restoration.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{local_submission.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/{part_01.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/{assistant_checkpoints.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/{panel_shortcuts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_03/{history_anchors.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{session_commands_ui.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{client_diagnostics.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_replacement.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{startup_connection.rs} ./crates/jcode-tui/src/tui/session_picker/{access.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/{benchmark_io.rs, cloud_preview.rs, preview_chrome.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/{preview_chrome_tests.rs, preview_load.rs, preview_telemetry_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/cloud_preview/{projection_tests.rs, tests.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/loading/{native.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker_tests/{ranking.rs} ./crates/jcode-tui/src/{video_export.rs}
+// └── ./src/cli/commands/tests/{session_routing.rs}
 //! Canonical session records, identity, history and focused lifecycle modules.
 //!
 //! Inbound tree: Agent, TUI and storage adapters -> Session and session modules.
@@ -15,7 +169,7 @@ use crate::storage::{active_pids_dir, register_active_pid, unregister_active_pid
 mod streaming;
 mod window_closures;
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 pub use streaming::StreamingGuard;
@@ -25,12 +179,20 @@ pub use jcode_provider_core::AccountPin;
 mod agent_models;
 mod clone_policy;
 mod crash;
+mod lookup;
+pub use lookup::find_session_by_name_or_id;
+mod creation;
 mod initial_context;
-pub use agent_models::AgentModelOverrides;
+use creation::{SessionStartupStub, current_working_dir_string};
 mod journal;
+mod lifecycle;
 mod load_telemetry;
 mod maintenance;
+mod messages;
 mod metadata;
+mod persist_state;
+mod profile;
+mod provider_cache;
 pub use metadata::MetadataCommitOutcome;
 mod memory_profile;
 mod model;
@@ -38,6 +200,8 @@ mod parallel_messages;
 mod persistence;
 pub mod ports;
 pub mod prewarm;
+mod record;
+pub use record::Session;
 mod reload_handoff;
 mod render;
 mod rewind;
@@ -45,7 +209,7 @@ mod storage_paths;
 mod transcript;
 pub use crash::{
     CrashedSessionsInfo, detect_crashed_sessions, find_recent_crashed_sessions,
-    find_session_by_name_or_id, recover_crashed_sessions, recover_crashed_sessions_by_ids,
+    recover_crashed_sessions, recover_crashed_sessions_by_ids,
 };
 pub use jcode_session_types::{
     EnvSnapshot, GitState, SessionImproveMode, SessionStatus, StoredCompactionState,
@@ -59,7 +223,7 @@ use memory_profile::{
     summarize_blocks, summarize_message_content,
 };
 use model::SESSION_CONTEXT_PREFIX;
-pub use model::{StoredReplayEvent, StoredReplayEventKind};
+pub use model::{AgentModelOverrides, StoredReplayEvent, StoredReplayEventKind};
 pub use render::{
     RenderedCompactedHistoryInfo, RenderedImage, RenderedImageAnchor, RenderedImageSource,
     RenderedMessage, has_rendered_images, is_attached_image_label_text, is_authentic_user_input,
@@ -84,1647 +248,11 @@ pub use message_helpers::{derive_session_provider_key, is_scheduled_task_message
 use message_helpers::{
     is_visible_conversation_message, message_has_tool_image, stored_messages_to_messages,
 };
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Session {
-    pub id: String,
-    pub parent_id: Option<String>,
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub custom_title: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    #[serde(deserialize_with = "parallel_messages::deserialize")]
-    pub messages: Vec<StoredMessage>,
-    /// Full assembled system prompt replacement, including an intentionally empty prompt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub system_prompt: Option<String>,
-    /// Selected agent instructions, snapshotted at selection rather than read on resume.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent_profile: Option<crate::agent_profile::AgentProfile>,
-    /// Tool narrowing from the profile a swarm worker was spawned with. Kept on
-    /// resume and fork so a revived worker cannot regain tools it was denied.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_allowlist: Option<Vec<String>>,
-    /// Durable logical input turn identity for per-route usage deduplication.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model_usage_turn_id: Option<String>,
-    /// Persisted compacted-view state so reload/resume can continue using the
-    /// active summary + recent tail instead of re-sending the full transcript.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    /// Shared with persistence metadata and session clones. Mutation must use
-    /// Arc::make_mut so exported/redacted or forked views remain isolated.
-    pub compaction: Option<std::sync::Arc<StoredCompactionState>>,
-    /// Provider-specific session ID (e.g., Claude Code CLI session for resume)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_session_id: Option<String>,
-    /// Stable provider/profile key for session-source filtering (e.g. "openai",
-    /// "opencode", "opencode-go").
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_key: Option<String>,
-    /// Model identifier for this session (e.g., "gpt-5.2-codex")
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    /// API method/runtime route used to select this model (e.g. "openrouter",
-    /// "openai-compatible:nvidia-nim", "openai-api").
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub route_api_method: Option<String>,
-    /// Provider reasoning/thinking effort for this session (e.g., OpenAI low|medium|high|xhigh).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reasoning_effort: Option<String>,
-    /// Per-provider account pins for this session ("claude" | "openai" -> pin).
-    /// Empty means the session follows the default account.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub account_pins: BTreeMap<String, AccountPin>,
-    /// Per-session same-provider account failover toggle. `None` = config default.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub account_failover: Option<bool>,
-    /// Preferred pin to return to after an automatic failover move.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub account_failover_home: BTreeMap<String, AccountPin>,
-    /// Per-session context ceiling. Missing values follow the global cap.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context_cap: Option<usize>,
-    /// Restrict this session and its descendants to planning tools.
-    #[serde(default)]
-    pub planning_mode: bool,
-    /// Optional fixed model to use for subagents launched from this session.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subagent_model: Option<String>,
-    /// Session worker routing. Missing keys follow saved global defaults.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub agent_model_overrides: AgentModelOverrides,
-    /// Last requested `/improve` mode for this session.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub improve_mode: Option<SessionImproveMode>,
-    /// Whether automatic end-of-turn review is enabled for this session.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub autoreview_enabled: Option<bool>,
-    /// Whether automatic end-of-turn judging is enabled for this session.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub autojudge_enabled: Option<bool>,
-    /// Whether this session is a canary session (testing new builds)
-    #[serde(default)]
-    pub is_canary: bool,
-    /// Build hash this session is testing (if canary)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub testing_build: Option<String>,
-    /// Execution runtime this session was created under, e.g. "serverless".
-    /// Lets the resume list mark sessions that ran outside the local machine.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub runtime: Option<String>,
-    /// Working directory (for self-dev detection)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub working_dir: Option<String>,
-    /// First session directory, retained when the session moves.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub original_working_dir: Option<String>,
-    /// Memorable short name (e.g., "fox", "oak")
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub short_name: Option<String>,
-    /// Session exit status - why it ended (if not active)
-    #[serde(default)]
-    pub status: SessionStatus,
-    /// PID of the process that last owned this session (for crash detection)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_pid: Option<u32>,
-    /// Last time the session was marked active
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_active_at: Option<DateTime<Utc>>,
-    /// Whether this is a debug/test session (created via debug socket)
-    #[serde(default)]
-    pub is_debug: bool,
-    /// Whether this session has been saved/bookmarked by the user
-    #[serde(default)]
-    pub saved: bool,
-    /// Optional user-provided label for saved sessions
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub save_label: Option<String>,
-    /// Environment snapshots for post-mortem debugging
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub env_snapshots: Vec<EnvSnapshot>,
-    /// Memory injection events (for replay visualization)
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub memory_injections: Vec<StoredMemoryInjection>,
-    /// Non-conversation UI/state events persisted for higher-fidelity replay.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub replay_events: Vec<StoredReplayEvent>,
-    /// Migration epoch of the machine move that delivered this copy
-    /// (`jcode cloud move` / `return`). Zero for sessions that never moved.
-    #[serde(default, skip_serializing_if = "is_zero_u64")]
-    pub migration_epoch: u64,
-    #[serde(skip)]
-    persist_state: SessionPersistState,
-    #[serde(skip)]
-    provider_messages_cache: Vec<Message>,
-    #[serde(skip)]
-    provider_message_prefix_hashes_cache: Vec<u64>,
-    #[serde(skip)]
-    provider_messages_cache_len: usize,
-    // Handoffs can request inference immediately, before any append invalidates
-    // the empty, non-serialized message and prefix-hash caches.
-    #[serde(skip, default = "uncached_provider_messages")]
-    provider_messages_cache_mode: PersistVectorMode,
-    #[serde(skip)]
-    memory_profile_cache: SessionMemoryProfileCache,
-    #[serde(skip)]
-    memory_profile_dirty: bool,
-}
-
-fn uncached_provider_messages() -> PersistVectorMode {
-    PersistVectorMode::Full
-}
-
-#[derive(Debug, Deserialize)]
-struct SessionStartupStub {
-    id: String,
-    #[serde(default)]
-    parent_id: Option<String>,
-    #[serde(default)]
-    title: Option<String>,
-    #[serde(default)]
-    custom_title: Option<String>,
-    #[serde(default)]
-    system_prompt: Option<String>,
-    #[serde(default)]
-    agent_profile: Option<crate::agent_profile::AgentProfile>,
-    #[serde(default)]
-    tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
-    tool_allowlist: Option<Vec<String>>,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    #[serde(default)]
-    compaction: Option<std::sync::Arc<StoredCompactionState>>,
-    #[serde(default)]
-    provider_session_id: Option<String>,
-    #[serde(default)]
-    provider_key: Option<String>,
-    #[serde(default)]
-    model: Option<String>,
-    #[serde(default)]
-    route_api_method: Option<String>,
-    #[serde(default)]
-    reasoning_effort: Option<String>,
-    #[serde(default)]
-    account_pins: BTreeMap<String, AccountPin>,
-    #[serde(default)]
-    account_failover: Option<bool>,
-    #[serde(default)]
-    account_failover_home: BTreeMap<String, AccountPin>,
-    context_cap: Option<usize>,
-    #[serde(default)]
-    planning_mode: bool,
-    #[serde(default)]
-    subagent_model: Option<String>,
-    #[serde(default)]
-    agent_model_overrides: AgentModelOverrides,
-    #[serde(default)]
-    improve_mode: Option<SessionImproveMode>,
-    #[serde(default)]
-    autoreview_enabled: Option<bool>,
-    #[serde(default)]
-    autojudge_enabled: Option<bool>,
-    #[serde(default)]
-    is_canary: bool,
-    #[serde(default)]
-    testing_build: Option<String>,
-    #[serde(default)]
-    runtime: Option<String>,
-    #[serde(default)]
-    working_dir: Option<String>,
-    #[serde(default)]
-    original_working_dir: Option<String>,
-    #[serde(default)]
-    short_name: Option<String>,
-    #[serde(default)]
-    status: SessionStatus,
-    #[serde(default)]
-    last_pid: Option<u32>,
-    #[serde(default)]
-    last_active_at: Option<DateTime<Utc>>,
-    #[serde(default)]
-    is_debug: bool,
-    #[serde(default)]
-    saved: bool,
-    #[serde(default)]
-    save_label: Option<String>,
-    #[serde(default)]
-    migration_epoch: u64,
-}
 
 const MAX_SESSION_JOURNAL_BYTES: u64 = 512 * 1024;
 
 /// Max number of environment snapshots to retain per session
 const MAX_ENV_SNAPSHOTS: usize = 8;
-
-fn current_working_dir_string() -> Option<String> {
-    std::env::current_dir()
-        .ok()
-        .map(|p| p.to_string_lossy().to_string())
-}
-
-fn env_flag_enabled(name: &str) -> bool {
-    jcode_env::var(name)
-        .map(|v| {
-            let trimmed = v.trim();
-            !trimmed.is_empty() && trimmed != "0" && !trimmed.eq_ignore_ascii_case("false")
-        })
-        .unwrap_or(false)
-}
-
-fn default_is_test_session() -> bool {
-    env_flag_enabled("JCODE_TEST_SESSION")
-}
-
-fn is_zero_u64(value: &u64) -> bool {
-    *value == 0
-}
-
-/// Runtime label for new sessions, from the environment `--serverless` sets.
-fn current_runtime_label() -> Option<String> {
-    let value = match jcode_env::var("JCODE_SERVERLESS_RUNTIME") {
-        Ok(value) => value,
-        Err(std::env::VarError::NotPresent) => return None,
-        Err(std::env::VarError::NotUnicode(_)) => {
-            crate::logging::debug("Ignoring non-Unicode JCODE_SERVERLESS_RUNTIME label");
-            return None;
-        }
-    };
-    let value = value.trim();
-    (!value.is_empty()).then(|| {
-        if value.to_ascii_lowercase().contains("serverless") {
-            value.to_string()
-        } else {
-            format!("serverless · {value}")
-        }
-    })
-}
-
-impl Session {
-    fn session_from_startup_stub(stub: SessionStartupStub) -> Self {
-        let mut session = Self::create_with_id(stub.id, stub.parent_id, stub.title);
-        session.custom_title = stub.custom_title;
-        session.system_prompt = stub.system_prompt;
-        session.agent_profile = stub.agent_profile;
-        session.tool_restriction = stub.tool_restriction;
-        session.tool_allowlist = stub.tool_allowlist;
-        session.created_at = stub.created_at;
-        session.updated_at = stub.updated_at;
-        session.compaction = stub.compaction;
-        session.provider_session_id = stub.provider_session_id;
-        session.provider_key = stub.provider_key;
-        session.model = stub.model;
-        session.route_api_method = stub.route_api_method;
-        session.reasoning_effort = stub.reasoning_effort;
-        session.account_pins = stub.account_pins;
-        session.account_failover = stub.account_failover;
-        session.account_failover_home = stub.account_failover_home;
-        session.context_cap = stub.context_cap;
-        session.planning_mode = stub.planning_mode;
-        session.subagent_model = stub.subagent_model;
-        session.agent_model_overrides = stub.agent_model_overrides;
-        session.improve_mode = stub.improve_mode;
-        session.autoreview_enabled = stub.autoreview_enabled;
-        session.autojudge_enabled = stub.autojudge_enabled;
-        session.is_canary = stub.is_canary;
-        session.testing_build = stub.testing_build;
-        session.runtime = stub.runtime;
-        session.working_dir = stub.working_dir;
-        session.original_working_dir = stub.original_working_dir;
-        session.short_name = stub.short_name;
-        session.status = stub.status;
-        session.last_pid = stub.last_pid;
-        session.last_active_at = stub.last_active_at;
-        session.is_debug = stub.is_debug;
-        session.saved = stub.saved;
-        session.save_label = stub.save_label;
-        session.migration_epoch = stub.migration_epoch;
-        session.messages.clear();
-        session.env_snapshots.clear();
-        session.memory_injections.clear();
-        session.replay_events.clear();
-        session.rebuild_memory_profile_cache();
-        session.reset_persist_state(true);
-        session.persist_state.transcript_stripped = true;
-        session
-    }
-
-    fn session_from_remote_startup_snapshot(snapshot: RemoteStartupSessionSnapshot) -> Self {
-        let mut session = Self::create_with_id(snapshot.id, snapshot.parent_id, snapshot.title);
-        session.custom_title = snapshot.custom_title;
-        session.system_prompt = snapshot.system_prompt;
-        session.agent_profile = snapshot.agent_profile;
-        session.tool_restriction = snapshot.tool_restriction;
-        session.tool_allowlist = snapshot.tool_allowlist;
-        session.created_at = snapshot.created_at;
-        session.updated_at = snapshot.updated_at;
-        session.messages = snapshot.messages;
-        session.compaction = snapshot.compaction;
-        session.provider_session_id = snapshot.provider_session_id;
-        session.provider_key = snapshot.provider_key;
-        session.model = snapshot.model;
-        session.route_api_method = snapshot.route_api_method;
-        session.reasoning_effort = snapshot.reasoning_effort;
-        session.account_pins = snapshot.account_pins;
-        session.account_failover = snapshot.account_failover;
-        session.account_failover_home = snapshot.account_failover_home;
-        session.context_cap = snapshot.context_cap;
-        session.planning_mode = snapshot.planning_mode;
-        session.subagent_model = snapshot.subagent_model;
-        session.agent_model_overrides = snapshot.agent_model_overrides;
-        session.improve_mode = snapshot.improve_mode;
-        session.autoreview_enabled = snapshot.autoreview_enabled;
-        session.autojudge_enabled = snapshot.autojudge_enabled;
-        session.is_canary = snapshot.is_canary;
-        session.testing_build = snapshot.testing_build;
-        session.runtime = snapshot.runtime;
-        session.working_dir = snapshot.working_dir;
-        session.original_working_dir = snapshot.original_working_dir;
-        session.short_name = snapshot.short_name;
-        session.status = snapshot.status;
-        session.last_pid = snapshot.last_pid;
-        session.last_active_at = snapshot.last_active_at;
-        session.is_debug = snapshot.is_debug;
-        session.saved = snapshot.saved;
-        session.save_label = snapshot.save_label;
-        session.replay_events.clear();
-        session.env_snapshots.clear();
-        session.memory_injections.clear();
-        session.mark_memory_profile_dirty();
-        session.reset_persist_state(true);
-        session.reset_provider_messages_cache();
-        session
-    }
-
-    pub fn debug_memory_profile(&self) -> serde_json::Value {
-        let message_stats =
-            summarize_message_content(self.messages.iter().map(|message| &*message.content));
-
-        let session_message_json_bytes: usize =
-            self.messages.iter().map(stored_message_json_bytes).sum();
-        let provider_cache_stats = summarize_message_content(
-            self.provider_messages_cache
-                .iter()
-                .map(|message| &*message.content),
-        );
-        let provider_messages_cache_json_bytes: usize = self
-            .provider_messages_cache
-            .iter()
-            .map(Message::serialized_json_bytes)
-            .sum();
-        let provider_cache_shared_content_count = self
-            .provider_messages_cache
-            .iter()
-            .zip(&self.messages)
-            .filter(|(cached, source)| cached.content.shares_storage_with(&source.content))
-            .count();
-        let env_snapshots_json_bytes: usize =
-            self.env_snapshots.iter().map(estimate_json_bytes).sum();
-        let memory_injections_json_bytes: usize =
-            self.memory_injections.iter().map(estimate_json_bytes).sum();
-        let replay_events_json_bytes: usize =
-            self.replay_events.iter().map(estimate_json_bytes).sum();
-        let compaction_json_bytes = self
-            .memory_profile_cache
-            .compaction_json_bytes
-            .bytes(self.compaction.as_ref());
-        let compaction_summary_bytes = self
-            .compaction
-            .as_ref()
-            .map(|c| c.summary_text.len())
-            .unwrap_or(0);
-        let compaction_encrypted_bytes = self
-            .compaction
-            .as_ref()
-            .and_then(|c| c.openai_encrypted_content.as_ref())
-            .map(|text| text.len())
-            .unwrap_or(0);
-        let metadata_payload_capacity = self
-            .persist_state
-            .last_meta
-            .as_ref()
-            .and_then(|meta| meta.compaction.as_ref())
-            .filter(|stored| {
-                !self
-                    .compaction
-                    .as_ref()
-                    .is_some_and(|canonical| std::sync::Arc::ptr_eq(canonical, stored))
-            })
-            .map(|stored| {
-                let encrypted_bytes = stored
-                    .openai_encrypted_content
-                    .as_ref()
-                    .filter(|body| {
-                        !self
-                            .compaction
-                            .as_ref()
-                            .and_then(|canonical| canonical.openai_encrypted_content.as_ref())
-                            .is_some_and(|canonical| std::sync::Arc::ptr_eq(canonical, body))
-                    })
-                    .map_or(0, |body| body.len());
-                stored.summary_text.capacity() + encrypted_bytes
-            })
-            .unwrap_or(0);
-
-        // Diagnostic-only traversal of both retained roots. One accounting pass
-        // avoids charging shared canonical/provider payload allocations twice.
-        let mut capacity = jcode_message_types::content_capacity::ContentCapacityAccounting::new();
-        capacity.record_vec_allocation(&self.messages);
-        capacity.record_vec_allocation(&self.provider_messages_cache);
-        for message in &self.messages {
-            capacity.record_shared(&message.content);
-        }
-        for message in &self.provider_messages_cache {
-            capacity.record_shared(&message.content);
-        }
-        let capacity = capacity.finish();
-
-        serde_json::json!({
-            "session_id": self.id,
-            "retained_transcript_capacity": {
-                "scope": "canonical messages and provider message cache, shared backing counted once",
-                "known_heap_bytes": capacity.known_heap_bytes(),
-                "string_len_bytes": capacity.string_len_bytes,
-                "string_capacity_bytes": capacity.string_capacity_bytes,
-                "vec_capacity_bytes": capacity.vec_capacity_bytes,
-                "shared_backings": capacity.shared_backings,
-                "shared_references": capacity.shared_references,
-                "json_object_entries": capacity.json_object_entries,
-                "is_lower_bound": true,
-                "excluded_overhead": "JSON map nodes/buckets, Arc headers, allocator metadata/rounding/fragmentation, and non-content message fields",
-            },
-            "messages": {
-                "count": self.messages.len(),
-                "json_bytes": session_message_json_bytes,
-                "memory": message_stats.to_json(),
-            },
-            "compaction": {
-                "present": self.compaction.is_some(),
-                "covers_up_to_turn": self
-                    .compaction
-                    .as_ref()
-                    .map(|c| c.covers_up_to_turn)
-                    .unwrap_or(0),
-                "original_turn_count": self
-                    .compaction
-                    .as_ref()
-                    .map(|c| c.original_turn_count)
-                    .unwrap_or(0),
-                "compacted_count": self
-                    .compaction
-                    .as_ref()
-                    .map(|c| c.compacted_count)
-                    .unwrap_or(0),
-                "json_bytes": compaction_json_bytes,
-                "summary_text_bytes": compaction_summary_bytes,
-                "retained_payload_capacity_bytes": self.compaction.as_ref().map(|c| {
-                    c.summary_text.capacity() + c.openai_encrypted_content.as_ref().map_or(0, |body| body.len())
-                }).unwrap_or(0),
-                "persisted_metadata_payload_capacity_bytes": metadata_payload_capacity,
-                "encrypted_content_bytes": compaction_encrypted_bytes,
-            },
-            "env_snapshots": {
-                "count": self.env_snapshots.len(),
-                "json_bytes": env_snapshots_json_bytes,
-            },
-            "memory_injections": {
-                "count": self.memory_injections.len(),
-                "json_bytes": memory_injections_json_bytes,
-            },
-            "replay_events": {
-                "count": self.replay_events.len(),
-                "json_bytes": replay_events_json_bytes,
-            },
-            "provider_messages_cache": {
-                "count": self.provider_messages_cache.len(),
-                "source_len": self.provider_messages_cache_len,
-                "mode": persist_vector_mode_label(self.provider_messages_cache_mode),
-                "json_bytes": provider_messages_cache_json_bytes,
-                "content_shared_with_source_count": provider_cache_shared_content_count,
-                "memory": provider_cache_stats.to_json(),
-            },
-            "totals": {
-                "payload_text_bytes": message_stats.payload_text_bytes(),
-                "json_bytes": session_message_json_bytes
-                    + provider_messages_cache_json_bytes
-                    + env_snapshots_json_bytes
-                    + memory_injections_json_bytes
-                    + replay_events_json_bytes
-                    + compaction_json_bytes,
-                "canonical_transcript_json_bytes": session_message_json_bytes,
-                "provider_cache_json_bytes": provider_messages_cache_json_bytes,
-                "canonical_tool_result_bytes": message_stats.tool_result_bytes,
-                "provider_cache_tool_result_bytes": provider_cache_stats.tool_result_bytes,
-                "canonical_large_blob_bytes": message_stats.large_block_bytes,
-                "provider_cache_large_blob_bytes": provider_cache_stats.large_block_bytes,
-            }
-        })
-    }
-
-    fn journal_meta(&self) -> SessionJournalMeta {
-        SessionJournalMeta {
-            parent_id: self.parent_id.clone(),
-            title: self.title.clone(),
-            custom_title: self.custom_title.clone(),
-            system_prompt: self.system_prompt.clone(),
-            agent_profile: self.agent_profile.clone(),
-            tool_restriction: self.tool_restriction.clone(),
-            tool_allowlist: self.tool_allowlist.clone(),
-            updated_at: self.updated_at,
-            compaction: self.compaction.clone(),
-            compaction_unchanged: false,
-            provider_session_id: self.provider_session_id.clone(),
-            model_usage_turn_id: self.model_usage_turn_id.clone(),
-            provider_key: self.provider_key.clone(),
-            route_api_method: self.route_api_method.clone(),
-            route_api_method_present: true,
-            model: self.model.clone(),
-            reasoning_effort: self.reasoning_effort.clone(),
-            account_pins: self.account_pins.clone(),
-            account_failover: self.account_failover,
-            account_failover_home: self.account_failover_home.clone(),
-            context_cap: self.context_cap,
-            planning_mode: self.planning_mode,
-            subagent_model: self.subagent_model.clone(),
-            agent_model_overrides: self.agent_model_overrides.clone(),
-            improve_mode: self.improve_mode,
-            autoreview_enabled: self.autoreview_enabled,
-            autojudge_enabled: self.autojudge_enabled,
-            is_canary: self.is_canary,
-            testing_build: self.testing_build.clone(),
-            runtime: self.runtime.clone(),
-            working_dir: self.working_dir.clone(),
-            original_working_dir: self.original_working_dir.clone(),
-            short_name: self.short_name.clone(),
-            status: self.status.clone(),
-            last_pid: self.last_pid,
-            last_active_at: self.last_active_at,
-            is_debug: self.is_debug,
-            saved: self.saved,
-            save_label: self.save_label.clone(),
-        }
-    }
-
-    fn reset_persist_state(&mut self, snapshot_exists: bool) {
-        self.persist_state = SessionPersistState {
-            snapshot_exists,
-            messages_len: self.messages.len(),
-            env_snapshots_len: self.env_snapshots.len(),
-            memory_injections_len: self.memory_injections.len(),
-            replay_events_len: self.replay_events.len(),
-            messages_mode: PersistVectorMode::Clean,
-            env_snapshots_mode: PersistVectorMode::Clean,
-            memory_injections_mode: PersistVectorMode::Clean,
-            replay_events_mode: PersistVectorMode::Clean,
-            last_meta: Some(self.journal_meta()),
-            transcript_stripped: self.persist_state.transcript_stripped,
-        };
-    }
-
-    fn reset_provider_messages_cache(&mut self) {
-        self.provider_messages_cache.clear();
-        self.provider_message_prefix_hashes_cache.clear();
-        self.provider_messages_cache_len = 0;
-        self.provider_messages_cache_mode = PersistVectorMode::Full;
-        self.memory_profile_cache.provider_cache_count = 0;
-        self.memory_profile_cache.provider_cache_json_bytes = 0;
-        self.memory_profile_cache.provider_cache_stats = ContentBlockMemoryStats::default();
-    }
-
-    /// Drop the derived provider-facing transcript once the current request has
-    /// copied the messages it needs. The canonical [`StoredMessage`] history is
-    /// still retained, so this cache can be rebuilt on the next provider call.
-    ///
-    /// Long-running server sessions otherwise keep two fully owned transcript
-    /// copies while waiting on the network. Tool results and reasoning payloads
-    /// can make that duplicate tens of MiB per active session.
-    pub fn release_provider_messages_cache(&mut self) {
-        self.provider_messages_cache = Vec::new();
-        self.provider_message_prefix_hashes_cache = Vec::new();
-        self.provider_messages_cache_len = 0;
-        self.provider_messages_cache_mode = PersistVectorMode::Full;
-        self.memory_profile_cache.provider_cache_count = 0;
-        self.memory_profile_cache.provider_cache_json_bytes = 0;
-        self.memory_profile_cache.provider_cache_stats = ContentBlockMemoryStats::default();
-    }
-
-    fn push_provider_message_cache_entry(&mut self, message: Message) {
-        let message_hash = crate::message::stable_message_hash(&message);
-        let prefix_hash = self
-            .provider_message_prefix_hashes_cache
-            .last()
-            .copied()
-            .map(|prev| crate::message::extend_stable_hash(prev, message_hash))
-            .unwrap_or(message_hash);
-        self.memory_profile_cache.provider_cache_count += 1;
-        self.memory_profile_cache.provider_cache_json_bytes += message.serialized_json_bytes();
-        self.memory_profile_cache
-            .provider_cache_stats
-            .merge_from(&summarize_blocks(&message.content));
-        self.provider_messages_cache.push(message);
-        self.provider_message_prefix_hashes_cache.push(prefix_hash);
-    }
-
-    fn mark_memory_profile_dirty(&mut self) {
-        self.memory_profile_dirty = true;
-    }
-
-    fn rebuild_memory_profile_cache(&mut self) {
-        let message_stats =
-            summarize_message_content(self.messages.iter().map(|message| &*message.content));
-        let provider_cache_stats = summarize_message_content(
-            self.provider_messages_cache
-                .iter()
-                .map(|message| &*message.content),
-        );
-
-        self.memory_profile_cache = SessionMemoryProfileCache {
-            compaction_json_bytes: self.memory_profile_cache.compaction_json_bytes.clone(),
-            messages_count: self.messages.len(),
-            messages_json_bytes: self.messages.iter().map(stored_message_json_bytes).sum(),
-            message_stats,
-            env_snapshots_count: self.env_snapshots.len(),
-            env_snapshots_json_bytes: self.env_snapshots.iter().map(estimate_json_bytes).sum(),
-            memory_injections_count: self.memory_injections.len(),
-            memory_injections_json_bytes: self
-                .memory_injections
-                .iter()
-                .map(estimate_json_bytes)
-                .sum(),
-            replay_events_count: self.replay_events.len(),
-            replay_events_json_bytes: self.replay_events.iter().map(estimate_json_bytes).sum(),
-            provider_cache_count: self.provider_messages_cache.len(),
-            provider_cache_json_bytes: self
-                .provider_messages_cache
-                .iter()
-                .map(Message::serialized_json_bytes)
-                .sum(),
-            provider_cache_stats,
-        };
-        self.memory_profile_dirty = false;
-    }
-
-    fn ensure_memory_profile_cache(&mut self) {
-        if self.memory_profile_dirty {
-            self.rebuild_memory_profile_cache();
-        }
-    }
-
-    pub fn memory_profile_snapshot(&mut self) -> SessionMemoryProfileSnapshot {
-        self.ensure_memory_profile_cache();
-        let compaction_json_bytes = self
-            .memory_profile_cache
-            .compaction_json_bytes
-            .bytes(self.compaction.as_ref());
-
-        SessionMemoryProfileSnapshot {
-            message_count: self.memory_profile_cache.messages_count,
-            provider_cache_message_count: self.memory_profile_cache.provider_cache_count,
-            env_snapshot_count: self.memory_profile_cache.env_snapshots_count,
-            memory_injection_count: self.memory_profile_cache.memory_injections_count,
-            replay_event_count: self.memory_profile_cache.replay_events_count,
-            payload_text_bytes: self.memory_profile_cache.message_stats.payload_text_bytes(),
-            total_json_bytes: self.memory_profile_cache.messages_json_bytes
-                + self.memory_profile_cache.provider_cache_json_bytes
-                + self.memory_profile_cache.env_snapshots_json_bytes
-                + self.memory_profile_cache.memory_injections_json_bytes
-                + self.memory_profile_cache.replay_events_json_bytes
-                + compaction_json_bytes,
-            provider_cache_json_bytes: self.memory_profile_cache.provider_cache_json_bytes,
-            canonical_tool_result_bytes: self.memory_profile_cache.message_stats.tool_result_bytes,
-            provider_cache_tool_result_bytes: self
-                .memory_profile_cache
-                .provider_cache_stats
-                .tool_result_bytes,
-            canonical_large_blob_bytes: self.memory_profile_cache.message_stats.large_block_bytes,
-            provider_cache_large_blob_bytes: self
-                .memory_profile_cache
-                .provider_cache_stats
-                .large_block_bytes,
-        }
-    }
-
-    fn mark_messages_append_dirty(&mut self) {
-        if self.persist_state.messages_mode != PersistVectorMode::Full {
-            self.persist_state.messages_mode = PersistVectorMode::Append;
-        }
-        if self.provider_messages_cache_mode != PersistVectorMode::Full {
-            self.provider_messages_cache_mode = PersistVectorMode::Append;
-        }
-    }
-
-    fn mark_messages_full_dirty(&mut self) {
-        self.persist_state.messages_mode = PersistVectorMode::Full;
-        self.provider_messages_cache_mode = PersistVectorMode::Full;
-    }
-
-    fn mark_env_snapshots_append_dirty(&mut self) {
-        if self.persist_state.env_snapshots_mode != PersistVectorMode::Full {
-            self.persist_state.env_snapshots_mode = PersistVectorMode::Append;
-        }
-    }
-
-    fn mark_memory_injections_append_dirty(&mut self) {
-        if self.persist_state.memory_injections_mode != PersistVectorMode::Full {
-            self.persist_state.memory_injections_mode = PersistVectorMode::Append;
-        }
-    }
-
-    fn mark_replay_events_append_dirty(&mut self) {
-        if self.persist_state.replay_events_mode != PersistVectorMode::Full {
-            self.persist_state.replay_events_mode = PersistVectorMode::Append;
-        }
-    }
-
-    fn apply_journal_meta(&mut self, meta: SessionJournalMeta) {
-        self.parent_id = meta.parent_id;
-        self.title = meta.title;
-        self.custom_title = meta.custom_title;
-        self.system_prompt = meta.system_prompt;
-        self.agent_profile = meta.agent_profile;
-        self.tool_restriction = meta.tool_restriction;
-        self.tool_allowlist = meta.tool_allowlist;
-        self.updated_at = meta.updated_at;
-        if !meta.compaction_unchanged {
-            self.compaction = meta.compaction;
-        }
-        self.provider_session_id = meta.provider_session_id;
-        self.model_usage_turn_id = meta.model_usage_turn_id;
-        self.provider_key = meta.provider_key;
-        if meta.route_api_method_present {
-            self.route_api_method = meta.route_api_method;
-        }
-        self.model = meta.model;
-        self.reasoning_effort = meta.reasoning_effort;
-        self.account_pins = meta.account_pins;
-        self.account_failover = meta.account_failover;
-        self.account_failover_home = meta.account_failover_home;
-        self.context_cap = meta.context_cap;
-        self.planning_mode = meta.planning_mode;
-        self.subagent_model = meta.subagent_model;
-        self.agent_model_overrides = meta.agent_model_overrides;
-        self.improve_mode = meta.improve_mode;
-        self.autoreview_enabled = meta.autoreview_enabled;
-        self.autojudge_enabled = meta.autojudge_enabled;
-        self.is_canary = meta.is_canary;
-        self.testing_build = meta.testing_build;
-        self.runtime = meta.runtime;
-        self.working_dir = meta.working_dir;
-        self.original_working_dir = meta.original_working_dir;
-        self.short_name = meta.short_name;
-        self.status = meta.status;
-        self.last_pid = meta.last_pid;
-        self.last_active_at = meta.last_active_at;
-        self.is_debug = meta.is_debug;
-        self.saved = meta.saved;
-        self.save_label = meta.save_label;
-        self.mark_memory_profile_dirty();
-    }
-
-    pub fn create_with_id(
-        session_id: String,
-        parent_id: Option<String>,
-        title: Option<String>,
-    ) -> Self {
-        let now = Utc::now();
-        let is_debug = default_is_test_session();
-        // Try to extract short name from ID if it's a memorable ID
-        let short_name = extract_session_name(&session_id).map(|s| s.to_string());
-        let mut session = Self {
-            id: session_id,
-            parent_id,
-            title,
-            custom_title: None,
-            created_at: now,
-            updated_at: now,
-            messages: Vec::new(),
-            system_prompt: None,
-            agent_profile: None,
-            tool_restriction: None,
-            tool_allowlist: None,
-            model_usage_turn_id: None,
-            compaction: None,
-            provider_session_id: None,
-            provider_key: None,
-            model: None,
-            route_api_method: None,
-            reasoning_effort: None,
-            account_pins: BTreeMap::new(),
-            account_failover: None,
-            account_failover_home: BTreeMap::new(),
-            context_cap: None,
-            planning_mode: false,
-            subagent_model: None,
-            agent_model_overrides: AgentModelOverrides::new(),
-            improve_mode: None,
-            autoreview_enabled: None,
-            autojudge_enabled: None,
-            is_canary: false,
-            testing_build: None,
-            runtime: current_runtime_label(),
-            working_dir: current_working_dir_string(),
-            original_working_dir: None,
-            short_name,
-            status: SessionStatus::Active,
-            last_pid: Some(std::process::id()),
-            last_active_at: Some(now),
-            is_debug,
-            saved: false,
-            save_label: None,
-            env_snapshots: Vec::new(),
-            memory_injections: Vec::new(),
-            replay_events: Vec::new(),
-            migration_epoch: 0,
-            persist_state: SessionPersistState::default(),
-            provider_messages_cache: Vec::new(),
-            provider_message_prefix_hashes_cache: Vec::new(),
-            provider_messages_cache_len: 0,
-            provider_messages_cache_mode: PersistVectorMode::Full,
-            memory_profile_cache: SessionMemoryProfileCache::default(),
-            memory_profile_dirty: false,
-        };
-        session.reset_persist_state(false);
-        session
-    }
-
-    pub fn create(parent_id: Option<String>, title: Option<String>) -> Self {
-        let now = Utc::now();
-        // Keep memorable identities distinct across all currently active
-        // sessions. This naturally covers swarm members and survives a server
-        // reload because active PID markers retain their encoded short names.
-        let used_names = active_session_ids()
-            .into_iter()
-            .filter_map(|session_id| extract_session_name(&session_id).map(str::to_string))
-            .collect::<HashSet<_>>();
-        let (id, short_name) = new_memorable_session_id_avoiding(&used_names);
-        let is_debug = default_is_test_session();
-        let mut session = Self {
-            id,
-            parent_id,
-            title,
-            custom_title: None,
-            created_at: now,
-            updated_at: now,
-            messages: Vec::new(),
-            system_prompt: None,
-            agent_profile: None,
-            tool_restriction: None,
-            tool_allowlist: None,
-            model_usage_turn_id: None,
-            compaction: None,
-            provider_session_id: None,
-            provider_key: None,
-            model: None,
-            route_api_method: None,
-            reasoning_effort: None,
-            account_pins: BTreeMap::new(),
-            account_failover: None,
-            account_failover_home: BTreeMap::new(),
-            context_cap: None,
-            planning_mode: false,
-            subagent_model: None,
-            agent_model_overrides: AgentModelOverrides::new(),
-            improve_mode: None,
-            autoreview_enabled: None,
-            autojudge_enabled: None,
-            is_canary: false,
-            testing_build: None,
-            runtime: current_runtime_label(),
-            working_dir: current_working_dir_string(),
-            original_working_dir: None,
-            short_name: Some(short_name),
-            status: SessionStatus::Active,
-            last_pid: Some(std::process::id()),
-            last_active_at: Some(now),
-            is_debug,
-            saved: false,
-            save_label: None,
-            env_snapshots: Vec::new(),
-            memory_injections: Vec::new(),
-            replay_events: Vec::new(),
-            migration_epoch: 0,
-            persist_state: SessionPersistState::default(),
-            provider_messages_cache: Vec::new(),
-            provider_message_prefix_hashes_cache: Vec::new(),
-            provider_messages_cache_len: 0,
-            provider_messages_cache_mode: PersistVectorMode::Full,
-            memory_profile_cache: SessionMemoryProfileCache::default(),
-            memory_profile_dirty: false,
-        };
-        session.reset_persist_state(false);
-        session
-    }
-
-    /// Mark this session as a debug/test session
-    pub fn set_debug(&mut self, is_debug: bool) {
-        self.is_debug = is_debug;
-        // Debug status can change after activation (e.g. debug-socket created
-        // sessions); keep presence UIs in sync when we are the active owner.
-        if self.status == SessionStatus::Active {
-            self.sync_internal_presence_flag();
-        }
-    }
-
-    /// Save/bookmark this session with an optional label.
-    ///
-    /// A label is the name the user chose for the session, so it also becomes
-    /// the session's display title everywhere sessions are listed.
-    pub fn mark_saved(&mut self, label: Option<String>) {
-        self.saved = true;
-        let label = label.and_then(|label| {
-            let label = label.trim();
-            (!label.is_empty()).then(|| label.to_string())
-        });
-        if let Some(label) = label {
-            self.custom_title = Some(label.clone());
-            self.save_label = Some(label);
-            self.updated_at = Utc::now();
-        }
-    }
-
-    /// Remove the saved/bookmark status
-    pub fn unmark_saved(&mut self) {
-        self.saved = false;
-        self.save_label = None;
-    }
-
-    /// Set or clear the user-provided display title.
-    ///
-    /// This intentionally does not change the immutable session id, memorable
-    /// short name, generated title, provider session id, or saved/bookmark label.
-    pub fn rename_title(&mut self, title: Option<String>) {
-        self.custom_title = title.and_then(|title| {
-            let title = title.trim();
-            (!title.is_empty()).then(|| title.to_string())
-        });
-        self.updated_at = Utc::now();
-    }
-
-    /// Get the title users should see for this session: custom rename first,
-    /// then the generated/imported title, if one exists.
-    pub fn display_title(&self) -> Option<&str> {
-        fn non_empty_trimmed(title: Option<&str>) -> Option<&str> {
-            title.map(str::trim).filter(|title| !title.is_empty())
-        }
-
-        non_empty_trimmed(self.custom_title.as_deref())
-            .or_else(|| {
-                // Bookmarks labelled before labels doubled as titles.
-                self.saved
-                    .then(|| non_empty_trimmed(self.save_label.as_deref()))
-                    .flatten()
-            })
-            .or_else(|| non_empty_trimmed(self.title.as_deref()))
-    }
-
-    /// Get a visible label for title-oriented surfaces, falling back to the
-    /// memorable session name when there is no generated or custom title.
-    pub fn display_title_or_name(&self) -> &str {
-        self.display_title().unwrap_or_else(|| self.display_name())
-    }
-
-    /// Record an environment snapshot for post-mortem debugging
-    pub fn record_env_snapshot(&mut self, snapshot: EnvSnapshot) {
-        self.memory_profile_cache.env_snapshots_count += 1;
-        self.memory_profile_cache.env_snapshots_json_bytes += estimate_json_bytes(&snapshot);
-        self.env_snapshots.push(snapshot);
-        // Trimming here would force a full snapshot rewrite (seconds on large
-        // transcripts) on every resume. Append instead and trim only when a
-        // checkpoint rewrites the snapshot anyway (see `trim_env_snapshots`).
-        self.mark_env_snapshots_append_dirty();
-    }
-
-    /// Drop all but the newest `MAX_ENV_SNAPSHOTS`. Only call right before a
-    /// full snapshot write, because it shrinks an append-tracked vector.
-    pub(crate) fn trim_env_snapshots(&mut self) {
-        if self.env_snapshots.len() > MAX_ENV_SNAPSHOTS {
-            let excess = self.env_snapshots.len() - MAX_ENV_SNAPSHOTS;
-            self.env_snapshots.drain(0..excess);
-            self.mark_memory_profile_dirty();
-        }
-    }
-
-    /// Get the display name for this session (short memorable name if available)
-    pub fn display_name(&self) -> &str {
-        self.short_name
-            .as_deref()
-            .or_else(|| extract_session_name(&self.id))
-            .unwrap_or(&self.id)
-    }
-
-    /// Append a model-visible notice telling the agent this session is a fork
-    /// of `parent_session_id`'s conversation.
-    ///
-    /// Forking happens when the user splits a window mid-conversation (often
-    /// while the parent agent is still streaming) and points the new window at
-    /// a clone of the transcript. Without this notice the forked agent assumes
-    /// it owns the in-flight request, duplicating the parent's work. The
-    /// notice is wrapped in `<system-reminder>` so it stays out of the visible
-    /// transcript while still reaching the model on the next turn.
-    pub fn append_fork_notice(&mut self, parent_session_id: &str, parent_display_name: &str) {
-        let text = format!(
-            "<system-reminder>\nThis session was forked (split) from session {parent} ({parent_id}) by the user. \
-The full conversation above is inherited from that session, but the original agent in {parent} \
-is still active and will continue handling whatever request or work was in progress there. \
-Do NOT continue or duplicate that in-flight work here. Treat the next user message as a fresh \
-request in this new forked session, using the inherited conversation only as context.\n</system-reminder>",
-            parent = parent_display_name,
-            parent_id = parent_session_id,
-        );
-        self.add_message_with_display_role(
-            Role::User,
-            vec![ContentBlock::Text {
-                text,
-                cache_control: None,
-            }],
-            Some(StoredDisplayRole::System),
-        );
-    }
-
-    /// Mark this session as a canary tester
-    pub fn set_canary(&mut self, build_hash: &str) {
-        self.is_canary = true;
-        self.testing_build = Some(build_hash.to_string());
-    }
-
-    /// Clear canary status
-    pub fn clear_canary(&mut self) {
-        self.is_canary = false;
-        self.testing_build = None;
-    }
-
-    /// Set the session status
-    pub fn set_status(&mut self, status: SessionStatus) {
-        self.status = status;
-    }
-
-    /// Mark session as closed normally
-    pub fn mark_closed(&mut self) {
-        self.status = SessionStatus::Closed;
-        unregister_active_pid(&self.id);
-    }
-
-    /// Mark session as crashed
-    pub fn mark_crashed(&mut self, message: Option<String>) {
-        self.status = SessionStatus::Crashed { message };
-        unregister_active_pid(&self.id);
-    }
-
-    /// Mark session as having an error
-    pub fn mark_error(&mut self, message: String) {
-        self.status = SessionStatus::Error { message };
-    }
-
-    /// Why this in-memory copy may not run turns or persist on this machine
-    /// because the session migrated (see `jcode_storage::session_lease`).
-    pub fn migration_lease_block(&self) -> Option<crate::storage::SessionLeaseBlock> {
-        crate::storage::session_lease_block(&self.id, self.migration_epoch)
-    }
-
-    /// Mark session as active (e.g., when resuming)
-    pub fn mark_active(&mut self) {
-        self.mark_active_unregistered();
-        self.register_presence_markers();
-    }
-
-    /// Mark active in memory only, without writing presence markers.
-    ///
-    /// Reload reconnects build a provisional session that is replaced by the
-    /// resumed one almost immediately. Writing and then deleting its
-    /// `active_pids`/`internal_pids` markers costs filesystem work on every
-    /// reconnect of a storm, so callers defer that to
-    /// [`Self::register_presence_markers`] once the session is committed.
-    pub fn mark_active_unregistered(&mut self) {
-        self.status = SessionStatus::Active;
-        self.last_pid = Some(std::process::id());
-        self.last_active_at = Some(Utc::now());
-    }
-
-    /// Write this session's on-disk presence markers for its owning PID.
-    pub fn register_presence_markers(&self) {
-        let pid = self.last_pid.unwrap_or_else(std::process::id);
-        register_active_pid(&self.id, pid);
-        self.sync_internal_presence_flag();
-    }
-
-    /// Mark session as active for a specific PID
-    pub fn mark_active_with_pid(&mut self, pid: u32) {
-        self.status = SessionStatus::Active;
-        self.last_pid = Some(pid);
-        self.last_active_at = Some(Utc::now());
-        register_active_pid(&self.id, pid);
-        self.sync_internal_presence_flag();
-    }
-
-    /// Keep the on-disk internal-session flag in sync with this session's
-    /// role. Debug/test sessions and spawned children (swarm workers,
-    /// subagents) are internal: they stay tracked for lifecycle purposes but
-    /// are hidden from user-facing presence UIs like the menu bar (issue
-    /// #508).
-    fn sync_internal_presence_flag(&self) {
-        let internal = self.is_debug || self.parent_id.is_some();
-        crate::storage::set_session_internal(&self.id, internal);
-    }
-
-    /// Detect if an active session likely crashed (process no longer running)
-    /// Returns true if status was updated.
-    pub fn detect_crash(&mut self) -> bool {
-        if self.status != SessionStatus::Active {
-            return false;
-        }
-
-        if let Some(pid) = self.last_pid {
-            if !crash::is_pid_running(pid) {
-                self.mark_crashed(Some(format!(
-                    "Process {} exited unexpectedly (no shutdown signal captured)",
-                    pid
-                )));
-                return true;
-            }
-        } else {
-            // No PID info (older sessions): fall back to age heuristic
-            let age = Utc::now().signed_duration_since(self.updated_at);
-            if age.num_seconds() > 120 {
-                self.mark_crashed(Some(
-                    "Stale active session (possible abrupt termination)".to_string(),
-                ));
-                return true;
-            }
-        }
-
-        false
-    }
-
-    /// Check if this session is working on the jcode repository
-    pub fn is_self_dev(&self) -> bool {
-        if let Some(ref dir) = self.working_dir {
-            // Check if working dir contains jcode source
-            let path = std::path::Path::new(dir);
-            path.join("Cargo.toml").exists()
-                && path.join("src/main.rs").exists()
-                && std::fs::read_to_string(path.join("Cargo.toml"))
-                    .map(|s| s.contains("name = \"jcode\""))
-                    .unwrap_or(false)
-        } else {
-            false
-        }
-    }
-
-    pub fn redacted_for_export(&self) -> Self {
-        let mut redacted = self.clone();
-        if let Some(title) = redacted.title.as_mut() {
-            *title = crate::message::redact_secrets(title);
-        }
-        if let Some(title) = redacted.custom_title.as_mut() {
-            *title = crate::message::redact_secrets(title);
-        }
-        if let Some(compaction) = redacted.compaction.as_mut() {
-            let compaction = std::sync::Arc::make_mut(compaction);
-            compaction.summary_text = crate::message::redact_secrets(&compaction.summary_text);
-        }
-        for msg in &mut redacted.messages {
-            redaction::redact_shared_content(&mut msg.content);
-        }
-        for event in &mut redacted.replay_events {
-            match &mut event.kind {
-                StoredReplayEventKind::DisplayMessage { title, content, .. } => {
-                    if let Some(title) = title.as_mut() {
-                        *title = crate::message::redact_secrets(title);
-                    }
-                    *content = crate::message::redact_secrets(content);
-                }
-                StoredReplayEventKind::SwarmStatus { members } => {
-                    for member in members {
-                        if let Some(detail) = member.detail.as_mut() {
-                            *detail = crate::message::redact_secrets(detail);
-                        }
-                    }
-                }
-                StoredReplayEventKind::SwarmPlan { items, reason, .. } => {
-                    if let Some(reason) = reason.as_mut() {
-                        *reason = crate::message::redact_secrets(reason);
-                    }
-                    for item in items {
-                        item.content = crate::message::redact_secrets(&item.content);
-                    }
-                }
-            }
-        }
-        redacted
-    }
-
-    pub fn token_usage_totals(&self) -> crate::protocol::TokenUsageTotals {
-        let mut totals = crate::protocol::TokenUsageTotals {
-            cache_prompt_tokens: Some(0),
-            ..Default::default()
-        };
-        for message in &self.messages {
-            let Some(usage) = message.token_usage.as_ref() else {
-                continue;
-            };
-            totals.messages_with_token_usage = totals.messages_with_token_usage.saturating_add(1);
-            totals.input_tokens = totals.input_tokens.saturating_add(usage.input_tokens);
-            totals.output_tokens = totals.output_tokens.saturating_add(usage.output_tokens);
-            if usage.cache_read_input_tokens.is_some()
-                || usage.cache_creation_input_tokens.is_some()
-            {
-                totals.cache_prompt_tokens = totals
-                    .cache_prompt_tokens
-                    .zip(usage.prompt_tokens)
-                    .map(|(total, prompt)| total.saturating_add(prompt));
-                totals.cache_reported_input_tokens = totals
-                    .cache_reported_input_tokens
-                    .saturating_add(usage.input_tokens);
-            }
-            totals.cache_read_input_tokens = totals
-                .cache_read_input_tokens
-                .saturating_add(usage.cache_read_input_tokens.unwrap_or(0));
-            totals.cache_creation_input_tokens = totals
-                .cache_creation_input_tokens
-                .saturating_add(usage.cache_creation_input_tokens.unwrap_or(0));
-        }
-        totals
-    }
-
-    pub fn add_message(
-        &mut self,
-        role: Role,
-        content: impl Into<crate::message::SharedContent>,
-    ) -> String {
-        self.add_message_ext_with_display_role(role, content, None, None, None)
-    }
-
-    pub fn add_message_with_duration(
-        &mut self,
-        role: Role,
-        content: impl Into<crate::message::SharedContent>,
-        tool_duration_ms: Option<u64>,
-    ) -> String {
-        self.add_message_ext_with_display_role(role, content, tool_duration_ms, None, None)
-    }
-
-    pub fn add_message_with_display_role(
-        &mut self,
-        role: Role,
-        content: impl Into<crate::message::SharedContent>,
-        display_role: Option<StoredDisplayRole>,
-    ) -> String {
-        self.add_message_ext_with_display_role(role, content, None, None, display_role)
-    }
-
-    pub fn add_message_ext(
-        &mut self,
-        role: Role,
-        content: impl Into<crate::message::SharedContent>,
-        tool_duration_ms: Option<u64>,
-        token_usage: Option<StoredTokenUsage>,
-    ) -> String {
-        self.add_message_ext_with_display_role(role, content, tool_duration_ms, token_usage, None)
-    }
-
-    pub fn add_message_ext_with_display_role(
-        &mut self,
-        role: Role,
-        content: impl Into<crate::message::SharedContent>,
-        tool_duration_ms: Option<u64>,
-        token_usage: Option<StoredTokenUsage>,
-        display_role: Option<StoredDisplayRole>,
-    ) -> String {
-        let id = new_id("message");
-        self.append_stored_message(StoredMessage {
-            id: id.clone(),
-            role,
-            content: content.into(),
-            display_role,
-            timestamp: Some(Utc::now()),
-            tool_duration_ms,
-            token_usage,
-        });
-        id
-    }
-
-    pub fn append_stored_message(&mut self, message: StoredMessage) {
-        self.memory_profile_cache.messages_count += 1;
-        self.memory_profile_cache.messages_json_bytes += stored_message_json_bytes(&message);
-        self.memory_profile_cache
-            .message_stats
-            .merge_from(&summarize_blocks(&message.content));
-        self.adopt_prompt_title(&message);
-        let adds_tool_image = message_has_tool_image(&message.content);
-        self.messages.push(message);
-        self.mark_messages_append_dirty();
-        if adds_tool_image {
-            self.decay_old_tool_images();
-        }
-    }
-
-    /// Replace inline screenshots from older tool results with short text
-    /// markers once they exceed the tool image budget, so computer-use and
-    /// browser sessions do not grow the transcript without bound (#1680). The
-    /// newest screenshots keep their data and are still sent to the provider.
-    /// Returns the number of images replaced.
-    pub fn decay_old_tool_images(&mut self) -> usize {
-        let mut contents: Vec<_> = self.messages.iter_mut().map(|m| &mut m.content).collect();
-        let stripped = jcode_compaction_core::decay_old_tool_images_in_contents(&mut contents);
-        if stripped > 0 {
-            self.mark_memory_profile_dirty();
-            self.mark_messages_full_dirty();
-        }
-        stripped
-    }
-
-    /// Name an untitled session after its first real user prompt so lists show
-    /// something recognizable instead of a generic placeholder. Renames,
-    /// bookmark labels, and todo goals still take precedence at display time.
-    fn adopt_prompt_title(&mut self, message: &StoredMessage) {
-        if self.title.is_some()
-            || message.role != Role::User
-            || !is_visible_conversation_message(message)
-        {
-            return;
-        }
-        self.title = message.content.iter().find_map(|block| match block {
-            ContentBlock::Text { text, .. } => prompt_title(text),
-            _ => None,
-        });
-    }
-
-    /// Give sessions recorded before prompt titles existed the same fallback.
-    pub(crate) fn backfill_prompt_title(&mut self) {
-        if self.title.is_some() {
-            return;
-        }
-        let first_prompt = self
-            .messages
-            .iter()
-            .find(|message| message.role == Role::User && is_visible_conversation_message(message))
-            .cloned();
-        if let Some(message) = first_prompt {
-            self.adopt_prompt_title(&message);
-        }
-    }
-
-    pub fn insert_message(&mut self, index: usize, message: StoredMessage) {
-        self.messages.insert(index, message);
-        self.mark_memory_profile_dirty();
-        self.mark_messages_full_dirty();
-    }
-
-    pub fn replace_messages(&mut self, messages: Vec<StoredMessage>) {
-        self.messages = messages;
-        self.mark_memory_profile_dirty();
-        self.mark_messages_full_dirty();
-    }
-
-    pub fn truncate_messages(&mut self, len: usize) {
-        if len < self.messages.len() {
-            self.messages.truncate(len);
-            self.mark_memory_profile_dirty();
-            self.mark_messages_full_dirty();
-        }
-    }
-
-    /// Drop oversized inline images from the stored transcript, oldest-first,
-    /// until the total remaining base64 image payload fits within
-    /// `target_total_chars`. Used to recover from provider HTTP 413
-    /// "request too large" errors, which are driven by base64 image payload size
-    /// rather than the token context window.
-    ///
-    /// Mutates and persists the authoritative transcript (replacing each dropped
-    /// image with a short text marker) and invalidates the provider-message
-    /// cache so the next API call reflects the reduced payload. Returns the
-    /// number of images that were stripped.
-    pub fn strip_oversized_images(&mut self, target_total_chars: usize) -> usize {
-        let mut contents: Vec<_> = self.messages.iter_mut().map(|m| &mut m.content).collect();
-        let stripped = jcode_compaction_core::strip_large_images_in_contents(
-            &mut contents,
-            target_total_chars,
-        );
-        if stripped > 0 {
-            self.mark_memory_profile_dirty();
-            self.mark_messages_full_dirty();
-        }
-        stripped
-    }
-
-    pub fn visible_conversation_message_count(&self) -> usize {
-        self.messages
-            .iter()
-            .filter(|message| is_visible_conversation_message(message))
-            .count()
-    }
-
-    pub fn visible_conversation_messages(&self) -> Vec<&StoredMessage> {
-        self.messages
-            .iter()
-            .filter(|message| is_visible_conversation_message(message))
-            .collect()
-    }
-
-    pub fn stored_len_for_visible_conversation_message(
-        &self,
-        visible_index: usize,
-    ) -> Option<usize> {
-        if visible_index == 0 {
-            return None;
-        }
-
-        let mut count = 0usize;
-        for (stored_index, message) in self.messages.iter().enumerate() {
-            if is_visible_conversation_message(message) {
-                count += 1;
-                if count == visible_index {
-                    return Some(stored_index + 1);
-                }
-            }
-        }
-        None
-    }
-
-    /// Record a memory injection event for replay visualization
-    pub fn record_memory_injection(
-        &mut self,
-        summary: String,
-        content: String,
-        count: u32,
-        age_ms: u64,
-        memory_ids: Vec<String>,
-    ) {
-        let injection = StoredMemoryInjection {
-            summary,
-            content,
-            count,
-            memory_ids,
-            age_ms: Some(age_ms),
-            before_message: Some(self.messages.len()),
-            timestamp: Utc::now(),
-        };
-        self.memory_profile_cache.memory_injections_count += 1;
-        self.memory_profile_cache.memory_injections_json_bytes += estimate_json_bytes(&injection);
-        self.memory_injections.push(injection);
-        self.mark_memory_injections_append_dirty();
-    }
-
-    pub fn injected_memory_ids(&self) -> Vec<String> {
-        let mut ids = HashSet::new();
-        for injection in &self.memory_injections {
-            ids.extend(injection.memory_ids.iter().cloned());
-        }
-        ids.into_iter().collect()
-    }
-
-    pub fn record_replay_display_message(
-        &mut self,
-        role: impl Into<String>,
-        title: Option<String>,
-        content: impl Into<String>,
-    ) {
-        let event = StoredReplayEvent {
-            timestamp: Utc::now(),
-            kind: StoredReplayEventKind::DisplayMessage {
-                role: role.into(),
-                title,
-                content: content.into(),
-            },
-        };
-        self.memory_profile_cache.replay_events_count += 1;
-        self.memory_profile_cache.replay_events_json_bytes += estimate_json_bytes(&event);
-        self.replay_events.push(event);
-        self.mark_replay_events_append_dirty();
-    }
-
-    pub fn record_swarm_status_event(&mut self, members: Vec<crate::protocol::SwarmMemberStatus>) {
-        let kind = StoredReplayEventKind::SwarmStatus { members };
-        if self
-            .replay_events
-            .last()
-            .is_some_and(|last| last.kind == kind)
-        {
-            return;
-        }
-        let event = StoredReplayEvent {
-            timestamp: Utc::now(),
-            kind,
-        };
-        self.memory_profile_cache.replay_events_count += 1;
-        self.memory_profile_cache.replay_events_json_bytes += estimate_json_bytes(&event);
-        self.replay_events.push(event);
-        self.mark_replay_events_append_dirty();
-    }
-
-    pub fn record_swarm_plan_event(
-        &mut self,
-        swarm_id: String,
-        version: u64,
-        items: Vec<crate::plan::PlanItem>,
-        participants: Vec<String>,
-        reason: Option<String>,
-    ) {
-        let kind = StoredReplayEventKind::SwarmPlan {
-            swarm_id,
-            version,
-            items,
-            participants,
-            reason,
-        };
-        if self
-            .replay_events
-            .last()
-            .is_some_and(|last| last.kind == kind)
-        {
-            return;
-        }
-        let event = StoredReplayEvent {
-            timestamp: Utc::now(),
-            kind,
-        };
-        self.memory_profile_cache.replay_events_count += 1;
-        self.memory_profile_cache.replay_events_json_bytes += estimate_json_bytes(&event);
-        self.replay_events.push(event);
-        self.mark_replay_events_append_dirty();
-    }
-
-    pub fn provider_messages(&mut self) -> &[Message] {
-        let needs_full_rebuild = self.provider_messages_cache_mode == PersistVectorMode::Full
-            || self.provider_messages_cache_len > self.messages.len();
-
-        if needs_full_rebuild {
-            self.provider_messages_cache.clear();
-            self.provider_message_prefix_hashes_cache.clear();
-            self.provider_messages_cache.reserve(self.messages.len());
-            self.provider_message_prefix_hashes_cache
-                .reserve(self.messages.len());
-            for index in 0..self.messages.len() {
-                let message = self.messages[index].to_message();
-                self.push_provider_message_cache_entry(message);
-            }
-            self.provider_messages_cache_len = self.messages.len();
-            self.provider_messages_cache_mode = PersistVectorMode::Clean;
-            return &self.provider_messages_cache;
-        }
-
-        if self.provider_messages_cache_mode == PersistVectorMode::Append
-            && self.provider_messages_cache_len < self.messages.len()
-        {
-            let appended_len = self.messages.len() - self.provider_messages_cache_len;
-            self.provider_messages_cache.reserve(appended_len);
-            self.provider_message_prefix_hashes_cache
-                .reserve(appended_len);
-            for index in self.provider_messages_cache_len..self.messages.len() {
-                let message = self.messages[index].to_message();
-                self.push_provider_message_cache_entry(message);
-            }
-            self.provider_messages_cache_len = self.messages.len();
-            self.provider_messages_cache_mode = PersistVectorMode::Clean;
-        }
-
-        &self.provider_messages_cache
-    }
-
-    pub fn provider_message_prefix_hashes(&mut self) -> &[u64] {
-        let _ = self.provider_messages();
-        &self.provider_message_prefix_hashes_cache
-    }
-
-    pub fn messages_for_provider_uncached(&self) -> Vec<Message> {
-        stored_messages_to_messages(&self.messages)
-    }
-
-    pub fn messages_for_provider(&mut self) -> Vec<Message> {
-        self.provider_messages().to_vec()
-    }
-
-    /// Drop heavyweight transcript vectors after remote startup has rendered the
-    /// optimistic local history. The authoritative transcript comes from the
-    /// server once the connection is established, so keeping another owned copy
-    /// in the client only inflates memory during idle remote sessions.
-    pub fn strip_transcript_for_remote_client(&mut self) {
-        self.messages.clear();
-        self.compaction = None;
-        self.env_snapshots.clear();
-        self.memory_injections.clear();
-        self.replay_events.clear();
-        self.rebuild_memory_profile_cache();
-        self.reset_provider_messages_cache();
-        self.reset_persist_state(true);
-        self.persist_state.transcript_stripped = true;
-    }
-
-    /// Remove all ToolUse content blocks from a specific message.
-    /// Used when tool calls are discarded (e.g. due to truncated output / max_tokens).
-    pub fn remove_tool_use_blocks(&mut self, message_id: &str) {
-        for msg in &mut self.messages {
-            if msg.id == *message_id {
-                msg.content
-                    .retain(|block| !matches!(block, ContentBlock::ToolUse { .. }));
-                self.mark_memory_profile_dirty();
-                self.mark_messages_full_dirty();
-                break;
-            }
-        }
-    }
-}
 
 #[path = "session_redaction.rs"]
 mod redaction;

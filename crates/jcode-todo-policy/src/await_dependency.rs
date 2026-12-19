@@ -1,3 +1,16 @@
+// Purpose: Resolve persisted background swarm waits and determine whether they still block a session.
+// Invariants: Match the key, generation, owner and deadline. Preserve strict read errors and warn once on tolerant read failures.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/await_dependency.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-todo-policy/src/store/files.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-todo-policy/src/await_dependency.rs
+// ├── crates/jcode-todo-policy/src/lib.rs
+// └── crates/jcode-todo-policy/src/store.rs
 //! Durable swarm waits are todo dependencies, not process-backed background jobs.
 //! Readers never require a live PID: the server resumes these records on reload.
 use serde::Deserialize;

@@ -7,7 +7,15 @@
 //! crates/jcode-base/src/hooks/types.rs
 //! ├── crates/jcode-base/src/hooks.rs
 //! ├── crates/jcode-base/src/hooks/context.rs
-//! └── crates/jcode-base/src/hooks/plugin_hooks.rs
+//! ├── crates/jcode-base/src/hooks/dispatch.rs
+//! ├── crates/jcode-base/src/hooks/feedback.rs
+//! ├── crates/jcode-base/src/hooks/observer_dispatch_tests.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks/observer_tests.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks/observers.rs
+//! ├── crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
+//! ├── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs
+//! └── crates/jcode-base/src/hooks_tests.rs
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,3 +1,24 @@
+// Purpose: Map visible prompt and reply choices to stored boundaries and persist intentional history replacement.
+// Invariants: Reject invalid or migrated targets and restore prior memory only when no durable rewind boundary exists.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/rewind.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/rewind.rs
+// ├── crates/jcode-base/src/file_history/rewind.rs
+// ├── crates/jcode-base/src/file_history_assistant_tests.rs
+// ├── crates/jcode-base/src/file_history_conversation.rs
+// ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// └── crates/jcode-base/src/session_tests/cases/rewind.rs
 use super::*;
 
 impl Session {

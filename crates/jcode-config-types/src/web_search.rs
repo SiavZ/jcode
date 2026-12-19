@@ -1,3 +1,12 @@
+// Purpose: Set search engines, fallback order, custom request mapping and hosted search limits.
+// Invariants: Default to DuckDuckGo with Bing fallback and prefer native search. An explicit native engine also enables hosted search.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/web_search.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/web_search.rs
+// └── crates/jcode-config-types/src/lib.rs
 //! Search-engine configuration and native provider search defaults.
 
 use super::*;

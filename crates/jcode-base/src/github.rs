@@ -1,3 +1,15 @@
+// Purpose: Resolve an optional token for public metadata requests from the environment or the GitHub CLI.
+// Invariants: Prefer nonempty environment values on every call and cache the CLI result, including absence, once per process.
+// Outbound module/file tree:
+// crates/jcode-base/src/github.rs
+// ├── crates/jcode-base/src/auth/commands.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: GitHub CLI [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/github.rs
+// ├── crates/jcode-base/src/browser_update.rs
+// └── crates/jcode-base/src/lib.rs
 //! Helpers for talking to the public GitHub REST API.
 //!
 //! Unauthenticated GitHub API requests share a 60 req/hour per-IP bucket

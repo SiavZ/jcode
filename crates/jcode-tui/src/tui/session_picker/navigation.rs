@@ -1,3 +1,31 @@
+// Purpose: Route keyboard, wheel and momentum steps to the list or preview within the rendered bounds.
+// Invariants: Skip nonselectable rows, clamp scroll offsets and stop automatic search following on deliberate navigation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/search_selection.rs
+// ├── external: crossterm [runtime]
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/queued_submission_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker_selection_intent_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/actions.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/benchmarks.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/onboarding.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/refresh_keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/resume_canvas.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/scrolling.rs
 use super::*;
 
 impl SessionPicker {

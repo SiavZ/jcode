@@ -1,3 +1,8 @@
+// Purpose: Compare borrowed status serialization against the legacy JSON representation.
+// Invariants: Preserve missing, empty and Unicode values and leave the source strings available.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_status_serialization_tests.rs
+// └── external: serde_json [test]
 #[test]
 fn borrowed_remote_status_fields_match_legacy_and_retain_sources() {
     for value in [None, Some(String::new()), Some("fixture 🦀".to_string())] {

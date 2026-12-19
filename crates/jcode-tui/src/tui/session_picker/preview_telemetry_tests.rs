@@ -1,3 +1,19 @@
+// Purpose: Verify attribution of context, provider, account and quota data to the selected snapshot.
+// Invariants: Reject changed routes, compaction mismatches, bad ratios, stale samples and unattributed legacy requests.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_telemetry_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── external: chrono [test]
+// └── external: unicode-width [test]
 use super::*;
 use crate::session_telemetry::SessionTelemetry;
 

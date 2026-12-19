@@ -1,3 +1,19 @@
+// Purpose: Run provider switches and edited conversations against a retained or fresh fake Claude child.
+// Invariants: Deliver each history gap once and restart when the retained prefix diverges.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/history.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Retained-child regressions assert what the executable actually read, rather
 //! than inferring history delivery from an echoed assistant response.
 

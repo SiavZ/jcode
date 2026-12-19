@@ -1,3 +1,9 @@
+// Purpose: Inspect two regression targets for environment and renderer lock order.
+// Invariants: Require the environment guard before the render guard and reject both inverted fixtures.
+// Outbound module/file tree:
+// crates/jcode-tui/tests/test_lock_order.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
+// └── crates/jcode-tui/src/tui/app/tests/smoothness_benchmark.rs
 //! Deterministic regressions for the two env/render AB-BA sites in #1201.
 //! A successful parallel run alone cannot rule out a timing-dependent deadlock.
 

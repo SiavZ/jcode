@@ -1,3 +1,12 @@
+// Purpose: Emit a small overlapping session sequence for manual verification against the telemetry worker.
+// Invariants: Require the explicit emission flag and use a temporary CI installation identity.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/examples/concurrency_probe.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/concurrency.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Explicitly opt-in production smoke probe. Every event is marked CI and uses
 //! a disposable installation ID, so it never enters user concurrency reports.
 //! Run only after deploying the concurrency-aware telemetry worker.

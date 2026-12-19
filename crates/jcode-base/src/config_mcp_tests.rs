@@ -1,4 +1,10 @@
-// Purpose: Verify config mcp tests behavior for Jcode.
+// Purpose: Check TOML decoding and textual conversion of each supported MCP exposure mode.
+// Invariants: Round-trip auto, eager, deferred and on-demand without changing their canonical spelling.
+// Outbound module/file tree:
+// crates/jcode-base/src/config_mcp_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/tools.rs
+// └── external: toml [test]
 use super::{Config, McpToolsMode};
 
 #[test]

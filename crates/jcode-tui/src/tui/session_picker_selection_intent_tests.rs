@@ -1,3 +1,21 @@
+// Purpose: Replay cached-to-fresh updates after keyboard, mouse, marking and typed choices.
+// Invariants: Distinguish untouched highlights from deliberate navigation even at a selection boundary.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_selection_intent_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/search_selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker_search_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// └── external: crossterm [test]
 //! Explicit selection intent survives cached-to-fresh resume updates.
 
 use super::*;

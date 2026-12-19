@@ -1,7 +1,50 @@
+// Purpose: Send authenticated streaming requests and forward events across bounded retry attempts.
+// Invariants: Roll back partial output before replay and stop waiting when the receiving channel closes.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/attempt_tracker.rs
+// ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/azure_retry_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/opencode_go_responses.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/profile_config.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/request_headers.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── crates/jcode-provider-openrouter/src/stream.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/azure_responses.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/azure_retry_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/stream_recovery.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_wire_tests.rs
 use super::*;
 use futures::Stream;
 use jcode_provider_openrouter::stream::OpenRouterStream;
 use std::pin::Pin;
+
+mod retry_policy;
+use retry_policy::*;
 
 // VSLLM can accept a request while its selected upstream channel remains
 // silent. Avoid multiplying a five-minute idle budget by eight attempts.
@@ -49,73 +92,6 @@ mod vsllm_timeout_tests {
             assert_eq!(endpoint_idle_timeout(url, configured), configured);
             assert_eq!(endpoint_attempt_limit(url, 8), 8);
         }
-    }
-}
-
-fn local_endpoint_troubleshooting_hint(api_base: &str, model: &str) -> &'static str {
-    let lower = api_base.to_ascii_lowercase();
-    if lower.contains("localhost:11434") || lower.contains("127.0.0.1:11434") {
-        return "Ollama hint: make sure `ollama serve` is running, the model is installed with `ollama pull <model>`, and run jcode with an installed model, for example `jcode --provider ollama --model llama3.2 run 'hello'`. If replies ignore earlier turns, Ollama is truncating the prompt to its serving context: restart it with a larger window, e.g. `OLLAMA_CONTEXT_LENGTH=65536 ollama serve`.";
-    }
-
-    if lower.contains("localhost:1234") || lower.contains("127.0.0.1:1234") {
-        return "LM Studio hint: start the Local Server in LM Studio, load a chat model, and run jcode with the exact model id shown by LM Studio's /v1/models endpoint.";
-    }
-
-    if lower.contains("localhost") || lower.contains("127.0.0.1") || lower.contains("[::1]") {
-        return "Local endpoint hint: make sure the server is running, the base URL includes /v1, the selected model is loaded, and the server supports streaming POST /chat/completions.";
-    }
-
-    let _ = model;
-    "Hint: check network connectivity, DNS/TLS, that the base URL includes the API version (usually /v1), and that the model exists on the provider."
-}
-
-/// Hint for an error response. Some providers send 429 for an outage of
-/// their own upstream ("The model provider is temporarily unavailable"),
-/// which is not the caller's rate limit: name the outage instead. A local
-/// proxy relaying that outage gets the same hint, since the proxy is up.
-fn response_hint(status: u16, body: &str, api_base: &str, model: &str) -> &'static str {
-    if jcode_provider_core::failover::is_content_policy_error(body) {
-        return "Hint: the provider blocked this request under its content policy. Review the message and conversation context before retrying.";
-    }
-    let lower = body.to_lowercase();
-    if status == 429 && is_provider_overload_message(&lower) && !lower.contains("rate limit") {
-        return PROVIDER_OUTAGE_HINT;
-    }
-    http_status_hint(status, api_base, model)
-}
-
-const PROVIDER_OUTAGE_HINT: &str = "Hint: the provider is overloaded or having a temporary server problem. jcode retries automatically, or switch to another provider with /model.";
-
-/// Hint for a request the server answered with an error status. The network
-/// is working (a response came back), so connectivity advice would mislead:
-/// point at the key, the account balance, or the model instead.
-fn http_status_hint(status: u16, api_base: &str, model: &str) -> &'static str {
-    let endpoint_hint = local_endpoint_troubleshooting_hint(api_base, model);
-    let is_local = !endpoint_hint.starts_with("Hint: check network");
-    match status {
-        401 => {
-            "Hint: the provider rejected the API key. Check that the key is valid and allowed to use this model, or switch to another provider with /model."
-        }
-        403 => {
-            "Hint: the provider denied access. Check the response and your permissions for this model."
-        }
-        402 => {
-            "Hint: this is a billing limit, not a network problem. The key's balance or token allowance is used up: raise the limit or top up in the provider's dashboard, use another key, or switch to another provider with /model. If the key's allowance is resettable, it may recover after its reset time."
-        }
-        // A 429 means the server answered: the request reached the provider
-        // and was rejected for quota, not connectivity. Point at the limit.
-        429 => RATE_LIMIT_HINT,
-        // Local servers (Ollama, LM Studio) answer 404 for a model that is
-        // not installed or loaded, which their own hint already explains.
-        404 if !is_local => {
-            "Hint: the endpoint or model was not found. Check that the base URL includes the API version (usually /v1) and that the model exists on the provider."
-        }
-        // The server answered but is overloaded or failing on its side. The
-        // request is retried automatically, so point at the provider, not the
-        // network.
-        500..=599 if !is_local => PROVIDER_OUTAGE_HINT,
-        _ => endpoint_hint,
     }
 }
 
@@ -499,466 +475,13 @@ async fn stream_response(
     Ok(())
 }
 
-/// An Azure protocol failure is not necessarily a transient transport failure.
-/// Keep its retry decision separate from the legacy string classifier, and
-/// retain the shared retry-hint error as a source for deadline extraction.
-#[derive(Debug)]
-struct AzureResponseFailure {
-    retryable: bool,
-    source: anyhow::Error,
-}
-
-impl std::fmt::Display for AzureResponseFailure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(&self.source, formatter)
-    }
-}
-
-impl std::error::Error for AzureResponseFailure {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.source.as_ref())
-    }
-}
-
-fn retryable_stream_failure(error: &anyhow::Error) -> bool {
-    if let Some(failure) = error.downcast_ref::<AzureResponseFailure>() {
-        return failure.retryable;
-    }
-    // Preserve the existing classifier and full transport context for every
-    // non-Azure failure, including HTTP errors and reqwest body errors.
-    is_retryable_error(&format!("{error:#}").to_lowercase())
-}
-
-fn azure_response_failure(message: &str, retry_after_secs: Option<u64>) -> anyhow::Error {
-    let lower = message.to_ascii_lowercase();
-    // The shared Responses parser preserves error type/code in the message.
-    // Permanent failures must win even if their prose mentions a timeout or
-    // overload, or the server supplies a retry hint.
-    let permanent = [
-        "invalid_request",
-        "invalid_argument",
-        "content_filter",
-        "content_policy",
-        "authentication",
-        "permission_denied",
-        "insufficient_quota",
-        "billing",
-        "unauthorized",
-        "forbidden",
-        "model_not_found",
-        "deployment_not_found",
-        "tool argument snapshot differs",
-    ]
-    .iter()
-    .any(|marker| lower.contains(marker));
-    let transient = [
-        "rate_limit",
-        "rate limit",
-        "server_error",
-        "internal_error",
-        "internal server error",
-        "service_unavailable",
-        "overloaded",
-    ]
-    .iter()
-    .any(|marker| lower.contains(marker))
-        || jcode_provider_core::is_transient_transport_error(&lower);
-    let retry_after = retry_after_secs.and_then(|seconds| {
-        jcode_provider_core::retry_after::retry_after_body(
-            &serde_json::json!({"retry_after_seconds": seconds}).to_string(),
-        )
-    });
-    anyhow::Error::new(AzureResponseFailure {
-        retryable: !permanent && (transient || retry_after.is_some()),
-        source: jcode_provider_core::retry_after::error_with_retry_after(
-            format!("Azure OpenAI Responses stream error: {message}"),
-            retry_after,
-        ),
-    })
-}
-
 #[cfg(test)]
 #[path = "azure_retry_tests.rs"]
 mod azure_retry_tests;
-
-/// Extract the HTTP status code reported in a formatted provider error string.
-///
-/// Error strings produced in this module embed the status as `status: <code>`
-/// (e.g. `status: 402 Payment Required`). The input may be lowercased before
-/// it reaches here, so matching is case-insensitive.
-fn parsed_http_status(error_str: &str) -> Option<u16> {
-    jcode_provider_core::parse_http_status_message(error_str)
-}
-
-/// Wait before retry `attempt`. A provider-requested delay (Retry-After) is
-/// honored as sent, up to [`jcode_provider_core::retry_after::MAX_RETRY_AFTER`]
-/// (already applied when it was parsed): resending sooner only draws another
-/// rate limit. The configured backoff cap limits jcode's own exponential
-/// backoff, not the provider's request.
-fn retry_wait(
-    attempt: u32,
-    server_hint: Option<std::time::Duration>,
-    backoff_cap: std::time::Duration,
-) -> std::time::Duration {
-    match server_hint {
-        Some(hint) => hint.min(jcode_provider_core::retry_after::MAX_RETRY_AFTER),
-        None => jcode_provider_core::retry_after::retry_delay(attempt, RETRY_BASE_DELAY_MS, None)
-            .min(backoff_cap),
-    }
-}
-
-/// Hint for a 429. Kept next to [`retry_wait`] so the promise matches it.
-const RATE_LIMIT_HINT: &str = "Hint: the provider rate limited this request (per-minute or quota cap), not a network problem. jcode waits as long as the provider asks (up to 60s per retry) and backs off within its retry budget; if it keeps failing, wait a minute, lower request frequency, or switch to another provider with /model.";
-/// Whether a (lowercased) 429 body says the account's allowance is used up,
-/// as opposed to asking the client to slow down.
-fn is_exhausted_quota_error(error_str: &str) -> bool {
-    [
-        "freeusagelimiterror",
-        "free usage limit",
-        "insufficient_quota",
-        "insufficient quota",
-        "exceeded your current quota",
-        "billing",
-    ]
-    .iter()
-    .any(|marker| error_str.contains(marker))
-}
-
-fn is_retryable_error(error_str: &str) -> bool {
-    // Explicit non-retryable HTTP statuses take precedence over the loose
-    // substring heuristics below. These are deterministic client-side failures
-    // (auth, billing, malformed request) where retrying is futile and just
-    // burns time/credits. 429 (rate limit) is classified explicitly so it does
-    // not depend on provider-specific body wording.
-    match parsed_http_status(error_str) {
-        Some(400 | 401 | 402 | 403 | 404 | 405 | 406 | 422) => return false,
-        // 429 rate limit, and every 5xx: the server answered but is overloaded
-        // or failing on its side. This includes non-standard codes such as the
-        // 529 "overloaded" some OpenAI-compatible providers send (#1596).
-        // A 429 that reports an exhausted allowance is not a rate limit: the
-        // same request fails identically until the plan changes. Retrying it
-        // left `jcode run` silent for minutes on a free-tier limit.
-        Some(429) if is_exhausted_quota_error(error_str) => return false,
-        Some(429 | 500..=599) => return true,
-        _ => {}
-    }
-
-    jcode_provider_core::is_transient_transport_error(error_str)
-        || error_str.contains("stream error")
-        || error_str.contains("eof")
-        || error_str.contains("5")
-            && (error_str.contains("50")
-                || error_str.contains("502")
-                || error_str.contains("503")
-                || error_str.contains("504")
-                || error_str.contains("internal server error"))
-        || error_str.contains("overloaded")
-        || is_provider_overload_message(error_str)
-        || is_deploy_message(error_str)
-        || is_interrupted_stream_message(error_str)
-}
-
-/// Wait between retries while a provider says it is deploying. Deploys take
-/// minutes, so the default exponential backoff would spend the whole retry
-/// budget in under a minute. With 8 attempts this covers about 3.5 minutes.
-const DEPLOY_RETRY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
-
-#[cfg(not(test))]
-fn deploy_retry_wait() -> std::time::Duration {
-    DEPLOY_RETRY_WAIT
-}
-
-/// Tests exercise the real retry loop against a local server; a 30s wait
-/// would only slow them down.
-#[cfg(test)]
-fn deploy_retry_wait() -> std::time::Duration {
-    std::time::Duration::from_millis(50)
-}
-
-/// Wording for a provider that is mid-deploy and asks to retry shortly
-/// ("We're deploying an update right now ... Please try again shortly.",
-/// `"code":"DEPLOYING"`). `error_str` is already lowercased by the caller.
-fn is_deploy_message(error_str: &str) -> bool {
-    [
-        "deploying",
-        "try again shortly",
-        "under maintenance",
-        "maintenance mode",
-    ]
-    .iter()
-    .any(|marker| error_str.contains(marker))
-}
-
-/// Wording for a provider that dropped its own upstream mid-response and
-/// reports it as an error event inside the 200 stream (Openference: "The
-/// model provider's stream was interrupted. Please retry."). The request was
-/// fine, so resending it works. `error_str` is already lowercased.
-fn is_interrupted_stream_message(error_str: &str) -> bool {
-    [
-        "stream was interrupted",
-        "stream interrupted",
-        "response was interrupted",
-        "connection was interrupted",
-    ]
-    .iter()
-    .any(|marker| error_str.contains(marker))
-}
-
-/// Wording providers use for a temporary capacity problem, sometimes inside
-/// a 200 SSE stream rather than as an HTTP status (e.g. Openference's
-/// "We're experiencing heavy usage right now ... please try again in a
-/// moment"). `error_str` is already lowercased by the caller.
-fn is_provider_overload_message(error_str: &str) -> bool {
-    [
-        "heavy usage",
-        "temporarily unavailable",
-        "temporary unavailability",
-        "try again in a moment",
-        "server is busy",
-        "at capacity",
-        "capacity constraints",
-        // Chinese-language gateways ("service temporarily unavailable").
-        "服务暂时不可用",
-    ]
-    .iter()
-    .any(|marker| error_str.contains(marker))
-}
 
 #[cfg(test)]
 #[path = "openrouter_retry_tests.rs"]
 mod retry_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn local_endpoint_hint_mentions_ollama_actions() {
-        let hint = local_endpoint_troubleshooting_hint("http://localhost:11434/v1", "llama3.2");
-        assert!(hint.contains("ollama serve"));
-        assert!(hint.contains("ollama pull"));
-        assert!(hint.contains("--provider ollama"));
-    }
-
-    #[test]
-    fn local_endpoint_hint_mentions_lm_studio_server() {
-        let hint = local_endpoint_troubleshooting_hint("http://127.0.0.1:1234/v1", "local-model");
-        assert!(hint.contains("LM Studio"));
-        assert!(hint.contains("Local Server"));
-        assert!(hint.contains("/v1/models"));
-    }
-
-    /// #1596: an OpenAI-compatible provider answering 529 "heavy usage" (or
-    /// any other 5xx) must be retried, not fail the turn on the first try.
-    #[test]
-    fn every_5xx_status_including_529_is_retryable() {
-        let body = r#"data: {"error":{"message":"We're experiencing heavy usage right now, please try again in a moment.","type":"server_error"}}"#;
-        for status in [
-            "500 internal server error",
-            "502 bad gateway",
-            "503 service unavailable",
-            "520 <unknown status code>",
-            "529 <unknown status code>",
-        ] {
-            let err = format!(
-                "openai-compatible chat request failed\n  endpoint: https://compat.example.test/v1/chat/completions\n  model: glm-5.3\n  auth: compat_api_key\n  status: {status}\n  response: {body}"
-            )
-            .to_lowercase();
-            assert!(is_retryable_error(&err), "{status} must be retried");
-        }
-    }
-
-    #[test]
-    fn server_error_hint_points_at_provider_not_network() {
-        let hint = http_status_hint(529, "https://compat.example.test/v1", "glm-5.3");
-        assert!(hint.contains("overloaded"), "{hint}");
-        assert!(!hint.contains("check network"), "{hint}");
-    }
-
-    #[test]
-    fn parsed_http_status_extracts_code() {
-        assert_eq!(
-            parsed_http_status("status: 402 payment required"),
-            Some(402)
-        );
-        assert_eq!(parsed_http_status("  status:404 not found"), Some(404));
-        assert_eq!(parsed_http_status("no status here"), None);
-        // Embedded numbers elsewhere must not be misread as a status.
-        assert_eq!(parsed_http_status("you requested 65536 tokens"), None);
-    }
-
-    #[test]
-    fn shared_status_adapter_ignores_metadata_before_permanent_failure() {
-        let error = "endpoint: HTTP 529\nmodel: status: 503\nauth: HTTP 402\nHTTP 401: temporarily unavailable";
-        assert!(!is_retryable_error(error));
-    }
-
-    #[test]
-    fn chinese_gateway_unavailable_event_is_retried() {
-        assert!(is_retryable_error(
-            "服务暂时不可用。 原因：上游服务、网络链路或代理返回异常响应。 解决方案：请稍后重试。"
-        ));
-    }
-
-    #[test]
-    fn shared_status_adapter_retries_relayed_529() {
-        assert!(is_retryable_error("HTTP 529: upstream busy"));
-    }
-
-    #[test]
-    fn payment_required_is_not_retryable() {
-        let err = "openai-compatible chat request failed\n  endpoint: \
-            https://openrouter.ai/api/v1/chat/completions\n  model: openai/gpt-5.4\n  \
-            auth: openrouter_api_key\n  status: 402 payment required\n  response: \
-            {\"error\":{\"message\":\"this request requires more credits, or fewer \
-            max_tokens. you requested up to 65536 tokens, but can only afford 34424\"}}";
-        assert!(!is_retryable_error(err));
-    }
-
-    /// Field report: OpenCode Zen free models answer 429 FreeUsageLimitError.
-    /// That was retried 8 times with backoff, so `jcode run` printed nothing.
-    #[test]
-    fn exhausted_quota_429_fails_fast_but_rate_limit_429_retries() {
-        let quota = "openai-compatible chat request failed\n  status: 429 Too Many Requests\n  response: {\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached.\"}}"
-            .to_lowercase();
-        assert!(!is_retryable_error(&quota));
-        let openai = "status: 429 too many requests\n  response: {\"error\":{\"code\":\"insufficient_quota\"}}";
-        assert!(!is_retryable_error(openai));
-        let rate = "status: 429 too many requests\n  response: {\"error\":{\"message\":\"rate limit exceeded, retry in 2s\"}}";
-        assert!(is_retryable_error(rate));
-    }
-
-    #[test]
-    fn client_errors_are_not_retryable() {
-        for status in [400u16, 401, 402, 403, 404, 405, 406, 422] {
-            let err = format!("chat request failed\n  status: {status} client error");
-            assert!(
-                !is_retryable_error(&err),
-                "status {status} should not be retryable"
-            );
-        }
-    }
-
-    #[test]
-    fn server_errors_remain_retryable() {
-        assert!(is_retryable_error(
-            "chat request failed\n  status: 503 service unavailable"
-        ));
-        assert!(is_retryable_error(
-            "chat request failed\n  status: 500 internal server error"
-        ));
-        // Provider overload messages should still be retried.
-        assert!(is_retryable_error("overloaded"));
-    }
-
-    #[test]
-    fn http_429_is_retryable_without_rate_limit_words_in_body() {
-        assert!(is_retryable_error(
-            "chat request failed\n  status: 429 unknown\n  response: {}"
-        ));
-    }
-
-    /// Openference DNS failures reach the retry classifier as the full
-    /// context + cause chain (`{:#}`, then lowercased by the loop). The
-    /// shared transport classifier already knows these connect-phase faults;
-    /// these regressions lock the exact real-world resolver wordings (macOS
-    /// and Linux getaddrinfo, plus the temporary-resolution failure some
-    /// resolvers report) so a connect-phase DNS fault never surfaces as a
-    /// failed turn instead of a retry.
-    #[test]
-    fn dns_connect_chain_is_retryable_across_platform_wordings() {
-        let chains = [
-            // reqwest 0.12 + hyper-util on macOS
-            "Failed to send OpenAI-compatible chat request\n  endpoint: https://api.openference.com/v1/chat/completions\n  model: glm-5.3\n  auth: api key\nHint: check network connectivity, DNS/TLS, that the base URL includes the API version (usually /v1), and that the model exists on the provider.: error sending request for url (https://api.openference.com/v1/chat/completions): client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known",
-            // Linux glibc resolver wording
-            "Failed to send OpenAI-compatible chat request\n  endpoint: https://api.openference.com/v1/chat/completions\n  model: glm-5.3\n  auth: api key\nHint: check network connectivity, DNS/TLS, that the base URL includes the API version (usually /v1), and that the model exists on the provider.: error sending request for url (https://api.openference.com/v1/chat/completions): client error (Connect): dns error: failed to lookup address information: Name or service not known",
-            // Some resolvers report it as a temporary failure instead
-            "error sending request for url (https://api.openference.com/v1/chat/completions): error trying to connect: dns error: temporary failure in name resolution",
-        ];
-        for chain in &chains {
-            assert!(
-                is_retryable_error(&chain.to_lowercase()),
-                "DNS connect-phase chain must be retried: {chain}"
-            );
-        }
-    }
-
-    /// Openference answered a busy period with a 529 and a server_error body
-    /// ("heavy usage ... please try again in a moment"). That is temporary:
-    /// it must be retried, not reported as a failed turn at once.
-    #[test]
-    fn provider_overload_529_is_retryable() {
-        let err = "openai-compatible chat request failed\n  endpoint: \
-            https://api.openference.com/v1/chat/completions\n  model: glm-5.3\n  \
-            status: 529 <unknown status code>\n  response: data: {\"error\":{\"message\":\
-            \"we're experiencing heavy usage right now, which may cause increased latency \
-            or temporary unavailability. we're working on adding more capacity, please try \
-            again in a moment.\",\"type\":\"server_error\"}}data: [done]";
-        assert!(is_retryable_error(err));
-        for status in [500u16, 501, 502, 503, 504, 520, 529, 599] {
-            let err = format!("chat request failed\n  status: {status} whatever\n  response: {{}}");
-            assert!(is_retryable_error(&err), "status {status} should retry");
-        }
-        // The same wording inside a stream error (no HTTP status) retries too.
-        assert!(is_retryable_error(
-            "openai-compatible stream error\n  error: we're experiencing heavy usage right now"
-        ));
-        // Hint names the provider, not the network.
-        let hint = http_status_hint(529, "https://api.openference.com/v1", "glm-5.3");
-        assert!(hint.contains("overloaded"), "{hint}");
-        assert!(!hint.contains("network connectivity"), "{hint}");
-    }
-
-    /// Openference answers an outage of its own upstream with a 429. The
-    /// hint must name the outage, not tell the user they hit a rate limit.
-    #[test]
-    fn unavailable_429_gets_the_outage_hint_not_the_rate_limit_hint() {
-        let api = "https://api.openference.com/v1";
-        let outage = r#"data: {"error":{"message":"The model provider is temporarily unavailable. Please try again in a moment.","type":"server_error"}}data: [DONE]"#;
-        let hint = response_hint(429, outage, api, "glm-5.3");
-        assert!(hint.contains("temporary server problem"), "{hint}");
-        assert!(!hint.contains("rate limited"), "{hint}");
-        // Through a local proxy (127.0.0.1:8317) it is the same outage, not
-        // a local server that is down.
-        let via_proxy = response_hint(429, outage, "http://127.0.0.1:8317/v1", "glm-5.3");
-        assert_eq!(via_proxy, PROVIDER_OUTAGE_HINT);
-        // A real rate limit keeps the rate-limit hint.
-        let limited = r#"{"error":"Rate limit exceeded. Too many requests per minute."}"#;
-        let rate_limit_hint = http_status_hint(429, api, "glm-5.3");
-        assert_eq!(response_hint(429, limited, api, "glm-5.3"), rate_limit_hint);
-        assert_eq!(response_hint(429, "", api, "glm-5.3"), rate_limit_hint);
-    }
-
-    /// A 402 means the server answered: the hint must name the billing limit,
-    /// not send the user to check their network.
-    #[test]
-    fn status_hint_names_billing_for_402_not_network() {
-        let hint = http_status_hint(402, "https://apiduck.servepics.com/v1", "glm-5.3");
-        assert!(hint.contains("billing limit"), "{hint}");
-        assert!(hint.contains("/model"), "{hint}");
-        assert!(!hint.contains("network connectivity"), "{hint}");
-
-        assert!(http_status_hint(401, "https://api.example.com/v1", "m").contains("API key"));
-        assert!(http_status_hint(404, "https://api.example.com/v1", "m").contains("/v1"));
-        // Local servers keep their own advice (e.g. `ollama pull` for a 404).
-        assert!(
-            http_status_hint(404, "http://localhost:11434/v1", "llama3.2").contains("ollama pull")
-        );
-        // Server errors keep the endpoint-specific advice.
-        assert!(
-            http_status_hint(503, "http://localhost:11434/v1", "llama3.2").contains("ollama serve")
-        );
-    }
-
-    #[test]
-    fn forbidden_hint_distinguishes_content_policy_from_access_denial() {
-        let api = "https://api.example.com/v1";
-        let body = r#"{"error":{"type":"content_policy_violation","message":"Rejected"}}"#;
-        let hint = response_hint(403, body, api, "m");
-        assert!(hint.contains("content policy"), "{hint}");
-        assert!(!hint.contains("API key"), "{hint}");
-        let denied = response_hint(403, "Forbidden", api, "m");
-        assert!(denied.contains("access"), "{denied}");
-        assert!(!denied.contains("rejected the API key"), "{denied}");
-    }
-}
+mod tests;

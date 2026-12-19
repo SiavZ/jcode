@@ -1,3 +1,10 @@
+// Purpose: Exercise interleaved argument fragments, signatures and interrupted tool calls.
+// Invariants: Unknown IDs never corrupt legacy unkeyed input and out-of-order finishes preserve intent.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/keyed_tool_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-tui/src/tui/app/turn_streaming_tools.rs
+// └── external: serde_json [test]
 use super::*;
 
 fn tool(id: &str) -> ToolCall {

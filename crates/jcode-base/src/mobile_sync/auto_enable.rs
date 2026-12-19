@@ -1,5 +1,22 @@
-//! Purpose: Automatic mobile sync enablement for entitled signed-in accounts.
-
+// Purpose: Check account entitlement at startup and periodically and share the default daemon HTTP client.
+// Invariants: Recheck enabled state and legacy or explicit opt-out under lock before writing a new generation.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/auto_enable.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── external: reqwest [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync/auto_enable.rs
+// ├── crates/jcode-base/src/mobile_http_tests.rs
+// ├── crates/jcode-base/src/mobile_runner_local.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/background.rs
+// └── crates/jcode-base/src/mobile_sync_tests.rs
 use super::*;
 
 /// True when the user previously turned sync off. Older state files have no

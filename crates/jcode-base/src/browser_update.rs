@@ -1,3 +1,30 @@
+// Purpose: Check GitHub releases, download selected assets and reconnect hosts after an update.
+// Invariants: Throttle automatic lookups, require a newer release and record the version only after required files are written.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_update.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/assets.rs
+// ├── crates/jcode-base/src/browser/bridge_cli.rs
+// ├── crates/jcode-base/src/browser/readiness.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/github.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: GitHub Releases API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: libc [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/browser_update.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/setup.rs
+// └── crates/jcode-base/src/browser_tests/installation.rs
 //! Keep the browser bridge (CLI, native host, extension packages) current.
 //!
 //! Setup used to download the bridge only when a file was missing, so fixes
@@ -36,26 +63,10 @@ pub fn installed_bridge_version() -> Option<String> {
     (!tag.is_empty()).then(|| tag.to_string())
 }
 
-pub(super) fn record_installed_version(tag: &str) {
+fn record_installed_version(tag: &str) {
     if let Err(e) = std::fs::write(installed_version_path(), tag) {
         crate::logging::warn(&format!("failed to record browser bridge version: {e}"));
     }
-}
-
-/// Parse `v1.2.3` / `1.2.3` into comparable numbers. Pre-release suffixes
-/// (`-rc1`) are ignored, which is fine for this repo's plain version tags.
-pub(super) fn parse_version(tag: &str) -> Option<(u64, u64, u64)> {
-    let core = tag.trim().trim_start_matches('v');
-    let core = core.split(['-', '+']).next()?;
-    let mut nums = [0u64; 3];
-    for (i, part) in core.split('.').enumerate() {
-        let slot = nums.get_mut(i)?;
-        let Ok(n) = part.parse::<u64>() else {
-            return None;
-        };
-        *slot = n;
-    }
-    Some((nums[0], nums[1], nums[2]))
 }
 
 /// Whether `latest` should replace `installed`. Unknown installed versions
@@ -268,4 +279,150 @@ pub async fn auto_update_before_action(kind: BrowserKind) -> Option<String> {
             None
         }
     }
+}
+
+/// Download every bridge asset `kind` needs from `release_info` (a GitHub
+/// release JSON) and record its tag as the installed version.
+pub(super) async fn download_bridge_release(
+    release_info: &serde_json::Value,
+    kind: BrowserKind,
+) -> Result<()> {
+    let asset_name = get_platform_asset_name();
+    let client = jcode_provider_core::shared_http_client();
+
+    let assets = release_info["assets"]
+        .as_array()
+        .context("No assets in release")?;
+
+    // Find the browser CLI binary
+    let browser_asset = assets
+        .iter()
+        .find(|a| a["name"].as_str() == Some(&asset_name))
+        .context(format!("No asset found for platform: {}", asset_name))?;
+
+    let download_url = browser_asset["browser_download_url"]
+        .as_str()
+        .context("No download URL")?;
+
+    let find_asset = |pred: &dyn Fn(&str) -> bool| {
+        assets
+            .iter()
+            .find(|a| a["name"].as_str().is_some_and(pred))
+            .and_then(|a| a["browser_download_url"].as_str())
+            .map(str::to_string)
+    };
+    let xpi_url = find_asset(&|n| n.ends_with(".xpi"));
+    let chromium_url =
+        find_asset(&|n| n.starts_with("browser-agent-bridge-chrome") && n.ends_with(".zip"));
+    let safari_url =
+        find_asset(&|n| n.starts_with("browser-agent-bridge-safari") && n.ends_with(".zip"));
+    let needed = match kind.family() {
+        BrowserFamily::Gecko => xpi_url
+            .as_ref()
+            .map(|_| ())
+            .context("No XPI asset found in release"),
+        BrowserFamily::Chromium => chromium_url
+            .as_ref()
+            .map(|_| ())
+            .context("No Chromium extension package found in the latest bridge release"),
+        BrowserFamily::Safari => safari_url
+            .as_ref()
+            .map(|_| ())
+            .context("No Safari extension package found in the latest bridge release"),
+    };
+    needed?;
+
+    // Find the host binary
+    let host_asset_name = get_host_asset_name();
+    let host_asset = assets
+        .iter()
+        .find(|a| a["name"].as_str() == Some(&host_asset_name))
+        .with_context(|| {
+            let available = assets
+                .iter()
+                .filter_map(|a| a["name"].as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "No native host asset found for platform: {}. Expected release asset '{}' alongside '{}'. Available assets: {}",
+                std::env::consts::OS,
+                host_asset_name,
+                asset_name,
+                available
+            )
+        })?;
+
+    // Download browser CLI
+    let browser_bytes = client
+        .get(download_url)
+        .send()
+        .await?
+        .bytes()
+        .await
+        .context("Failed to download browser binary")?;
+
+    let bin_path = browser_binary_path();
+    write_file_atomically(&bin_path, &browser_bytes, true)?;
+
+    // Download the extension package(s). The XPI is always fetched when
+    // available so switching back to Firefox needs no extra download.
+    if let Some(url) = &xpi_url {
+        let bytes = client
+            .get(url)
+            .send()
+            .await?
+            .bytes()
+            .await
+            .context("Failed to download XPI")?;
+        write_file_atomically(&xpi_path(), &bytes, false)?;
+    }
+    match kind.family() {
+        BrowserFamily::Chromium => {
+            let url = chromium_url
+                .as_deref()
+                .context("No Chromium extension package")?;
+            let bytes = client
+                .get(url)
+                .send()
+                .await?
+                .bytes()
+                .await
+                .context("Failed to download Chromium extension")?;
+            replace_dir_with_zip(&chromium_extension_dir(), &bytes, true)?;
+        }
+        BrowserFamily::Safari => {
+            let url = safari_url
+                .as_deref()
+                .context("No Safari extension package")?;
+            let bytes = client
+                .get(url)
+                .send()
+                .await?
+                .bytes()
+                .await
+                .context("Failed to download Safari extension")?;
+            replace_dir_with_zip(&safari_extension_dir(), &bytes, false)?;
+        }
+        BrowserFamily::Gecko => {}
+    }
+
+    // Download host binary
+    let host_url = host_asset["browser_download_url"]
+        .as_str()
+        .context("No host download URL")?;
+    let host_bytes = client
+        .get(host_url)
+        .send()
+        .await?
+        .bytes()
+        .await
+        .context("Failed to download host binary")?;
+
+    let host_path = host_binary_path();
+    write_file_atomically(&host_path, &host_bytes, true)?;
+
+    if let Some(tag) = release_info["tag_name"].as_str() {
+        record_installed_version(tag);
+    }
+    Ok(())
 }

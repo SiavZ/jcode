@@ -4,13 +4,24 @@
 // crates/jcode-base/src/provider/models/catalog_metadata.rs
 // ├── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
 // ├── crates/jcode-base/src/provider/models/catalog_scope.rs
-// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models/catalog_store.rs
 // ├── crates/jcode-provider-core/src/models.rs
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/models/catalog_metadata.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/availability.rs
 // ├── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
+// ├── crates/jcode-base/src/provider/models/hydration_tests.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/models/ownership_tests.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_subscription.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_selection.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
 // └── crates/jcode-provider-openai-runtime/src/transport_scope_tests.rs

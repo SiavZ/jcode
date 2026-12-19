@@ -1,3 +1,24 @@
+// Purpose: Exercise schema upgrades, row validation, title priority, stale writes and backfill against temporary homes.
+// Invariants: Keep valid rows usable after corrupt metadata and prevent older scans from replacing newer saves.
+// Outbound module/file tree:
+// crates/jcode-base/src/recent_session_index/resume_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/recent_session_index.rs
+// ├── crates/jcode-base/src/recent_session_index/fingerprint.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/lookup.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: rusqlite [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 struct HomeGuard(Option<std::ffi::OsString>);

@@ -1,3 +1,11 @@
+// Purpose: Check aliases, operating system identifiers, installation preference order and host directories.
+// Invariants: Preserve Opera variants and prevent unsupported Safari selection on other platforms.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_detect_tests.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/browser_detect/resolution.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

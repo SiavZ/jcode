@@ -1,13 +1,26 @@
+// Purpose: Submit, cancel and paste into account manager prompts while restoring action feedback.
+// Invariants: Leave retryable failures editable and keep login cancellation inside the manager.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/actions.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/accounts.rs
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
 use super::*;
 use crate::tui::account_picker::{AccountPickerCommand, AccountProviderKind};
 
 impl App {
-    pub(crate) fn account_manager_scope(&self) -> Option<Option<String>> {
-        self.account_picker_overlay
-            .as_ref()
-            .and_then(|picker| picker.borrow().manager_scope())
-    }
-
     pub(crate) fn account_manager_action_target(
         command: &AccountPickerCommand,
     ) -> Option<(String, String)> {
@@ -166,22 +179,6 @@ impl App {
             picker.borrow_mut().finish_prompt();
         }
         self.finish_account_manager_action(message_start, None);
-    }
-
-    /// Login results remain visible even when a browser callback arrives later.
-    pub(crate) fn finish_account_manager_login(
-        &mut self,
-        _provider: &str,
-        success: bool,
-        message: &str,
-    ) {
-        let Some(scope) = self.account_manager_scope() else {
-            return;
-        };
-        self.open_account_center(scope.as_deref());
-        if let Some(picker) = &self.account_picker_overlay {
-            picker.borrow_mut().set_notice(message.to_owned(), !success);
-        }
     }
 
     pub(crate) fn paste_account_manager_prompt(&mut self, text: &str) -> bool {

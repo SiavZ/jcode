@@ -1,4 +1,3 @@
-// Purpose: Preserve the worker implementation in bounded source parts.
 //! Worker side of the remote execution seam: serve tool calls, hooks and env
 //! probes inside the execution environment.
 
@@ -109,7 +108,7 @@ impl Drop for WorkerTasks {
     }
 }
 
-async fn run_worker_bound<R, W>(
+pub(super) async fn run_worker_bound<R, W>(
     reader: R,
     mut writer: W,
     set_global_worker_mode: bool,
@@ -412,31 +411,27 @@ pub(super) async fn collect_worker_env(working_dir: Option<PathBuf>) -> WorkerEn
     }
 }
 
-// The caller keeps the leader unreaped until output is drained, so its PID
-// cannot be recycled while this guard can still signal the group.
-#[cfg(unix)]
-struct HookGroup(Option<tokio::process::Child>);
-
-#[cfg(unix)]
-impl Drop for HookGroup {
-    fn drop(&mut self) {
-        if let Some(mut child) = self.0.take()
-            && let Some(id) = child.id()
-        {
-            if let Err(error) = jcode_sys::kill_group(id as i32, libc::SIGKILL)
-                && error.raw_os_error() != Some(libc::ESRCH)
-            {
-                crate::logging::warn("Could not terminate remote hook process group");
-            }
-            // Aborting the request drops its future. Keep an explicit waiter:
-            // Tokio orphan cleanup need not run while a peer hook stays live.
-            tokio::spawn(async move {
-                if child.wait().await.is_err() {
-                    crate::logging::warn("Could not reap remote hook process");
-                }
-            });
-        }
+impl Registry {
+    /// Execute a tool in this process with no hooks, policy, telemetry or
+    /// context guard. The runtime applies all of those around the remote call.
+    async fn execute_local(
+        &self,
+        name: &str,
+        input: Value,
+        ctx: ToolContext,
+    ) -> Result<ToolOutput> {
+        let tool: Arc<dyn Tool> = self
+            .tools
+            .read()
+            .await
+            .get(name)
+            .cloned()
+            .with_context(|| format!("unknown tool `{name}`"))?;
+        tool.execute(input, ctx).await
     }
 }
 
-include!("worker_part_01.rs");
+/// `jcode server exec-worker`: the worker over this process's stdin/stdout.
+pub async fn run_worker_stdio() -> Result<()> {
+    run_worker(tokio::io::stdin(), tokio::io::stdout()).await
+}

@@ -1,3 +1,22 @@
+// Purpose: Check that session picker overlays schedule redraws from pending preview work, not session activity or animation policy.
+// Invariants: Settled or closed pickers stop fast polling and restore the idle cadence.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-storage/src/active_pids.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── external: chrono [test]
+// ├── external: ratatui [test]
+// └── external: tokio [test]
 //! Overlay wakeups must reflect unfinished work, not the underlying session's
 //! activity clock or the decorative animation policy.
 use super::*;

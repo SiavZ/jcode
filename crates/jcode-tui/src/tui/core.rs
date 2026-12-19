@@ -1,3 +1,22 @@
+// Purpose: Translate UTF-8 positions and classify display roles for prompt and notification rendering.
+// Invariants: Respect character boundaries and preserve the original content when a wake message is shown as a notification.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/core.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// └── crates/jcode-tui-messages/src/message.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/core.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/word_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/session_picker/search_input.rs
 //! Shared TUI state and logic used across TUI runtime paths.
 //!
 //! This module contains the common display state, input handling,

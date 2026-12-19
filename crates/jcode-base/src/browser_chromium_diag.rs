@@ -1,3 +1,17 @@
+// Purpose: Inspect Chromium profile preferences to explain missing, disabled or misplaced bridge extensions.
+// Invariants: Treat unreadable optional state as inconclusive and keep inspection read-only.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_chromium_diag.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/browser_chromium_diag.rs
+// ├── crates/jcode-base/src/browser.rs
+// └── crates/jcode-base/src/browser/setup.rs
 //! Explain why a Chromium browser's bridge extension is not answering.
 //!
 //! "Chrome is running but the bridge is silent" used to produce one generic

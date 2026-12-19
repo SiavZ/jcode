@@ -1,3 +1,10 @@
+// Purpose: Check broker layout, metadata, freshness and legacy bundle selection.
+// Invariants: Use fixture bundles to distinguish CLI-owned launchers from Desktop installations.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/macos_launcher_tests.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-setup-hints/src/macos_launcher.rs
+// └── external: tempfile [test]
 use super::*;
 
 fn write_bundle(app: &Path, bundle_id: &str) {

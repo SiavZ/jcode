@@ -1,3 +1,23 @@
+// Purpose: Serve saved sessions, transcript views and turn ledgers to authenticated operators.
+// Invariants: Require a configured nonempty admin token and validate the session path before reading.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/admin_reads.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/admin.rs
+// ├── crates/jcode-serverless/src/gateway/cancellation.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless/src/gateway/session_index.rs
+// ├── crates/jcode-serverless/src/gateway/turn_log.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/admin_reads.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// └── crates/jcode-serverless/src/gateway/request.rs
 //! Purpose: Serve authenticated operator session, transcript and turn-ledger reads.
 use super::*;
 pub(super) async fn handle(

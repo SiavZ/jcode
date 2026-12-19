@@ -203,18 +203,21 @@
     "crates/jcode-env/src/lib.rs": {
       "owner": "phase00-crate-jcode-env",
       "kind": "first-party",
-      "role": "process environment overlay and child command construction",
+      "role": "environment crate public interface",
       "build_identity": "jcode-env",
       "reusable": true,
-      "purpose": "Overlay environment changes for Jcode lookups, platform directories and child processes.",
-      "invariants": "Writes leave the process environment intact. Removed keys mask inherited values and Windows keys compare case-insensitively.",
+      "purpose": "Expose the shared environment overlay, scoped changes, platform directories and child command helpers.",
+      "invariants": "Keep the crate-root API stable and export Tokio command helpers only with the tokio feature.",
       "public_api": ["set_var", "remove_var", "var_os", "var", "vars_os", "vars", "overlay_entries", "apply", "command", "apply_tokio", "tokio_command", "EnvVarGuard", "home_dir", "config_dir", "cache_dir", "data_dir"],
-      "tests": ["crates/jcode-env/src/lib.rs"],
+      "tests": ["crates/jcode-env/src/tests.rs"],
       "registrations": ["Cargo.toml workspace member crates/jcode-env"],
       "outbound": [
-        {"target": "external: dirs", "kind": "static", "usage": "runtime", "evidence": "home_dir, config_dir, cache_dir and data_dir supply platform defaults"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OnceLock and RwLock protect the OsString map applied to std::process::Command"},
-        {"target": "external: tokio", "kind": "conditional", "usage": "runtime", "evidence": "The tokio feature adds apply_tokio and tokio_command for process::Command"}
+        {"target": "crates/jcode-env/src/directories.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod directories and public re-exports of home_dir, config_dir, cache_dir, data_dir", "relation": "module-declaration"},
+        {"target": "crates/jcode-env/src/guard.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod guard and public re-exports of EnvVarGuard", "relation": "module-declaration"},
+        {"target": "crates/jcode-env/src/overlay.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod overlay and public re-exports of set_var, remove_var, var_os, vars_os, overlay_entries", "relation": "module-declaration"},
+        {"target": "crates/jcode-env/src/process.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod process and public re-exports of apply, command, apply_tokio, tokio_command", "relation": "module-declaration"},
+        {"target": "crates/jcode-env/src/unicode.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod unicode and public re-exports of var, vars", "relation": "module-declaration"},
+        {"target": "crates/jcode-env/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod tests", "relation": "module-declaration"}
       ]
     },
     "crates/jcode-gateway-types/src/lib.rs": {

@@ -1,3 +1,19 @@
+// Purpose: Exercise native Muse login, model switching and turn opt-in checks.
+// Invariants: Paid Meta keys cannot satisfy subscription login and disabled access must fail before a turn.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/muse_native_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use jcode_base::auth::{muse, test_sandbox::AuthTestSandbox};
 use jcode_base::provider_catalog::MUSE_SUBSCRIPTION_PROFILE;

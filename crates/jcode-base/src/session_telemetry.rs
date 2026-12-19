@@ -1,3 +1,31 @@
+// Purpose: Persist a session-specific context sample and cached account usage for resume previews.
+// Invariants: Validate file identifiers and reject measurements whose session or route identity no longer matches.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/response.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/response.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/preview_telemetry_tests.rs
 //! Session-addressed provider context measurements for read-only resume previews.
 //! No credentials, cumulative token counts, or process-global account state.
 use crate::session::Session;

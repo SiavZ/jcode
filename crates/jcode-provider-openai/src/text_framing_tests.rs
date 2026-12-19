@@ -1,3 +1,11 @@
+// Purpose: Check reasoning summary boundaries, output message completion and hosted search preservation.
+// Invariants: Emit text completion at message boundaries and avoid creating reasoning for an empty summary part.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/text_framing_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

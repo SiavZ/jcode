@@ -12,6 +12,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/catalog_tiers.rs
 // ├── external: serde_json [test]

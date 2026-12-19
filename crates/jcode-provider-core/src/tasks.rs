@@ -1,4 +1,17 @@
-//! Purpose: Provider-owned tasks that cannot be represented as Jcode worker sessions.
+// Purpose: Describe provider-managed background work and classify terminal task states.
+// Invariants: A missing run ID defaults to empty. Completed, failed and stopped tasks are terminal.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/tasks.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/tasks.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/state.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
+//! Provider-owned tasks that cannot be represented as Jcode worker sessions.
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct ProviderTask {

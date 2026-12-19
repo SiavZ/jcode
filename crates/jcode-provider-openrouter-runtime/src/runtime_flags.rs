@@ -1,4 +1,16 @@
-//! Purpose: Parse compatible endpoint feature flags consistently at runtime construction.
+// Purpose: Parse compatible endpoint feature flags consistently at runtime construction.
+// Invariants: Invalid settings warn and fall back to endpoint or catalog defaults.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/runtime_flags.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── crates/jcode-env/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter-runtime/src/runtime_flags.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/profile_config.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
+// └── crates/jcode-provider-openrouter-runtime/src/runtime_identity.rs
+//! Parse compatible endpoint feature flags consistently at runtime construction.
 pub(super) fn parse_env_bool(value: &str) -> Option<bool> {
     match value.trim().to_ascii_lowercase().as_str() {
         "1" | "true" | "yes" | "on" => Some(true),

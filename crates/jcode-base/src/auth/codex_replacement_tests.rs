@@ -1,3 +1,15 @@
+// Purpose: Replace saved logins across workspace, email and duplicate identity cases.
+// Invariants: Keep defaults and unrelated accounts unchanged and discard old identity fields on success.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/codex_replacement_tests.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/codex/accounts.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 struct TestHome(Option<std::ffi::OsString>);

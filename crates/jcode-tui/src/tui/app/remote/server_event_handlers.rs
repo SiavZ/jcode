@@ -1,3 +1,50 @@
+// Purpose: Apply tool completions, generated images, disconnects and explicit compact or resume results.
+// Invariants: Flush streamed output before resetting the turn and preserve recoverable queued work across disconnection.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/catalog_refresh.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/misc_ui/throughput.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_recovery_log.rs
+// ├── crates/jcode-tui/src/tui/app/observe.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/queue_recovery/continuation.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/retry.rs
+// ├── crates/jcode-tui/src/tui/app/retry_policy.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/subscribe_nudge.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/stream_buffer.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/actions.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
+// ├── crates/jcode-tui/src/tui/app/tests/attachment_redirect/redirect_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs
+// └── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
 use super::*;
 
 pub(super) fn handle_tool_done(

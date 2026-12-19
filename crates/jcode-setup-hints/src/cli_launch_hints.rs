@@ -1,3 +1,23 @@
+// Purpose: Merge SessionStart reminders into available Claude Code and Codex hooks and issue local notifications.
+// Invariants: Preserve unrelated hooks, quote the executable and cap reminders per source at three with a seven-day cooldown.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/cli_launch_hints.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-setup-hints/src/cli_launch_hints/shortcut.rs
+// ├── crates/jcode-setup-hints/src/cli_launch_hints/tests.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: desktop-notifications [runtime]
+// ├── external: serde_json [runtime]
+// └── tests/support/notification_reaping.rs
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/cli_launch_hints.rs
+// ├── crates/jcode-setup-hints/src/cli_launch_hints/tests.rs
+// ├── crates/jcode-setup-hints/src/commands.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// └── crates/jcode-setup-hints/src/windows_setup.rs
 //! Native SessionStart integrations for reminding users about Jcode's global
 //! launch shortcut when they open another coding CLI.
 //!
@@ -6,9 +26,11 @@
 //! intercepting shell commands. The hook invokes a hidden, fast Jcode command;
 //! this module then applies a cooldown and sends a local desktop notification.
 
-use super::{LAUNCH_HOTKEY_LEARNED_USES, SetupHintsState, active_primary_launch_hotkey};
+use super::{LAUNCH_HOTKEY_LEARNED_USES, SetupHintsState};
+mod shortcut;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
+use shortcut::active_primary_launch_hotkey;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -413,176 +435,35 @@ fn send_desktop_notification(title: &str, body: &str) -> bool {
     }
 }
 
+/// Install event-driven launch reminders into CLIs that are already present.
+/// This is best-effort because the global hotkey itself is the primary feature;
+/// a malformed third-party config must not turn successful hotkey setup into a
+/// failure. Both integrations use the CLIs' native `SessionStart` lifecycle
+/// event and never inspect command arguments, prompts, or process lists.
+pub(crate) fn install_cli_launch_hints_notice() {
+    match install_available() {
+        Ok(installed) if !installed.is_empty() => {
+            eprintln!();
+            eprintln!(
+                "  \x1b[32m✓\x1b[0m Added launch-shortcut reminders to {}.",
+                installed.join(" and ")
+            );
+            eprintln!("    Uses native SessionStart hooks; no prompts or commands are read.");
+            if installed.iter().any(|name| name == "Codex CLI") {
+                eprintln!(
+                    "    Codex will ask you to review and trust the user hook once via /hooks."
+                );
+            }
+        }
+        Ok(_) => {}
+        Err(err) => jcode_logging::warn(&format!(
+            "could not install external CLI launch-shortcut reminders: {err}"
+        )),
+    }
+}
+
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn inserts_session_start_hook_without_replacing_existing_hooks() {
-        let mut value = json!({
-            "hooks": {
-                "SessionStart": [{
-                    "matcher": "compact",
-                    "hooks": [{"type": "command", "command": "echo existing"}]
-                }],
-                "Stop": [{"hooks": [{"type": "command", "command": "echo stop"}]}]
-            }
-        });
-        let command = "'/trusted/jcode' setup-hotkey --notify-cli-launch claude";
-        assert!(upsert_hook(&mut value, command).unwrap());
-        assert_eq!(value["hooks"]["SessionStart"].as_array().unwrap().len(), 2);
-        assert_eq!(value["hooks"]["Stop"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            value["hooks"]["SessionStart"][1]["hooks"][0]["command"],
-            command
-        );
-    }
-
-    #[test]
-    fn managed_hook_update_is_idempotent() {
-        let mut value = json!({});
-        let command = "'/trusted/jcode' setup-hotkey --notify-cli-launch codex";
-        assert!(upsert_hook(&mut value, command).unwrap());
-        assert!(!upsert_hook(&mut value, command).unwrap());
-        assert_eq!(value["hooks"]["SessionStart"].as_array().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn updating_managed_hook_preserves_neighboring_user_handler() {
-        let mut value = json!({
-            "hooks": {
-                "SessionStart": [{
-                    "matcher": "startup|resume|clear",
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": "jcode setup-hotkey --notify-cli-launch old",
-                            "timeout": 30
-                        },
-                        {"type": "command", "command": "echo user-owned"}
-                    ]
-                }]
-            }
-        });
-        let command = "'/trusted/jcode' setup-hotkey --notify-cli-launch codex";
-        assert!(upsert_hook(&mut value, command).unwrap());
-        let group = &value["hooks"]["SessionStart"][0];
-        assert_eq!(group["matcher"], "startup|resume|clear");
-        assert_eq!(group["hooks"].as_array().unwrap().len(), 2);
-        assert_eq!(group["hooks"][1]["command"], "echo user-owned");
-        assert_eq!(group["hooks"][0]["command"], command);
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    #[test]
-    fn missing_notifier_preserves_quota_and_allows_immediate_retry() {
-        let dir = tempfile::tempdir().unwrap();
-        let _home = jcode_storage::pin_jcode_dir_to(dir.path().to_owned());
-        let _path = jcode_env::EnvVarGuard::set("PATH", dir.path());
-        let notify = || notify_for_hotkey(CliSource::Claude, "super+;", "Super+;").unwrap();
-        notify();
-        let state = SetupHintsState::load();
-        assert!(state.cli_launch_hint_last_shown.is_empty());
-        assert!(state.cli_launch_hint_shown_count.is_empty());
-
-        let notifier = if cfg!(target_os = "macos") {
-            "osascript"
-        } else {
-            "notify-send"
-        };
-        std::os::unix::fs::symlink("/usr/bin/true", dir.path().join(notifier)).unwrap();
-        notify();
-        let state = SetupHintsState::load();
-        assert!(state.cli_launch_hint_last_shown["claude"] > 0);
-        assert_eq!(state.cli_launch_hint_shown_count["claude"], 1);
-    }
-
-    #[test]
-    fn reminder_policy_spaces_repetitions_and_stops_after_learning() {
-        let source = CliSource::Claude;
-        let mut state = SetupHintsState::default();
-        assert!(should_show(&state, source, "super+;", 1_000));
-
-        state
-            .cli_launch_hint_last_shown
-            .insert(source.id().to_string(), 1_000);
-        state
-            .cli_launch_hint_shown_count
-            .insert(source.id().to_string(), 1);
-        assert!(!should_show(
-            &state,
-            source,
-            "super+;",
-            1_000 + REMINDER_COOLDOWN_SECS - 1
-        ));
-        assert!(should_show(
-            &state,
-            source,
-            "super+;",
-            1_000 + REMINDER_COOLDOWN_SECS
-        ));
-
-        state
-            .launch_hotkey_usage
-            .insert("super+;".to_string(), LAUNCH_HOTKEY_LEARNED_USES);
-        assert!(!should_show(
-            &state,
-            source,
-            "super+;",
-            1_000 + REMINDER_COOLDOWN_SECS
-        ));
-    }
-
-    #[test]
-    fn rejects_malformed_hook_shape_instead_of_clobbering_it() {
-        let mut value = json!({"hooks": {"SessionStart": {}}});
-        assert!(
-            upsert_hook(
-                &mut value,
-                "'/trusted/jcode' setup-hotkey --notify-cli-launch claude"
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn install_hook_preserves_file_content_and_is_idempotent() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings.json");
-        std::fs::write(
-            &path,
-            r#"{
-  "theme": "dark",
-  "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo done"}]}]}
-}
-"#,
-        )
-        .unwrap();
-
-        install_hook(&path, CliSource::Claude).unwrap();
-        let first = std::fs::read(&path).unwrap();
-        let parsed: Value = serde_json::from_slice(&first).unwrap();
-        assert_eq!(parsed["theme"], "dark");
-        assert_eq!(parsed["hooks"]["Stop"].as_array().unwrap().len(), 1);
-        let command = parsed["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-            .as_str()
-            .unwrap();
-        assert!(command.contains(HOOK_COMMAND_MARKER));
-        assert!(!command.starts_with("jcode "));
-
-        install_hook(&path, CliSource::Claude).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), first);
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn unix_hook_executable_quoting_handles_spaces_and_single_quotes() {
-        assert_eq!(
-            quote_hook_executable(Path::new("/tmp/Jcode's bin/jcode")),
-            "'/tmp/Jcode'\\''s bin/jcode'"
-        );
-    }
-}
+mod tests;
 
 #[cfg(all(test, target_os = "linux"))]
 mod notification_process_tests {

@@ -1,3 +1,16 @@
+// Purpose: Convert captured debug geometry into ratatui rectangles and expose shared hit testing.
+// Invariants: Copy both origin coordinates and dimensions without scaling.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/layout_utils.rs
+// ├── crates/jcode-tui-render/src/layout.rs
+// ├── crates/jcode-tui/src/tui/visual_debug.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/layout_utils.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/navigation_trace.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 use super::visual_debug::RectCapture;
 pub(crate) use jcode_tui_render::layout::{parse_area_spec, point_in_rect, rect_contains};
 use ratatui::layout::Rect;

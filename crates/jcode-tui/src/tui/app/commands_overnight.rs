@@ -7,11 +7,10 @@ use crate::provider::Provider;
 use chrono::Utc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
+mod schedule;
+use schedule::*;
 const OVERNIGHT_STALL_LIMIT: u8 = 3;
 const OVERNIGHT_ERROR_LIMIT: u8 = 2;
-const OVERNIGHT_MAX_POKES: u16 = 48;
-
 pub(super) fn handle_overnight_command(app: &mut App, trimmed: &str) -> bool {
     let Some(command) = crate::overnight::parse_overnight_command(trimmed) else {
         return false;
@@ -419,93 +418,6 @@ fn is_overnight_auto_poke_message(message: &str) -> bool {
     message.starts_with("Overnight auto-poke for run `")
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OvernightPokePhase {
-    Continue,
-    Diagnostic,
-    Handoff,
-    MorningReport,
-    PostWake,
-    FinalWrap,
-    FinalDone,
-}
-
-fn overnight_poke_phase(
-    manifest: &crate::overnight::OvernightManifest,
-    state: &OvernightAutoPokeState,
-) -> OvernightPokePhase {
-    let now = Utc::now();
-    if state.stalled_turns > 0 && !state.diagnostic_sent {
-        return OvernightPokePhase::Diagnostic;
-    }
-    if now >= manifest.post_wake_grace_until {
-        return if state.final_wrap_poked {
-            OvernightPokePhase::FinalDone
-        } else {
-            OvernightPokePhase::FinalWrap
-        };
-    }
-    if now >= manifest.target_wake_at {
-        return if !state.morning_report_poked && manifest.morning_report_posted_at.is_none() {
-            OvernightPokePhase::MorningReport
-        } else {
-            OvernightPokePhase::PostWake
-        };
-    }
-    if now >= manifest.handoff_ready_at {
-        return OvernightPokePhase::Handoff;
-    }
-    OvernightPokePhase::Continue
-}
-
-fn overnight_phase_label(phase: OvernightPokePhase) -> &'static str {
-    match phase {
-        OvernightPokePhase::Continue => "continuation",
-        OvernightPokePhase::Diagnostic => "diagnostic no-progress check",
-        OvernightPokePhase::Handoff => "handoff-ready reminder",
-        OvernightPokePhase::MorningReport => "morning report",
-        OvernightPokePhase::PostWake => "post-wake continuation",
-        OvernightPokePhase::FinalWrap => "final wrap-up",
-        OvernightPokePhase::FinalDone => "complete",
-    }
-}
-
-fn overnight_status_label(status: &OvernightRunStatus) -> &'static str {
-    match status {
-        OvernightRunStatus::Running => "running",
-        OvernightRunStatus::CancelRequested => "cancel requested",
-        OvernightRunStatus::Completed => "completed",
-        OvernightRunStatus::Failed => "failed",
-    }
-}
-
-fn build_overnight_poke_message(
-    manifest: &crate::overnight::OvernightManifest,
-    phase: OvernightPokePhase,
-    stalled_turns: u8,
-) -> String {
-    let prefix = format!(
-        "Overnight auto-poke for run `{}`. First inspect manifest `{}`, review notes `{}`, task cards `{}`, validation `{}`, and git/todo state. Keep artifacts current before stopping. ",
-        manifest.run_id,
-        manifest.run_dir.join("manifest.json").display(),
-        manifest.review_notes_path.display(),
-        manifest.task_cards_dir.display(),
-        manifest.validation_dir.display(),
-    );
-    let body = match phase {
-        OvernightPokePhase::Diagnostic => format!(
-            "The auto-poke guard detected {} no-progress turn(s). Do not continue blindly. Diagnose why progress stalled: blocked task, missing credentials, failing tool, context/model issue, or unclear next step. Either recover with one small verifiable task, or mark the run/task blocked and stop.",
-            stalled_turns
-        ),
-        OvernightPokePhase::Handoff => "Enter handoff-ready mode. Update review notes, task cards, validation evidence, dirty repo state, risks, skipped work, and next steps. Avoid starting large or risky new work.".to_string(),
-        OvernightPokePhase::MorningReport => "Target wake time reached. Post the morning report now before starting any new work. Include completed work, current state, validation, files changed, risks, and next steps. Set `morning_report_posted_at` in the manifest when done.".to_string(),
-        OvernightPokePhase::PostWake => "Post-wake continuation. Continue only bounded, safe, verifiable work that is in progress or clearly high-value. Do not start broad/risky new changes. Keep artifacts current.".to_string(),
-        OvernightPokePhase::FinalWrap | OvernightPokePhase::FinalDone => "Final wrap-up. Stop starting new work. Finish immediate cleanup only, update review notes/task cards/review page with final evidence and risks, then mark the manifest completed.".to_string(),
-        OvernightPokePhase::Continue => "Continue the overnight run. If the previous task is done, choose the next highest-confidence bounded task. If blocked, record why and switch to another useful task. Prove/reproduce before fixing, validate after, and update task cards/review notes.".to_string(),
-    };
-    format!("{}{}", prefix, body)
-}
-
 fn overnight_fingerprint_for_app(
     app: &App,
     manifest: &crate::overnight::OvernightManifest,
@@ -527,16 +439,6 @@ fn overnight_fingerprint_for_app(
         review_notes_mtime: file_mtime_secs(&manifest.review_notes_path),
         validation_files: count_files(&manifest.validation_dir),
     }
-}
-
-fn overnight_poke_budget(manifest: &crate::overnight::OvernightManifest) -> u16 {
-    let duration_hours = manifest
-        .target_wake_at
-        .signed_duration_since(manifest.started_at)
-        .num_minutes()
-        .max(1) as f32
-        / 60.0;
-    ((duration_hours.ceil() as u16).saturating_mul(4)).clamp(4, OVERNIGHT_MAX_POKES)
 }
 
 fn file_mtime_secs(path: &std::path::Path) -> Option<u64> {
@@ -564,150 +466,4 @@ fn count_files(path: &std::path::Path) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::Duration as ChronoDuration;
-    use std::path::PathBuf;
-
-    fn test_manifest_with_times(
-        started_at: chrono::DateTime<Utc>,
-        target_wake_at: chrono::DateTime<Utc>,
-        post_wake_grace_until: chrono::DateTime<Utc>,
-    ) -> crate::overnight::OvernightManifest {
-        crate::overnight::OvernightManifest {
-            version: 1,
-            run_id: "overnight_test".to_string(),
-            parent_session_id: "parent".to_string(),
-            coordinator_session_id: "session".to_string(),
-            coordinator_session_name: "Session".to_string(),
-            started_at,
-            target_wake_at,
-            handoff_ready_at: target_wake_at - ChronoDuration::minutes(30),
-            post_wake_grace_until,
-            morning_report_posted_at: None,
-            completed_at: None,
-            cancel_requested_at: None,
-            status: OvernightRunStatus::Running,
-            mission: Some("test".to_string()),
-            working_dir: None,
-            provider_name: "mock".to_string(),
-            model: "mock-model".to_string(),
-            max_agents_guidance: 2,
-            process_id: 1,
-            run_dir: PathBuf::from("/tmp/overnight_test"),
-            events_path: PathBuf::from("/tmp/overnight_test/events.jsonl"),
-            human_log_path: PathBuf::from("/tmp/overnight_test/run.log"),
-            review_path: PathBuf::from("/tmp/overnight_test/review.html"),
-            review_notes_path: PathBuf::from("/tmp/overnight_test/review-notes.md"),
-            preflight_path: PathBuf::from("/tmp/overnight_test/preflight.json"),
-            task_cards_dir: PathBuf::from("/tmp/overnight_test/task-cards"),
-            issue_drafts_dir: PathBuf::from("/tmp/overnight_test/issue-drafts"),
-            validation_dir: PathBuf::from("/tmp/overnight_test/validation"),
-            last_activity_at: started_at,
-        }
-    }
-
-    fn test_state(manifest: &crate::overnight::OvernightManifest) -> OvernightAutoPokeState {
-        OvernightAutoPokeState {
-            run_id: manifest.run_id.clone(),
-            last_fingerprint: OvernightAutoPokeFingerprint {
-                run_id: manifest.run_id.clone(),
-                status: "running".to_string(),
-                last_activity_at: manifest.last_activity_at.to_rfc3339(),
-                events_len: 0,
-                task_total: 0,
-                task_completed: 0,
-                task_active: 0,
-                task_blocked: 0,
-                task_validated: 0,
-                session_message_count: 0,
-                review_notes_mtime: None,
-                validation_files: 0,
-            },
-            stalled_turns: 0,
-            error_turns: 0,
-            total_pokes_sent: 0,
-            diagnostic_sent: false,
-            morning_report_poked: false,
-            final_wrap_poked: false,
-        }
-    }
-
-    #[test]
-    fn overnight_poke_phase_requests_morning_report_at_target_once() {
-        let now = Utc::now();
-        let manifest = test_manifest_with_times(
-            now - ChronoDuration::hours(2),
-            now - ChronoDuration::minutes(1),
-            now + ChronoDuration::hours(1),
-        );
-        let mut state = test_state(&manifest);
-        assert_eq!(
-            overnight_poke_phase(&manifest, &state),
-            OvernightPokePhase::MorningReport
-        );
-        state.morning_report_poked = true;
-        assert_eq!(
-            overnight_poke_phase(&manifest, &state),
-            OvernightPokePhase::PostWake
-        );
-    }
-
-    #[test]
-    fn overnight_poke_phase_stops_after_final_wrap_requested() {
-        let now = Utc::now();
-        let manifest = test_manifest_with_times(
-            now - ChronoDuration::hours(4),
-            now - ChronoDuration::hours(3),
-            now - ChronoDuration::minutes(1),
-        );
-        let mut state = test_state(&manifest);
-        assert_eq!(
-            overnight_poke_phase(&manifest, &state),
-            OvernightPokePhase::FinalWrap
-        );
-        state.final_wrap_poked = true;
-        assert_eq!(
-            overnight_poke_phase(&manifest, &state),
-            OvernightPokePhase::FinalDone
-        );
-    }
-
-    #[test]
-    fn overnight_poke_phase_sends_one_diagnostic_on_stall() {
-        let now = Utc::now();
-        let manifest = test_manifest_with_times(
-            now,
-            now + ChronoDuration::hours(2),
-            now + ChronoDuration::hours(4),
-        );
-        let mut state = test_state(&manifest);
-        state.stalled_turns = 1;
-        assert_eq!(
-            overnight_poke_phase(&manifest, &state),
-            OvernightPokePhase::Diagnostic
-        );
-        state.diagnostic_sent = true;
-        assert_eq!(
-            overnight_poke_phase(&manifest, &state),
-            OvernightPokePhase::Continue
-        );
-    }
-
-    #[test]
-    fn overnight_poke_budget_is_bounded_by_duration_and_cap() {
-        let now = Utc::now();
-        let short = test_manifest_with_times(
-            now,
-            now + ChronoDuration::minutes(30),
-            now + ChronoDuration::hours(2),
-        );
-        assert_eq!(overnight_poke_budget(&short), 4);
-        let long = test_manifest_with_times(
-            now,
-            now + ChronoDuration::hours(72),
-            now + ChronoDuration::hours(74),
-        );
-        assert_eq!(overnight_poke_budget(&long), OVERNIGHT_MAX_POKES);
-    }
-}
+mod tests;

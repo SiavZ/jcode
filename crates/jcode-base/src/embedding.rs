@@ -1,3 +1,24 @@
+// Purpose: Share a lazily loaded embedder, cached vectors and runtime memory statistics.
+// Invariants: Throttle failed loads for a bounded interval and release retained heap after unloading the model.
+// Outbound module/file tree:
+// crates/jcode-base/src/embedding.rs
+// ├── crates/jcode-base/src/embedding/tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-embedding/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/embedding.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
+// ├── crates/jcode-base/src/compaction/strategy.rs
+// ├── crates/jcode-base/src/embedding/tests.rs
+// ├── crates/jcode-base/src/embedding_backend.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/memory/similarity.rs
+// └── crates/jcode-base/src/runtime_memory_log_tests.rs
 //! Embedding facade for jcode.
 //!
 //! The heavy ONNX/tokenizer implementation lives in the `jcode-embedding`
@@ -7,7 +28,6 @@
 
 use anyhow::Result;
 use jcode_embedding as backend;
-use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -52,25 +72,7 @@ struct EmbedderCache {
     cache_hits: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct EmbedderStats {
-    pub loaded: bool,
-    pub model_artifact_bytes: u64,
-    pub tokenizer_artifact_bytes: u64,
-    pub total_artifact_bytes: u64,
-    pub load_count: u64,
-    pub unload_count: u64,
-    pub embed_calls: u64,
-    pub embed_failures: u64,
-    pub total_embed_ms: u64,
-    pub avg_embed_ms: Option<f64>,
-    pub idle_secs: Option<u64>,
-    pub loaded_secs: Option<u64>,
-    pub cache_hits: u64,
-    pub cache_size: usize,
-    pub cache_bytes_estimate: u64,
-    pub embedding_dim: usize,
-}
+pub use crate::runtime_memory_log::EmbedderStats;
 
 fn embedder_cache() -> &'static Mutex<EmbedderCache> {
     EMBEDDER_CACHE.get_or_init(|| Mutex::new(EmbedderCache::default()))
@@ -427,61 +429,4 @@ pub const fn embedding_dim() -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_cosine_similarity() {
-        let a = vec![1.0, 0.0, 0.0];
-        let b = vec![1.0, 0.0, 0.0];
-        assert!((cosine_similarity(&a, &b) - 1.0).abs() < 0.001);
-
-        let c = vec![0.0, 1.0, 0.0];
-        assert!((cosine_similarity(&a, &c) - 0.0).abs() < 0.001);
-
-        let d = vec![-1.0, 0.0, 0.0];
-        assert!((cosine_similarity(&a, &d) - (-1.0)).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_find_similar() {
-        let query = vec![1.0, 0.0, 0.0];
-        let candidates = vec![
-            vec![1.0, 0.0, 0.0],
-            vec![0.9, 0.1, 0.0],
-            vec![0.0, 1.0, 0.0],
-            vec![-1.0, 0.0, 0.0],
-        ];
-
-        let candidates: Vec<Vec<f32>> = candidates
-            .into_iter()
-            .map(|v| {
-                let norm: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
-                v.into_iter().map(|x| x / norm).collect()
-            })
-            .collect();
-
-        let results = find_similar(&query, &candidates, 0.5, 10);
-        assert_eq!(results.len(), 2);
-        assert_eq!(results[0].0, 0);
-    }
-
-    #[test]
-    fn transient_load_failure_expires_even_after_repeated_calls() {
-        let mut failure = None;
-        let result = load_with_retry::<()>(&mut failure, || anyhow::bail!("temporary"));
-        assert!(result.is_err());
-        assert!(load_with_retry::<()>(&mut failure, || panic!("too early")).is_err());
-        failure.as_mut().unwrap().0 -= LOAD_RETRY_DELAY;
-        assert_eq!(load_with_retry(&mut failure, || Ok(42)).unwrap(), 42);
-        assert!(failure.is_none());
-    }
-
-    #[test]
-    fn test_idle_unload_noop_when_not_loaded() {
-        if let Ok(mut cache) = embedder_cache().lock() {
-            *cache = EmbedderCache::default();
-        }
-        assert!(!maybe_unload_if_idle(Duration::from_secs(1)));
-    }
-}
+mod tests;

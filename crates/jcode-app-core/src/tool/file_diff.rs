@@ -1,3 +1,25 @@
+// Purpose: Capture file snapshots and attach unified diffs to both tool text and metadata.
+// Invariants: Distinguish a missing file from an unreadable preimage and avoid synthetic prior contents.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/file_diff.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/edit.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/write.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [runtime]
+// ├── external: similar [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/file_diff.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/edit.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/write.rs
 //! Authoritative, full-file diffs for clients. Keep these in the text result as
 //! well as metadata: persisted ToolResult and ToolDone currently carry only text.
 use super::ToolOutput;

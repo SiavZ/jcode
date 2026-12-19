@@ -1,4 +1,21 @@
-//! Purpose: Discover plugin hooks once per dispatch while preserving native hook gate behavior.
+// Purpose: Discover plugin commands once and run observers or pre-tool checks alongside native hooks.
+// Invariants: Capture context before dispatch, keep the first denial and discard rewrites whenever execution is blocked.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/dispatch.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/observers.rs
+// ├── crates/jcode-base/src/hooks/types.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/hooks/dispatch.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/observer_dispatch_tests.rs
+// ├── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs
+// └── crates/jcode-base/src/hooks_tests.rs
 use super::*;
 
 pub struct PreparedHooks {

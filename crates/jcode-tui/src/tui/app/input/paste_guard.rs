@@ -1,3 +1,19 @@
+// Purpose: Suppress a trailing paste Enter and normalize supported dropped images.
+// Invariants: Consume the timing guard once and use file bytes to determine the image media type.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/paste_guard.rs
+// ├── crates/jcode-base/src/image_normalize.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: image [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/paste_guard.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/drop_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input/inline_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// └── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_01.rs
 //! Guard against the stray Enter key event some terminals (Windows Terminal /
 //! conhost) deliver immediately after a bracketed paste that ends with a
 //! newline. Without this, pasting multi-line text submitted the chat (#544).

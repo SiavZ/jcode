@@ -1,3 +1,26 @@
+// Purpose: Draw rounded boxes and clip styled lines with optional ellipses and suffix preservation.
+// Invariants: Measure graphemes in terminal cells and reserve suffix space before truncating a prefix.
+// Outbound module/file tree:
+// crates/jcode-tui-render/src/lib.rs
+// ├── crates/jcode-tui-render/src/chrome.rs
+// ├── crates/jcode-tui-render/src/layout.rs
+// ├── crates/jcode-tui-render/src/memory_tiles.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery.rs
+// ├── crates/jcode-tui-render/src/swarm_tiles.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-render/src/lib.rs
+// ├── crates/jcode-tui/src/tui/dialog/body.rs
+// ├── crates/jcode-tui/src/tui/dialog_rendering.rs
+// ├── crates/jcode-tui/src/tui/info_widget_identity.rs
+// ├── crates/jcode-tui/src/tui/info_widget_model.rs
+// ├── crates/jcode-tui/src/tui/info_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/session_picker/canvas.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/rows.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// └── crates/jcode-tui/src/tui/ui_tests/basic/cache_equivalence_tests.rs
 #![deny(unsafe_code)]
 pub mod chrome;
 pub mod layout;

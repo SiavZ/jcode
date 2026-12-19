@@ -1,5 +1,37 @@
+// Purpose: Build lowercased metadata and preview indexes and classify raw content by message and block type.
+// Invariants: Respect UTF-8 byte boundaries and emit role and type tags before JSON content to preserve source weights.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/loading_search_text.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source/walk.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/loading_search_text.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/claude_codex.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/cursor.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/messages.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/native.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/opencode_db.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/pi_sessions.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/external.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source/tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/ranking.rs
 //! Bounded UTF-8-safe transcript search excerpts.
 use super::*;
+
+pub(super) const MESSAGE_SEARCH_EXCERPT_BYTES: usize = 8 * 1024;
 
 pub(crate) fn push_with_byte_budget(dst: &mut String, src: &str, budget: &mut usize) {
     if *budget == 0 || src.is_empty() {
@@ -16,66 +48,6 @@ pub(crate) fn push_with_byte_budget(dst: &mut String, src: &str, budget: &mut us
 
     dst.push_str(&src[..end]);
     *budget = budget.saturating_sub(end);
-}
-
-pub(crate) fn suffix_at_most(value: &str, max_bytes: usize) -> &str {
-    let mut start = value.len().saturating_sub(max_bytes);
-    while start < value.len() && !value.is_char_boundary(start) {
-        start += 1;
-    }
-    &value[start..]
-}
-
-/// Keep a bounded sample from both ends of a growing transcript. Keeping only
-/// the first 64 KiB made `/resume` search silently blind to every later turn in
-/// a long session. The first half retains titles and early prompts while the
-/// second half continuously follows the newest transcript content.
-pub(crate) fn push_sampled_search_text(dst: &mut String, src: &str, limit: usize) {
-    if src.is_empty() || limit == 0 {
-        return;
-    }
-    if dst.len().saturating_add(1).saturating_add(src.len()) <= limit {
-        dst.push(' ');
-        dst.push_str(src);
-        return;
-    }
-
-    // An oversized first message has no existing session head to preserve. Keep
-    // both ends of that message instead of retaining only its suffix.
-    if dst.is_empty() {
-        let head_budget = limit / 2;
-        let mut head_end = src.len().min(head_budget);
-        while head_end > 0 && !src.is_char_boundary(head_end) {
-            head_end -= 1;
-        }
-        dst.push_str(&src[..head_end]);
-        dst.push_str(suffix_at_most(src, limit.saturating_sub(head_end)));
-        return;
-    }
-
-    let head_budget = limit / 2;
-    let mut head_end = dst.len().min(head_budget);
-    while head_end > 0 && !dst.is_char_boundary(head_end) {
-        head_end -= 1;
-    }
-    let head = dst[..head_end].to_string();
-
-    let tail_budget = limit.saturating_sub(head.len());
-    let tail = if src.len().saturating_add(1) >= tail_budget {
-        suffix_at_most(src, tail_budget).to_string()
-    } else {
-        let old_budget = tail_budget.saturating_sub(src.len() + 1);
-        let old_tail = suffix_at_most(&dst[head_end..], old_budget);
-        let mut tail = String::with_capacity(old_tail.len() + 1 + src.len());
-        tail.push_str(old_tail);
-        tail.push(' ');
-        tail.push_str(src);
-        tail
-    };
-
-    dst.clear();
-    dst.push_str(&head);
-    dst.push_str(&tail);
 }
 
 pub(crate) fn build_search_index(
@@ -208,7 +180,7 @@ pub(crate) fn raw_value_search_excerpt(raw: &RawValue, budget: usize) -> Option<
     let raw = raw.get();
     let budget = budget.min(MESSAGE_SEARCH_EXCERPT_BYTES);
     let mut excerpt = String::new();
-    push_sampled_search_text(&mut excerpt, raw, budget);
+    super::super::transcript_search::source::push_sampled_search_text(&mut excerpt, raw, budget);
     (!excerpt.is_empty()).then_some(excerpt)
 }
 
@@ -281,4 +253,36 @@ pub(crate) fn classified_search_excerpt(
         crate::logging::debug(&format!("Invalid transcript search content: {error}"));
     }
     (!buckets.is_empty()).then_some(buckets)
+}
+
+/// Search index whose transcript part comes from classified samples.
+pub(in super::super) fn build_classified_search_index(
+    id: &str,
+    short_name: &str,
+    title: &str,
+    working_dir: Option<&str>,
+    save_label: Option<&str>,
+    search: &SourceBuckets,
+) -> String {
+    let mut text = String::new();
+    search.render(&mut text);
+    build_search_index_from_summary(id, short_name, title, working_dir, save_label, &text)
+}
+
+pub(super) fn build_search_index_from_summary(
+    id: &str,
+    short_name: &str,
+    title: &str,
+    working_dir: Option<&str>,
+    save_label: Option<&str>,
+    transcript_search_text: &str,
+) -> String {
+    let mut combined = search_index_header(id, short_name, title, working_dir, save_label);
+
+    if !transcript_search_text.is_empty() {
+        combined.push(' ');
+        combined.push_str(transcript_search_text);
+    }
+
+    combined.to_lowercase()
 }

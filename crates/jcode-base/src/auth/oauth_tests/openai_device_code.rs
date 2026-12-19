@@ -1,3 +1,12 @@
+// Purpose: Serve local device authorization, pending polls and token exchange responses.
+// Invariants: Wait for approval before exchange and surface the disabled-account response with recovery instructions.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/oauth_tests/openai_device_code.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_login_helpers.rs
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: urlencoding [test]
 //! OpenAI device-code login against a loopback server that speaks the real
 //! auth.openai.com schema (string `interval`, 403 while pending). Dummy values only.
 use super::*;

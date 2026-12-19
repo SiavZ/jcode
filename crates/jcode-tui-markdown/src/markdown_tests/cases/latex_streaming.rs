@@ -1,3 +1,15 @@
+// Purpose: Compare partial and complete formula rendering across Markdown containers.
+// Invariants: Keep inline math in prose and defer graphical display math without blocking streaming.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_tests/cases/latex_streaming.rs
+// ├── crates/jcode-tui-markdown/src/latex_dispatch.rs
+// ├── crates/jcode-tui-markdown/src/latex_fallback.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_incremental.rs
+// ├── crates/jcode-tui-markdown/src/markdown_latex_image.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// └── crates/jcode-tui-markdown/src/markdown_tests/mod.rs
 fn exact_multiline_latex_response() -> &'static str {
     concat!(
         "\\[\n\\boxed{\ne^{i\\pi}+1=0\n}\n\\]\n\n",
@@ -77,12 +89,12 @@ fn every_streaming_prefix_converges_to_the_full_math_render() {
 /// there starves the TUI event loop and makes Esc/interrupt look ignored.
 #[test]
 fn math_rendering_never_runs_the_toolchain_on_the_render_thread() {
-    let before = latex_image::test_toolchain_runs();
+    let before = crate::latex_toolchain::test_toolchain_runs();
     let mut renderer = IncrementalMarkdownRenderer::new(Some(90));
     let _ = renderer.update(exact_multiline_latex_response());
     let _ = render_markdown(r"$$x^2$$");
     assert_eq!(
-        latex_image::test_toolchain_runs(),
+        crate::latex_toolchain::test_toolchain_runs(),
         before,
         "markdown rendering must defer LaTeX toolchain work to the background worker"
     );

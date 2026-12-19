@@ -5,7 +5,10 @@
 // └── crates/jcode-provider-gemini/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/gemini.rs
-// └── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_03.rs
+// ├── crates/jcode-base/src/auth/lifecycle/selection.rs
+// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// └── crates/jcode-base/src/provider/mod.rs
 
 //! Gemini pure protocol types and helpers (compatibility shim).
 //!

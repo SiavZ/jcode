@@ -1,3 +1,17 @@
+// Purpose: Exercise hello validation, ping, session tools, named usage and EOF on a duplex stream.
+// Invariants: Reject bad hello before dialing and compare negotiated usage with both NDJSON fixtures.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/stdio_tests.rs
+// ├── crates/jcode-harness-api-server/src/framing.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-harness-api/src/requests.rs
+// ├── docs/fixtures/bridge-v1/legacy.ndjson
+// ├── docs/fixtures/bridge-v1/named.ndjson
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Exercises the actual stream entry point without touching user's state/socket.
 use super::*;
 use jcode_harness_api::{ApiRequest, ClientFrame};

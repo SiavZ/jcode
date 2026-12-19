@@ -1,4 +1,41 @@
-use super::*;
+// Purpose: Build pooled and fresh provider clients and retain diagnostic text when HTTP error bodies cannot be read.
+// Invariants: The shared client is initialized once. Fresh retry builders disable idle pooling and the HTTP/1 retry explicitly selects HTTP/1.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/lib_http_client.rs
+// ├── external: reqwest [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-base/src/model_pricing.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/api_keys.rs
+// ├── crates/jcode-base/src/usage/compatible_reports.rs
+// ├── crates/jcode-base/src/usage/key_quotas.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage/subscription_reports.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-copilot-runtime/src/transport.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib_tests.rs
+// ├── crates/jcode-provider-gemini-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/profile_refresh.rs
+// └── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
+use std::time::Duration;
+
+/// Canonical User-Agent for generic outbound Jcode HTTP requests.
+pub const JCODE_USER_AGENT: &str = concat!("jcode/", env!("CARGO_PKG_VERSION"));
 
 /// Read an HTTP error body without hiding failures behind an empty string.
 ///

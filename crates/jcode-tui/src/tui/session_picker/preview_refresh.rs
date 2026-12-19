@@ -1,3 +1,15 @@
+// Purpose: Carry compatible loaded previews into refreshed inventories and discard stale hydration state.
+// Invariants: Compare transcript identity and message details before reuse. Invalidate extras on workspace or route changes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_refresh.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_refresh_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_refresh.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// └── crates/jcode-tui/src/tui/session_picker/selection.rs
 //! Keep transcript data and its loaded-state marker together across list refreshes.
 use super::*;
 

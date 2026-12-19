@@ -1,13 +1,26 @@
-//! Purpose: Explicit, read-only Cost Explorer resource scope. Never retry without filters.
-use super::{DashboardState, runtime::dashboard_lock, widgets::*};
+// Purpose: Poll AWS Cost Explorer for a configured account, tag and start date and publish monthly reports.
+// Invariants: Require consecutive exact tag groups and separate estimated periods from confirmed totals. Never retry without the scope filter.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/billing.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── external: anyhow [runtime]
+// ├── external: aws [runtime]
+// ├── external: chrono [runtime]
+// ├── external: ratatui [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/billing.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// └── crates/jcode-serverless-tui/src/runtime.rs
+//! Explicit, read-only Cost Explorer resource scope. Never retry without filters.
+use super::widgets::*;
 use anyhow::{Context, Result, ensure};
 use chrono::{Datelike, Months, NaiveDate, Utc};
 use ratatui::text::Line;
 use serde_json::{Value, json};
-use std::{
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::time::Duration;
 
 #[derive(Clone, Default)]
 pub(super) struct Report(Vec<String>);
@@ -230,21 +243,21 @@ fn fetch(scope: &Scope) -> Report {
     rows.push("Tagged unblended USD only. Untagged/shared costs excluded.".into());
     Report(rows)
 }
-pub(super) fn start(shared: Arc<Mutex<DashboardState>>) {
+pub(super) fn start(publish: impl Fn(Report) + Send + 'static) {
     let scope = match Scope::configured() {
         Ok(scope) => scope,
         Err(error) => {
-            dashboard_lock(&shared).billing = Report(vec![
+            publish(Report(vec![
                 format!("Unavailable: {error}."),
                 "See dashboard README for JCODE_SERVERLESS_BILLING_* settings.".into(),
-            ]);
+            ]));
             return;
         }
     };
     std::thread::spawn(move || {
         loop {
             let report = fetch(&scope);
-            dashboard_lock(&shared).billing = report;
+            publish(report);
             std::thread::sleep(Duration::from_secs(86400));
         }
     });

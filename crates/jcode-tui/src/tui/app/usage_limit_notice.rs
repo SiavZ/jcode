@@ -1,3 +1,26 @@
+// Purpose: Watch local quota recovery and display server-owned resume notices.
+// Invariants: Only release eligible held turns and leave server-initiated retries to the daemon.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/usage_limit_notice.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-logging/src/events.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-provider-core/src/selection/identity.rs
+// ├── crates/jcode-provider-core/src/usage_limit_resume.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_active.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/subscribe_nudge.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── external: chrono [runtime]
+// └── external: tokio [runtime]
 //! Usage-limit holds that resume by themselves.
 //!
 //! Remote, server-initiated turns: the server resumes scheduled tasks, swarm

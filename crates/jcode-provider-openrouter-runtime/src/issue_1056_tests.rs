@@ -1,3 +1,17 @@
+// Purpose: Check configured Mistral defaults and the transmitted maximum reasoning level.
+// Invariants: The maximum effort reaches the compatible API as xhigh.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/issue_1056_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: toml [test]
 use super::OpenRouterProvider;
 use futures::StreamExt;
 use jcode_message_types::Message;

@@ -1,4 +1,19 @@
-//! Purpose: One observed EC2 host, not gateway-wide spend or a billing feed.
+// Purpose: Render the running host rate and allocate measured CPU shares to tenants.
+// Invariants: Reject invalid overrides and mismatched hosts or unbounded shares. Keep compute estimates separate from historical bills.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/cost.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless-tui/src/sources.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/cost.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// └── crates/jcode-serverless-tui/src/session_columns_part_02.rs
+//! One observed EC2 host, not gateway-wide spend or a billing feed.
 use super::{AwsHostStatus, widgets::*};
 use ratatui::text::Line;
 

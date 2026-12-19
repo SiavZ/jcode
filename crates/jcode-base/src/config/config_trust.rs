@@ -12,7 +12,12 @@
 //! └── external: toml [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/config/config_trust.rs
-//! └── crates/jcode-base/src/config/config_file.rs
+//! ├── crates/jcode-base/src/config/config_file.rs
+//! ├── crates/jcode-base/src/config/trust_tests.rs
+//! ├── crates/jcode-base/src/config_preference_tests.rs
+//! ├── crates/jcode-base/src/config_tests/reload.rs
+//! ├── crates/jcode-base/src/external_auth/import.rs
+//! └── crates/jcode-base/src/external_auth/rerun_safety_tests.rs
 use super::*;
 
 impl Config {

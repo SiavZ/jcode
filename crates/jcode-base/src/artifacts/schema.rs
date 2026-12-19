@@ -10,13 +10,15 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/artifacts/schema.rs
+//! ├── crates/jcode-base/src/applets.rs
 //! ├── crates/jcode-base/src/artifacts/blobs.rs
 //! ├── crates/jcode-base/src/artifacts/migration.rs
 //! ├── crates/jcode-base/src/artifacts/mod.rs
 //! ├── crates/jcode-base/src/artifacts/ports.rs
 //! ├── crates/jcode-base/src/artifacts/recovery.rs
 //! ├── crates/jcode-base/src/artifacts/repository.rs
-//! └── crates/jcode-base/src/artifacts/transfer.rs
+//! ├── crates/jcode-base/src/artifacts/transfer.rs
+//! └── crates/jcode-base/src/side_panel.rs
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

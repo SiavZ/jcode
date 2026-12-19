@@ -1,3 +1,29 @@
+// Purpose: Exercise card bounds, scroll stability, pinned bands, tool metadata and terminal preview load states.
+// Invariants: Keep the underlying transcript width stable and avoid retrying completed empty or failed previews.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_tests/resume_canvas.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

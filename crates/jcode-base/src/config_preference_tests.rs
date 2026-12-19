@@ -1,3 +1,17 @@
+// Purpose: Check path-specific source grants and tolerant update channel decoding.
+// Invariants: Reject broad legacy entries for path checks and fall back to stable for unknown saved channels.
+// Outbound module/file tree:
+// crates/jcode-base/src/config_preference_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/config_trust.rs
+// ├── crates/jcode-base/src/config/env_overrides.rs
+// ├── crates/jcode-base/src/config_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: toml [test]
 use super::*;
 
 #[test]

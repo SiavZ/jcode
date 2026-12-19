@@ -1,3 +1,15 @@
+// Purpose: Track process-local token, turn and activity measurements per session.
+// Invariants: Bound retained samples, ignore empty identities and clear all per-session state on forget.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_metrics.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/response.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/receive.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/response.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/tool_round.rs
+// └── crates/jcode-base/src/lib.rs
 //! Lock-free per-session runtime metrics.
 //!
 //! These metrics are tracked in a process-global registry rather than on the

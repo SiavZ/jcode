@@ -1,3 +1,35 @@
+// Purpose: Redact and retain recent gateway diagnostics for cursor-based operator reads.
+// Invariants: Bound line size and ring length and preserve sequence order.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/oplog.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless-tui/src/runtime.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/admin.rs
+// ├── crates/jcode-serverless/src/gateway/admin_reads.rs
+// ├── crates/jcode-serverless/src/gateway/disk.rs
+// ├── crates/jcode-serverless/src/gateway/exchange.rs
+// ├── crates/jcode-serverless/src/gateway/handoff.rs
+// ├── crates/jcode-serverless/src/gateway/hardware.rs
+// ├── crates/jcode-serverless/src/gateway/hardware_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/inventory.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/metrics/host.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/session_index.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage/stable_release.rs
+// ├── crates/jcode-serverless/src/gateway/sessions.rs
+// ├── crates/jcode-serverless/src/gateway/startup.rs
+// ├── crates/jcode-serverless/src/gateway/tests.rs
+// ├── crates/jcode-serverless/src/gateway/turn_log.rs
+// ├── crates/jcode-serverless/src/gateway/turns.rs
+// ├── crates/jcode-serverless/src/gateway/usage.rs
+// └── crates/jcode-serverless/src/gateway/usage_snapshot.rs
 //! Purpose: In-memory operator log: the gateway's recent stderr lines, served to
 //! admins over `GET /v1/admin/logs` so diagnosing production does not need
 //! host (AWS/SSH) access. Lines are redacted and bounded. Nothing is persisted.

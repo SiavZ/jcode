@@ -1,3 +1,12 @@
+// Purpose: Time repeated voice intent classifications with twenty, ten and zero candidate sessions.
+// Invariants: Resolve the voice model before sampling and report failures alongside sorted elapsed times.
+// Outbound module/file tree:
+// crates/jcode-base/examples/voice_intent_latency.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/voice_intent.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
 //! Measure real Jev voice routing latency with a realistic 20-candidate list.
 //! Run: cargo run -p jcode-base --example voice_intent_latency
 use jcode_base::voice_intent::{SessionCandidate, classify_with_report};

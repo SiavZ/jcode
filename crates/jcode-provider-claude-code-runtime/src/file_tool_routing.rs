@@ -1,3 +1,14 @@
+// Purpose: Choose host-backed file tools and construct the corresponding native CLI exclusions.
+// Invariants: Route only supported editors with a ready executor and leave unrelated native tools enabled.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs
+// └── crates/jcode-message-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/file_tool_routing.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
+// └── crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs
 //! Opt-in host editor routing. Native tools remain unchanged without an executor.
 use jcode_message_types::ToolDefinition;
 

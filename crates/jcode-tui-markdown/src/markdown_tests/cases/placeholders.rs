@@ -1,11 +1,20 @@
+// Purpose: Verify separator cleanup around image placeholders and blockquotes.
+// Invariants: Preserve reserved fill rows even at the end of a message while collapsing ordinary blank runs.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_tests/cases/placeholders.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/mod.rs
+// ├── crates/jcode-tui-markdown/src/spacing.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// └── external: ratatui [test]
 // Placeholder-preservation tests: image/diagram placeholder bodies are blank
 // lines by design, and block-separator normalization must never collapse them.
 
-#[cfg(feature = "mermaid-renderer")]
 #[test]
 fn test_blockquote_separators_preserve_image_fill_rows() {
     let mut lines = vec![Line::from("│ before"), Line::default()];
-    lines.extend(jcode_tui_mermaid::inline_image_placeholder_lines(0xabcdef, 4, 40));
+    lines.extend(jcode_tui_mermaid::inline_image_placeholder_lines(
+        0xabcdef, 4, 40,
+    ));
     lines.push(Line::default());
     lines.push(Line::from("│ after"));
     lines.push(Line::default());
@@ -16,7 +25,6 @@ fn test_blockquote_separators_preserve_image_fill_rows() {
     assert!(line_is_blank(lines.last().unwrap()));
 }
 
-#[cfg(feature = "mermaid-renderer")]
 #[test]
 fn test_normalize_block_separators_preserves_inline_image_placeholder_body() {
     let rows = 12u16;
@@ -52,7 +60,6 @@ fn test_normalize_block_separators_preserves_inline_image_placeholder_body() {
     );
 }
 
-#[cfg(feature = "mermaid-renderer")]
 #[test]
 fn test_normalize_block_separators_keeps_trailing_placeholder_body() {
     // A diagram at the very end of a message: trailing-blank trimming must not
@@ -79,7 +86,6 @@ fn test_normalize_block_separators_keeps_trailing_placeholder_body() {
     );
 }
 
-#[cfg(feature = "mermaid-renderer")]
 #[test]
 fn test_normalize_block_separators_still_collapses_ordinary_blank_runs() {
     let mut lines = vec![

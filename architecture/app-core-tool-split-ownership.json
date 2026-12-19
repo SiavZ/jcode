@@ -1,0 +1,4300 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-app-core/src/tool/ambient/schedule_tests.rs": {
+      "owner": "actual05-workflows",
+      "kind": "first-party",
+      "role": "scheduled task tool tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check schedule input parsing, target selection, flat schema, required wake time and session-targeted scheduling.",
+      "invariants": "Scheduling defaults to resuming the originating session and T3 Code sessions cannot create jcode schedules while listing still works.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/ambient/schedule_tests.rs"
+      ],
+      "registrations": [
+        "tool/ambient/tests.rs path schedule_tests.rs mod schedule_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/ambient/tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for test imports"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/ambient.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "parse_schedule_target, ScheduleToolInput and ScheduleTool"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/ambient/schedule.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ScheduleTool execute and schema"
+        },
+        {
+          "target": "crates/jcode-app-core/src/ambient.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "AmbientManager queue and ScheduleTarget"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext and ToolExecutionMode"
+        },
+        {
+          "target": "crates/jcode-app-core/src/session_env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_session_mcp_servers and remove_session_env"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var for JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "isolated JCODE_HOME"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tool execution tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs and from_value"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bash/execution.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "shell tool entry and background launch",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Implement the bash Tool contract, gating destructive commands and sandboxing before dispatching to foreground or background execution.",
+      "invariants": "Destructive-command refusal and sandbox preparation run before any spawn, and background tasks stream both pipes concurrently and fail with exit code 124 on an explicit timeout.",
+      "public_api": [
+        "impl Tool for BashTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bash_tests.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/foreground.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/handoff.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs",
+        "crates/jcode-app-core/src/tool/bash_promoted_tests.rs"
+      ],
+      "registrations": [
+        "tool/bash.rs mod execution"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for BashTool, BashInput, build_contained_shell_command, summarize_background_command and timeout helpers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_destructive_gate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "bash_parameters_schema and destructive_command_refusal"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_environment.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "cloud_command_environment, wrap_repo_cargo_commands and ProcessGroupKillGuard"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_file_edit_hint.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "file_edit_hint appended to foreground output"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash/foreground.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "execute_foreground"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash/streams.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "handle_background_output_line"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/policy/sandbox.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "sandbox::prepare, annotate and SandboxPlan"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, ToolOutput, BACKGROUND_WAIT_GUIDANCE and background_delivery_notice"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "cfg(test) wait_for_session_env_launch_gate"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "global spawn_with_notify, arm_stall_watchdog and TaskResult"
+        },
+        {
+          "target": "crates/jcode-base/src/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "is_browser_command, rewrite_command_with_full_path and ensure_browser_session_for_async"
+        },
+        {
+          "target": "crates/jcode-base/src/hooks.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "apply_current_client_terminal_env"
+        },
+        {
+          "target": "crates/jcode-app-core/src/session_env.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "session_env overrides captured before spawn"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::var BROWSER_SESSION"
+        },
+        {
+          "target": "external: async_trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Tool async implementation"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "refusal and spawn errors"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BashInput decoding and json! metadata"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "process spawn, select!, fs output file and sleep timeout"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Duration and future::pending"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bash/foreground.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "foreground shell runner and timeout promotion",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Run a foreground shell command, collecting output and promoting it to a background task when it outlives the foreground timeout or a reload.",
+      "invariants": "A command past its timeout keeps running as a background task instead of being killed, and a call already adopted by a handoff is never promoted a second time.",
+      "public_api": [
+        "BashTool::execute_foreground"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bash_tests.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/foreground.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/handoff.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs",
+        "crates/jcode-app-core/src/tool/bash_promoted_tests.rs"
+      ],
+      "registrations": [
+        "tool/bash.rs mod foreground"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for BashInput, DEFAULT_TIMEOUT_MS, build_contained_shell_command and build_detached_shell_wrapper"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_environment.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "cloud_command_environment and ProcessGroupKillGuard"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command_tool_output"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash/streams.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "PromotedCommandProgress, collect_output_reporting_progress and spawn_detached_progress_follower"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/policy/sandbox.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SandboxPlan"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolContext, ToolOutput, ToolExecutionMode, BACKGROUND_WAIT_GUIDANCE and background_delivery_notice"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "global adopt_handoff, reserve_task_info, register_detached_task and ToolHandoff"
+        },
+        {
+          "target": "crates/jcode-base/src/hooks.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "apply_current_client_terminal_env"
+        },
+        {
+          "target": "crates/jcode-base/src/platform.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn_detached"
+        },
+        {
+          "target": "crates/jcode-app-core/src/session_env.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "session_env overrides"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn, time::timeout, sleep and fs cleanup"
+        },
+        {
+          "target": "external: tokio_util",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "AbortOnDropHandle around the work task"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Utc start timestamp"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! promotion metadata"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command failure and panic errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Arc, Stdio, OpenOptions, Instant and Duration"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bash/progress.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "command progress line parsing",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Parse JCODE_PROGRESS and JCODE_CHECKPOINT markers and heuristic ratio, percent, byte and phase lines into background task progress.",
+      "invariants": "Explicit checkpoint and progress markers take precedence over heuristics, and count ratios below two or with current above total yield no progress.",
+      "public_api": [
+        "ProgressLineUpdate",
+        "parse_progress_line",
+        "parse_heuristic_progress",
+        "parse_progress_marker"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bash_tests.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/progress_parsing.rs",
+        "crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs"
+      ],
+      "registrations": [
+        "tool/bash.rs mod progress"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for LazyLock, Utc, Deserialize and Result"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskProgress, BackgroundTaskProgressKind and BackgroundTaskProgressSource via crate::bus"
+        },
+        {
+          "target": "external: regex",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ratio, of, byte-ratio and percent patterns"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Deserialize ProgressMarker"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "marker payload decoding"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Utc::now updated_at"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "invalid regex errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "LazyLock regex caches"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bash/streams.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "shell output progress streaming",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Stream command output lines into task files and route parsed progress to the background manager, including before and after timeout promotion.",
+      "invariants": "Reported progress markers stay out of task output, the latest pre-promotion update is flushed when a task attaches, and the detached follower drains once after the task stops running.",
+      "public_api": [
+        "handle_background_output_line",
+        "PromotedCommandProgress",
+        "collect_output_reporting_progress",
+        "spawn_detached_progress_follower"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs",
+        "crates/jcode-app-core/src/tool/bash_promoted_tests.rs"
+      ],
+      "registrations": [
+        "tool/bash.rs mod streams"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for BufReader, AsyncWriteExt and Duration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash/progress.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "parse_progress_line and ProgressLineUpdate"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "global update_progress, update_checkpoint and status"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskProgressSource and BackgroundTaskStatus via crate::bus"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "fs File, AsyncSeekExt, read_to_end and spawn"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "OnceLock, Mutex, Arc, Path and SeekFrom"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bash_tests/foreground.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "foreground shell regressions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check foreground bash output, non-interactive stdin, timeout promotion and reload persistence.",
+      "invariants": "Commands see stdin EOF without raising input requests, and timed-out or reload-interrupted commands continue in background to completion.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bash_tests/foreground.rs"
+      ],
+      "registrations": [
+        "tool/bash_tests.rs path bash_tests/foreground.rs mod foreground"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for make_ctx, make_agent_ctx, ClientInputRequest and mpsc"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BashTool::new and execute"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BACKGROUND_WAIT_GUIDANCE"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "global status, output and cancel"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BackgroundTaskStatus"
+        },
+        {
+          "target": "crates/jcode-agent-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "InterruptSignal fired to simulate reload"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests, spawn and sleep"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! command inputs"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Instant, Duration and PathBuf"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bash_tests/handoff.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "shell handoff regressions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that bash calls adopted by a background handoff report real exits, stream live output and stop all shells on cancel.",
+      "invariants": "One adopted shell yields one task with its real exit code, and cancelling it kills every child process group.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bash_tests/handoff.rs"
+      ],
+      "registrations": [
+        "tool/bash_tests.rs path bash_tests/handoff.rs mod handoff"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for make_ctx, make_agent_ctx and mpsc"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BashTool::new and execute"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolHandoff scope, adopt_handoff, wait, output and cancel_with_grace"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BackgroundTaskStatus"
+        },
+        {
+          "target": "crates/jcode-agent-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "InterruptSignal for agent contexts"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests, spawn, timeout and sleep"
+        },
+        {
+          "target": "external: futures",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "join_all of batched shells"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "pid file directory"
+        },
+        {
+          "target": "external: libc",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "kill probes for child processes"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! command inputs"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Arc, fs and Duration"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "background progress reporting regressions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that background bash commands record marker, ratio and byte-ratio progress on their task status.",
+      "invariants": "Progress markers update task status without appearing in task output, and heuristic progress is tagged ParsedOutput.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs"
+      ],
+      "registrations": [
+        "tool/bash_tests.rs path bash_tests/progress_reporting.rs mod progress_reporting"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for make_ctx and BackgroundTaskProgressSource"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BashTool::new and execute with run_in_background"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "global status and output"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BackgroundTaskProgressSource"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests and polling sleeps"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! command inputs"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Instant deadline and Duration"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bg/actions.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "background task tool actions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Implement the bg Tool contract and its list, status, output, tail, cancel, cleanup and delivery actions.",
+      "invariants": "The schema advertises one spelling per capability while execute still accepts legacy aliases, and wait is delegated to the wait module.",
+      "public_api": [
+        "impl Tool for BgTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bg/tests.rs",
+        "crates/jcode-app-core/src/tool/bg_delivery_tests.rs"
+      ],
+      "registrations": [
+        "tool/bg.rs mod actions"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bg.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for BgInput, resolve_action, resolve_task_ids, task_metadata and output_preview"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bg/wait.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "wait::wait"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, ToolOutput and intent_schema_property"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "global manager, format_progress_display, cancel_with_grace, cleanup_filtered and update_delivery"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "background_task_display_label"
+        },
+        {
+          "target": "crates/jcode-base/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "truncate_str"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on failed task status"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskStatus via crate::bus"
+        },
+        {
+          "target": "external: async_trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Tool async implementation"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "schema, input decoding and json! metadata"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "unknown action and missing task errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Duration grace period"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bg/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "background task tool regressions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check bg listing of mirrored shells, multi-wait registry lifetime, schema advertisement and intent-based action resolution.",
+      "invariants": "Every advertised parameter deserializes into BgInput, hidden aliases stay accepted, and a multi-wait registers its reason only while it blocks.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bg/tests.rs"
+      ],
+      "registrations": [
+        "tool/bg.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bg.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for BgTool, BgInput, resolve_action and parse_status_filter"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bg/wait.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "wait_many_polling"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext and ToolExecutionMode"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "global mirror_external_task, BackgroundTaskManager::with_output_dir and TaskResult"
+        },
+        {
+          "target": "crates/jcode-app-core/src/wait_registry.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "current wait reason"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests, select!, timeout and sleep"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "isolated output directory"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result and anyhow! errors"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs and schema inspection"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "HashSet, Duration and future::pending"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bg/wait.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "background task waiting",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Wait on one or many background tasks for completion, progress, stalls or user input and render the wait result.",
+      "invariants": "A blocking wait registers a wait reason and holds model delivery for its task, and user input ends the wait early while the task keeps running and its completion still reaches the model.",
+      "public_api": [
+        "wait",
+        "wait_many_polling"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bg/tests.rs",
+        "crates/jcode-app-core/src/tool/bg_delivery_tests.rs"
+      ],
+      "registrations": [
+        "tool/bg.rs mod wait"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bg.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for BgInput, resolve_task_ids, format_task_details, status_label and wait constants"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bg_delivery.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "DeliveryHold, finish_wait_result and is_terminal"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolContext and ToolOutput"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskManager, TaskStatusFile, BackgroundTaskWaitReason, hold_delivery and wait"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "background_task_display_label"
+        },
+        {
+          "target": "crates/jcode-app-core/src/wait_registry.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "register and user_input_arrived"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskStatus via crate::bus"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "select! and sleep polling"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! metadata"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "missing task errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Instant, Duration and HashMap"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/bridge_reload/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "bridge reload tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check bridge command-line parsing, newest desktop build selection, and on Linux live bridge replacement with rollback.",
+      "invariants": "A failed replacement bridge is reported as failed and the previous bridge is restored on the same socket.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/bridge_reload/tests.rs"
+      ],
+      "registrations": [
+        "tool/bridge_reload.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bridge_reload.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for parse_cmdline, desktop_bridge_launch, spawn_bridge, restart_bridge and listener_pid"
+        },
+        {
+          "target": "crates/jcode-base/src/bus.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BackgroundTaskStatus results"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "profile builds and socket directory"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async restart test"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "fs, PathBuf, Duration and thread sleep"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate/directory.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm directory and channel actions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Run swarm list, swarm label, channel membership, subscription and model catalog actions over the server socket.",
+      "invariants": "Required channel or label input is checked before sending and a nonmatching success reply yields a fallback message rather than an error.",
+      "public_api": [
+        "list",
+        "list_swarms",
+        "set_swarm_label",
+        "list_channels",
+        "channel_members",
+        "list_models",
+        "subscribe_channel",
+        "unsubscribe_channel"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests/end_to_end.rs"
+      ],
+      "registrations": [
+        "tool/communicate.rs mod directory"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for Request, ServerEvent, CommunicateInput and output formatters"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/transport.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_request, ensure_success and REQUEST_ID"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "format_members, format_swarm_directory, format_channels and format_swarm_model_list"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CommList, CommListSwarms, CommSetSwarmLabel and channel requests"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "request failure errors"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate/input.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm action input model",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Deserialize swarm tool inputs and derive the spawn prompt and required spawn label.",
+      "invariants": "A spawn prompt prefers a nonblank initial_message over prompt and a missing or blank spawn label is an error.",
+      "public_api": [
+        "CommunicateInput",
+        "CommunicateInput::spawn_initial_message",
+        "CommunicateInput::required_spawn_label"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/actions.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/input_format.rs",
+        "crates/jcode-app-core/src/tool/communicate_schema_tests.rs"
+      ],
+      "registrations": [
+        "tool/communicate.rs mod input"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for PlanItem, CommDeliveryMode and Deserialize"
+        },
+        {
+          "target": "crates/jcode-base/src/plan.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "PlanItem for plan_items"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CommDeliveryMode for delivery"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Deserialize derive with defaults and stage alias"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "blank or missing spawn label errors"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate/messaging.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm message actions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Send shared context, direct, channel, broadcast and cross-swarm messages through the server and read shared context.",
+      "invariants": "Every message body passes tldr validation and a plain message without a target requires the server to reject rather than broadcast.",
+      "public_api": [
+        "share",
+        "read",
+        "message",
+        "broadcast",
+        "dm",
+        "channel"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests/messaging.rs"
+      ],
+      "registrations": [
+        "tool/communicate.rs mod messaging"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for Request, ServerEvent and CommunicateInput"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/transport.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_request, ensure_success and REQUEST_ID"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "format_context_entries"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CommShare, CommRead and CommMessage requests"
+        },
+        {
+          "target": "crates/jcode-swarm-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "validate_swarm_tldr"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "missing field and send errors"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate/output.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm result formatting",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Wrap shared swarm formatters as tool outputs and render the live swarm directory and swarm model catalog.",
+      "invariants": "Formatting reads only supplied server data and marks the caller's own swarm and unavailable model routes without issuing requests.",
+      "public_api": [
+        "format_context_entries",
+        "format_members",
+        "format_tool_summary",
+        "format_status_snapshot",
+        "format_plan_status",
+        "format_context_history",
+        "format_awaited_members",
+        "latest_assistant_report",
+        "resolve_optional_target_session",
+        "format_awaited_members_with_reports",
+        "default_await_target_statuses",
+        "format_swarm_directory",
+        "format_channels",
+        "format_swarm_model_list"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/actions.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/input_format.rs",
+        "crates/jcode-app-core/src/tool/communicate_schema_tests.rs"
+      ],
+      "registrations": [
+        "tool/communicate.rs mod output"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for ToolOutput, ToolContext and protocol formatters"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput and ToolContext"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "format_comm_* helpers, SwarmInfo and member status types"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ModelRoute and estimated_reference_cost_micros"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "HashMap of awaited member reports"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate/plans.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm plan and task actions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Propose, approve, reject, resync and inspect the swarm plan and assign or control its tasks.",
+      "invariants": "Automatic assignment spawns a worker only when requested and the server reports no available agent, and reassign, replace and salvage require a target session.",
+      "public_api": [
+        "propose_plan",
+        "approve_plan",
+        "reject_plan",
+        "plan_status",
+        "resync_plan",
+        "assign_task",
+        "assign_next",
+        "control_task"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests/assign_next.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/assignment.rs"
+      ],
+      "registrations": [
+        "tool/communicate.rs mod plans"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for Request, ServerEvent and CommunicateInput"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/transport.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_request, ensure_success and REQUEST_ID"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "format_plan_status"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/workers.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn_assignment_session, assign_task_to_session and auto_assignment_needs_spawn"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "PlanGraphStatus, format_comm_plan_followup and plan requests"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "missing field and request errors"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate/status.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm status and await actions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Fetch member status, tool summaries, context history and reports, and start background member waits.",
+      "invariants": "Member waits always run in the background with a short socket timeout, even when a blocking wait was requested.",
+      "public_api": [
+        "status",
+        "report",
+        "summary",
+        "read_context",
+        "await_members"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests/end_to_end.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/messaging.rs"
+      ],
+      "registrations": [
+        "tool/communicate.rs mod status"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for Request, ServerEvent, CommunicateInput and HashMap"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/transport.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_request, send_request_with_timeout, check_error and ensure_success"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "format_status_snapshot, format_tool_summary, format_context_history and awaited member formatting"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BACKGROUND_WAIT_GUIDANCE"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CommStatus, CommReport, CommSummary, CommReadContext and CommAwaitMembers"
+        },
+        {
+          "target": "crates/jcode-swarm-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "validate_swarm_tldr"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "missing field and request errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Duration socket timeouts and HashMap reports"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate/workers.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm worker lifecycle actions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Spawn, stop, clean up and assign roles to swarm workers and seed each spawned worker's todo lane.",
+      "invariants": "An explicit spawn persists its lane in the coordinator's todos before the spawn request and cleanup stops only candidates selected by the shared cleanup policy.",
+      "public_api": [
+        "fresh_spawn_request_nonce",
+        "default_cleanup_target_statuses",
+        "cleanup_candidate_session_ids",
+        "auto_assignment_needs_spawn",
+        "cleanup_swarm_workers",
+        "spawn_assignment_session",
+        "assign_task_to_session",
+        "spawn",
+        "stop",
+        "assign_role"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/input_format.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/assign_next.rs",
+        "crates/jcode-app-core/src/tool/communicate_tests/messaging.rs"
+      ],
+      "registrations": [
+        "tool/communicate.rs mod workers"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for Request, ServerEvent, AgentInfo and CommunicateInput"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/transport.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "send_request, check_error, ensure_success and REQUEST_ID"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/input.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "required_spawn_label and spawn_initial_message"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CommSpawn, CommStop, CommAssignTask, CommAssignRole and cleanup policy helpers"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "load_todos, save_todos and stages lane seeding"
+        },
+        {
+          "target": "crates/jcode-swarm-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "derive_swarm_task_label"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! spawn metadata"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn and request errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SystemTime spawn nonce"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate_tests/actions.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm action unit tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check swarm action aliases, input parsing, spawn label validation, result formatting and prompt-backed descriptions.",
+      "invariants": "A spawn without a label fails before any request is sent and an existing tool keeps the swarm prompt it loaded at construction.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests/actions.rs"
+      ],
+      "registrations": [
+        "tool/communicate_tests.rs path communicate_tests/actions.rs mod actions"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for CommunicateTool, canonical_swarm_action and formatter imports"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CommunicateTool::new, new_for_working_dir and parameters_schema"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/input.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CommunicateInput parsing and required_spawn_label"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate/output.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "format_plan_status, latest_assistant_report and format_awaited_members_with_reports"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "PlanGraphStatus, HistoryMessage and AwaitedMemberStatus fixtures"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs and from_value"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "project directory for swarm prompt edits"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async spawn execution test"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "fs prompt writes and HashMap reports"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate_tests/assign_next.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm assign_next integration tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Drive a real server to check that assign_next assigns the next runnable task, prefers a fresh spawn or spawns when needed.",
+      "invariants": "Each test isolates runtime, home and socket paths under a locked test environment and aborts its server task at the end.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests/assign_next.rs"
+      ],
+      "registrations": [
+        "tool/communicate_tests.rs path communicate_tests/assign_next.rs mod assign_next"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for EnvGuard, RawClient, DelayedTestProvider, test_ctx and member waits"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CommunicateTool execute for assign_role, spawn, propose_plan and assign_next"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Server::new and run"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_todos for seeded lanes"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "runtime directory"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests and server task spawn"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! tool inputs"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/communicate_tests/messaging.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm messaging integration tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Drive a real server to check manual subagent continuation, seeded spawn lanes with summaries, and DM, message and broadcast routing scopes.",
+      "invariants": "Targeted messages arrive with dm scope, an untargeted worker message errors instead of broadcasting, and broadcasts arrive with broadcast scope.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/communicate_tests/messaging.rs"
+      ],
+      "registrations": [
+        "tool/communicate_tests.rs path communicate_tests/messaging.rs mod messaging"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for EnvGuard, RawClient, DelayedTestProvider and test_ctx"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/communicate.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CommunicateTool execute for spawn, summary, message, dm, assign_role and broadcast"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Server::new and run"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Request::RunSubagent"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_todos for the seeded lane"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "runtime directory"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests and server task spawn"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! tool inputs"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Duration notification timeouts"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/conversation_search/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "conversation search tool tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check the conversation search tool name, stats, empty searches and turn ranges against a saved temporary session, and snippet extraction around multibyte text.",
+      "invariants": "Snippets never split multibyte characters, map lowercased match offsets back to the original text and stay short for very large messages.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/conversation_search/tests.rs"
+      ],
+      "registrations": [
+        "tool/conversation_search.rs cfg(test) mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/conversation_search.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for ConversationSearchTool, extract_snippet, Session and Message"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::tool::ToolExecutionMode and ToolContext"
+        },
+        {
+          "target": "crates/jcode-base/src/compaction.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CompactionManager::new for the tool"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var for JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_env::var reads the previous JCODE_HOME"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests and RwLock"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! tool inputs"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SystemTime nonce, temp_dir and fs cleanup"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/mcp/connections.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "MCP connection lifecycle actions",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Connect, disconnect and reload MCP servers for the management tool and republish their tools in the registry.",
+      "invariants": "A named server must pass the manager connect refusal check, an already connected server is not reconnected, and reload unregisters every mcp__ tool before reconciling fresh connections.",
+      "public_api": [
+        "McpManagementTool::connect_server",
+        "McpManagementTool::disconnect_server",
+        "McpManagementTool::reload_config"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/mcp_tests.rs"
+      ],
+      "registrations": [
+        "tool/mcp.rs mod connections"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for McpManagementTool, McpToolInput, connection_config and MAX_SEARCH_TOOL_REFERENCES"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/manager.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "McpManager connect, disconnect, reload, connected_servers and connect_refusal"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/tool.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "dispatch_names, create_mcp_tools and create_mcp_tools_from_cached"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/client/stdio.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "interactive_connect around server connection"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_mcp_surface.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Registry refresh_mcp_tools, reconcile_mcp_tools and unregister_mcp_server"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_catalog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Registry mcp_alias and unregister_prefix"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "MCP_LIFECYCLE event_info and event_warn"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "missing server errors and bail on connect refusal"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! tool_references metadata and schema serialization"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Arc and slice::from_ref"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/mcp/discovery.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "MCP search and call surfaces",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Implement the hidden mcp_search and mcp_call tools that rank, select and invoke MCP tools by dispatch name.",
+      "invariants": "Search and call results are filtered through session alias and creation policy, name matches drop description-only matches, and an SDK replacement of the alias is executed instead of the real server.",
+      "public_api": [
+        "impl Tool for McpSearchTool",
+        "impl Tool for McpCallTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/mcp_tests.rs",
+        "crates/jcode-app-core/src/tool/mcp_tests/discovery.rs"
+      ],
+      "registrations": [
+        "tool/mcp.rs mod discovery"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for McpSearchTool, McpCallTool, match_rank, server_alias and SEARCH_TOKEN_BUDGET"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp_search_output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "fit_search_results and append_server_instructions"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/manager.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "searchable_tools, server_instructions and call_tool"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/tool.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "dispatch_name, dispatch_names, take_accept_large_output and into_tool_output"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_catalog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "session_mcp_alias_is_allowed and Registry mcp_dispatch_is_allowed"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_dispatch.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Registry execute for SDK overrides"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/policy/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "creation_allows"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/large_output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "accepts_large_output"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/sdk.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "custom SDK replacement lookup"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext and ToolOutput contracts"
+        },
+        {
+          "target": "external: async_trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Tool async implementations"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! schemas, from_value and metadata"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ensure and bail on denied calls"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/mcp/dispatch.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "MCP management action dispatch",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Implement the unified mcp tool schema and route search, call, list, connect, disconnect, reload, inspect and OAuth status or logout actions.",
+      "invariants": "Every action rechecks session MCP policy, connection changes hold the change mutex and plugin refresh reader and are refused in planning mode, and interactive OAuth login always fails as CLI-only.",
+      "public_api": [
+        "impl Tool for McpManagementTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/mcp_tests.rs",
+        "crates/jcode-app-core/src/tool/mcp_tests/discovery.rs"
+      ],
+      "registrations": [
+        "tool/mcp.rs mod dispatch"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for McpManagementTool, McpToolInput and validate_remote_url"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp/connections.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "connect_server, disconnect_server and reload_config"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp/discovery.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "McpSearchTool and McpCallTool execution for search and call"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp_inspect.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "inspect_servers"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/oauth.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Target, logout_for and status_for"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/manager.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "config, connected_servers and all_tools"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/tool.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "dispatch_names"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_catalog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ensure_mcp_action_allowed and Registry mcp_alias"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_handles.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Registry plugin_mcp_refresh lock"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/policy/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "session_execution_mode and SessionExecutionMode::Planning"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "intent_schema_property"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "MCP_LIFECYCLE event_info and event_warn"
+        },
+        {
+          "target": "external: async_trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Tool async implementation"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! schema and from_value"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ensure and bail on refused actions"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Instant timing and Arc::ptr_eq"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/mcp_tests/discovery.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "MCP discovery surface tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that the unified mcp tool hides alias schemas while matching legacy search and call behavior, ranking, clipping and budget fitting.",
+      "invariants": "Legacy surface and per-alias session policies deny the matching unified actions, and dynamic call arguments stay open in provider schemas and ineligible for OpenAI strict mode.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/mcp_tests/discovery.rs"
+      ],
+      "registrations": [
+        "tool/mcp_tests.rs mod discovery"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for create_test_tool and create_test_context"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "McpManagementTool, McpSearchTool, McpCallTool, match_rank and SEARCH_TOKEN_BUDGET"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mcp_search_output.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "clip_description and fit_search_results"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_builtins.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Registry::empty"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_catalog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Registry register and definitions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/registry_dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Registry execute"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/policy/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "register_session_tool_policy"
+        },
+        {
+          "target": "crates/jcode-schema-dialect/src/registry.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OPENROUTER, OPENAI and ANTHROPIC specs"
+        },
+        {
+          "target": "crates/jcode-schema-dialect/src/dialect.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "dialect apply"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/openai_schema.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "openai_compatible_schema and schema_supports_strict"
+        },
+        {
+          "target": "crates/jcode-core/src/util.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "estimate_tokens"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "HashSet policy sets and Arc"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/memory/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "memory tool tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check the memory tool schema, Jev-only queried recall, scoped local operations and project memory persistence through the real manager.",
+      "invariants": "Tests isolate JCODE_HOME and credential keys, queried recall without credentials fails closed without leaking content, and a test-mode tool never sees real project memory.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/memory/tests.rs"
+      ],
+      "registrations": [
+        "tool/memory.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/memory.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for MemoryTool"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext and ToolExecutionMode::Direct"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os for saved environment"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary home and project directories"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! tool inputs"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "PathBuf and OsString"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/remote_exec/connection.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "execution worker connections",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Attach reverse-connected worker streams as named session environments and spawn or reuse worker clients that route frames to pending calls.",
+      "invariants": "A new environment becomes active only when none is active, it is the active one reconnecting or the active one is offline, and a disconnect fails every pending call, probe and hook.",
+      "public_api": [
+        "attach_session_worker_stream",
+        "attach_named_session_worker_stream",
+        "env_hint",
+        "client_for"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/remote_exec/swarm_binding_tests.rs",
+        "crates/jcode-app-core/src/tool/remote_exec_tests.rs",
+        "crates/jcode-app-core/src/tool/remote_exec/tests.rs"
+      ],
+      "registrations": [
+        "tool/remote_exec.rs mod connection"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for SESSION_ENVS, SESSION_WORKERS, CLIENTS, Client, EnvSlot and swarm routing"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Frame decoding and encoding"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec/environments.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "list_envs, wait_for_env and EnvWaitOutcome"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput and ToolImage results"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio_command worker spawn"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "debug and warn diagnostics"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn, mpsc, oneshot, select and line reading"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "frame serialization"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context and disconnect errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Arc, atomics and process Stdio"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/remote_exec/dispatch.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "routed tool call dispatch",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Send routed tool calls, background bash and environment probes to the selected execution worker and report the worker used.",
+      "invariants": "A dropped call sends Cancel to the worker, background bash is adopted by the runtime task manager with its timeout, and disconnect errors carry environment guidance.",
+      "public_api": [
+        "selected_worker_usage",
+        "merge_worker_usage",
+        "execute",
+        "probe_env"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/remote_exec/swarm_binding_tests.rs",
+        "crates/jcode-app-core/src/tool/remote_exec_tests.rs",
+        "crates/jcode-app-core/src/tool/remote_exec/tests.rs"
+      ],
+      "registrations": [
+        "tool/remote_exec.rs mod dispatch"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for CLIENTS, NEXT_ID, swarm_target and swarm_worker"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec/connection.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "client_for and env_hint"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Frame Call, Cancel and ProbeEnv"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "timeout_message for background deadlines"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "background_delivery_notice and BACKGROUND_WAIT_GUIDANCE"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "global adopt_handoff and ToolHandoff"
+        },
+        {
+          "target": "crates/jcode-base/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "truncate_str display name"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "debug diagnostics"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "spawn, timeout, mpsc and oneshot"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value input and json! metadata"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "disconnect errors"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/remote_exec/protocol.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "execution worker wire frames",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Define the newline-delimited JSON frames, worker environment snapshot and remote hook outcome exchanged with execution workers.",
+      "invariants": "Frames are tagged by snake_case type and optional result fields default when absent.",
+      "public_api": [
+        "WorkerEnvInfo",
+        "RemoteHookOutcome",
+        "Frame",
+        "WireImage"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/remote_exec_tests.rs",
+        "crates/jcode-app-core/src/tool/remote_exec/tests.rs"
+      ],
+      "registrations": [
+        "tool/remote_exec.rs mod protocol"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Message, ToolDefinition and StreamEvent in inference frames"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Serialize and Deserialize derives with tag and default"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value tool input and metadata"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "PathBuf working directories"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/remote_exec/swarm_binding_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "swarm worker binding tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that reserved swarm children route only through a live attached parent and follow the bound slot across reconnects.",
+      "invariants": "A child bound to a parent slot waits for that slot to reconnect rather than switching to another environment, and fails once the binding guard drops.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/remote_exec/swarm_binding_tests.rs"
+      ],
+      "registrations": [
+        "tool/remote_exec.rs mod swarm_binding_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for routes, has_remote_worker, bind_swarm_child and worker registration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec/connection.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "attach_named_session_worker_stream and client_for"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "selected_worker_usage"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/remote_exec/environments.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "switch_env"
+        },
+        {
+          "target": "external: uuid",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "child session ids"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "duplex streams, pin and timeout"
+        },
+        {
+          "target": "external: futures",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "poll! pending checks"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Arc and PathBuf"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/build_execution.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev build execution",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Wait for a queued self-dev build turn, stream the build command to its output file, then validate, gate and publish the result.",
+      "invariants": "A build runs only at the head of its worktree queue under the build lock, the auth regression gate runs before publication, and source changes after the build mark it superseded rather than failed.",
+      "public_api": [
+        "follow_existing_build",
+        "run_build_request"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests.rs",
+        "crates/jcode-app-core/src/tool/selfdev/tests/builds.rs",
+        "crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/mod.rs mod build_execution"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for SelfDevTool, BuildRequest, BuildRequestState and SelfDevBuildCommand"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_requests.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BuildRequest load, save, display_owner and public_build_notes"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_lock.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "try_acquire_build_lock"
+        },
+        {
+          "target": "crates/jcode-app-core/src/build.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ensure_source_state_matches, run_auth_regression_gate_for_source, publish_local_current_build_for_source and Linux prerelease dispatch"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TaskResult"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskStatus"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio_command"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "process output streaming, files, sleep and spawn_blocking"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Utc timestamps"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "bail on vanished requests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/build_lock.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev build lock and queue keys",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Build the self-dev command, acquire the per-worktree build lock and derive request ids, dedupe keys, source state and queue positions.",
+      "invariants": "Only one holder per worktree scope gets the lock, through a nonblocking flock on Unix or exclusive file creation elsewhere, and test sessions use a fixed source state.",
+      "public_api": [
+        "build_command",
+        "build_lock_path",
+        "try_acquire_build_lock",
+        "load_session_labels",
+        "requested_source_state",
+        "newest_active_request",
+        "build_dedupe_key",
+        "next_request_id",
+        "current_queue_position"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests.rs",
+        "crates/jcode-app-core/src/tool/selfdev/tests/builds.rs",
+        "crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/mod.rs mod build_lock"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for SelfDevTool, BuildLockGuard, BuildRequest and is_test_session"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_requests.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "pending_requests_for_scope"
+        },
+        {
+          "target": "crates/jcode-app-core/src/build.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "selfdev_build_command_for_target, current_source_state and SourceState"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir and ensure_dir"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Session load and display_title"
+        },
+        {
+          "target": "crates/jcode-sys/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "flock"
+        },
+        {
+          "target": "external: libc",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "LOCK_EX and LOCK_NB"
+        },
+        {
+          "target": "external: uuid",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "request ids"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "OpenOptions and paths"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/build_reload.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev build then reload",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Queue a build, wait inline for it, and reload onto the published binary only when the persisted request completed.",
+      "invariants": "Reload is skipped with the output tail when the build fails or is still running, and never starts without a publication record.",
+      "public_api": [
+        "do_build_reload"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests/builds.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/mod.rs mod build_reload"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for SelfDevTool, BuildRequest, BuildRequestState and build_reload_wait_secs"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_queue.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_build"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/reload.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_reload"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_requests.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BuildRequest load"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "global wait"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskStatus"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on unreadable request"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! metadata"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "missing publication record error"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "fs read_to_string and Duration"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/build_requests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev build request store",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Persist, load, archive and reconcile self-dev build requests against their background task status files.",
+      "invariants": "Terminal history beyond the limit moves to an archive directory, and pending requests within the 30 second bootstrap grace are never pruned as stale.",
+      "public_api": [
+        "requests_dir",
+        "save",
+        "load",
+        "load_all",
+        "pending_requests",
+        "pending_requests_for_scope",
+        "attached_watchers",
+        "public_build_notes",
+        "find_duplicate_pending",
+        "find_by_request_or_task",
+        "display_owner",
+        "reconcile_pending_state"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests.rs",
+        "crates/jcode-app-core/src/tool/selfdev/tests/builds.rs",
+        "crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs",
+        "crates/jcode-app-core/src/tool/selfdev/reconcile_bootstrap_tests.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/mod.rs mod build_requests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for BuildRequest and BuildRequestState"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir, ensure_dir, read_json and write_json"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TaskStatusFile and global is_live_task"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskStatus"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/store.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "background_task_dir"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JCODE_SELFDEV_REQUEST_HISTORY_LIMIT lookup"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Utc and rfc3339 grace checks"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "fs read_dir and rename"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/dispatch.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev action dispatch",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Implement the selfdev tool and route each action to its handler, gating build-reload, logs, screenshots and bridge reload to self-dev sessions.",
+      "invariants": "Self-dev-only actions in other sessions return guidance instead of running, and reload outside self-dev upgrades in place to a newer build.",
+      "public_api": [
+        "impl Tool for SelfDevTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests/session_actions.rs",
+        "crates/jcode-app-core/src/tool/selfdev/tests/builds.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/mod.rs mod dispatch"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for SelfDevTool, SelfDevInput, description_for, schema_for and resolve_repo_dir"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/launch.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_enter"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/setup.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_setup, do_find_config and do_reload_to_newer_build"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/status.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_status"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/reload.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_reload"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_queue.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_build and do_cancel_build"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_reload.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_build_reload"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/logs.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "logs output"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/ui_diff.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "do_screenshot and do_before_after"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/bridge_reload.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "cli_bridge_launch and spawn_bridge_reload"
+        },
+        {
+          "target": "external: async_trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Tool async implementation"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "from_value input"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/reload/finished_member_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "reload note finished member tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that the reload background note drops awaits whose members all finished or no longer exist.",
+      "invariants": "Closed, crashed and errored sessions count as finished while active, reloaded, compacted and rate-limited sessions do not.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/reload/finished_member_tests.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/reload.rs mod finished_member_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/reload.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "persisted_background_tasks_note and session_status_is_finished"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Session and SessionStatus"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/await_members_state.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "PersistedAwaitMembersState and save_state for tests"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary home and runtime directories"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SystemTime timestamps"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/tests/builds.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev build queue tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that builds queue in the background, dedupe identical requests into attached watchers, cancel cleanly and chain into reload.",
+      "invariants": "Each test isolates JCODE_HOME in test-session mode and waits for its background tasks to finish before asserting final request states.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests/builds.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/tests.rs mod builds"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for EnvVarGuard, create_test_context, create_repo_fixture and test helpers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SelfDevTool, BuildRequest and BuildRequestState"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BuildRequest load and public_build_notes"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/status.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "selfdev_status_output"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/reload_state.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "subscribe_reload_signal_for_tests and acknowledge_reload_signal"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Session create and save"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "global wait"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BACKGROUND_WAIT_GUIDANCE"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BackgroundTaskStatus"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary home"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests and acker task"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs and legacy request round trip"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev request reconciliation tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that stale pending build requests are pruned, freshly queued ones survive reconciliation, and superseded task status maps onto the request.",
+      "invariants": "Requests older than the bootstrap grace with missing or dead task status become failed and stop blocking the queue position of new builds.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/tests.rs mod reconciliation"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for EnvVarGuard, create_test_context, create_repo_fixture and test helpers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SelfDevTool, BuildRequest and BuildRequestState"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/build_requests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "save, load, pending_requests_for_scope and reconcile_pending_state"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/status.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "selfdev_status_output"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Session create and save"
+        },
+        {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "TaskStatusFile"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env and write_json"
+        },
+        {
+          "target": "crates/jcode-background-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BackgroundTaskStatus"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "backdated requested_at timestamps"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary home"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async build test"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/selfdev/tests/session_actions.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "self-dev session action tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check reload acknowledgement, self-dev session entry with and without a parent, reload upgrade in place, self-dev gating, find-config and setup reports.",
+      "invariants": "Entering self-dev copies the parent transcript, compaction and model settings when the parent exists and starts fresh otherwise, and gated actions return guidance in normal sessions.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/selfdev/tests/session_actions.rs"
+      ],
+      "registrations": [
+        "tool/selfdev/tests.rs mod session_actions"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for EnvVarGuard, create_test_context, create_repo_fixture and test helpers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SelfDevTool, BuildRequest and BuildRequestState"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/reload_state.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "send_reload_signal, wait_for_reload_ack, acknowledge_reload_signal and ReloadSignal"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Session, StoredCompactionState and replay messages"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Role and ContentBlock"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary home"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tests, spawn and sleep"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/session_http/selection.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "session HTTP client selection",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Build session tool HTTP clients for one or more profiles inside the session environment.",
+      "invariants": "Every requested profile is selected through the same session environment snapshot, and a single client is the first of that list.",
+      "public_api": [
+        "client",
+        "clients"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/session_http_tests.rs",
+        "crates/jcode-app-core/src/tool/websearch_tests.rs"
+      ],
+      "registrations": [
+        "tool/session_http.rs mod selection"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_http.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Profile and select"
+        },
+        {
+          "target": "crates/jcode-app-core/src/session_env.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "with_session_env"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Client"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/session_search/external.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "external session source search",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Search Claude, Codex, Pi, OpenCode and Cursor session stores, narrowing each source with its own token index before loading matching records in parallel.",
+      "invariants": "Each source caps its own scan, index failures fall back to scanning every file, candidates are rechecked against real file contents, and panicked workers are skipped.",
+      "public_api": [
+        "index_dir",
+        "search_external_sessions",
+        "external_index_candidate_paths",
+        "claude_index_candidates"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/session_search_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_02_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_04_tests.rs"
+      ],
+      "registrations": [
+        "tool/session_search.rs mod external"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for QueryProfile, SearchReport and jcode_import_core loaders"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_filters.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SearchOptions, SCAN_THREADS, source_matches_filter and indexed_candidate_budget"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search/opencode.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "collect_opencode_external_sessions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search/results.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "append_external_session_results"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_index.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "IndexFileSpec, stat_ms_size, build_or_update and candidate_slots"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_dir and user_home_path"
+        },
+        {
+          "target": "crates/jcode-base/src/import.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "list_claude_code_sessions_lazy"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on index fallback and worker panics"
+        },
+        {
+          "target": "crates/jcode-import-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ClaudeCodeSessionInfo, ExternalSessionRecord, collect_recent_files_recursive and source loaders"
+        },
+        {
+          "target": "crates/jcode-session-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "normalized_session_search_text_matches, path and raw query matching"
+        },
+        {
+          "target": "crates/jcode-core/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "truncate_str for Claude short names"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Utc::now fallback timestamps"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "fs reads, Path and scoped threads"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/session_search/local.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "local session file search",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Collect recent jcode session snapshots, narrow them with the token index or a parallel raw scan, score candidates in parallel and merge external results into one report.",
+      "invariants": "Scans keep the newest sessions within the scan limit, fall back to a raw scan when the index fails, cap indexed and deserialized candidates with a truncation flag, and skip panicked workers instead of failing the search.",
+      "public_api": [
+        "SessionFileCandidate",
+        "SessionFileCollection",
+        "search_sessions_blocking",
+        "collect_session_files",
+        "remove_legacy_index",
+        "jcode_index_candidates"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/session_search_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_01_tests.rs"
+      ],
+      "registrations": [
+        "tool/session_search.rs mod local"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for QueryProfile, SearchReport, Session and session_journal_path_from_snapshot"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_filters.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SearchOptions, SCAN_THREADS, MAX_DESERIALIZE, source_matches_filter and indexed_candidate_budget"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_grouping.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "compare_results and group_and_limit_results"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search/external.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "index_dir and search_external_sessions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search/results.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "append_session_results"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_index.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "IndexFileSpec, stat_ms_size, build_or_update and candidate_slots"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Session::load_from_path and session_journal_path_from_snapshot"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on index fallback and worker panics"
+        },
+        {
+          "target": "crates/jcode-session-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "path_matches_query and raw_matches_query"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "fs reads, BinaryHeap, SystemTime and scoped threads"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/session_search/opencode.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "OpenCode session search source",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Collect OpenCode sessions from the SQLite store and legacy JSON files under one scan allowance and load history only for database sessions whose parts match the query.",
+      "invariants": "Database rows win over legacy files with the same id, each session consumes one slot keyed by its newest stored update, and the newest sessions within the scan limit are kept with a truncation flag.",
+      "public_api": [
+        "collect_opencode_external_sessions",
+        "OPENCODE_DB_LOADS"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/session_search_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_02_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_03_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_04_tests.rs"
+      ],
+      "registrations": [
+        "tool/session_search.rs mod opencode"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for QueryProfile, SearchReport, ExternalSessionRecord and load_opencode_external_session"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_filters.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SearchOptions and source_matches_filter"
+        },
+        {
+          "target": "crates/jcode-base/src/opencode_db.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "existing_db_path, list_sessions, sessions_matching_terms and load_search_messages"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "user_home_path for legacy storage roots"
+        },
+        {
+          "target": "crates/jcode-import-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "collect_files_recursive, file_modified_datetime and ExternalMessageRecord"
+        },
+        {
+          "target": "crates/jcode-core/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "truncate_str for short names"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "DateTime<Utc> ranking"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "legacy session metadata parsing"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "HashMap, HashSet, File and thread_local load counter"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/session_search/results.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "session search result building",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Turn jcode and external session metadata and messages into scored search results with surrounding context lines.",
+      "invariants": "Results respect source, role, working directory and date filters, hide system-like messages unless requested, down-weight tool-only messages and truncate context to 320 characters.",
+      "public_api": [
+        "append_external_session_results",
+        "append_session_results"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/session_search_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_01_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_02_tests.rs",
+        "crates/jcode-app-core/src/tool/session_search_part_03_tests.rs"
+      ],
+      "registrations": [
+        "tool/session_search.rs mod results"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for SearchResult, ResultContextLine, ContentBlock, StoredMessage and scoring helpers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_filters.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SearchOptions and role and session filter predicates"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search/searchable_text.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "searchable_message_text"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Session, StoredMessage and StoredDisplayRole"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Role and ContentBlock"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "load_session_title for display titles"
+        },
+        {
+          "target": "crates/jcode-session-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "score_session_search_text_match, datetime and working directory matching"
+        },
+        {
+          "target": "crates/jcode-import-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ExternalSessionRecord and ExternalMessageRecord"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/session_search_index/cursor.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "index file byte cursor",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Read little-endian integers and byte slices sequentially from a serialized session search index.",
+      "invariants": "Every read is bounds-checked and a short buffer fails with a truncated index file error instead of panicking.",
+      "public_api": [
+        "Cursor"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/session_search_index/tests.rs"
+      ],
+      "registrations": [
+        "tool/session_search_index.rs mod cursor"
+      ],
+      "outbound": [
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context and Result"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/session_search_index/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "session search index tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check token-hash index candidates, incremental updates and persistence, unreadable files, Bloom filter accuracy and size, and resident memory accounting.",
+      "invariants": "Unchanged files are not reread, unreadable files stay candidates, Bloom filters have no false negatives, and over-length terms match every file.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/session_search_index/tests.rs"
+      ],
+      "registrations": [
+        "tool/session_search_index.rs cfg(test) mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_search_index.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for build_or_update, IndexFileSpec, TokenHashIndex, TokenBloom and hash_token"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary index directories"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Mutex and AtomicUsize read counters"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo/assessment.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo plan and goal assessment",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Diff plan and goal fields, merge plan intent with stored history, and record deferred gate observations for low intent and feedback loop scores.",
+      "invariants": "Score histories are tool-maintained, and only a severely low first intent assessment returns an immediate continuation while other weak scores are deferred to the turn-end digest.",
+      "public_api": [
+        "changed_goal_fields",
+        "merge_plan",
+        "plan_change",
+        "goal_changes",
+        "record_reframe_observations"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests.rs",
+        "crates/jcode-app-core/src/tool/todo_tests/histories.rs",
+        "crates/jcode-app-core/src/tool/todo_quality_tests.rs"
+      ],
+      "registrations": [
+        "tool/todo.rs mod assessment"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for TodoGoal, TodoPlan, GateObservation and pass predicates"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_telemetry.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "goal_group_key and record_score_observation"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "groups_closed_by_update and feedback loop pass checks"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo/input.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo input parsing and normalization",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Parse todo tool input, flattening phase and lane hierarchies, normalizing pause fields and validating membership, ids, statuses and goal delivery states.",
+      "invariants": "Removed blocker fields are rejected with migration guidance, hierarchical items cannot own membership, duplicate phases, lanes and ids fail, and every goal needs a delivery state.",
+      "public_api": [
+        "normalize_item_pauses",
+        "UPDATE_FIELDS",
+        "TodoInput",
+        "parse_todo_input",
+        "validate_membership",
+        "flatten_phases"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests.rs",
+        "crates/jcode-app-core/src/tool/todo_tests/hierarchy.rs",
+        "crates/jcode-app-core/src/tool/todo_tests/parsing.rs",
+        "crates/jcode-app-core/src/tool/todo_pause_tests.rs",
+        "crates/jcode-app-core/src/tool/todo_name_tests.rs"
+      ],
+      "registrations": [
+        "tool/todo.rs mod input"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for TodoItem, TodoGoal, TodoPlan, bail and json"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_names.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "names::normalize_public_input"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_normalize.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "normalize_todo_input"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "canonical_todo_status"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Deserialize TodoInput"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value parsing and from_value"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "bail and anyhow errors"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "HashSet duplicate checks"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo/patch.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "incremental todo patch application",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Turn update, add, remove and cancel edits into a full todo list so every downstream todo rule runs on one path.",
+      "invariants": "Full replacements and incremental edits are exclusive, unknown update fields and conflicting edits fail, lane-wide fields apply to the whole lane, and a cancelled todo cannot remain another todo's prerequisite.",
+      "public_api": [
+        "apply_todo_patch",
+        "prepare_todo_patch"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests/hierarchy.rs",
+        "crates/jcode-app-core/src/tool/todo_tests/schema.rs",
+        "crates/jcode-app-core/src/tool/todo_execution_tests.rs",
+        "crates/jcode-app-core/src/tool/todo_name_tests.rs",
+        "crates/jcode-app-core/src/tool/todo_pause_tests.rs"
+      ],
+      "registrations": [
+        "tool/todo.rs mod patch"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "use super::* for TodoItem, bail and json"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo/input.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "flatten_phases, normalize_item_pauses, validate_membership and UPDATE_FIELDS"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_names.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "normalize_containers, uses_names, normalize_public_input and resolve_name"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/stages.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "lane_id"
+        },
+        {
+          "target": "crates/jcode-todo-policy/src/store.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TodoCancellation::new"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Deserialize cancel entries"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value edits and from_value"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "bail and anyhow errors"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo/schema.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo tool parameter schema",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Build the model-facing todo tool JSON schema for phases, add, update and cancel routes.",
+      "invariants": "Item fields are described once on add, update stays an open object with rename_to, and phase items refer to add.",
+      "public_api": [
+        "parameters_schema"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests/schema.rs",
+        "crates/jcode-app-core/src/tool/todo_name_tests.rs",
+        "crates/jcode-app-core/src/tool/todo_pause_tests.rs",
+        "crates/jcode-app-core/src/tool/todo_lane_dependency_tests.rs"
+      ],
+      "registrations": [
+        "tool/todo.rs mod schema"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "intent_schema_property via crate::tool"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "json! schema construction"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo_tests/hierarchy.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo hierarchy tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check phase and lane hierarchy flattening, malformed structure rejection, open item field validation, patch membership inheritance and atomic invalid writes.",
+      "invariants": "Invalid hierarchy writes leave stored todos unchanged and patched items keep or inherit their phase and lane.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests/hierarchy.rs"
+      ],
+      "registrations": [
+        "tool/todo_tests.rs path todo_tests/hierarchy.rs mod hierarchy"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for test_ctx, parse_todo_input and apply_todo_patch"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "TodoTool, load_todos and todo_write_mode"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var for JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os reads the previous JCODE_HOME"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary JCODE_HOME"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tool test"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo_tests/histories.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo score history tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that plan, goal and confidence histories are tool-maintained, omitted goal fields inherit stored values and pre-rename keys still load.",
+      "invariants": "Model-supplied histories are discarded, repeated states add no entry and completion adds one final confidence observation.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests/histories.rs"
+      ],
+      "registrations": [
+        "tool/todo_quality_tests.rs path todo_tests/histories.rs mod histories"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_quality_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for todo test helpers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "parse helper"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo/assessment.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "merge_plan"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_goals.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "merge_goals"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_telemetry.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "merge_confidence_history"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "IntentUnderstanding, FeedbackLoop states and ConfidenceState"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs and from_value"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo_tests/parsing.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo input parsing tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check stringified todos, items and plans, status synonyms, confidence coercion, goal delivery state requirements and legacy plan keys.",
+      "invariants": "Unknown statuses and goals without a delivery state are rejected while legacy alignment keys load and serialize under the new name.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests/parsing.rs"
+      ],
+      "registrations": [
+        "tool/todo_tests.rs path todo_tests/parsing.rs mod parsing"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for parse and TodoPlanField"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ConfidenceState, IntentUnderstanding and FeedbackLoopState"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs and serialization"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo_tests/plan_writes.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo plan write tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check end-to-end todo tool writes for goal replacement between tasks, deferred gate observations and saving low ownership completions.",
+      "invariants": "A moderate first write returns no continuation and records observations, and new tasks replace stale goals in storage.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests/plan_writes.rs"
+      ],
+      "registrations": [
+        "tool/todo_execution_tests.rs path todo_tests/plan_writes.rs mod plan_writes"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_execution_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for todo test helpers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "test_ctx"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "TodoTool, load_todos, load_goals and load_plan"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_gate_observations, build_gate_digest and continuation messages"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_var and remove_var for JCODE_HOME"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var_os reads the previous JCODE_HOME"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "temporary JCODE_HOME"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "async tool tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! inputs"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/todo_tests/schema.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "todo schema tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check that the todo schema stays compact, declares add fields consistently, rejects update fields the open schema misses, conforms to Gemini and advertises intent.",
+      "invariants": "Schema descriptions stay under their byte budget and the Gemini dialect reports no unsupported constructs.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/todo_tests/schema.rs"
+      ],
+      "registrations": [
+        "tool/todo_tests.rs path todo_tests/schema.rs mod schema"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/todo_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "use super::* for TodoTool and apply_todo_patch"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/todo/schema.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "parameters_schema through TodoTool"
+        },
+        {
+          "target": "crates/jcode-base/src/todo.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "continuation message constants"
+        },
+        {
+          "target": "crates/jcode-schema-dialect/src/conformance.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "must_not_contain_unsupported_constructs"
+        },
+        {
+          "target": "crates/jcode-schema-dialect/src/dialect.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "dialect::apply"
+        },
+        {
+          "target": "crates/jcode-schema-dialect/src/registry.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "registry::GEMINI"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! and Value traversal"
+        }
+      ]
+    }
+  }
+}

@@ -1,4 +1,12 @@
-// Purpose: Keep agentgrep tests helpers in bounded source units.
+// Purpose: Check two slow searches under one existing background task owner.
+// Invariants: Advance paused time through both completions and require actual outputs without nested task metadata.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/agentgrep_helpers_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 
 
 #[tokio::test(start_paused = true)]

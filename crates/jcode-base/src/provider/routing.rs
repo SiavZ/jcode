@@ -10,7 +10,10 @@
 // └── crates/jcode-base/src/usage.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/routing.rs
-// └── none
+// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// └── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
 
 pub(crate) fn anthropic_oauth_route_availability(model: &str) -> (bool, String) {
     if crate::auth::AuthStatus::check_fast().anthropic.oauth_state

@@ -1,3 +1,24 @@
+// Purpose: Render the runtime facts below identity rows and measure both standalone and overview forms.
+// Invariants: Reserve pending startup slots and keep a distinct footer fact out of the standalone body.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_model.rs
+// ├── crates/jcode-tui-render/src/lib.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_dock.rs
+// ├── crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui/src/tui/info_widget_identity.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_model.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_overview.rs
+// ├── crates/jcode-tui/src/tui/info_widget_runtime_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_selection.rs
+// └── crates/jcode-tui/src/tui/info_widget_startup_tests.rs
 //! Session identity, selected account and runtime details for the info panel.
 
 use super::InfoWidgetData;
@@ -8,12 +29,18 @@ use ratatui::prelude::*;
 /// Content rows the Runtime widget renders, mirroring [`render_model_widget`].
 #[cfg(test)]
 pub(super) fn runtime_height(data: &InfoWidgetData) -> u16 {
-    super::dock::identity_lines(data, 200).len() as u16 + runtime_frame_rows(data).0.len() as u16
+    super::identity::identity_lines(data, 200).len() as u16
+        + runtime_frame_rows(data).0.len() as u16
 }
 
 /// Content rows in the unframed overview, which retains every runtime fact.
 pub(super) fn overview_runtime_height(data: &InfoWidgetData) -> u16 {
-    super::dock::identity_lines(data, 200).len() as u16 + runtime_rows(data).len() as u16
+    super::identity::identity_lines(data, 200).len() as u16 + runtime_rows(data).len() as u16
+}
+
+/// Overview rows used by the Runtime section, mirroring [`render_sections`](super::content::render_sections).
+pub(in crate::tui) fn model_info_height(data: &InfoWidgetData) -> u16 {
+    overview_runtime_height(data)
 }
 
 pub(super) fn runtime_has_data(data: &InfoWidgetData) -> bool {
@@ -24,7 +51,7 @@ pub(super) fn runtime_has_data(data: &InfoWidgetData) -> bool {
 pub(super) fn render_model_widget(data: &InfoWidgetData, inner: Rect) -> Framed {
     let max_len = inner.width as usize;
     let (rows, footer) = runtime_frame_rows(data);
-    let mut lines = super::dock::identity_lines(data, inner.width);
+    let mut lines = super::identity::identity_lines(data, inner.width);
     lines.extend(rows.into_iter().map(|row| row.into_line(max_len)));
     let framed = Framed::body(lines).title(frame::label("Runtime"));
     match footer {
@@ -36,7 +63,7 @@ pub(super) fn render_model_widget(data: &InfoWidgetData, inner: Rect) -> Framed 
 /// Overview section: every runtime fact as a row, no border.
 pub(super) fn render_model_info(data: &InfoWidgetData, inner: Rect) -> Vec<Line<'static>> {
     let max_len = inner.width.saturating_sub(2) as usize;
-    let mut lines = super::dock::identity_lines(data, inner.width);
+    let mut lines = super::identity::identity_lines(data, inner.width);
     lines.extend(
         runtime_rows(data)
             .into_iter()

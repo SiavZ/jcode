@@ -1,4 +1,10 @@
-# Purpose: Provide deterministic offline responses for MCP catalog pagination tests.
+# Purpose: Return deterministic tools/list pages and malformed, delayed or oversized variants on stdin and stdout.
+# Invariants: Echo request IDs, ignore notifications and require the exact opaque cursor for the normal second page.
+# Outbound module/file tree:
+# crates/jcode-base/src/mcp/pagination_fixture.py
+# ├── external: json [test]
+# ├── external: sys [test]
+# └── external: time [test]
 import json
 import sys
 import time

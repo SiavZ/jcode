@@ -1,3 +1,13 @@
+// Purpose: Deserialize content blocks, message starts, deltas and token usage from SSE payloads.
+// Invariants: Keep optional delta fields distinguishable from explicitly reported zero values.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/sse_types.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/sse_types.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
+// └── crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
 //! Deserialization types for the Anthropic streaming (SSE) response format.
 //!
 //! Extracted from `lib.rs` so the runtime entry point stays within the

@@ -1,4 +1,13 @@
-// Purpose: These harnesses call the verbatim production version comparator extracted by
+// Purpose: Check two-component ordering and zero-padding of unequal version lengths.
+// Invariants: Call the verbatim production comparator in the generated symbolic harness.
+// Outbound module/file tree:
+// verification/model_routing/version_kani.rs
+// ├── crates/jcode-base/src/auth/lifecycle/frontier.rs
+// └── external: kani [test]
+// Inbound consuming file tree:
+// verification/model_routing/version_kani.rs
+// └── verification/model_routing/check.py
+// These harnesses call the verbatim production version comparator extracted by
 // check.py. The comparison implementation is not duplicated in this module.
 #[kani::proof]
 #[kani::unwind(3)]

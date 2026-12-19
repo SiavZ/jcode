@@ -1,3 +1,16 @@
+// Purpose: Verify tenant validation, tool and image delivery and token separation over HTTP.
+// Invariants: Reject malformed endpoints and never refresh a rejected tenant token from host state.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/tenant_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 // Purpose: Verify tenant tests behavior for Jcode.
 use super::*;
 use jcode_base::provider::external::TenantNativeProviderSpec;

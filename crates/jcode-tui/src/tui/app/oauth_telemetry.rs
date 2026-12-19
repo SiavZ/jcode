@@ -1,3 +1,19 @@
+// Purpose: Track notice rendering and acknowledge account telemetry after a readable display interval.
+// Invariants: Reset the frame marker when hidden and require complete visible text before acknowledgment.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/oauth_telemetry.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/oauth_telemetry.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_activity.rs
+// └── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
 use super::App;
 
 use crate::telemetry::OAUTH_ACCOUNT_NOTICE_TEXT as NOTICE;

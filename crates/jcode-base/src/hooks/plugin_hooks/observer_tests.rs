@@ -1,4 +1,18 @@
-//! Purpose: Verify bounded observer workers, retained payloads, and enable-state revalidation.
+// Purpose: Exercise worker saturation, retained payload bounds and plugin changes while queued.
+// Invariants: A disabled plugin or invalid root must prevent a queued command from spawning.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/plugin_hooks/observer_tests.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/observers.rs
+// ├── crates/jcode-base/src/hooks/types.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin/activation.rs
+// ├── crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 async fn wait_for(mut ready: impl FnMut() -> bool) {

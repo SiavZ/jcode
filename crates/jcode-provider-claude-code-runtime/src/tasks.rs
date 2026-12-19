@@ -1,3 +1,17 @@
+// Purpose: Track per-agent output, task state and inspection details from native CLI events.
+// Invariants: Bound retained output and completed tasks while keeping agent transcripts out of the parent.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/tasks.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/tasks.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
+// └── crates/jcode-provider-claude-code-runtime/src/provider.rs
 //! Purpose: Keep native agents inspectable without mixing their transcript into the parent.
 
 use jcode_provider_core::ProviderTask;

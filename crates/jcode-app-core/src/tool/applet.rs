@@ -1,3 +1,23 @@
+// Purpose: Mount, update, move and close session applets and route interaction messages to waiting calls.
+// Invariants: Key waiters by session and instance, cap action text and pass the supplied revision to patch operations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/applet.rs
+// ├── crates/jcode-app-core/src/tool/applet_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-base/src/applets.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: rand [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/applet.rs
+// ├── crates/jcode-app-core/src/tool/applet_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 //! `applet` tool: mount declarative native UI (agent applets) into the session.
 use super::{Tool, ToolContext, ToolOutput};
 use anyhow::{Context, Result, anyhow, bail};

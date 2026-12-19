@@ -1,3 +1,19 @@
+// Purpose: Check editing tool membership and MCP access through live registry clones.
+// Invariants: Keep listing responsive during connection setup and release the tool map after owners disappear.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

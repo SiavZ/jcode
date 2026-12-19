@@ -1,3 +1,12 @@
+// Purpose: Exercise transcript-first publication, cancellation and generation-aware workspace polling.
+// Invariants: Synchronize blocked probes with channels and reject results for abandoned or refreshed previews.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/progressive_preview_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// └── crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
 use super::*;
 use std::sync::{
     Arc,

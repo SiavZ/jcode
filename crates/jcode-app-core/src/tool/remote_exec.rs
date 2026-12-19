@@ -17,7 +17,7 @@
 //! forwarding and one worker per runtime process rather than per session.
 use super::{Registry, Tool, ToolContext, ToolExecutionMode, ToolImage, ToolOutput};
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -43,24 +43,9 @@ pub struct SessionWorkerConfig {
     pub working_dir: Option<PathBuf>,
 }
 
-/// Environment snapshot reported by an execution worker via `ProbeEnv`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct WorkerEnvInfo {
-    pub os: String,
-    pub arch: String,
-    pub hostname: Option<String>,
-    pub working_dir: Option<PathBuf>,
-    pub git_branch: Option<String>,
-}
-
-/// Outcome of a shell hook executed inside the remote execution environment.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct RemoteHookOutcome {
-    pub exit_code: i32,
-    pub stdout: String,
-    pub stderr: String,
-    pub timed_out: bool,
-}
+mod protocol;
+use protocol::{Frame, WireImage};
+pub use protocol::{RemoteHookOutcome, WorkerEnvInfo};
 
 /// Tools whose effects belong to the workspace.
 ///
@@ -96,89 +81,6 @@ fn worker_required(session_id: &str) -> bool {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .contains(session_id)
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum Frame {
-    Call {
-        id: u64,
-        name: String,
-        input: Value,
-        session_id: String,
-        message_id: String,
-        tool_call_id: String,
-        working_dir: Option<PathBuf>,
-        #[serde(default)]
-        outer_handoff: bool,
-    },
-    Infer {
-        id: u64,
-        binding: String,
-        messages: Vec<crate::message::Message>,
-        tools: Vec<crate::message::ToolDefinition>,
-        system: String,
-    },
-    InferEvent {
-        id: u64,
-        event: Box<crate::message::StreamEvent>,
-    },
-    InferEnd {
-        id: u64,
-        error: Option<String>,
-    },
-    Cancel {
-        id: u64,
-    },
-    HandoffRequest {
-        id: u64,
-    },
-    ProbeEnv {
-        id: u64,
-        working_dir: Option<PathBuf>,
-    },
-    EnvInfo {
-        id: u64,
-        info: WorkerEnvInfo,
-    },
-    RunHook {
-        id: u64,
-        command: String,
-        #[serde(default)]
-        stdin_json: String,
-        working_dir: Option<PathBuf>,
-        timeout_ms: u64,
-    },
-    HookResult {
-        id: u64,
-        outcome: RemoteHookOutcome,
-    },
-    OutputChunk {
-        id: u64,
-        stream: String,
-        data: String,
-    },
-    Result {
-        id: u64,
-        #[serde(default)]
-        output: String,
-        #[serde(default)]
-        title: Option<String>,
-        #[serde(default)]
-        metadata: Option<Value>,
-        #[serde(default)]
-        images: Vec<WireImage>,
-        #[serde(default)]
-        error: Option<String>,
-    },
-}
-
-#[derive(Serialize, Deserialize)]
-struct WireImage {
-    media_type: String,
-    data: String,
-    #[serde(default)]
-    label: Option<String>,
 }
 
 /// The configured worker command, unless this process is itself a worker.
@@ -218,87 +120,20 @@ pub fn register_session_worker(
     );
 }
 
-/// Attach a reverse-connected stream (for example, an upgraded TCP/WebSocket
-/// connection from a local machine behind NAT) as the execution worker for
-/// `session_id`.
-pub async fn attach_session_worker_stream<R, W>(
-    session_id: impl Into<String>,
-    reader: R,
-    writer: W,
-    working_dir: Option<PathBuf>,
-) where
-    R: AsyncRead + Unpin + Send + 'static,
-    W: AsyncWrite + Unpin + Send + 'static,
-{
-    let _disconnected =
-        attach_named_session_worker_stream(session_id, None, None, reader, writer, working_dir)
-            .await;
-}
+mod connection;
+mod dispatch;
+#[path = "remote_exec/worker_part_01.rs"]
+mod gateway;
+#[path = "remote_exec_helpers_01.rs"]
+mod hooks;
 
-/// Like [`attach_session_worker_stream`], but registers the stream as the
-/// named execution environment `env_name` (for example the user's laptop
-/// hostname or `jcode-cloud`). A session can hold several environments; the
-/// active one receives routed tool calls and the `env` tool switches between
-/// them or waits for one to come back online.
-pub async fn attach_named_session_worker_stream<R, W>(
-    session_id: impl Into<String>,
-    env_name: Option<String>,
-    client_env: Option<String>,
-    reader: R,
-    writer: W,
-    working_dir: Option<PathBuf>,
-) -> tokio::sync::oneshot::Receiver<()>
-where
-    R: AsyncRead + Unpin + Send + 'static,
-    W: AsyncWrite + Unpin + Send + 'static,
-{
-    let session_id = session_id.into();
-    let announced = env_name
-        .map(|n| sanitize_env_name(&n))
-        .filter(|n| !n.is_empty());
-    let name = announced
-        .clone()
-        .unwrap_or_else(|| DEFAULT_ENV_NAME.to_string());
-    let (client, disconnected) = spawn_client_io(reader, writer, None, announced, client_env);
-    let config = SessionWorkerConfig {
-        command: String::new(),
-        working_dir,
-    };
-    let make_active = {
-        let mut envs = SESSION_ENVS.lock().unwrap_or_else(|e| e.into_inner());
-        let entry = envs.entry(session_id.clone()).or_default();
-        entry.envs.insert(
-            name.clone(),
-            EnvSlot {
-                config: config.clone(),
-                client: Some(Arc::clone(&client)),
-                connected_at: Some(std::time::SystemTime::now()),
-            },
-        );
-        // Become active when nothing is active, when this is the active env
-        // reconnecting, or when the active env is offline (failover only
-        // happens to an environment that is actually reachable).
-        let take = match entry.active.as_deref() {
-            None => true,
-            Some(active) if active == name => true,
-            Some(active) => !entry.envs.get(active).is_some_and(EnvSlot::online),
-        };
-        if take {
-            entry.active = Some(name.clone());
-        }
-        take
-    };
-    if make_active {
-        {
-            let mut map = SESSION_WORKERS.lock().unwrap_or_else(|e| e.into_inner());
-            map.insert(session_id.clone(), config);
-        }
-        let mut pool = CLIENTS.lock().await;
-        pool.insert(session_id, client);
-    }
-    ENV_CHANGED.notify_waiters();
-    disconnected
-}
+pub use connection::{attach_named_session_worker_stream, attach_session_worker_stream};
+use connection::{client_for, env_hint};
+pub use dispatch::probe_env;
+pub(crate) use dispatch::{execute, merge_worker_usage, selected_worker_usage};
+pub use gateway::{connect_worker_to_gateway, connect_worker_to_gateway_ready};
+use hooks::execute_worker_hook;
+pub use hooks::run_hook;
 
 /// Name used for a worker that did not announce one.
 pub const DEFAULT_ENV_NAME: &str = "worker";
@@ -450,39 +285,6 @@ static ENV_CHANGED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 mod environments;
 pub use environments::{EnvStatus, EnvWaitOutcome, list_envs, switch_env, wait_for_env};
 
-/// Short guidance appended to disconnect errors so the agent can pick a
-/// sensible next step instead of retrying blindly.
-fn env_hint(session_id: &str) -> String {
-    let envs = list_envs(session_id);
-    if envs.is_empty() {
-        return String::new();
-    }
-    let others: Vec<String> = envs
-        .iter()
-        .filter(|e| !e.active)
-        .map(|e| {
-            format!(
-                "{} ({})",
-                e.name,
-                if e.online { "online" } else { "offline" }
-            )
-        })
-        .collect();
-    let mut hint = String::from(
-        " The execution environment is offline. Use the `env` tool: action=wait blocks (no tokens used) until it reconnects",
-    );
-    if others.is_empty() {
-        hint.push('.');
-    } else {
-        hint.push_str(&format!(
-            ", or action=switch to another environment: {}.",
-            others.join(", ")
-        ));
-    }
-    hint.push_str(" A command that was in flight may or may not have completed.");
-    hint
-}
-
 /// Remove a session's worker registration and tear down its live worker if any.
 pub async fn unregister_session_worker(session_id: &str) {
     SESSION_ENVS
@@ -541,12 +343,17 @@ type Pending = Arc<StdMutex<HashMap<u64, mpsc::UnboundedSender<Result<Option<Too
 type PendingEnv = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<WorkerEnvInfo>>>>>;
 type PendingHook = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<RemoteHookOutcome>>>>>;
 
+type Events = mpsc::UnboundedSender<Result<crate::message::StreamEvent>>;
+
+#[derive(Clone, Default)]
+struct PendingStreams(Arc<StdMutex<HashMap<u64, Events>>>);
+
 #[path = "remote_exec/inference.rs"]
 mod inference;
 pub(crate) use inference::infer;
 
 struct Client {
-    inference: inference::PendingStreams,
+    inference: PendingStreams,
     announced_name: Option<String>,
     client_env: Option<String>,
     frames: mpsc::UnboundedSender<Frame>,
@@ -560,480 +367,6 @@ const GLOBAL_POOL_KEY: &str = "__default__";
 static CLIENTS: std::sync::LazyLock<tokio::sync::Mutex<HashMap<String, Arc<Client>>>> =
     std::sync::LazyLock::new(|| tokio::sync::Mutex::new(HashMap::new()));
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-
-fn fail_all(pending: &Pending, pending_env: &PendingEnv, pending_hook: &PendingHook, reason: &str) {
-    let mut pending = pending.lock().unwrap_or_else(|e| e.into_inner());
-    for (_, tx) in pending.drain() {
-        if tx.send(Err(anyhow::anyhow!("{reason}"))).is_err() {
-            crate::logging::debug("Execution worker failure receiver already dropped");
-        }
-    }
-    let mut pending_env = pending_env.lock().unwrap_or_else(|e| e.into_inner());
-    for (_, tx) in pending_env.drain() {
-        if tx.send(Err(anyhow::anyhow!("{reason}"))).is_err() {
-            crate::logging::debug("Remote event receiver disconnected before delivery");
-        }
-    }
-    let mut pending_hook = pending_hook.lock().unwrap_or_else(|e| e.into_inner());
-    for (_, tx) in pending_hook.drain() {
-        if tx.send(Err(anyhow::anyhow!("{reason}"))).is_err() {
-            crate::logging::debug("Remote event receiver disconnected before delivery");
-        }
-    }
-}
-
-fn spawn_client_io<R, W>(
-    reader: R,
-    mut writer: W,
-    child: Option<tokio::process::Child>,
-    announced_name: Option<String>,
-    client_env: Option<String>,
-) -> (Arc<Client>, tokio::sync::oneshot::Receiver<()>)
-where
-    R: AsyncRead + Unpin + Send + 'static,
-    W: AsyncWrite + Unpin + Send + 'static,
-{
-    let inference = inference::PendingStreams::default();
-    let pending: Pending = Arc::default();
-    let pending_env: PendingEnv = Arc::default();
-    let pending_hook: PendingHook = Arc::default();
-    let alive = Arc::new(AtomicBool::new(true));
-    let reader_alive = Arc::clone(&alive);
-    let (frames, mut outgoing) = mpsc::unbounded_channel::<Frame>();
-
-    // The writer task owns the optional child, so closing the channel ends the worker.
-    let mut writer_task = tokio::spawn(async move {
-        let _child = child;
-        while let Some(frame) = outgoing.recv().await {
-            let Ok(mut line) = serde_json::to_string(&frame) else {
-                continue;
-            };
-            line.push('\n');
-            if writer.write_all(line.as_bytes()).await.is_err() || writer.flush().await.is_err() {
-                break;
-            }
-        }
-    });
-
-    let reader_pending = Arc::clone(&pending);
-    let reader_env = Arc::clone(&pending_env);
-    let reader_hook = Arc::clone(&pending_hook);
-    let (eof, disconnected) = tokio::sync::oneshot::channel();
-    let streams = inference.clone();
-    tokio::spawn(async move {
-        let mut lines = BufReader::new(reader).lines();
-        let writer_result = loop {
-            let line = tokio::select! {
-                result = &mut writer_task => break result,
-                line = lines.next_line() => line,
-            };
-            let Ok(Some(line)) = line else {
-                writer_task.abort();
-                break writer_task.await;
-            };
-            match serde_json::from_str::<Frame>(&line) {
-                Ok(Frame::InferEvent { id, event }) => streams.event(id, *event),
-                Ok(Frame::InferEnd { id, error }) => streams.end(id, error),
-                Ok(Frame::Result {
-                    id,
-                    output,
-                    title,
-                    metadata,
-                    images,
-                    error,
-                }) => {
-                    let tx = reader_pending
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .remove(&id);
-                    if let Some(tx) = tx
-                        && tx
-                            .send(match error {
-                                Some(error) => Err(anyhow::anyhow!("{error}")),
-                                None => Ok(Some(ToolOutput {
-                                    output,
-                                    title,
-                                    metadata,
-                                    images: images
-                                        .into_iter()
-                                        .map(|image| ToolImage {
-                                            media_type: image.media_type,
-                                            data: image.data,
-                                            label: image.label,
-                                        })
-                                        .collect(),
-                                })),
-                            })
-                            .is_err()
-                    {
-                        crate::logging::debug(&format!(
-                            "Execution result receiver dropped for call {id}"
-                        ));
-                    }
-                }
-                Ok(Frame::HandoffRequest { id }) => {
-                    if let Some(tx) = reader_pending
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .get(&id)
-                        && tx.send(Ok(None)).is_err()
-                    {
-                        crate::logging::debug("Execution handoff receiver dropped");
-                    }
-                }
-                Ok(Frame::EnvInfo { id, info }) => {
-                    if let Some(tx) = reader_env
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .remove(&id)
-                        && tx.send(Ok(info)).is_err()
-                    {
-                        crate::logging::debug("Remote event receiver disconnected before delivery");
-                    }
-                }
-                Ok(Frame::HookResult { id, outcome }) => {
-                    if let Some(tx) = reader_hook
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .remove(&id)
-                        && tx.send(Ok(outcome)).is_err()
-                    {
-                        crate::logging::debug("Remote event receiver disconnected before delivery");
-                    }
-                }
-                Ok(Frame::OutputChunk { id, stream, data }) => {
-                    crate::logging::debug(&format!(
-                        "Execution worker chunk call={id} stream={stream} bytes={}",
-                        data.len()
-                    ));
-                }
-                _ => {}
-            }
-        };
-        if let Err(error) = writer_result
-            && !error.is_cancelled()
-        {
-            crate::logging::warn("Execution worker writer task panicked");
-        }
-        reader_alive.store(false, Ordering::Relaxed);
-        streams.disconnect();
-        ENV_CHANGED.notify_waiters();
-        fail_all(
-            &reader_pending,
-            &reader_env,
-            &reader_hook,
-            "execution worker disconnected",
-        );
-        drop(eof);
-    });
-
-    (
-        Arc::new(Client {
-            inference,
-            announced_name,
-            client_env,
-            frames,
-            alive,
-            pending,
-            pending_env,
-            pending_hook,
-        }),
-        disconnected,
-    )
-}
-
-/// Observe the live dedicated client in the dispatch pool, without starting a
-/// worker or turning an anonymous slot's display label into a machine name.
-pub(crate) async fn selected_worker_usage(
-    session_id: &str,
-    submitting_env: Option<&str>,
-) -> (Option<String>, Option<bool>) {
-    let client = if session_id.starts_with(SWARM_CHILD_PREFIX) {
-        match swarm_target(session_id) {
-            Ok(target) => swarm_worker(&target),
-            Err(error) => {
-                crate::logging::debug(&format!("Swarm usage unavailable: {error}"));
-                None
-            }
-        }
-        .map(|(client, _)| client)
-    } else {
-        CLIENTS
-            .lock()
-            .await
-            .get(session_id)
-            .filter(|c| c.alive.load(Ordering::Relaxed) && !c.frames.is_closed())
-            .cloned()
-    };
-    let Some(client) = client else {
-        return (None, None);
-    };
-    let local = submitting_env
-        .filter(|id| !id.is_empty())
-        .zip(client.client_env.as_deref().filter(|id| !id.is_empty()))
-        .map(|(origin, selected)| origin == selected);
-    (client.announced_name.clone(), local)
-}
-
-/// Prefer the environment selected when the turn finished, but fall back to
-/// the one selected at turn start if the device detached mid-turn. Locality is
-/// only borrowed from the start snapshot when it names the same environment.
-pub(crate) fn merge_worker_usage(
-    started: (Option<String>, Option<bool>),
-    finished: (Option<String>, Option<bool>),
-) -> (Option<String>, Option<bool>) {
-    match finished {
-        (None, _) => started,
-        (Some(name), None) if started.0.as_deref() == Some(name.as_str()) => {
-            (Some(name), started.1)
-        }
-        other => other,
-    }
-}
-
-async fn client_for(session_id: &str) -> Result<(Arc<Client>, Option<PathBuf>)> {
-    if session_id.starts_with(SWARM_CHILD_PREFIX) {
-        return swarm_client(session_id).await;
-    }
-    match client_for_once(session_id).await {
-        Err(error) if worker_required(session_id) => {
-            // The device is offline. Wait (no tokens) for it to reattach,
-            // then retry once; never run on the runtime host instead.
-            match wait_for_env(session_id, None, REQUIRED_WORKER_RECONNECT_WAIT).await {
-                EnvWaitOutcome::Online(_) => client_for_once(session_id).await,
-                EnvWaitOutcome::TimedOut => Err(error.context(
-                    "the execution environment for this session is offline, so the call was not run. \
-                     Use the `env` tool with action=wait to block until it reconnects.",
-                )),
-            }
-        }
-        other => other,
-    }
-}
-
-async fn client_for_once(session_id: &str) -> Result<(Arc<Client>, Option<PathBuf>)> {
-    if session_id.starts_with(SWARM_CHILD_PREFIX) {
-        let target = swarm_target(session_id)?;
-        return swarm_worker(&target).context("swarm worker is offline");
-    }
-    let has_dedicated = SESSION_WORKERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .contains_key(session_id);
-    let pool_key = if has_dedicated {
-        session_id.to_string()
-    } else {
-        GLOBAL_POOL_KEY.to_string()
-    };
-    let config = session_worker_config(session_id)
-        .context("no execution worker is configured for session")?;
-    let mut pool = CLIENTS.lock().await;
-    if let Some(client) = pool.get(&pool_key)
-        && !client.frames.is_closed()
-        && client.alive.load(Ordering::Relaxed)
-    {
-        return Ok((Arc::clone(client), config.working_dir));
-    }
-    let command = config.command;
-    if command.trim().is_empty() {
-        anyhow::bail!(
-            "attached execution worker for session `{session_id}` disconnected.{}",
-            env_hint(session_id)
-        );
-    }
-    let mut child = jcode_env::tokio_command("sh")
-        .arg("-c")
-        .arg(&command)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::inherit())
-        .kill_on_drop(true)
-        .spawn()
-        .with_context(|| format!("could not start execution worker `{command}`"))?;
-    let stdin = child.stdin.take().context("worker has no stdin")?;
-    let stdout = child.stdout.take().context("worker has no stdout")?;
-    let (client, _) = spawn_client_io(stdout, stdin, Some(child), None, None);
-    pool.insert(pool_key, Arc::clone(&client));
-    Ok((client, config.working_dir))
-}
-
-/// Tells the worker to stop a call whose runtime future was dropped, for
-/// example when the user interrupts a turn.
-struct CancelOnDrop {
-    client: Arc<Client>,
-    id: u64,
-    armed: bool,
-}
-impl Drop for CancelOnDrop {
-    fn drop(&mut self) {
-        if self.armed {
-            self.client
-                .pending
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&self.id);
-            if self
-                .client
-                .frames
-                .send(Frame::Cancel { id: self.id })
-                .is_err()
-            {
-                crate::logging::debug(&format!(
-                    "Execution worker disconnected before cancel {}",
-                    self.id
-                ));
-            }
-        }
-    }
-}
-
-/// Run one routed tool call in the execution environment.
-pub(crate) async fn execute(name: &str, input: Value, ctx: &ToolContext) -> Result<ToolOutput> {
-    if name == "bash" && input.get("run_in_background").and_then(Value::as_bool) == Some(true) {
-        return execute_background(input, ctx).await;
-    }
-    call(name, input, ctx).await
-}
-
-/// `bash` with `run_in_background`: the command runs in the foreground of the
-/// worker while the runtime's background manager owns the pending call, so
-/// `bg`, completion notices and wakeups all work without leaving the runtime.
-async fn execute_background(mut input: Value, ctx: &ToolContext) -> Result<ToolOutput> {
-    let flag =
-        |key: &str, default: bool| input.get(key).and_then(Value::as_bool).unwrap_or(default);
-    let notify = flag("notify", true);
-    let wake = flag("wake", notify);
-    let notify = notify || wake;
-    let text = |key: &str| {
-        input
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-    };
-    let display_name =
-        crate::util::truncate_str(text("intent").or(text("command")).unwrap_or("bash"), 28)
-            .to_string();
-    if let Some(fields) = input.as_object_mut() {
-        fields.insert("run_in_background".into(), Value::Bool(false));
-    }
-    let task_ctx = ctx.clone();
-    let owner = Arc::new(crate::background::ToolHandoff::default());
-    let handle = tokio::spawn(owner.scope(async move {
-        let timeout = input.get("timeout").and_then(Value::as_u64);
-        let work = call("bash", input, &task_ctx);
-        let Some(ms) = timeout else {
-            return work.await;
-        };
-        // Dropping the pending call sends Cancel, even after a worker handoff request.
-        tokio::time::timeout(std::time::Duration::from_millis(ms), work)
-            .await
-            .unwrap_or_else(|_| {
-                Ok(ToolOutput::new(super::bash::timeout_message(ms))
-                    .with_metadata(serde_json::json!({"exit_code": 124})))
-            })
-    }));
-    let info = crate::background::global()
-        .adopt_handoff(
-            Some(owner),
-            "bash",
-            Some(display_name.clone()),
-            &ctx.session_id,
-            notify,
-            wake,
-            handle,
-        )
-        .await;
-    let delivery = super::background_delivery_notice(wake);
-    Ok(ToolOutput::new(format!(
-        "Command started in background as requested.\n\nTask ID: {}\nName: {}\n\n{}\n\n{}",
-        info.task_id,
-        display_name,
-        delivery,
-        super::BACKGROUND_WAIT_GUIDANCE
-    ))
-    .with_metadata(serde_json::json!({"background": true, "task_id": info.task_id})))
-}
-
-async fn call(name: &str, input: Value, ctx: &ToolContext) -> Result<ToolOutput> {
-    let (client, configured_dir) = client_for(&ctx.session_id).await?;
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    client
-        .pending
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, tx);
-    let mut guard = CancelOnDrop {
-        client: Arc::clone(&client),
-        id,
-        armed: true,
-    };
-    let working_dir = configured_dir.or_else(|| ctx.working_dir.clone());
-    client
-        .frames
-        .send(Frame::Call {
-            id,
-            name: name.into(),
-            input,
-            session_id: ctx.session_id.clone(),
-            message_id: ctx.message_id.clone(),
-            tool_call_id: ctx.tool_call_id.clone(),
-            working_dir,
-            outer_handoff: crate::background::ToolHandoff::current_owner().is_some(),
-        })
-        .map_err(|_| {
-            anyhow::anyhow!(
-                "execution worker disconnected.{}",
-                env_hint(&ctx.session_id)
-            )
-        })?;
-    let result = loop {
-        match rx.recv().await {
-            Some(Ok(None)) => {
-                crate::background::ToolHandoff::request_handoff();
-            }
-            Some(Ok(Some(output))) => break Ok(output),
-            Some(Err(error)) => break Err(error),
-            None => {
-                return Err(anyhow::anyhow!(
-                    "execution worker disconnected.{}",
-                    env_hint(&ctx.session_id)
-                ));
-            }
-        }
-    };
-    guard.armed = false;
-    result.map_err(|e| {
-        let text = e.to_string();
-        if text.contains("execution worker disconnected") {
-            anyhow::anyhow!("{text}.{}", env_hint(&ctx.session_id))
-        } else {
-            e
-        }
-    })
-}
-
-/// Probe the remote execution environment's OS, arch, hostname, cwd, and git branch.
-pub async fn probe_env(session_id: &str, working_dir: Option<PathBuf>) -> Result<WorkerEnvInfo> {
-    let (client, configured_dir) = client_for(session_id).await?;
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let (tx, rx) = oneshot::channel();
-    client
-        .pending_env
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, tx);
-    client
-        .frames
-        .send(Frame::ProbeEnv {
-            id,
-            working_dir: configured_dir.or(working_dir),
-        })
-        .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?;
-    rx.await
-        .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?
-}
 
 pub(crate) struct NoModel;
 #[async_trait::async_trait]
@@ -1059,115 +392,14 @@ impl crate::provider::Provider for NoModel {
 mod worker;
 #[cfg(test)]
 use worker::*;
-pub use worker::{
-    connect_worker_to_gateway, connect_worker_to_gateway_ready, run_worker, run_worker_stdio,
-};
+pub use worker::{run_worker, run_worker_stdio};
 
-impl Registry {}
-
+#[cfg(test)]
+mod swarm_binding_tests;
 #[cfg(test)]
 #[path = "remote_exec_tests.rs"]
 mod tests;
-#[cfg(test)]
-mod swarm_binding_tests {
-    use super::*;
-
-    fn child_id() -> String {
-        format!("gateway-swarm:::{}", uuid::Uuid::new_v4())
-    }
-
-    async fn attach(
-        parent: &str,
-        name: &str,
-        dir: &str,
-    ) -> (tokio::io::DuplexStream, oneshot::Receiver<()>) {
-        let (stream, peer) = tokio::io::duplex(256);
-        let (reader, writer) = tokio::io::split(stream);
-        let disconnected = attach_named_session_worker_stream(
-            parent,
-            Some(name.into()),
-            None,
-            reader,
-            writer,
-            Some(dir.into()),
-        )
-        .await;
-        (peer, disconnected)
-    }
-
-    #[tokio::test]
-    async fn reserved_children_require_a_live_attached_parent() {
-        let parent = "tenant-sw-test::command";
-        let child = child_id();
-        assert!(routes("bash", &child));
-        assert!(has_remote_worker(&child));
-        assert!(client_for(&child).await.is_err());
-        assert!(bind_swarm_child(parent, &child).is_err());
-        register_session_worker(parent, "false", None);
-        assert!(bind_swarm_child(parent, &child).is_err());
-        let _peer = attach(parent, "device", "/workspace").await;
-        for invalid in [parent, "gateway-swarm:::bad", "tenant::gateway-swarm:::bad"] {
-            assert!(bind_swarm_child(parent, invalid).is_err());
-        }
-        let guard = bind_swarm_child(parent, &child).unwrap();
-        assert!(bind_swarm_child(parent, &child).is_err());
-        assert!(bind_swarm_child(&child, &child_id()).is_err());
-        drop(guard);
-        assert!(routes("read", &child));
-        assert!(client_for(&child).await.is_err());
-        assert!(client_for(parent).await.is_ok());
-        unregister_session_worker(parent).await;
-    }
-
-    #[tokio::test]
-    async fn child_follows_only_the_bound_slot_across_reconnect() {
-        let parent = "tenant-sw-a::shared";
-        let other = "tenant-sw-b::shared";
-        let child = child_id();
-        let (peer, disconnected) = attach(parent, "device", "/first").await;
-        let _other = attach(other, "device", "/other").await;
-        let guard = bind_swarm_child(parent, &child).unwrap();
-        let (original, _) = client_for(parent).await.unwrap();
-        let _second = attach(parent, "second", "/second").await;
-        switch_env(parent, "second").await.unwrap();
-        let (selected, dir) = client_for(&child).await.unwrap();
-        assert!(Arc::ptr_eq(&original, &selected));
-        assert_eq!(dir, Some(PathBuf::from("/first")));
-        drop(peer);
-        let _ = disconnected.await;
-        let waiting = client_for(&child);
-        tokio::pin!(waiting);
-        assert!(futures::poll!(&mut waiting).is_pending());
-        let (replacement, disconnected) = attach(parent, "device", "/new").await;
-        let (selected, dir) = tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(dir, Some(PathBuf::from("/new")));
-        assert!(!Arc::ptr_eq(&original, &selected));
-        assert_eq!(
-            selected_worker_usage(&child, None).await.0.as_deref(),
-            Some("device")
-        );
-        drop(replacement);
-        let _ = disconnected.await;
-        let waiting = client_for(&child);
-        tokio::pin!(waiting);
-        assert!(futures::poll!(&mut waiting).is_pending());
-        drop(guard);
-        assert!(
-            tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
-                .await
-                .unwrap()
-                .is_err()
-        );
-        unregister_session_worker(parent).await;
-        unregister_session_worker(other).await;
-    }
-}
 
 #[cfg(test)]
 #[path = "remote_exec/tests.rs"]
 mod upstream_worker_tests;
-
-include!("remote_exec_helpers_01.rs");

@@ -1,3 +1,19 @@
+// Purpose: Expose unavailable inference and local vector operations in builds without embeddings.
+// Invariants: Model requests return errors and cosine comparisons handle empty norms and dimension mismatch.
+// Outbound module/file tree:
+// crates/jcode-base/src/embedding_stub.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-memory-types/src/ranking.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/embedding_stub.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
+// ├── crates/jcode-base/src/compaction/strategy.rs
+// ├── crates/jcode-base/src/embedding_backend.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── crates/jcode-base/src/memory/similarity.rs
 //! Stub embedding module when the `embeddings` feature is disabled.
 //!
 //! Provides the same public API as the real embedding module but all
@@ -5,30 +21,11 @@
 
 use crate::logging;
 use anyhow::Result;
-use serde::Serialize;
 use std::time::Duration;
 
 pub type EmbeddingVec = Vec<f32>;
 
-#[derive(Debug, Clone, Serialize)]
-pub struct EmbedderStats {
-    pub loaded: bool,
-    pub model_artifact_bytes: u64,
-    pub tokenizer_artifact_bytes: u64,
-    pub total_artifact_bytes: u64,
-    pub load_count: u64,
-    pub unload_count: u64,
-    pub embed_calls: u64,
-    pub embed_failures: u64,
-    pub total_embed_ms: u64,
-    pub avg_embed_ms: Option<f64>,
-    pub idle_secs: Option<u64>,
-    pub loaded_secs: Option<u64>,
-    pub cache_hits: u64,
-    pub cache_size: usize,
-    pub cache_bytes_estimate: u64,
-    pub embedding_dim: usize,
-}
+pub use crate::runtime_memory_log::EmbedderStats;
 
 pub struct Embedder;
 

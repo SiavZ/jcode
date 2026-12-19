@@ -1,3 +1,15 @@
+// Purpose: Build requests from synthetic contrast pairs and evaluate gate decisions in opt-in runs.
+// Invariants: Validate case structure and context differences offline and keep real service evaluation ignored.
+// Outbound module/file tree:
+// crates/jcode-voice/src/continuous/gate_eval.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// ├── crates/jcode-voice/src/continuous/gate.rs
+// ├── crates/jcode-voice/src/continuous/gate_eval_cases.json
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! All case text is synthetic. Offline checks inspect the actual request, not model behavior.
 use super::*;
 use serde::Deserialize;

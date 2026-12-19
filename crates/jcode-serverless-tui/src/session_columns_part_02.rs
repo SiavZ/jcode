@@ -1,6 +1,117 @@
-// Purpose: Preserve the session columns implementation in bounded source parts.
+// Purpose: Order live and closed sessions and assemble visible rows with tenant usage and resource details.
+// Invariants: Use the same order for rendering and Enter, keep usage scoped to the session and reserve space for selected errors.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/session_columns_part_02.rs
+// ├── crates/jcode-serverless-tui/src/cost.rs
+// ├── crates/jcode-serverless-tui/src/idle.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/session_columns.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_01.rs
+// ├── crates/jcode-serverless-tui/src/sources.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/session_columns_part_02.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+// ├── crates/jcode-serverless-tui/src/runtime.rs
+// └── crates/jcode-serverless-tui/src/session_columns.rs
+use super::*;
 
-pub(super) fn render_session_rows(
+#[derive(Clone, Copy)]
+pub(crate) enum SessionPage {
+    Activity,
+    Accounts,
+    Environments,
+}
+#[cfg(test)]
+pub(crate) fn session_lines(
+    snap: &GatewayStatusSnapshot,
+    width: usize,
+    height: usize,
+    cursor: usize,
+    focused: bool,
+    now: u64,
+) -> Vec<Line<'static>> {
+    render_session_rows(
+        snap,
+        width,
+        height,
+        cursor,
+        focused,
+        now,
+        SessionPage::Activity,
+        None,
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn account_lines(
+    snap: &GatewayStatusSnapshot,
+    width: usize,
+    height: usize,
+    cursor: usize,
+    focused: bool,
+    now: u64,
+) -> Vec<Line<'static>> {
+    render_session_rows(
+        snap,
+        width,
+        height,
+        cursor,
+        focused,
+        now,
+        SessionPage::Accounts,
+        None,
+    )
+}
+
+type SessionKey<'a> = (&'a str, &'a str);
+
+/// Row order shared by rendering and Enter: live sessions, then most recently closed.
+fn session_order(
+    snap: &GatewayStatusSnapshot,
+) -> (
+    std::collections::BTreeSet<SessionKey<'_>>,
+    Vec<(SessionKey<'_>, Option<u64>)>,
+) {
+    let live = live_sessions(snap);
+    // Old gateways only report recent turns. They establish session identity, not time of closure.
+    let mut offline = std::collections::BTreeMap::new();
+    for t in &snap.recent_turns {
+        offline.insert((t.tenant_id.as_str(), t.session_id.as_str()), None);
+    }
+    for c in &snap.closed_sessions {
+        offline.insert(
+            (c.tenant_id.as_str(), c.session_id.as_str()),
+            c.closed_at_unix_s,
+        );
+    }
+    offline.retain(|key, _| !live.contains(key));
+    let mut offline: Vec<_> = offline.into_iter().collect();
+    offline.sort_by_key(|(_, ended)| std::cmp::Reverse(*ended));
+    (live, offline)
+}
+
+/// `(tenant, session)` of the row under `cursor` on the session pages.
+pub(crate) fn selected_session(
+    snap: &GatewayStatusSnapshot,
+    cursor: usize,
+) -> Option<(String, String)> {
+    let (live, offline) = session_order(snap);
+    let count = live.len() + offline.len();
+    let (t, s) = live
+        .into_iter()
+        .chain(offline.into_iter().map(|(key, _)| key))
+        .nth(cursor.min(count.checked_sub(1)?))?;
+    Some((t.to_owned(), s.to_owned()))
+}
+
+// Each argument is a distinct view input from the caller's frame state; a params struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_session_rows(
     snap: &GatewayStatusSnapshot,
     width: usize,
     height: usize,
@@ -302,18 +413,6 @@ fn short_bytes(n: u64) -> String {
     }
 }
 
-fn resource_color(value: &str) -> ratatui::style::Color {
-    match value
-        .split_once('%')
-        .and_then(|(c, _)| { let Ok(cost) = c.parse::<f64>() else { return None }; (cost >= 0.0 && cost.is_finite()).then_some(cost) })
-    {
-        Some(c) if c >= 25.0 => BAD,
-        Some(c) if c >= 5.0 => WARN,
-        Some(c) if c > 0.0 => GOOD,
-        _ => MUTED,
-    }
-}
-
 fn error_age(now: u64, at: u64) -> String {
     let seconds = now.saturating_sub(at);
     match seconds {
@@ -321,46 +420,5 @@ fn error_age(now: u64, at: u64) -> String {
         60..3600 => format!("{}m", seconds / 60),
         3600..86400 => format!("{}h", seconds / 3600),
         _ => format!("{}d", seconds / 86400),
-    }
-}
-
-#[cfg(test)]
-mod model_color_tests {
-    use super::*;
-
-    #[test]
-    fn latest_big_three_models_are_green() {
-        for m in [
-            "claude-opus-5-5",
-            "gpt-6.1-sol",
-            "gemini-4-neon-low",
-            "openai/gpt-6.1-sol",
-        ] {
-            assert_eq!(model_color(m), GOOD, "{m}");
-        }
-        for m in [
-            "claude-opus-4-8",
-            "claude-sonnet-4-20250514",
-            "gpt-5.6-luna",
-            "gemini-3.1-pro",
-        ] {
-            assert_eq!(model_color(m), WARN, "{m}");
-        }
-        for m in ["llama3.2", "-", "sonnet"] {
-            assert_eq!(model_color(m), INK, "{m}");
-        }
-    }
-}
-
-#[cfg(test)]
-mod token_counter_bounds_tests {
-    use super::*;
-    #[test]
-    fn invalid_counters_do_not_become_zero_or_saturated_volume() {
-        for value in ["NaN", "inf", "-1", "1e300E", "garbage", ""] {
-            assert_eq!(parse_compact_tokens(value), None, "{value}");
-        }
-        assert_eq!(parse_compact_tokens("1.5K"), Some(1500));
-        assert_eq!(parse_compact_tokens("0"), Some(0));
     }
 }

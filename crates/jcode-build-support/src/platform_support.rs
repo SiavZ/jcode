@@ -1,3 +1,17 @@
+// Purpose: Set executable permissions and replace launchers with platform-specific staging.
+// Invariants: Rename a temporary symlink on Unix and attempt to restore the previous Windows executable if replacement fails.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/platform_support.rs
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/platform_support.rs
+// ├── crates/jcode-build-support/src/channels.rs
+// ├── crates/jcode-build-support/src/launcher.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/publication.rs
+// ├── crates/jcode-build-support/src/publication/tests/processes.rs
+// └── crates/jcode-build-support/src/tests/activation.rs
 // reference: https://doc.rust-lang.org/std/fs/fn.read_dir.html and
 // https://doc.rust-lang.org/std/fs/fn.remove_file.html (Rust std directory
 // enumeration and best-effort removal semantics used by the sweep helper).

@@ -7,7 +7,7 @@
 // └── external: azure_identity [runtime]
 // Inbound consuming file tree:
 // crates/jcode-azure-auth/src/lib.rs
-// └── none
+// └── crates/jcode-base/src/auth/azure.rs
 #![deny(unsafe_code)]
 use anyhow::Result;
 use azure_core::credentials::TokenCredential;

@@ -1,3 +1,13 @@
+// Purpose: Expose shared typo-tolerant command scores and highlight positions.
+// Invariants: Keep slash command matching anchored while accepting interior transpositions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/fuzzy.rs
+// └── crates/jcode-fuzzy/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/fuzzy.rs
+// ├── crates/jcode-tui/src/tui/app/completion_candidates.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Shared typo-resistant fuzzy matching adapters for TUI slash commands.
 
 pub(crate) fn fuzzy_score(needle: &str, haystack: &str) -> Option<i32> {

@@ -1,3 +1,23 @@
+// Purpose: Track worker and turn activity and close sockets that stay idle for the configured interval.
+// Invariants: Treat zero as disabled and protect connections while a turn is active.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/idle.rs
+// ├── crates/jcode-serverless/src/auth_proxy/grants.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/request.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/idle.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/sessions.rs
+// └── crates/jcode-serverless/src/gateway/startup.rs
 //! Purpose: Monotonic, tenant-scoped idle clocks. Turn admission and the socket shutdown
 //! decision share one lock. No transcript or checkpoint is touched here.
 use super::*;

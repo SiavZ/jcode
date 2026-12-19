@@ -1,3 +1,15 @@
+// Purpose: Describe panel, inline, sidebar and overlay positions independently of instance visibility and retention.
+// Invariants: Keep inline anchors explicit and default scope to global and lifetime to session.
+// Outbound module/file tree:
+// crates/jcode-applet-types/src/placement.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-applet-types/src/placement.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/tests/applet_types.rs
+// └── crates/jcode-base/src/subscription_notice.rs
 //! Where an applet instance appears, who owns it, and how long it lives.
 //!
 //! Placement is deliberately independent of tool calls. A tool call is just one

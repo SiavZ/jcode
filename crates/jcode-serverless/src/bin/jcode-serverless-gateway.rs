@@ -1,4 +1,16 @@
-// Purpose: Standalone jcode-serverless-gateway binary configured from environment variables.
+// Purpose: Start the standalone gateway with the configured store and auth proxy endpoint.
+// Invariants: Require the proxy signing key and retain the running gateway until Ctrl-C.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/bin/jcode-serverless-gateway.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/auth_proxy/grants.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/startup.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 //! Standalone deployable Serverless Gateway binary (`jcode-serverless-gateway`).
 //!
 //! Environment variables:

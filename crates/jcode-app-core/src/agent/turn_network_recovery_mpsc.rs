@@ -1,4 +1,3 @@
-// Purpose: Wait for network recovery during a channel-streamed agent turn, emitting recovery events to the client.
 use super::*;
 
 pub(in crate::agent) enum NetworkRecoveryAction {
@@ -7,11 +6,12 @@ pub(in crate::agent) enum NetworkRecoveryAction {
     GiveUp,
 }
 
-fn send_recovery_event(event_tx: &crate::stream_batching::BatchingSender, event: ServerEvent) {
-    if let Err(error) = event_tx.send(event) {
-        logging::debug(&format!(
-            "Network recovery event receiver disconnected: {error}"
-        ));
+pub(super) fn send_turn_event(
+    event_tx: &crate::stream_batching::BatchingSender,
+    event: ServerEvent,
+) {
+    if event_tx.send(event).is_err() {
+        logging::debug("Turn event receiver disconnected");
     }
 }
 
@@ -48,7 +48,7 @@ impl Agent {
                             NetworkWaitNotice::Offline { .. } => (1, 1),
                             NetworkWaitNotice::OnlineRetry { attempt, max, .. } => (*attempt, *max),
                         };
-                        send_recovery_event(event_tx, ServerEvent::RetryRollback { attempt, max });
+                        send_turn_event(event_tx, ServerEvent::RetryRollback { attempt, max });
                     }
                     match notice {
                         NetworkWaitNotice::Offline { listener_summary } => {
@@ -56,12 +56,12 @@ impl Agent {
                                 "Network disconnect during turn for {}: {} ({}). Waiting for connectivity ({}).",
                                 session_id, reason, error_detail, listener_summary
                             ));
-                            send_recovery_event(event_tx, ServerEvent::ConnectionPhase {
+                            send_turn_event(event_tx, ServerEvent::ConnectionPhase {
                                 phase: crate::network_retry::waiting_for_network_connection_phase(
                                     &listener_summary,
                                 ),
                             });
-                            send_recovery_event(event_tx, ServerEvent::StatusDetail {
+                            send_turn_event(event_tx, ServerEvent::StatusDetail {
                                 detail: format!(
                                     "Network disconnected; waiting to reconnect ({})",
                                     listener_summary
@@ -77,11 +77,11 @@ impl Agent {
                                 "Transient network error during turn for {}: {} ({}). Retrying in {}s ({}/{}).",
                                 session_id, reason, error_detail, delay_secs, attempt, max
                             ));
-                            send_recovery_event(event_tx, ServerEvent::ConnectionPhase {
+                            send_turn_event(event_tx, ServerEvent::ConnectionPhase {
                                 phase: crate::message::ConnectionPhase::Retrying { attempt, max }
                                     .to_string(),
                             });
-                            send_recovery_event(event_tx, ServerEvent::StatusDetail {
+                            send_turn_event(event_tx, ServerEvent::StatusDetail {
                                 detail: format!(
                                     "Connection interrupted; retrying in {}s ({}/{})",
                                     delay_secs, attempt, max

@@ -1,3 +1,26 @@
+// Purpose: Check selected facts, idle composer, cloud status and actual margin-engine widget placement.
+// Invariants: Reject invented context and usage data and compare rendered buffers with the shared UI.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_chrome_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_header.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_todo_margins.rs
+// ├── external: chrono [test]
+// ├── external: ratatui [test]
+// └── external: unicode-width [test]
 use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 

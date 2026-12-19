@@ -1,4 +1,26 @@
-//! Purpose: Build Azure Responses requests with the final named-model capability guard.
+// Purpose: Build Azure Responses requests with the final named-model capability guard.
+// Invariants: Validate the merged deployment before resolving credentials or spawning the stream.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/azure_responses.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai/src/request.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/reasoning.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio-stream [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter-runtime/src/azure_responses.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+//! Build Azure Responses requests with the final named-model capability guard.
 use super::*;
 use crate::openrouter_sse_stream::run_stream_with_retries;
 impl OpenRouterProvider {
@@ -32,7 +54,7 @@ impl OpenRouterProvider {
         if let Some(max_tokens) = self.max_tokens {
             request["max_output_tokens"] = serde_json::json!(max_tokens);
         }
-        if let Some(effort) = self.reasoning_effort() {
+        if let Some(effort) = self.current_reasoning_effort() {
             let effort =
                 jcode_base::prompt::swarm_root_reasoning_effort(&effort).unwrap_or(effort.as_str());
             request["reasoning"] = serde_json::json!({"effort": effort});

@@ -1,4 +1,14 @@
+// Purpose: Exercise exact actionable names, todo adoption timing and title fallback for grouped and ungrouped work.
+// Invariants: Keep internal IDs out of reminders and prefer an explicit title even when a lane is active.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/reminder_tests.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// ├── crates/jcode-todo-policy/src/lib.rs
+// ├── crates/jcode-todo-policy/src/messages.rs
+// ├── crates/jcode-todo-policy/src/tests.rs
+// └── external: serde_json [test]
 use super::*;
+use crate::tests::todo;
 
 #[test]
 fn actionable_reminder_contains_only_header_and_list() {
@@ -85,4 +95,72 @@ fn todo_adoption_nudge_fires_after_three_tool_calls_without_todos() {
     ));
     assert!(is_auto_poke_message(TODO_ADOPTION_NUDGE_MESSAGE));
     assert!(auto_poke_display_summary(TODO_ADOPTION_NUDGE_MESSAGE).is_some());
+}
+
+#[test]
+fn session_title_prefers_in_progress_todo_group() {
+    let todos = vec![
+        todo("old task", "pending", Some("Older goal")),
+        todo("current task", "in_progress", Some("Fix resume names")),
+        todo("later task", "pending", Some("Later goal")),
+    ];
+
+    assert_eq!(
+        derive_session_title(&todos, &TodoPlan::default()).as_deref(),
+        Some("Fix resume names")
+    );
+}
+
+#[test]
+fn session_title_uses_latest_incomplete_group_when_nothing_is_active() {
+    let todos = vec![
+        todo("finished", "completed", Some("Old goal")),
+        todo("next", "pending", Some("Current goal")),
+    ];
+
+    assert_eq!(
+        derive_session_title(&todos, &TodoPlan::default()).as_deref(),
+        Some("Current goal")
+    );
+}
+
+#[test]
+fn ungrouped_session_title_prefers_plan_intention_then_item_content() {
+    let todos = vec![todo("Run targeted tests", "in_progress", None)];
+    let plan = TodoPlan {
+        user_intention: Some("Keep resumed work easy to identify".to_string()),
+        understands_user_intent: Some(IntentUnderstanding::Clear),
+        ..Default::default()
+    };
+
+    assert_eq!(
+        derive_session_title(&todos, &plan).as_deref(),
+        Some("Keep resumed work easy to identify")
+    );
+    assert_eq!(
+        derive_session_title(&todos, &TodoPlan::default()).as_deref(),
+        Some("Run targeted tests")
+    );
+}
+
+#[test]
+fn plan_title_beats_lane_name_and_intention() {
+    let todos = vec![todo("Fix it", "in_progress", Some("implementation"))];
+    let plan = TodoPlan {
+        title: Some("  Live default sync ".to_string()),
+        user_intention: Some("Make defaults apply immediately".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(
+        derive_session_title(&todos, &plan).as_deref(),
+        Some("Live default sync")
+    );
+    let blank = TodoPlan {
+        title: Some("   ".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(
+        derive_session_title(&todos, &blank).as_deref(),
+        Some("implementation")
+    );
 }

@@ -1,3 +1,30 @@
+// Purpose: Probe saved logins concurrently for account status views.
+// Invariants: Bound each account independently and exclude API-key-only OpenAI entries.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/disk_cache.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: futures [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/usage.rs
+// └── crates/jcode-base/src/usage/anthropic_response.rs
 //! Background account-scoped OAuth probes. Never called from a renderer.
 use super::*;
 use futures::future::join_all;

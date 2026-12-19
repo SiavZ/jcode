@@ -8,7 +8,10 @@
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/model_reasoning.rs
-// └── none
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/effort_tests.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive/effort.rs
 
 //! Native per-route reasoning ladders shared by the picker and model control.
 

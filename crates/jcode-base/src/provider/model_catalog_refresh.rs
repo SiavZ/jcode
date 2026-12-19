@@ -8,7 +8,13 @@
 // └── crates/jcode-base/src/provider/models/model_catalog_state.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/model_catalog_refresh.rs
-// └── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
+// ├── crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider/startup/refresh.rs
+// ├── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
+// └── crates/jcode-provider-openai-runtime/src/account_binding.rs
 
 //! Account-scoped catalog refresh admission, retry throttling, and completion.
 use super::*;

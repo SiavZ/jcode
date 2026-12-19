@@ -1,3 +1,15 @@
+// Purpose: Capture onboarding steps, bucket elapsed time and build a preview or event from the same trace.
+// Invariants: Cap the number of steps and timing buckets and use static labels for outcomes and step metadata.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/onboarding_trace.rs
+// ├── crates/jcode-telemetry-core/src/provenance.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/onboarding_trace.rs
+// └── crates/jcode-telemetry-core/src/lib.rs
 //! Privacy-preserving onboarding trace telemetry.
 //!
 //! An onboarding session is a traversal of the graph declared in

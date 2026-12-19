@@ -1,4 +1,22 @@
-//! Purpose: Keep focused regression cases separate from their shared fixtures.
+// Purpose: Compare Claude readiness and model routes after permanent rejection and missing credentials.
+// Invariants: Keep rejections tied to the exact token across other account updates and preserve independent API key availability.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/provider_keys_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/status_assessment.rs
+// ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

@@ -1,3 +1,18 @@
+// Purpose: Apply private permissions to individual files or directories across Unix and Windows.
+// Invariants: Use Unix modes 0600 and 0700 respectively. Enable Windows inheritance for new directory children and propagate permission failures.
+// Outbound module/file tree:
+// crates/jcode-core/src/fs.rs
+// ├── crates/jcode-core/src/fs_windows_tests.rs
+// └── crates/jcode-sys/src/windows.rs
+// Inbound consuming file tree:
+// crates/jcode-core/src/fs.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-core/src/fs_windows_tests.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-storage/src/permissions.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── crates/jcode-storage/src/runtime_dir.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_debug_socket.rs
 use std::path::Path;
 
 #[cfg(all(test, windows))]

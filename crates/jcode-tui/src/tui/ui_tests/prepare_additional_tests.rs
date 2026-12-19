@@ -1,3 +1,17 @@
+// Purpose: Check that the default streaming hash invalidates same-length frames and that live swarm cards sit beneath their spawn tool call.
+// Invariants: The default streaming hash equals hash_text_for_cache of the streaming text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/prepare_additional_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_transitions.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

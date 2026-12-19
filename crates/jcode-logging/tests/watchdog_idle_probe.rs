@@ -1,3 +1,12 @@
+// Purpose: Check that an idle process produces no stall event beyond the configured threshold.
+// Invariants: Run in its own ignored test binary with no work guard and heartbeats disabled.
+// Outbound module/file tree:
+// crates/jcode-logging/tests/watchdog_idle_probe.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-logging/src/watchdog.rs
+// └── external: std [test]
 //! Regression guard for a real false positive: an idle client that is simply
 //! waiting for user input must never be reported as stalled.
 //!

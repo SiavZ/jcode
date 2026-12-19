@@ -1,4 +1,16 @@
-//! Purpose: Keep legacy per-server MCP consent separate from new scoped executable approvals.
+// Purpose: Check exact reapproval, all-future user policy and recovery from corrupt approval storage.
+// Invariants: Keep grants scoped to MCP and prevent a project setting or stale backup from enabling execution.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/trust_compat_tests.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use crate::auth::test_sandbox::AuthTestSandbox;
 use serde_json::json;

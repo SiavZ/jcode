@@ -1,3 +1,24 @@
+// Purpose: Track running servers, session ownership and one-shot server name repairs by socket.
+// Invariants: Serialize registry updates, discard dead processes and keep only the newest registration sharing a socket.
+// Outbound module/file tree:
+// crates/jcode-base/src/registry.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/registry_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sha2 [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/registry.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/registry_tests.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_session.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
+// └── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 //! Server registry for multi-server architecture

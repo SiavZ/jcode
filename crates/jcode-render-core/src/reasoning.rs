@@ -1,3 +1,17 @@
+// Purpose: Escape streamed reasoning, encode complete and partial lines and format collapsed thought counts.
+// Invariants: Require matching emphasis and sentinel pairs to decode and omit the newline on a partial tail.
+// Outbound module/file tree:
+// crates/jcode-render-core/src/reasoning.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-render-core/src/reasoning.rs
+// ├── crates/jcode-render-core/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/render_state/inline.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_anchors.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs
+// └── crates/jcode-tui/src/tui/ui_tests/prepare/reasoning_history.rs
 //! Reasoning-line markdown formatting.
 //!
 //! Pure string helpers shared by the server/streaming path and the TUI renderer

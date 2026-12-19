@@ -1,3 +1,16 @@
+// Purpose: Select a recently used coding agent and prepare and persist a provider-specific recovery brief.
+// Invariants: Keep keys out of command arguments and retain useful guidance when no agent or provider is detected.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/onboarding_repair.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── crates/jcode-logging/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/onboarding_repair.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding.rs
+// └── crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs
 //! Agent-assisted onboarding recovery.
 //!
 //! When a first-run login import/validation fails, the recovery screen offers

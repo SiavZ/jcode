@@ -1,3 +1,13 @@
+// Purpose: Apply the process emoji preference to text and standard output and error macros.
+// Invariants: Borrow unchanged text, preserve text presentation selectors and replace whole emoji clusters together.
+// Outbound module/file tree:
+// crates/jcode-core/src/output_style.rs
+// ├── external: unicode-properties [runtime]
+// └── external: unicode-segmentation [runtime]
+// Inbound consuming file tree:
+// crates/jcode-core/src/output_style.rs
+// ├── crates/jcode-base/src/output_style.rs
+// └── crates/jcode-core/src/lib.rs
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, Ordering};
 use unicode_properties::emoji::{

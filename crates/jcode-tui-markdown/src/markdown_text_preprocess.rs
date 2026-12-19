@@ -1,3 +1,13 @@
+// Purpose: Escape currency delimiters and protect line-oriented transcript soft breaks.
+// Invariants: Respect escaped dollars, code spans and fenced or indented code.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_text_preprocess.rs
+// └── crates/jcode-tui-markdown/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/markdown_text_preprocess.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// └── crates/jcode-tui-markdown/src/markdown_tests/cases/wrapping_currency.rs
 use super::{is_closing_fence, parse_opening_fence};
 
 pub(crate) fn escape_currency_dollars(text: &str) -> String {

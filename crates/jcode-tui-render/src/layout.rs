@@ -1,3 +1,12 @@
+// Purpose: Parse width, height and offsets into rectangles and test containment and point hits.
+// Invariants: Reject malformed or extra geometry fields and use saturating, half-open bounds for points.
+// Outbound module/file tree:
+// crates/jcode-tui-render/src/layout.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-render/src/layout.rs
+// ├── crates/jcode-tui-render/src/lib.rs
+// └── crates/jcode-tui/src/tui/layout_utils.rs
 use ratatui::layout::Rect;
 
 pub fn rect_contains(outer: Rect, inner: Rect) -> bool {

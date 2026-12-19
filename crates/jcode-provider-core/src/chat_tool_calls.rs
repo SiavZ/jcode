@@ -9,7 +9,9 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-provider-core/src/chat_tool_calls.rs
-//! └── none
+//! ├── crates/jcode-provider-copilot-runtime/src/transport.rs
+//! ├── crates/jcode-provider-core/src/lib.rs
+//! └── crates/jcode-provider-openrouter/src/stream.rs
 
 use jcode_message_types::StreamEvent;
 use serde_json::Value;

@@ -1,36 +1,26 @@
-//! Purpose: search one OpenCode SQLite session without sharing path-only transcript caches.
+// Purpose: Search one OpenCode SQLite session without sharing path-only transcript caches.
+// Invariants: Use role and part type when streaming, stop on cancellation and route ordinary files through the shared scanners.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/opencode.rs
+// ├── crates/jcode-base/src/opencode_db.rs
+// ├── crates/jcode-base/src/opencode_db/messages.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/paths.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/scan.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source/walk.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
 //! Session-scoped SQLite scans bypass the path-only JSON caches.
 
 use super::*;
-
-pub(super) fn target(session: &SessionInfo) -> Option<(PathBuf, String)> {
-    match &session.resume_target {
-        ResumeTarget::OpenCodeSession {
-            session_id,
-            session_path,
-        } if crate::opencode_db::is_db_path(Path::new(session_path)) => {
-            Some((PathBuf::from(session_path), session_id.clone()))
-        }
-        _ => None,
-    }
-}
-
-pub(super) fn same_target(previous: &Option<(PathBuf, String)>, session: &SessionInfo) -> bool {
-    match (&session.resume_target, previous) {
-        (
-            ResumeTarget::OpenCodeSession {
-                session_id,
-                session_path,
-            },
-            Some((path, id)),
-        ) => id == session_id && path == Path::new(session_path),
-        (ResumeTarget::OpenCodeSession { session_path, .. }, None) => {
-            !crate::opencode_db::is_db_path(Path::new(session_path))
-        }
-        (_, None) => true,
-        _ => false,
-    }
-}
 
 fn stream<S: source::Sink>(path: &Path, id: &str, sink: &mut S, cancel: &AtomicBool) {
     let result = crate::opencode_db::visit_search_parts(

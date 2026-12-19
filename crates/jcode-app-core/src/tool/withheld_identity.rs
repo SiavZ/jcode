@@ -1,3 +1,18 @@
+// Purpose: Hash tool names and filtered serialized inputs without cloning the input tree.
+// Invariants: Ignore only top-level intent, acceptance and null fields while preserving map order, nested values and string hash framing.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/withheld_identity.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity_tests.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/withheld_identity.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity_bench.rs
+// └── crates/jcode-app-core/src/tool/withheld_identity_tests.rs
 //! Repeat-call identity without cloning the input tree.
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::Value;

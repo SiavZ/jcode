@@ -1,3 +1,27 @@
+// Purpose: Coordinate cross-generation ownership and one-use continuation receipts for draining turns.
+// Invariants: Bind server-stored state to the original request and expire receipts before admitting a resume.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/handoff.rs
+// ├── crates/jcode-serverless/src/gateway/metrics/host.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage.rs
+// ├── crates/jcode-serverless/src/gateway/turn_types.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/handoff.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/request.rs
+// ├── crates/jcode-serverless/src/gateway/sessions.rs
+// ├── crates/jcode-serverless/src/gateway/turns.rs
+// └── crates/jcode-serverless/src/gateway/turns_tests.rs
 //! Purpose: Cooperative rolling upgrade. Never accept a continuation supplied by a client.
 //! The client only carries a one-use receipt for state stored by the old executor.
 use super::*;

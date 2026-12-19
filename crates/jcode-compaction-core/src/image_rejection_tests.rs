@@ -1,3 +1,9 @@
+// Purpose: Check deterministic invalid image errors and replacement of every inline image in a retry.
+// Invariants: Require a client rejection signal and preserve adjacent text and original media type in replacement notes.
+// Outbound module/file tree:
+// crates/jcode-compaction-core/src/image_rejection_tests.rs
+// ├── crates/jcode-compaction-core/src/recovery.rs
+// └── crates/jcode-message-types/src/lib.rs
 use super::*;
 
 #[test]

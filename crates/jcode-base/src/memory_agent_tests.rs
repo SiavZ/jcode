@@ -1,3 +1,23 @@
+// Purpose: Verify extraction context, missing routes and the retained relevance path against a mock Jev server.
+// Invariants: Do not infer a project directory or fall back to an embedder when recall is unavailable.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory_agent_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/graph_store.rs
+// ├── crates/jcode-base/src/memory/pending.rs
+// ├── crates/jcode-base/src/memory/pending/delivery.rs
+// ├── crates/jcode-base/src/memory/retrieval.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/memory_prompt.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: loopback TCP [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::memory::{MemoryCategory, MemoryEntry};
 

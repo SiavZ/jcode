@@ -1,3 +1,37 @@
+// Purpose: Expose the versioned applet schema, wire messages, validation and patch operations.
+// Invariants: Retain the jcode.applet/1 identifier and the public module paths for provider and host consumers.
+// Outbound module/file tree:
+// crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/asset.rs
+// ├── crates/jcode-applet-types/src/document.rs
+// ├── crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/src/patch.rs
+// ├── crates/jcode-applet-types/src/placement.rs
+// ├── crates/jcode-applet-types/src/validate.rs
+// └── crates/jcode-applet-types/src/view.rs
+// Inbound consuming file tree:
+// crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/applet.rs
+// ├── crates/jcode-app-core/src/tool/applet_tests.rs
+// ├── crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/src/validate.rs
+// ├── crates/jcode-applet-types/tests/applet_types.rs
+// ├── crates/jcode-base/src/applets.rs
+// ├── crates/jcode-base/src/artifacts/migration.rs
+// ├── crates/jcode-base/src/artifacts/migration_tests.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-harness-api/src/requests.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-protocol/src/wire/events/session_events.rs
+// ├── crates/jcode-protocol/src/wire/session_requests.rs
+// ├── crates/jcode-sdk/src/client/controls.rs
+// └── crates/jcode-sdk/src/lib.rs
 //! Jcode applets: declarative, sandboxed custom UI hosted by Jcode Desktop.
 //!
 //! An applet is a provider (the agent, a local process, an MCP server, or
@@ -18,6 +52,7 @@
 
 pub mod agent;
 pub mod asset;
+mod document;
 pub mod manifest;
 pub mod message;
 pub mod patch;

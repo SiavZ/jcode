@@ -5,6 +5,7 @@
 // └── crates/jcode-base/src/protocol.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/model_changed_fixture.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04.rs
 // └── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04_helpers_01.rs
 pub(super) fn model_changed_event(
     error: Option<&str>,

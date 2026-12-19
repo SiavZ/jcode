@@ -1,0 +1,473 @@
+{
+  "version": 1,
+  "files": {
+    "assets/demos/pelican-bike/index.html": {
+      "owner": "phase00-assets", "role": "demo page", "kind": "first-party",
+      "build_identity": "repository-assets", "reusable": false,
+      "purpose": "Present the coastal bicycle poster and load the animation beside its title.",
+      "invariants": "The labelled poster owns the canvas. Load the rider before playback.",
+      "public_api": [],
+      "registrations": ["Standalone Wind at His Back page"], "tests": [],
+      "outbound": [
+        {"target": "assets/demos/pelican-bike/styles.css", "evidence": "stylesheet link", "kind": "static", "usage": "runtime"},
+        {"target": "assets/demos/pelican-bike/rider.js", "evidence": "first classic script", "kind": "static", "usage": "runtime"},
+        {"target": "assets/demos/pelican-bike/pelican.js", "evidence": "second classic script after the canvas", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "assets/demos/pelican-bike/pelican.js": {
+      "owner": "phase00-assets", "role": "canvas animation controller", "kind": "first-party",
+      "build_identity": "repository-assets", "reusable": true,
+      "purpose": "Animate the coastal scene and coordinate the rider, foreground and playback clock.",
+      "invariants": "Use a twelve-second loop. Manual seeks wrap in both directions and resizing preserves the cover transform.",
+      "public_api": ["window.pelicanAnimation.setTime", "window.pelicanAnimation.play", "window.pelicanAnimation.loopDuration"],
+      "registrations": ["Classic script at the end of the demo page"], "tests": [],
+      "outbound": [
+        {"target": "assets/demos/pelican-bike/rider.js", "evidence": "createPelicanRider binds the shared palette and drawing primitives", "kind": "static", "usage": "runtime"},
+        {"target": "external: DOM and Canvas 2D", "evidence": "querySelector, getContext, resize and requestAnimationFrame", "kind": "host-service", "usage": "runtime"}
+      ]
+    },
+    "assets/demos/pelican-bike/rider.js": {
+      "owner": "phase00-assets", "role": "rider renderer", "kind": "first-party",
+      "build_identity": "repository-assets", "reusable": true,
+      "purpose": "Draw the bicycle and pelican at a shared wheel, pedal and blink phase.",
+      "invariants": "Bind drawing helpers once and restore the canvas transform after painting the rider.",
+      "public_api": ["createPelicanRider"],
+      "registrations": ["Classic script supplied to pelican.js"], "tests": [],
+      "outbound": [
+        {"target": "external: Canvas 2D", "evidence": "Draw paths, strokes and transformations on the supplied context", "kind": "host-service", "usage": "runtime"}
+      ]
+    },
+    "assets/demos/pelican-bike/styles.css": {
+      "owner": "phase00-assets", "role": "poster stylesheet", "kind": "first-party",
+      "build_identity": "repository-assets", "reusable": true,
+      "purpose": "Position the title, edition, signature and paper texture over the full-bleed canvas.",
+      "invariants": "Keep the poster responsive and embed the grain texture directly in the stylesheet.",
+      "public_api": [],
+      "registrations": ["Linked by the pelican demo page"], "tests": [],
+      "outbound": []
+    },
+    "assets/macos-notifier/main.swift": {
+      "owner": "phase00-assets", "role": "notification helper", "kind": "first-party",
+      "build_identity": "repository-assets", "reusable": true,
+      "purpose": "Post macOS user notifications and handle clicks to focus the intended application.",
+      "invariants": "Use an accessory app and preserve the optional activation, sound and probe arguments.",
+      "public_api": ["--post", "--target-bundle-id", "--focus-command", "--probe-file"],
+      "registrations": ["Compiled by scripts/build_macos_notifier.sh"], "tests": [],
+      "outbound": [
+        {"target": "external: AppKit", "evidence": "NSApplication and NSWorkspace", "kind": "static", "usage": "runtime"},
+        {"target": "external: UserNotifications", "evidence": "UNUserNotificationCenter and delegate callbacks", "kind": "static", "usage": "runtime"},
+        {"target": "external: /bin/sh", "evidence": "Optional runShell focus command", "kind": "conditional", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/excerpts.cjs": {
+      "owner": "phase00-docs", "role": "audit excerpt collector", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Locate bounded command lookup and menu excerpts by literal byte anchors.",
+      "invariants": "Truncate each excerpt at a NUL and keep at most thirty matches per term.",
+      "public_api": [],
+      "registrations": ["Node CLI with artifact and output path"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Read the artifact and emit JSON with file offsets", "kind": "static", "usage": "runtime"},
+        {"target": "external: local Claude Code artifact", "evidence": "Read the historical installed binary as bytes", "kind": "host-service", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/extract.cjs": {
+      "owner": "phase00-docs", "role": "audit module extractor", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Locate and fingerprint the embedded source containing the compact command.",
+      "invariants": "Fail when the anchor is absent and delimit the source by NUL boundaries.",
+      "public_api": [],
+      "registrations": ["Node CLI with an optional extracted-source destination"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Read an artifact and optionally write its source slice", "kind": "static", "usage": "runtime"},
+        {"target": "external: node:crypto", "evidence": "Hash both artifact and source bytes", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/inventory.cjs": {
+      "owner": "phase00-docs", "role": "command object inventory", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Index command definitions and registry functions from a parsed source module.",
+      "invariants": "Resolve identifier references without evaluating the module and retain the source digest.",
+      "public_api": [],
+      "registrations": ["Node CLI taking the extracted module path"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Read source from argv", "kind": "static", "usage": "runtime"},
+        {"target": "external: @babel/parser", "evidence": "Parse inert JavaScript with REA_AUDIT_BABEL_PARSER override", "kind": "dynamic", "usage": "runtime"},
+        {"target": "external: node:crypto", "evidence": "Compute sourceSha256", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/preserve.cjs": {
+      "owner": "phase00-docs", "role": "audit evidence writer", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Preserve command objects, registry text and targeted dispatch excerpts for the audit.",
+      "invariants": "Keep byte offsets and parse errors with the evidence for the pinned artifact.",
+      "public_api": [],
+      "registrations": ["Node CLI accepting the full chunk scan and module inventory"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Load two JSON inputs and write focused evidence beside the script", "kind": "static", "usage": "runtime"},
+        {"target": "external: local Claude Code artifact", "evidence": "Read the historical installed binary as bytes", "kind": "host-service", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/registry-members.cjs": {
+      "owner": "phase00-docs", "role": "registry membership expansion", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Resolve the dfl command registry into named entries and unresolved expressions.",
+      "invariants": "Keep both conditional branches and their conditions distinct from runtime enablement.",
+      "public_api": [],
+      "registrations": ["Node CLI writing registry-members.json"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Read module and command object data and write the expanded registry", "kind": "static", "usage": "runtime"},
+        {"target": "external: @babel/parser", "evidence": "Parse inert JavaScript with REA_AUDIT_BABEL_PARSER override", "kind": "dynamic", "usage": "runtime"},
+        {"target": "docs/audits/slashcommands/claude-artifact-evidence/command-objects.json", "evidence": "Load rows for object lookup", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/render.cjs": {
+      "owner": "phase00-docs", "role": "inventory report writer", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Render the command table and resolve bundled skill symbols against the archived build.",
+      "invariants": "Group registry rows by canonical name and keep literal evidence with resolved skills.",
+      "public_api": [],
+      "registrations": ["Node CLI writing the inventory Markdown and bundled-skills.json"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Update the table marker and write skill records", "kind": "static", "usage": "runtime"},
+        {"target": "external: local Claude Code artifact", "evidence": "Read the historical installed binary as bytes", "kind": "host-service", "usage": "runtime"},
+        {"target": "docs/audits/slashcommands/claude-artifact-evidence/registry-members.json", "evidence": "Group the recorded rows", "kind": "static", "usage": "runtime"},
+        {"target": "docs/audits/slashcommands/01-claude-code-inventory.md", "evidence": "Read the table template and replace its inventory marker", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/scan-all.cjs": {
+      "owner": "phase00-docs", "role": "artifact chunk scanner", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Collect command object candidates from embedded JavaScript chunks.",
+      "invariants": "Retain the binary digest, chunk count and individual parse failures.",
+      "public_api": [],
+      "registrations": ["Node CLI emitting a JSON scan"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Load artifact bytes", "kind": "static", "usage": "runtime"},
+        {"target": "external: node:crypto", "evidence": "Compute binarySha256", "kind": "static", "usage": "runtime"},
+        {"target": "external: @babel/parser", "evidence": "Parse inert JavaScript with REA_AUDIT_BABEL_PARSER override", "kind": "dynamic", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/claude-artifact-evidence/skills.cjs": {
+      "owner": "phase00-docs", "role": "bundled skill inventory", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Identify calls to imported bundled skill factories in embedded source chunks.",
+      "invariants": "Match the known import and its local aliases without invoking any factory.",
+      "public_api": [],
+      "registrations": ["Node CLI reading a binary and emitting skill rows"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Load the input binary", "kind": "static", "usage": "runtime"},
+        {"target": "external: @babel/parser", "evidence": "Parse inert JavaScript with REA_AUDIT_BABEL_PARSER override", "kind": "dynamic", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/evidence/collect-public-catalog.mjs": {
+      "owner": "phase00-docs", "role": "public catalog collector", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Record command spellings, aliases and row types from the public commands table.",
+      "invariants": "Reject HTTP errors and tables with fewer than fifty rows before writing evidence.",
+      "public_api": [],
+      "registrations": ["Node CLI writing JSON to stdout or the supplied path"], "tests": [],
+      "outbound": [
+        {"target": "external: node:crypto", "evidence": "Digest the fetched markdown", "kind": "static", "usage": "runtime"},
+        {"target": "external: node:fs", "evidence": "Optional catalog output", "kind": "static", "usage": "runtime"},
+        {"target": "external: code.claude.com", "evidence": "Fetch the English commands.md catalog", "kind": "host-service", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/evidence/validate-audit.mjs": {
+      "owner": "phase00-docs", "role": "audit coverage verifier", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Check command reports against public, installed and Jcode registry evidence.",
+      "invariants": "Validate local targets and source lines before optional matrix regeneration.",
+      "public_api": [],
+      "registrations": ["Node CLI with --write-matrix opt-in"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Read JSON and Markdown, walk local links and optionally write derived coverage", "kind": "static", "usage": "test"},
+        {"target": "external: node:path", "evidence": "Resolve local evidence paths", "kind": "static", "usage": "test"},
+        {"target": "external: node:url", "evidence": "Convert import.meta.url to the script filename", "kind": "static", "usage": "test"},
+        {"target": "docs/audits/slashcommands/jcode-evidence/registry.json", "evidence": "Read Jcode command inventory", "kind": "static", "usage": "test"},
+        {"target": "docs/audits/slashcommands/evidence/claude-public-catalog.json", "evidence": "Load public command forms", "kind": "static", "usage": "test"},
+        {"target": "docs/audits/slashcommands/claude-artifact-evidence/registry-members.json", "evidence": "Count installed registry rows", "kind": "static", "usage": "test"},
+        {"target": "docs/audits/slashcommands/claude-artifact-evidence/bundled-skills.json", "evidence": "Read bundled factory evidence", "kind": "static", "usage": "test"}
+      ]
+    },
+    "docs/audits/slashcommands/harmonizationplan/research/collect-code-inventory.py": {
+      "owner": "phase00-harmonization-plan", "role": "planning inventory collector", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Count tracked source files and identify candidates for manual modularity review.",
+      "invariants": "Record the Git baseline and language counts without executing any inspected file.",
+      "public_api": [],
+      "registrations": ["Planning evidence CLI with an optional --output path"], "tests": [],
+      "outbound": [
+        {"target": "external: git", "evidence": "rev-parse HEAD and ls-files -z through subprocess", "kind": "host-service", "usage": "runtime"},
+        {"target": "external: argparse", "evidence": "import:argparse", "kind": "static", "usage": "runtime"},
+        {"target": "external: collections", "evidence": "import:collections", "kind": "static", "usage": "runtime"},
+        {"target": "external: datetime", "evidence": "import:datetime", "kind": "static", "usage": "runtime"},
+        {"target": "external: json", "evidence": "import:json", "kind": "static", "usage": "runtime"},
+        {"target": "external: pathlib", "evidence": "import:pathlib", "kind": "static", "usage": "runtime"},
+        {"target": "external: subprocess", "evidence": "import:subprocess", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "docs/audits/slashcommands/harmonizationplan/validate-plan.mjs": {
+      "owner": "phase00-harmonization-plan", "role": "harmonization plan verifier", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Check phase ownership, milestone order and planning links and render command coverage.",
+      "invariants": "Require one primary delivery owner per audited command and write navigation only on request.",
+      "public_api": [],
+      "registrations": ["Node CLI with --write-coverage opt-in"], "tests": [],
+      "outbound": [
+        {"target": "external: node:fs", "evidence": "Read JSON and Markdown, walk local links and optionally write derived coverage", "kind": "static", "usage": "test"},
+        {"target": "external: node:path", "evidence": "Resolve local evidence paths", "kind": "static", "usage": "test"},
+        {"target": "external: node:url", "evidence": "Convert import.meta.url to the script filename", "kind": "static", "usage": "test"},
+        {"target": "docs/audits/slashcommands/harmonizationplan/command-ownership.json", "evidence": "Load phase ownership", "kind": "static", "usage": "test"},
+        {"target": "docs/audits/slashcommands/harmonizationplan/milestone-graph.json", "evidence": "Validate dependency ordering", "kind": "static", "usage": "test"},
+        {"target": "docs/audits/slashcommands/jcode-evidence/registry.json", "evidence": "Read native command entries", "kind": "static", "usage": "test"}
+      ]
+    },
+    "docs/audits/slashcommands/jcode-evidence/inventory.py": {
+      "owner": "phase00-docs", "role": "Jcode command inventory", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Report command registration, behavior and source hits in Markdown or JSON.",
+      "invariants": "Require a complete native descriptor list and retain only the first handler hit per file.",
+      "public_api": [],
+      "registrations": ["Python CLI with --json output option"], "tests": [],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/command/native/entries.rs", "evidence": "Read public, remote and hidden descriptors in NATIVE_COMMANDS", "kind": "static", "usage": "runtime"},
+        {"target": "external: git", "evidence": "Record the audit revision with rev-parse", "kind": "host-service", "usage": "runtime"},
+        {"target": "external: collections", "evidence": "import:collections", "kind": "static", "usage": "runtime"},
+        {"target": "external: json", "evidence": "import:json", "kind": "static", "usage": "runtime"},
+        {"target": "external: pathlib", "evidence": "import:pathlib", "kind": "static", "usage": "runtime"},
+        {"target": "external: re", "evidence": "import:re", "kind": "static", "usage": "runtime"},
+        {"target": "external: subprocess", "evidence": "import:subprocess", "kind": "static", "usage": "runtime"},
+        {"target": "external: sys", "evidence": "import:sys", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "docs/reddit_dashboard.py": {
+      "owner": "phase00-docs", "role": "dashboard generator", "kind": "first-party",
+      "build_identity": "repository-docs", "reusable": false,
+      "purpose": "Plot subreddit ranking, engagement and posting windows from the embedded dataset.",
+      "invariants": "Keep the shared subreddit palette and normalize each hourly heatmap row separately.",
+      "public_api": [],
+      "registrations": ["Standalone plotting script saving /tmp/jcode_reddit_dashboard.png"], "tests": [],
+      "outbound": [
+        {"target": "external: matplotlib.pyplot", "evidence": "import:matplotlib.pyplot", "kind": "static", "usage": "runtime"},
+        {"target": "external: numpy", "evidence": "import:numpy", "kind": "static", "usage": "runtime"},
+        {"target": "external: seaborn", "evidence": "import:seaborn", "kind": "static", "usage": "runtime"},
+        {"target": "external: matplotlib.gridspec", "evidence": "import:matplotlib.gridspec", "kind": "static", "usage": "runtime"},
+        {"target": "external: matplotlib.patches", "evidence": "import:matplotlib.patches", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "flake.nix": {
+      "owner": "phase00-workspace", "role": "development shell", "kind": "first-party",
+      "build_identity": "jcode", "reusable": false,
+      "purpose": "Expose the optional Rust development shell for Linux and Darwin on x86_64 and ARM64.",
+      "invariants": "Derive all supported shells from the same Nixpkgs input with platform-specific setup.",
+      "public_api": ["devShells.<system>.default"],
+      "registrations": ["nix develop flake output"], "tests": [],
+      "outbound": [
+        {"target": "external: nixpkgs", "evidence": "github:NixOS/nixpkgs/nixos-26.05 supplies the toolchain and shell packages", "kind": "static", "usage": "build"}
+      ]
+    },
+    "packaging/crates-io-placeholder/src/main.rs": {
+      "owner": "phase00-crate-jcode", "role": "placeholder executable", "kind": "first-party",
+      "build_identity": "jcode", "reusable": false,
+      "purpose": "Explain how to install Jcode when the placeholder crate is run.",
+      "invariants": "Print instructions on stderr and exit with failure without launching an installer.",
+      "public_api": [],
+      "registrations": ["Main binary of packaging/crates-io-placeholder"], "tests": [],
+      "outbound": [
+        {"target": "external: std", "evidence": "eprintln! and std::process::exit", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "packaging/elastic-sandbox/Dockerfile": {
+      "owner": "phase00-crate-jcode", "role": "sandbox image", "kind": "first-party",
+      "build_identity": "jcode", "reusable": false,
+      "purpose": "Build an unprivileged Jcode execution worker with a private workspace.",
+      "invariants": "Verify the supplied executable and select UID and GID 65532 with a mode 0700 workspace.",
+      "public_api": [],
+      "registrations": ["Docker build with a prebuilt jcode executable in the context"], "tests": [],
+      "outbound": [
+        {"target": "external: ubuntu:24.04", "evidence": "FROM image", "kind": "static", "usage": "build"},
+        {"target": "external: jcode binary", "evidence": "COPY from build context, chmod and verify --version", "kind": "include", "usage": "build"}
+      ]
+    },
+    "score_shard.py": {
+      "owner": "phase00-repository-root", "role": "transcript shard scorer", "kind": "first-party",
+      "build_identity": "repository", "reusable": false,
+      "purpose": "Score a historical todo digest shard and summarize the resulting score distribution.",
+      "invariants": "Clamp scores to zero through ten after the debug penalty and limit explanations to 99 characters.",
+      "public_api": [],
+      "registrations": ["Standalone Python script configured for the first digest shard"], "tests": [],
+      "outbound": [
+        {"target": "external: transcript digest shard", "evidence": "Read shard_01.json and emit shard_01.scores.json", "kind": "host-service", "usage": "runtime"},
+        {"target": "external: collections", "evidence": "import:collections", "kind": "static", "usage": "runtime"},
+        {"target": "external: json", "evidence": "import:json", "kind": "static", "usage": "runtime"},
+        {"target": "external: re", "evidence": "import:re", "kind": "static", "usage": "runtime"}
+      ]
+    },
+    "verification/kani/check.py": {
+      "owner": "phase00-repository-root", "role": "session policy mutation verifier", "kind": "first-party",
+      "build_identity": "repository", "reusable": true,
+      "purpose": "Prove session routing properties and require three broken variants to fail by name.",
+      "invariants": "Mutate temporary copies only and distinguish assertion failures from verifier failures.",
+      "public_api": ["expected_counterexample", "--artifacts"],
+      "registrations": ["session-formal-verification workflow and local Python CLI"], "tests": ["verification/kani/test_check.py"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/session_policy.rs", "evidence": "Copy production policy and mutate the three guarded expressions", "kind": "include", "usage": "test"},
+        {"target": "verification/kani/session_policy.rs", "evidence": "Run named harnesses against pristine and mutated policy", "kind": "include", "usage": "test"},
+        {"target": "external: kani", "evidence": "Check version and invoke the verifier with explicit harness names", "kind": "host-service", "usage": "test"},
+        {"target": "external: argparse", "evidence": "import:argparse", "kind": "static", "usage": "test"},
+        {"target": "external: hashlib", "evidence": "import:hashlib", "kind": "static", "usage": "test"},
+        {"target": "external: json", "evidence": "import:json", "kind": "static", "usage": "test"},
+        {"target": "external: os", "evidence": "import:os", "kind": "static", "usage": "test"},
+        {"target": "external: pathlib", "evidence": "import:pathlib", "kind": "static", "usage": "test"},
+        {"target": "external: re", "evidence": "import:re", "kind": "static", "usage": "test"},
+        {"target": "external: shutil", "evidence": "import:shutil", "kind": "static", "usage": "test"},
+        {"target": "external: signal", "evidence": "import:signal", "kind": "static", "usage": "test"},
+        {"target": "external: subprocess", "evidence": "import:subprocess", "kind": "static", "usage": "test"},
+        {"target": "external: tempfile", "evidence": "import:tempfile", "kind": "static", "usage": "test"}
+      ]
+    },
+    "verification/kani/session_policy.rs": {
+      "owner": "phase00-repository-root", "role": "session policy proofs", "kind": "first-party",
+      "build_identity": "repository", "reusable": true,
+      "purpose": "Check reload mode, startup defaults and saved account matching against production Rust.",
+      "invariants": "Evaluate arbitrary routing flags and account labels with the same policy the application uses.",
+      "public_api": [],
+      "registrations": ["Four named Kani proof harnesses"], "tests": ["verification/kani/check.py"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/session_policy.rs", "evidence": "The path override loads policy and calls reexec_runtime_arg, should_default_to_serverless and saved_account_mismatch", "kind": "static", "usage": "test"},
+        {"target": "external: kani", "evidence": "proof attributes and arbitrary symbolic inputs", "kind": "macro", "usage": "test"}
+      ]
+    },
+    "verification/kani/test_check.py": {
+      "owner": "phase00-repository-root", "role": "verifier output tests", "kind": "first-party",
+      "build_identity": "repository", "reusable": false,
+      "purpose": "Check the acceptance rules for expected Kani counterexamples.",
+      "invariants": "Reject compile failures, unwinding failures and missing verification markers.",
+      "public_api": [],
+      "registrations": ["Python unittest CounterexampleContractTests"], "tests": [],
+      "outbound": [
+        {"target": "verification/kani/check.py", "evidence": "importlib loads the adjacent check.py for expected_counterexample calls", "kind": "dynamic", "usage": "test"},
+        {"target": "external: importlib.util", "evidence": "import:importlib.util", "kind": "static", "usage": "test"},
+        {"target": "external: pathlib", "evidence": "import:pathlib", "kind": "static", "usage": "test"},
+        {"target": "external: unittest", "evidence": "import:unittest", "kind": "static", "usage": "test"}
+      ]
+    },
+    "verification/model_routing/catalogs.rs": {
+      "owner": "phase00-repository-root", "role": "ordered catalog proof", "kind": "first-party",
+      "build_identity": "repository", "reusable": true,
+      "purpose": "Exercise production flagship ranking on ordered catalogs and specialized model distractors.",
+      "invariants": "Assign expected version labels independently and run the named profile assertion first.",
+      "public_api": [],
+      "registrations": ["Generated exhaustive_production_policy test entry point"], "tests": ["verification/model_routing/check.py"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/lifecycle/ranking.rs", "evidence": "Call ranked_flagship_for_provider through the generated harness", "kind": "static", "usage": "test"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "evidence": "Use the production OpenAI catalog for a distractor", "kind": "static", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/lifecycle/frontier.rs", "evidence": "Enumerate the NON_FLAGSHIP_TIER_WORDS alias from the proof module", "kind": "static", "usage": "test"}
+      ]
+    },
+    "verification/model_routing/check.py": {
+      "owner": "phase00-repository-root", "role": "ranking proof assembler", "kind": "first-party",
+      "build_identity": "repository", "reusable": true,
+      "purpose": "Build exhaustive ranking tests from live policy modules and challenge them with the old parser.",
+      "invariants": "Preserve production function bodies and require the legacy parser to reach its named failing assertion.",
+      "public_api": ["function", "assemble", "run_native", "validate_results"],
+      "registrations": ["model-routing-proof workflow and standalone Python CLI"], "tests": ["verification/model_routing/test_check.py"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/lifecycle/ranking.rs", "evidence": "Extract ranked_flagship_for_provider", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/lifecycle/frontier.rs", "evidence": "Read the production parser, newest release and version comparison", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/lifecycle/preferences.rs", "evidence": "Use production model ordering and normalization", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/model_routing_policy.rs", "evidence": "Use the canonical GPT profile parser", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "evidence": "Embed the offline constants and model arrays", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-provider-core/src/model_id.rs", "evidence": "Embed the canonical normalization module", "kind": "include", "usage": "test"},
+        {"target": "verification/model_routing/catalogs.rs", "evidence": "Append the finite catalog checks to the generated source", "kind": "include", "usage": "test"},
+        {"target": "verification/model_routing/legacy_parser.rs", "evidence": "Swap only the legacy parsing function in the negative control", "kind": "conditional", "usage": "test"},
+        {"target": "verification/model_routing/version_kani.rs", "evidence": "Append comparator proofs when --kani is set", "kind": "conditional", "usage": "test"},
+        {"target": "external: justrust", "evidence": "Run hosted tests and optional symbolic proofs", "kind": "host-service", "usage": "test"},
+        {"target": "external: rustc", "evidence": "Compile the standalone test crate in explicit rustc mode", "kind": "host-service", "usage": "test"},
+        {"target": "external: argparse", "evidence": "import:argparse", "kind": "static", "usage": "test"},
+        {"target": "external: hashlib", "evidence": "import:hashlib", "kind": "static", "usage": "test"},
+        {"target": "external: json", "evidence": "import:json", "kind": "static", "usage": "test"},
+        {"target": "external: os", "evidence": "import:os", "kind": "static", "usage": "test"},
+        {"target": "external: pathlib", "evidence": "import:pathlib", "kind": "static", "usage": "test"},
+        {"target": "external: re", "evidence": "import:re", "kind": "static", "usage": "test"},
+        {"target": "external: shutil", "evidence": "import:shutil", "kind": "static", "usage": "test"},
+        {"target": "external: subprocess", "evidence": "import:subprocess", "kind": "static", "usage": "test"},
+        {"target": "external: tempfile", "evidence": "import:tempfile", "kind": "static", "usage": "test"}
+      ]
+    },
+    "verification/model_routing/legacy_parser.rs": {
+      "owner": "phase00-repository-root", "role": "ranking negative control", "kind": "first-party",
+      "build_identity": "repository", "reusable": true,
+      "purpose": "Retain the production parser from revision 5e90a5ffeb5e6413ec6dcdc0634637f6ea40544d.",
+      "invariants": "Use this parser only to verify that the legacy behavior fails the named profile assertion.",
+      "public_api": [],
+      "registrations": ["Read only when assembling the legacy-parser case"], "tests": ["verification/model_routing/check.py", "verification/model_routing/test_check.py"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/lifecycle/frontier.rs", "evidence": "The generated control supplies FrontierFamily and NON_FLAGSHIP_TIER_WORDS", "kind": "static", "usage": "test"}
+      ]
+    },
+    "verification/model_routing/test_check.py": {
+      "owner": "phase00-repository-root", "role": "ranking proof contract tests", "kind": "first-party",
+      "build_identity": "repository", "reusable": false,
+      "purpose": "Check extraction fidelity, parser substitution and proof runner outcomes.",
+      "invariants": "Mock subprocesses and reject compilation failures as proof of the regression.",
+      "public_api": [],
+      "registrations": ["Python unittest discovery in the model-routing-proof workflow"], "tests": [],
+      "outbound": [
+        {"target": "verification/model_routing/check.py", "evidence": "import:check invoke assemble, function, run_native and validate_results", "kind": "static", "usage": "test"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "evidence": "Check both model tables are embedded verbatim", "kind": "static", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/lifecycle/ranking.rs", "evidence": "Extract ranked_flagship_for_provider", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/lifecycle/frontier.rs", "evidence": "Read the production parser, newest release and version comparison", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/lifecycle/preferences.rs", "evidence": "Use production model ordering and normalization", "kind": "include", "usage": "test"},
+        {"target": "crates/jcode-base/src/auth/model_routing_policy.rs", "evidence": "Use the canonical GPT profile parser", "kind": "include", "usage": "test"},
+        {"target": "external: unittest", "evidence": "import:unittest", "kind": "static", "usage": "test"},
+        {"target": "external: pathlib", "evidence": "import:pathlib", "kind": "static", "usage": "test"},
+        {"target": "external: subprocess", "evidence": "import:subprocess", "kind": "static", "usage": "test"},
+        {"target": "external: unittest.mock", "evidence": "import:unittest.mock", "kind": "static", "usage": "test"}
+      ]
+    },
+    "verification/model_routing/version_kani.rs": {
+      "owner": "phase00-repository-root", "role": "version ordering proofs", "kind": "first-party",
+      "build_identity": "repository", "reusable": true,
+      "purpose": "Check two-component ordering and zero-padding of unequal version lengths.",
+      "invariants": "Call the verbatim production comparator in the generated symbolic harness.",
+      "public_api": [],
+      "registrations": ["Optional --kani branch of the ranking verifier"], "tests": ["verification/model_routing/check.py"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/lifecycle/frontier.rs", "evidence": "Call the extracted version_cmp for symbolic pairs", "kind": "static", "usage": "test"},
+        {"target": "external: kani", "evidence": "proof and unwind attributes plus symbolic u64 values", "kind": "macro", "usage": "test"}
+      ]
+    },
+    "verification/tla/ReloadRecovery.tla": {
+      "owner": "phase00-repository-root", "role": "reload state model", "kind": "first-party",
+      "build_identity": "repository", "reusable": true,
+      "purpose": "Model persisted account pins and runtime selection across upgrades and recovery.",
+      "invariants": "Track the intended runtime independently from replacement defaults and bound client and daemon generations.",
+      "public_api": ["Spec", "TypeOK", "RuntimePreserved", "SavedAccountsSafe", "NoWrongAccountTurn", "UnavailablePinBlocksTurn"],
+      "registrations": ["TLC configurations for fixed, recovered and two faulty scenarios"], "tests": ["verification/tla/run.sh"],
+      "outbound": [
+        {"target": "external: Naturals", "evidence": "EXTENDS Naturals includes bounded integer arithmetic", "kind": "static", "usage": "test"},
+        {"target": "external: TLC", "evidence": "EXTENDS TLC", "kind": "static", "usage": "test"}
+      ]
+    },
+    "verification/tla/run.sh": {
+      "owner": "phase00-repository-root", "role": "reload model runner", "kind": "first-party",
+      "build_identity": "repository", "reusable": false,
+      "purpose": "Verify corrected reload scenarios and reproduce two specific TLC counterexamples.",
+      "invariants": "Pin the TLC release and checksum, keep state outside the checkout and validate both the failed invariant and transition.",
+      "public_api": [],
+      "registrations": ["session-formal-verification workflow and standalone Bash runner"], "tests": [],
+      "outbound": [
+        {"target": "verification/tla/ReloadRecovery.tla", "evidence": "Pass ReloadRecovery.tla to tlc2.TLC", "kind": "static", "usage": "test"},
+        {"target": "external: python3", "evidence": "Check the jar SHA-256 using pathlib and hashlib", "kind": "host-service", "usage": "test"},
+        {"target": "external: curl", "evidence": "Download the pinned jar only on a cache miss", "kind": "conditional", "usage": "test"},
+        {"target": "external: Java and TLC", "evidence": "Launch tlc2.TLC with one worker and a private metadir", "kind": "host-service", "usage": "test"},
+        {"target": "verification/tla/fixed.cfg", "evidence": "Pass the fixed scenario to TLC -config", "kind": "static", "usage": "test"},
+        {"target": "verification/tla/recovered-upgrade.cfg", "evidence": "Pass the recovered-upgrade scenario to TLC -config", "kind": "static", "usage": "test"},
+        {"target": "verification/tla/legacy-upgrade.cfg", "evidence": "Pass the legacy-upgrade scenario to TLC -config", "kind": "static", "usage": "test"},
+        {"target": "verification/tla/fail-open-account.cfg", "evidence": "Pass the fail-open-account scenario to TLC -config", "kind": "static", "usage": "test"}
+      ]
+    }
+  }
+}

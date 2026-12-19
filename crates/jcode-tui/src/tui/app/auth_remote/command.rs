@@ -1,3 +1,24 @@
+// Purpose: Construct SSH invocations and run bounded login, status and import tasks with cancellation.
+// Invariants: Validate host and paths, transmit sensitive payloads only through stdin and bound input and output.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_remote/command.rs
+// ├── crates/jcode-base/src/auth/transfer.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command/reply.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command/tests.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── external: ssh [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_remote/command.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command/tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/poll.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/private_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/start.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/tests.rs
+// └── crates/jcode-tui/src/tui/app/auth_remote/tests/imports.rs
 //! Scriptable SSH login transport. Secret payloads only cross stdin, never argv.
 use crate::auth::transfer::{
     CredentialTransfer, MAX_TRANSFER_BYTES, TransferProvider, export_local,
@@ -9,6 +30,12 @@ use tokio::sync::oneshot;
 
 const OUTPUT_LIMIT: usize = 64 * 1024;
 pub(super) const INPUT_LIMIT: usize = 16 * 1024;
+mod reply;
+use reply::parse_reply;
+#[cfg(test)]
+use reply::parse_status;
+
+pub(super) use reply::{Operation, ProviderStatus, Reply};
 
 #[derive(Clone)]
 pub(super) struct Target {
@@ -128,162 +155,6 @@ impl Target {
         command
     }
 }
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Operation {
-    Begin,
-    Callback,
-    Code,
-    Complete,
-    Cancel,
-    Import,
-    Status,
-}
-impl Operation {
-    fn flag(self) -> &'static str {
-        match self {
-            Self::Begin => "--print-auth-url",
-            Self::Callback => "--callback-url -",
-            Self::Code => "--auth-code -",
-            Self::Complete => "--complete",
-            Self::Cancel => "--cancel",
-            Self::Import => unreachable!("credential import does not use OAuth flags"),
-            Self::Status => unreachable!("auth status does not use OAuth flags"),
-        }
-    }
-}
-
-pub(super) enum Reply {
-    Status {
-        providers: Vec<ProviderStatus>,
-    },
-    Pending {
-        auth_url: String,
-        input_kind: String,
-        user_code: Option<String>,
-    },
-    Authenticated {
-        validation_warning: bool,
-    },
-    Cancelled,
-    Imported,
-}
-
-/// Only fixed provider IDs, credential states and locally synthesized labels.
-/// Remote method details may contain account labels, so never forward them.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct ProviderStatus {
-    pub(super) id: String,
-    pub(super) state: crate::auth::AuthState,
-    pub(super) method_detail: String,
-}
-
-fn parse_status(value: &serde_json::Value) -> Result<Reply, &'static str> {
-    let rows = value["providers"]
-        .as_array()
-        .ok_or("Invalid remote auth status. Update Jcode on the remote host.")?;
-    let mut providers = Vec::new();
-    for row in rows {
-        let Some(descriptor) = row["id"].as_str().and_then(|id| {
-            crate::provider_catalog::login_providers()
-                .iter()
-                .find(|provider| provider.id == id)
-        }) else {
-            // Newer hosts can know providers this client cannot label. Do not
-            // discard configured or ambiguous rows and infer an empty host.
-            // Fixed errors must not echo remote IDs or private method details.
-            if row["status"].as_str() != Some("not_configured") {
-                return Err(
-                    "Unrecognized remote auth provider status. Update Jcode on this computer.",
-                );
-            }
-            continue;
-        };
-        let id = descriptor.id;
-        if providers.iter().any(|p: &ProviderStatus| p.id == id) {
-            return Err("Duplicate remote auth provider status");
-        }
-        let (state, method_detail) = match row["status"].as_str() {
-            Some("available") => (
-                crate::auth::AuthState::Available,
-                descriptor.auth_status_method.to_string(),
-            ),
-            Some("expired") => (
-                crate::auth::AuthState::Expired,
-                format!("{} (expired)", descriptor.auth_status_method),
-            ),
-            Some("not_configured") => (
-                crate::auth::AuthState::NotConfigured,
-                "not configured".to_string(),
-            ),
-            _ => return Err("Unsupported remote auth provider status"),
-        };
-        providers.push(ProviderStatus {
-            id: id.to_string(),
-            state,
-            method_detail,
-        });
-    }
-    // Missing providers remain unknown to the caller, never falsely signed out.
-    Ok(Reply::Status { providers })
-}
-
-fn parse_reply(bytes: &[u8], operation: Operation, provider: &str) -> Result<Reply, &'static str> {
-    // Deliberately do not deserialize/format remote error messages or arbitrary JSON.
-    let value: serde_json::Value = serde_json::from_slice(bytes)
-        .map_err(|_| "Invalid remote login response. Update Jcode on the remote host.")?;
-    if operation == Operation::Status {
-        return parse_status(&value);
-    }
-    if value["provider"].as_str() != Some(provider) {
-        return Err("Remote login provider mismatch");
-    }
-    match (value["status"].as_str(), operation) {
-        (Some("imported"), Operation::Import) => Ok(Reply::Imported),
-        (Some("authenticated"), Operation::Callback | Operation::Code | Operation::Complete) => {
-            Ok(Reply::Authenticated {
-                validation_warning: false,
-            })
-        }
-        (Some("cancelled"), Operation::Cancel) => Ok(Reply::Cancelled),
-        (Some("pending"), Operation::Begin) => {
-            let auth_url = value["auth_url"]
-                .as_str()
-                .ok_or("Missing remote authorization URL")?;
-            let url = url::Url::parse(auth_url).map_err(|_| "Invalid remote authorization URL")?;
-            if url.scheme() != "https"
-                || url.host_str().is_none()
-                || !url.username().is_empty()
-                || url.password().is_some()
-                || auth_url.chars().any(char::is_control)
-            {
-                return Err("Remote authorization URL must be HTTPS");
-            }
-            let input_kind = value["input_kind"]
-                .as_str()
-                .ok_or("Missing remote login input kind")?;
-            if !matches!(
-                input_kind,
-                "auth_code" | "callback_url" | "auth_code_or_callback_url" | "complete"
-            ) {
-                return Err("Unsupported remote login input kind");
-            }
-            let user_code = value["user_code"]
-                .as_str()
-                .filter(|s| {
-                    s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-                })
-                .map(str::to_owned);
-            Ok(Reply::Pending {
-                auth_url: auth_url.into(),
-                input_kind: input_kind.into(),
-                user_code,
-            })
-        }
-        _ => Err("Unexpected remote login response. Update Jcode on the remote host."),
-    }
-}
-
 // Not Debug or Clone. Keep the base export's private buffer alive only for stdin.
 enum Payload {
     Login(String),
@@ -407,6 +278,7 @@ pub(super) fn cleanup_detached(target: Target, provider: String, flow: String) {
         });
     }
 }
+
 impl Task {
     #[cfg(test)]
     pub(super) fn ready(result: Result<Reply, &'static str>) -> Self {
@@ -417,6 +289,7 @@ impl Task {
             reply,
         }
     }
+
     pub(super) fn spawn(
         target: Target,
         provider: String,
@@ -482,12 +355,14 @@ impl Task {
             reply,
         }
     }
+
     pub(super) fn cancel(&mut self) {
         if let Some(cancel) = self.cancel.take() {
             let _ = cancel.send(());
         }
     }
 }
+
 impl Drop for Task {
     fn drop(&mut self) {
         self.cancel();
@@ -495,306 +370,4 @@ impl Drop for Task {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn named_ssh_login_only_passes_account_during_begin() {
-        let target = Target {
-            host: "test-host".into(),
-            binary: "jcode".into(),
-            cwd: None,
-            socket: None,
-            account_label: Some("work ' team".into()),
-        };
-        for operation in [
-            Operation::Begin,
-            Operation::Callback,
-            Operation::Code,
-            Operation::Complete,
-            Operation::Cancel,
-            Operation::Status,
-        ] {
-            let cmd = target.command("openai", "safe_flow", operation);
-            let args: Vec<_> = cmd
-                .as_std()
-                .get_args()
-                .map(|arg| arg.to_string_lossy().into_owned())
-                .collect();
-            let remote = args.last().unwrap();
-            if operation == Operation::Begin {
-                assert!(remote.contains("--account 'work '\\'' team'"));
-            } else {
-                assert!(!remote.contains("--account"));
-            }
-            assert!(args.iter().any(|arg| arg == "ForwardAgent=no"));
-            assert!(args.iter().any(|arg| arg == "ClearAllForwardings=yes"));
-        }
-    }
-
-    #[test]
-    fn ssh_status_reuses_hardened_target_without_login_or_import_arguments() {
-        let target = Target {
-            host: "test-host".into(),
-            binary: "/srv/a'b/jcode".into(),
-            cwd: Some("/srv/a b".into()),
-            socket: Some("/run/remote.sock".into()),
-            account_label: None,
-        };
-        let cmd = target.command("unused-provider", "unused-flow", Operation::Status);
-        let args: Vec<_> = cmd
-            .as_std()
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        let remote = args.last().unwrap();
-        assert!(remote.contains("'/srv/a'\\''b/jcode'"));
-        assert!(remote.contains("--cwd '/srv/a b'"));
-        assert!(remote.contains("--socket '/run/remote.sock'"));
-        assert!(remote.ends_with("auth status --json"));
-        for forbidden in [
-            "unused-provider",
-            "unused-flow",
-            "--flow-id",
-            "login ",
-            "import ",
-        ] {
-            assert!(!remote.contains(forbidden), "{forbidden}");
-        }
-        for required in [
-            "-T",
-            "BatchMode=yes",
-            "StrictHostKeyChecking=yes",
-            "ForwardAgent=no",
-            "ClearAllForwardings=yes",
-            "PermitLocalCommand=no",
-            "StdinNull=no",
-            "RemoteCommand=none",
-            "ControlMaster=no",
-            "ConnectTimeout=20",
-        ] {
-            assert!(args.iter().any(|arg| arg == required), "{required}");
-        }
-    }
-
-    #[test]
-    fn ssh_status_only_returns_known_provider_states_and_fixed_method_labels() {
-        let states = [
-            ("available", crate::auth::AuthState::Available),
-            ("expired", crate::auth::AuthState::Expired),
-            ("not_configured", crate::auth::AuthState::NotConfigured),
-        ];
-        let catalog = crate::provider_catalog::login_providers();
-        let mut rows: Vec<_> = catalog
-            .iter()
-            .enumerate()
-            .map(|(index, descriptor)| {
-                serde_json::json!({
-                    "id": descriptor.id,
-                    "status": states[index % states.len()].0,
-                    "method": "OAuth (account: `must-not-surface@example.test`)\u{1b}[2J",
-                    "credential_source": "/home/private/account.json",
-                    "access_token": "must-not-surface",
-                })
-            })
-            .collect();
-        rows.push(serde_json::json!({"id": "unknown\u{1b}[2J", "status": "not_configured"}));
-        rows.push(serde_json::json!({"id": "claude-api", "status": "not_configured"}));
-        let bytes = serde_json::to_vec(&serde_json::json!({"providers": rows})).unwrap();
-        let Ok(Reply::Status { providers }) = parse_reply(&bytes, Operation::Status, "") else {
-            panic!("Expected provider status");
-        };
-        assert_eq!(providers.len(), catalog.len());
-        for (index, provider) in providers.iter().enumerate() {
-            assert_eq!(provider.id, catalog[index].id);
-            assert_eq!(provider.state, states[index % states.len()].1);
-            let expected_method = match provider.state {
-                crate::auth::AuthState::Available => catalog[index].auth_status_method.to_string(),
-                crate::auth::AuthState::Expired => {
-                    format!("{} (expired)", catalog[index].auth_status_method)
-                }
-                crate::auth::AuthState::NotConfigured => "not configured".to_string(),
-            };
-            assert_eq!(provider.method_detail, expected_method);
-        }
-        let debug = format!("{providers:?}");
-        for forbidden in ["must-not-surface", "private", "access_token", "\u{1b}"] {
-            assert!(!debug.contains(forbidden));
-        }
-    }
-
-    #[test]
-    fn ssh_status_missing_providers_are_not_invented_as_signed_out() {
-        let response = br#"{"providers":[{"id":"openai","status":"available"}]}"#;
-        let Ok(Reply::Status { providers }) = parse_reply(response, Operation::Status, "") else {
-            panic!("Expected provider status");
-        };
-        assert_eq!(providers.len(), 1);
-        assert_eq!(providers[0].id, "openai");
-        assert!(matches!(
-            parse_reply(br#"{"providers":[]}"#, Operation::Status, ""),
-            Ok(Reply::Status { providers }) if providers.is_empty()
-        ));
-    }
-
-    #[test]
-    fn ssh_status_unknown_credentials_cannot_make_a_newer_host_look_empty() {
-        for state in ["available", "expired", "unknown"] {
-            let mut rows: Vec<_> = crate::provider_catalog::auth_status_login_providers()
-                .into_iter()
-                .map(|provider| serde_json::json!({"id": provider.id, "status": "not_configured"}))
-                .collect();
-            rows.push(serde_json::json!({
-                "id": "must-not-surface\u{1b}[2J",
-                "status": state,
-                "method": "private account label",
-            }));
-            let error = parse_status(&serde_json::json!({"providers": rows}))
-                .err()
-                .unwrap();
-            assert_eq!(
-                error,
-                "Unrecognized remote auth provider status. Update Jcode on this computer."
-            );
-            assert!(!error.contains("must-not-surface"));
-            assert!(!error.contains("private"));
-        }
-    }
-
-    #[test]
-    fn ssh_status_rejects_invalid_duplicate_or_unknown_states_without_echoing_input() {
-        for response in [
-            br#"{"providers":[{"id":"openai","status":"must-not-surface"}]}"#.as_slice(),
-            br#"{"providers":[{"id":"openai","status":"available"},{"id":"openai","status":"expired"}]}"#.as_slice(),
-            br#"{"providers":[{"id":"openai-api","status":"available"},{"id":"openai-api","status":"not_configured"}]}"#.as_slice(),
-            br#"{"providers":[{"id":"openai-api","status":"must-not-surface"}]}"#.as_slice(),
-            br#"{"providers":[{"id":"openai"}]}"#.as_slice(),
-            br#"{"providers":"must-not-surface"}"#.as_slice(),
-            br#"{"status":"error","message":"must-not-surface"}"#.as_slice(),
-            b"must-not-surface".as_slice(),
-        ] {
-            let error = parse_reply(response, Operation::Status, "").err().unwrap();
-            assert!(!error.contains("must-not-surface"));
-        }
-    }
-
-    #[test]
-    fn ssh_status_cannot_be_mistaken_for_login_or_import_success() {
-        let response = br#"{"providers":[{"id":"openai","status":"available"}]}"#;
-        for operation in [
-            Operation::Begin,
-            Operation::Callback,
-            Operation::Import,
-            Operation::Cancel,
-        ] {
-            assert!(parse_reply(response, operation, "openai").is_err());
-        }
-        let response = br#"{"provider":"openai","status":"authenticated"}"#;
-        assert!(parse_reply(response, Operation::Status, "openai").is_err());
-    }
-
-    #[test]
-    fn ssh_login_command_quotes_paths_and_never_carries_payload() {
-        let target = Target {
-            host: "test-host".into(),
-            binary: "/srv/a'b/jcode".into(),
-            cwd: Some("/srv/a b".into()),
-            socket: Some("/run/remote.sock".into()),
-            account_label: None,
-        };
-        let cmd = target.command("openai", "random_flow", Operation::Callback);
-        let args: Vec<_> = cmd
-            .as_std()
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        let remote = args.last().unwrap();
-        assert!(remote.contains("'/srv/a'\\''b/jcode'"));
-        assert!(remote.contains("--cwd '/srv/a b'"));
-        assert!(remote.contains("--socket '/run/remote.sock'"));
-        assert!(remote.ends_with("--callback-url -"));
-        assert!(remote.contains("--flow-id 'random_flow'"));
-        assert!(args.iter().any(|a| a == "StrictHostKeyChecking=yes"));
-    }
-    #[test]
-    fn ssh_login_json_only_accepts_expected_safe_fields() {
-        let response = br#"{"status":"pending","provider":"openai","auth_url":"https://auth.openai.com/authorize?state=x","input_kind":"callback_url","verifier":"must-not-surface"}"#;
-        assert!(matches!(
-            parse_reply(response, Operation::Begin, "openai"),
-            Ok(Reply::Pending { .. })
-        ));
-        assert!(parse_reply(response, Operation::Begin, "claude").is_err());
-        let unsafe_url = br#"{"status":"pending","provider":"openai","auth_url":"file:///etc/passwd","input_kind":"callback_url"}"#;
-        assert!(parse_reply(unsafe_url, Operation::Begin, "openai").is_err());
-        let error = br#"{"status":"error","provider":"openai","message":"secret-code"}"#;
-        assert!(
-            !parse_reply(error, Operation::Callback, "openai")
-                .err()
-                .unwrap()
-                .contains("secret-code")
-        );
-    }
-
-    #[test]
-    fn ssh_import_reuses_target_and_hardening_without_oauth_or_secret_arguments() {
-        let target = Target {
-            host: "test-host".into(),
-            binary: "/srv/a'b/jcode".into(),
-            cwd: Some("/srv/a b".into()),
-            socket: Some("/run/remote.sock".into()),
-            account_label: None,
-        };
-        for provider in ["openai", "claude"] {
-            let cmd = target.command(provider, "unused-flow", Operation::Import);
-            let args: Vec<_> = cmd
-                .as_std()
-                .get_args()
-                .map(|a| a.to_string_lossy().into_owned())
-                .collect();
-            let remote = args.last().unwrap();
-            assert!(remote.contains("'/srv/a'\\''b/jcode'"));
-            assert!(remote.contains("--cwd '/srv/a b'"));
-            assert!(remote.contains("--socket '/run/remote.sock'"));
-            assert!(remote.ends_with(&format!(
-                "auth import --provider '{provider}' --stdin --json"
-            )));
-            assert!(!remote.contains("--flow-id"));
-            assert!(!remote.contains("unused-flow"));
-            assert!(!remote.contains("--callback-url"));
-            for required in [
-                "-T",
-                "BatchMode=yes",
-                "StrictHostKeyChecking=yes",
-                "ForwardAgent=no",
-                "ClearAllForwardings=yes",
-                "PermitLocalCommand=no",
-                "StdinNull=no",
-                "RemoteCommand=none",
-                "ControlMaster=no",
-                "ConnectTimeout=20",
-            ] {
-                assert!(args.iter().any(|arg| arg == required), "{required}");
-            }
-        }
-    }
-
-    #[test]
-    fn ssh_import_accepts_only_matching_import_success_and_ignores_remote_error_text() {
-        let imported = br#"{"status":"imported","provider":"openai","secret":"must-not-surface"}"#;
-        assert!(matches!(
-            parse_reply(imported, Operation::Import, "openai"),
-            Ok(Reply::Imported)
-        ));
-        assert!(parse_reply(imported, Operation::Import, "claude").is_err());
-        assert!(parse_reply(imported, Operation::Begin, "openai").is_err());
-        for response in [
-            br#"{"status":"authenticated","provider":"openai"}"#.as_slice(),
-            br#"{"status":"error","provider":"openai","message":"must-not-surface"}"#.as_slice(),
-            b"not-json must-not-surface".as_slice(),
-        ] {
-            let error = parse_reply(response, Operation::Import, "openai")
-                .err()
-                .unwrap();
-            assert!(!error.contains("must-not-surface"));
-        }
-    }
-}
+mod tests;

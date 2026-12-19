@@ -1,4 +1,31 @@
-//! Purpose: Read-only dashboard snapshots. Feed the live suffix through the same event
+// Purpose: Rebuild the dashboard from a completed history and a live gateway turn suffix.
+// Invariants: Require complete snapshot replacements and leave unfinished work processing without synthesizing completion.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/replay_live.rs
+// ├── crates/jcode-app-core/src/replay.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-serverless/src/gateway/cancellation.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/replay/events.rs
+// ├── crates/jcode-tui/src/tui/app/replay/facts.rs
+// ├── crates/jcode-tui/src/tui/app/replay_export/todos.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: chrono [runtime]
+// ├── external: dashboard snapshot file [runtime]
+// ├── external: ratatui [test]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/replay_live.rs
+// └── crates/jcode-tui/src/tui/app/replay.rs
+//! Read-only dashboard snapshots. Feed the live suffix through the same event
 //! handlers as ordinary replay, but do not synthesize a Done for that suffix.
 use super::{
     App, ProcessingStatus, ReplayEvent, ReplayFacts, ReplayRemoteState, apply_replay_event,

@@ -1,3 +1,21 @@
+// Purpose: Identify native doctor targets and recommend recovery based on readiness, validation age and refresh failures.
+// Invariants: Treat stale or failed validation as needing attention and distinguish billing issues from login failures.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/doctor.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/doctor.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/live_tests/roster.rs
+// ├── crates/jcode-provider-doctor/src/provider_e2e.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
 use crate::auth::{AuthRefreshSupport, AuthState, ProviderAuthAssessment};
 use crate::provider_catalog::{LoginProviderAuthKind, LoginProviderDescriptor};
 

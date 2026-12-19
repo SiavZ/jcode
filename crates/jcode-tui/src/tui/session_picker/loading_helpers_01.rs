@@ -1,5 +1,42 @@
-// Purpose: Keep loading helpers in bounded source units.
+// Purpose: Map freshly scanned session names to running daemon IDs and group remote leases by host.
+// Invariants: Force a fresh scan, give remote ownership precedence and retain separate groups for same-named daemons.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
+// ├── crates/jcode-base/src/registry.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/claude_codex.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/cursor.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/disk_cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/opencode_db.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/pi_sessions.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/benchmarks.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_scope_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/startup_benchmarks.rs
+use super::*;
 
+pub fn load_servers() -> Vec<ServerInfo> {
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        tokio::task::block_in_place(|| {
+            handle.block_on(async { registry::list_servers().await.unwrap_or_default() })
+        })
+    } else {
+        tokio::runtime::Runtime::new()
+            .map(|rt| rt.block_on(async { registry::list_servers().await.unwrap_or_default() }))
+            .unwrap_or_default()
+    }
+}
 
 pub fn load_sessions_grouped() -> Result<(Vec<ServerGroup>, Vec<SessionInfo>)> {
     let sessions_dir = storage::jcode_dir()?.join("sessions");
@@ -79,7 +116,6 @@ pub fn load_sessions_grouped() -> Result<(Vec<ServerGroup>, Vec<SessionInfo>)> {
 
     Ok((groups, orphan_sessions))
 }
-
 
 /// Load only the sessions for a single external CLI (Codex or Claude Code),
 /// returned as orphan [`SessionInfo`] grouped output compatible with

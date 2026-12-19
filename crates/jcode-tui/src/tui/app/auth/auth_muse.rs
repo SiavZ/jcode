@@ -1,3 +1,33 @@
+// Purpose: Poll subscription approval, classify progress and clear Muse credentials on logout.
+// Invariants: Apply cumulative slow-down delays and keep credentials in the matching cancellable slot until main-thread approval.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+// ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-terminal-prompt/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/logout.rs
+// ├── crates/jcode-tui/src/tui/app/auth/muse_stale_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/muse_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/providers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/login_completion.rs
+// └── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
 //! Device-flow TUI login for the native Muse subscription (experimental
 //! opt-in). The GitHub Copilot flow lives in `auth_copilot.rs`.
 //!
@@ -287,118 +317,5 @@ impl App {
             super::auth_progress::MUSE_LOGIN_TITLE,
             "Muse login: requesting device code...\nType /cancel to abort.".to_string(),
         );
-    }
-}
-
-impl App {
-    /// Clear the login input that the generic same-provider cleanup in
-    /// `handle_login_completed` would have cleared.
-    ///
-    /// That cleanup is skipped for Muse because Muse pending state is
-    /// attempt-owned, so the equivalent must run here instead, and only for the
-    /// attempt that actually finished. Without it, an approval arriving while
-    /// the user is still typing or pasting the device code leaves that text
-    /// armed, and the next Enter submits it as a model prompt.
-    fn clear_muse_login_input(&mut self) {
-        self.input.clear();
-        self.cursor_pos = 0;
-        self.pasted_contents.clear();
-        self.clear_input_undo_history();
-    }
-
-    fn clear_matching_muse_pending(&mut self, attempt: &str) {
-        let is_match = match &self.pending_login {
-            Some(PendingLogin::MuseSubscription {
-                attempt: pending_attempt,
-                ..
-            }) => pending_attempt_matches(pending_attempt, attempt),
-            _ => false,
-        };
-        if is_match {
-            self.pending_login = None;
-            self.clear_muse_login_input();
-        }
-    }
-
-    /// Attempt-scoped Muse approval handoff.
-    ///
-    /// The background task places approved credentials in the pending slot and
-    /// never persists. This takes them on the main thread and saves synchronously,
-    /// but only when the event's attempt id matches the currently pending
-    /// attempt. Anything else (cancelled, superseded, or cross-session) is
-    /// ignored, and a missing slot can never switch the provider.
-    ///
-    /// Returns true when the event was consumed (matched or rejected as stale).
-    pub(super) fn take_muse_subscription_approval(&mut self, login: &LoginCompleted) -> bool {
-        let Some(attempt) = login
-            .provider
-            .strip_prefix("muse-subscription#")
-            .map(str::to_string)
-        else {
-            return false;
-        };
-        let (slot, cancelled) = match &self.pending_login {
-            Some(PendingLogin::MuseSubscription {
-                attempt: pending_attempt,
-                cancelled,
-                approved,
-            }) if pending_attempt_matches(pending_attempt, &attempt) => {
-                if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-                    return true;
-                }
-                (
-                    std::sync::Arc::clone(approved),
-                    std::sync::Arc::clone(cancelled),
-                )
-            }
-            _ => return true,
-        };
-
-        if !login.success {
-            let _ = slot.lock().map(|mut guard| guard.take());
-            self.handle_login_completed(LoginCompleted {
-                provider: "muse-subscription".to_string(),
-                success: false,
-                message: login.message.clone(),
-            });
-            self.clear_matching_muse_pending(&attempt);
-            return true;
-        }
-
-        let credentials = match slot.lock().map(|mut guard| guard.take()) {
-            Ok(credentials) => credentials,
-            Err(_) => return true,
-        };
-        let Some(credentials) = credentials else {
-            // Approved event without slot credentials: never a login.
-            return true;
-        };
-        // Re-check the captured flag: a /cancel that raced the event (or
-        // fired between the take and now) must not save.
-        if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-            return true;
-        }
-        match crate::auth::muse::save_credentials(&credentials) {
-            Ok(()) => {
-                crate::telemetry::record_auth_success("muse-subscription", "device_code");
-                self.clear_matching_muse_pending(&attempt);
-                Bus::global().publish(BusEvent::LoginCompleted(LoginCompleted {
-                    provider: "muse-subscription".to_string(),
-                    success: true,
-                    message: "Muse subscription login complete.\n\n\
-                              Muse models are now available in /model."
-                        .to_string(),
-                }));
-            }
-            Err(err) => {
-                self.handle_login_completed(LoginCompleted {
-                    provider: "muse-subscription".to_string(),
-                    success: false,
-                    message: format!("Muse subscription was approved but saving failed: {}", err),
-                });
-                self.clear_matching_muse_pending(&attempt);
-            }
-        }
-        true
     }
 }

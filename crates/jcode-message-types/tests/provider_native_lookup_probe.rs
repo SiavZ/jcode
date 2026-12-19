@@ -1,3 +1,11 @@
+// Purpose: Measure hosted call lookup against a recorded display-based reference with a separate allocator.
+// Invariants: Alternate execution order and keep allocation counting separate from thread CPU timing. Run only on explicit request.
+// Outbound module/file tree:
+// crates/jcode-message-types/tests/provider_native_lookup_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── external: libc [test]
+// └── external: serde_json [test]
 //! Standalone allocator isolates this probe from the library test allocator.
 #![cfg(target_os = "linux")]
 use jcode_message_types::provider_native::{ProviderNativeItems, provider_native_display};

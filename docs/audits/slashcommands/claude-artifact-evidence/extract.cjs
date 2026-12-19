@@ -1,3 +1,9 @@
+// Purpose: Locate and fingerprint the embedded source containing the compact command.
+// Invariants: Fail when the anchor is absent and delimit the source by NUL boundaries.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/extract.cjs
+// ├── external: node:crypto [runtime]
+// └── external: node:fs [runtime]
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const path = process.argv[2] || '/Users/siavash/.local/share/claude/versions/2.1.332';

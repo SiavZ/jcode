@@ -1,3 +1,28 @@
+// Purpose: Decode chat response chunks, track upstream provider pins and emit model, usage, reasoning and tool events.
+// Invariants: Carry partial UTF-8 and JSON across chunks, strip only cumulative reasoning and finish valid streams once.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter/src/stream.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/chat_tool_calls.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── crates/jcode-provider-openrouter/src/stream_tests.rs
+// ├── external: anyhow [runtime]
+// ├── external: bytes [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter/src/stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/stream_recovery.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── crates/jcode-provider-openrouter/src/stream_tests.rs
+// ├── crates/jcode-provider-openrouter/src/stream_tests/reasoning.rs
+// └── crates/jcode-provider-openrouter/src/stream_tests/tool_calls.rs
 use anyhow::Result;
 use bytes::Bytes;
 use futures::{Stream, StreamExt};

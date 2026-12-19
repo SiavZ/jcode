@@ -1,3 +1,27 @@
+// Purpose: Exercise coordinated requests, cancellation, retry hints and quota recovery.
+// Invariants: Use isolated cache homes and loopback responses and keep unrelated accounts independent.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/flight_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/disk_cache.rs
+// ├── crates/jcode-base/src/usage/disk_cache/locks.rs
+// ├── crates/jcode-base/src/usage/flight.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use std::sync::atomic::AtomicUsize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

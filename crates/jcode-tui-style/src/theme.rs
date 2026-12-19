@@ -1,3 +1,24 @@
+// Purpose: Map UI accents to palette roles and compute timed spinners, activity indicators and prompt effects.
+// Invariants: Use terminal-aware color conversion and advance liveness frames even when decorative animations are disabled.
+// Outbound module/file tree:
+// crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui-style/src/palette.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell_tests.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/body.rs
+// ├── crates/jcode-tui/src/tui/dialog/text.rs
+// ├── crates/jcode-tui/src/tui/dialog_rendering.rs
+// ├── crates/jcode-tui/src/tui/send_mode_indicator.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_composer_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/interaction_links.rs
+// └── crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
 use crate::color;
 use crate::color::rgb;
 use ratatui::prelude::*;

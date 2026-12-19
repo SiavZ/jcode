@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/catalog_scheduler.rs
 // ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/catalog_generation.rs
 // ├── crates/jcode-base/src/provider/direct_profile_routes.rs
 // ├── crates/jcode-base/src/provider/openrouter.rs
 // ├── crates/jcode-base/src/provider_catalog.rs
@@ -11,8 +12,16 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/catalog_scheduler.rs
 // ├── crates/jcode-base/src/provider/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
+// ├── crates/jcode-base/src/provider/request.rs
+// ├── crates/jcode-base/src/provider/startup/session_pool.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
-// └── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// └── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
 
 //! Background scheduler for OpenAI-compatible provider catalog refreshes.
 //!
@@ -50,20 +59,8 @@ const INITIAL_SWEEP_DELAY: Duration = Duration::from_secs(10);
 
 static SCHEDULER_STARTED: OnceLock<()> = OnceLock::new();
 
-/// Bumped whenever provider catalogs change out-of-band (prefetch completion,
-/// forced catalog refresh, auth changes). Invalidates every shared memo entry.
-static CATALOG_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub(super) fn catalog_generation() -> u64 {
-    CATALOG_GENERATION.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Invalidate every memoized route catalog in the process. Called when
-/// catalogs change out-of-band (refresh completion, auth changes), which is
-/// what keeps the route memo TTL a backstop rather than the mechanism.
-pub fn bump_catalog_generation() {
-    CATALOG_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-}
+pub use super::catalog_generation::bump_catalog_generation;
+pub(super) use super::catalog_generation::catalog_generation;
 
 /// Start the background catalog sweeper once per process.
 ///

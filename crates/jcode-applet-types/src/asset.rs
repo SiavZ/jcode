@@ -1,3 +1,16 @@
+// Purpose: Represent image references, scaling modes and base64 assets for applet documents.
+// Invariants: Default image fit to contain and exclude trailing padding when calculating decoded length.
+// Outbound module/file tree:
+// crates/jcode-applet-types/src/asset.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-applet-types/src/asset.rs
+// ├── crates/jcode-applet-types/src/document.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/src/validate.rs
+// ├── crates/jcode-applet-types/src/view.rs
+// └── crates/jcode-applet-types/tests/applet_types.rs
 //! Images and other binary assets.
 //!
 //! Large or reused images should be declared once with [`AssetDecl`] and

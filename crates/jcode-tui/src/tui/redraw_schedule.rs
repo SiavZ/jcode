@@ -1,3 +1,35 @@
+// Purpose: Decide which visible activity requires a full frame or an idle animation update.
+// Invariants: Evaluate current activity separately from the last recorded reason and avoid unnecessary unfocused animation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/reasons.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/tests.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui/todo_completion_flash.rs
+// ├── crates/jcode-tui/src/tui/ui_animations.rs
+// └── crates/jcode-tui/src/tui/window_visibility.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/app/redraw_schedule_debug.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_01/edge_autoscroll.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_session.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/tests.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
+// └── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
 //! Redraw scheduling: how often the TUI repaints, and whether a periodic tick
 //! needs a frame at all.
 //!
@@ -176,42 +208,9 @@ fn animation_on_screen_now() -> bool {
     ui::last_idle_animation_area().is_some()
 }
 
-/// Last reason a periodic tick demanded a full frame instead of the cheap
-/// animation-only repaint, surfaced through `draw-stats`.
-///
-/// Stored as an index into [`FULL_FRAME_REDRAW_REASONS`] in an atomic, so the
-/// redraw hot path records it without locking (and without an error to ignore).
-static LAST_FULL_FRAME_REDRAW_REASON: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(usize::MAX);
-
-const FULL_FRAME_REDRAW_REASONS: &[&str] = &[
-    "processing",
-    "streaming",
-    "tail_catchup",
-    "status_notice",
-    "learn_hint",
-    "mouse_scroll_animation",
-    "copy_autoscroll",
-    "notification",
-    "rate_limit_countdown",
-    "remote_startup",
-    "status_animation",
-    "swarm_spinner",
-    "session_picker_spinner",
-    "session_picker_preview",
-];
-
-fn record_full_frame_redraw_reason(reason: &'static str) {
-    if let Some(idx) = FULL_FRAME_REDRAW_REASONS.iter().position(|r| *r == reason) {
-        LAST_FULL_FRAME_REDRAW_REASON.store(idx, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-pub(crate) fn last_full_frame_redraw_reason() -> Option<&'static str> {
-    FULL_FRAME_REDRAW_REASONS
-        .get(LAST_FULL_FRAME_REDRAW_REASON.load(std::sync::atomic::Ordering::Relaxed))
-        .copied()
-}
+mod reasons;
+pub(crate) use reasons::last_full_frame_redraw_reason;
+use reasons::record_full_frame_redraw_reason;
 
 /// The reason a full frame is required *right now*, or `None` when nothing is
 /// live.
@@ -290,7 +289,7 @@ fn primary_status_spinner_fast_path_available_with_policy(
     // conditions in sync with `app::run_shell::status_spinner_only_symbol`, which
     // is what actually gates the spinner-only tick in the run loop.
     state.is_processing()
-        && app::run_shell::status_uses_primary_spinner(&state.status())
+        && app::status_uses_primary_spinner(&state.status())
         && state.streaming_text().is_empty()
         && !state.centered_mode()
         && !state.has_pending_mouse_scroll_animation()
@@ -306,7 +305,7 @@ fn primary_status_spinner_needs_full_redraw_with_policy(
     // the fast path is available we keep full redraws at the slow passive-liveness
     // rate and let the one-cell renderer animate the spinner.
     state.is_processing()
-        && app::run_shell::status_uses_primary_spinner(&state.status())
+        && app::status_uses_primary_spinner(&state.status())
         && state.streaming_text().is_empty()
         && !primary_status_spinner_fast_path_available_with_policy(state, policy)
 }
@@ -362,309 +361,10 @@ fn session_picker_preview_redraw_active(state: &dyn TuiState) -> bool {
         })
 }
 
-fn fps_to_duration(fps: u32) -> Duration {
-    Duration::from_millis((1000 / fps.max(1)) as u64)
-}
-
-/// Frame rate cap for the purely decorative idle animation.
-///
-/// Measured on a real session (`scripts/sweep_animation_fps.py`), the cost is
-/// linear in frame rate while the perceived motion is not:
-///
-/// | fps | CPU over idle baseline |
-/// |-----|------------------------|
-/// | 60  | 0.224 cores            |
-/// | 30  | 0.104 cores            |
-/// | 20  | 0.080 cores            |
-///
-/// Each animation frame is a coarse glyph change in a 3x3 subpixel grid, so 30fps
-/// already saturates what a terminal can express, and halving the frame rate
-/// halves the cost of a decoration that exists to look pleasant while idle.
-/// Burning a fifth of a core on it is not a good trade on a laptop.
-///
-/// This caps only the decorative animation. Functional motion (status spinners,
-/// scroll/tail-follow catch-up, streaming output) keeps the configured
-/// `animation_fps`, because there smoothness is the feature. Users who
-/// explicitly configure a *lower* `animation_fps` still get their value.
-const DECORATIVE_ANIMATION_FPS_CAP: u32 = 30;
-
-/// Cadence for the decorative idle animation: the configured animation rate,
-/// capped by [`DECORATIVE_ANIMATION_FPS_CAP`].
-fn decorative_animation_interval(policy: &crate::perf::TuiPerfPolicy) -> Duration {
-    fps_to_duration(policy.animation_fps.min(DECORATIVE_ANIMATION_FPS_CAP))
-}
-
-/// Chrome that is text-only and changes on a human timescale: the status notice,
-/// the learn hint, and the notification line.
-///
-/// None of these animate. They appear on an event (which already forces an
-/// immediate repaint) and disappear on a multi-second timer, so the loop only
-/// needs a tick fast enough to retire them promptly. Treating them as "live"
-/// used to pull the whole client to the animation cadence: a single 3s notice
-/// meant ~180 full frames of ~10ms each, all to redraw the same glyphs, and
-/// every keystroke in that window queued behind one of those frames. A notice
-/// that keeps re-arming (a syncing swarm plan, for instance) held a client there
-/// indefinitely, which is what made a freshly spawned session feel laggy.
-fn static_text_chrome_active(state: &dyn TuiState) -> bool {
-    state.status_notice().is_some() || state.learn_hint().is_some() || state.has_notification()
-}
-
-/// How long after a keystroke the decorative animation stays out of the way.
-///
-/// Long enough to cover a continuous typing burst, short enough that the
-/// animation resumes smoothly as soon as the user pauses, so a draft left in the
-/// composer does not permanently downgrade the animation.
-const COMPOSING_ANIMATION_BACKOFF: Duration = Duration::from_millis(600);
-
-/// Whether the user is actively typing right now.
-///
-/// A non-empty composer alone is not enough: a draft can sit there for minutes,
-/// and downgrading the animation for all of it would be a visible regression for
-/// no latency benefit.
-fn actively_composing(state: &dyn TuiState) -> bool {
-    !state.input().is_empty()
-        && state
-            .time_since_user_interaction()
-            .is_some_and(|since| since < COMPOSING_ANIMATION_BACKOFF)
-}
-
-/// Tick cadence for the current state, with both the performance policy and
-/// "is the decorative animation actually on screen" stated explicitly.
-///
-/// `animation_on_screen` exists because the renderer can drop the animation
-/// after the scheduler has decided the screen wants one (full-screen overlay, or
-/// a terminal too short to reserve donut rows). Pacing the loop at animation FPS
-/// in that case costs a full frame per tick and paints nothing; see
-/// [`idle_donut_paces_redraws`].
-pub(crate) fn redraw_interval_with_policy_and_animation(
-    state: &dyn TuiState,
-    policy: &crate::perf::TuiPerfPolicy,
-    animation_on_screen: bool,
-) -> Duration {
-    let interval = redraw_interval_focused_policy(state, policy, animation_on_screen);
-    if state.client_focused() || state.copy_selection_edge_autoscroll_active() {
-        interval
-    } else {
-        interval.max(unfocused_redraw_min(state))
-    }
-}
-
-/// Fastest tick for an unfocused client. A scroll animation keeps
-/// [`REDRAW_UNFOCUSED_MIN`]. Text that is still being revealed is batched at
-/// [`REDRAW_UNFOCUSED_STREAM`], so a visible tiled pane still shows live output. A background turn that is only thinking or
-/// running a tool has nothing but a spinner and timer to move, so it ticks at
-/// the passive liveness rate: measured 10 full frames/s per such session before.
-fn unfocused_redraw_min(state: &dyn TuiState) -> Duration {
-    if crate::tui::window_visibility::hidden(state.client_focused()) {
-        REDRAW_HIDDEN.max(REDRAW_PASSIVE_LIVENESS)
-    } else if state.has_pending_mouse_scroll_animation() {
-        REDRAW_UNFOCUSED_MIN
-    } else if state.stream_reveal_pending() {
-        REDRAW_UNFOCUSED_STREAM
-    } else {
-        REDRAW_PASSIVE_LIVENESS
-    }
-}
-
-fn redraw_interval_focused_policy(
-    state: &dyn TuiState,
-    policy: &crate::perf::TuiPerfPolicy,
-    animation_on_screen: bool,
-) -> Duration {
-    let animation_interval = fps_to_duration(policy.animation_fps);
-    let fast_interval = fps_to_duration(policy.redraw_fps);
-
-    // Preview receivers have no independent event-loop notification. Poll
-    // promptly until drained, regardless of decorative-animation policy.
-    if session_picker_preview_redraw_active(state) {
-        return Duration::from_millis(16);
-    }
-
-    // A retained/collapsing reasoning trace used to need animation cadence here;
-    // anchored traces are static transcript messages now. The tail-follow
-    // catch-up slide still needs smooth frames and must skip the deep-idle
-    // short-circuits below.
-    if ui::tail_catchup_active() {
-        return match policy.tier {
-            crate::perf::PerformanceTier::Minimal => fast_interval,
-            _ => animation_interval,
-        };
-    }
-
-    // A held drag scrolls a line per tick: pace the tick, not the fps.
-    if state.copy_selection_edge_autoscroll_active() {
-        return REDRAW_COPY_AUTOSCROLL;
-    }
-
-    // While the terminal is backgrounded (FocusLost), an idle session has nothing
-    // worth a fast tick: decorative animations are paused and the run loop only
-    // repaints throttled idle frames. Use the slow deep-idle interval so the
-    // event loop sleeps instead of spinning on shared-server bus chatter. Sessions
-    // with live output keep a responsive cadence below.
-    if !state.client_focused()
-        && !state.is_processing()
-        && state.streaming_text().is_empty()
-        && !state.has_pending_mouse_scroll_animation()
-        && !state.copy_selection_edge_autoscroll_active()
-        && !state.remote_startup_phase_active()
-        && !rate_limit_countdown_redraw_active(state)
-        && crate::build::read_build_progress().is_none()
-    {
-        return REDRAW_DEEP_IDLE;
-    }
-
-    let deep_idle = deep_idle_dormant(state);
-
-    if deep_idle
-        && !state.is_processing()
-        && state.streaming_text().is_empty()
-        && !state.has_pending_mouse_scroll_animation()
-        && !state.copy_selection_edge_autoscroll_active()
-        && !state.remote_startup_phase_active()
-        && !rate_limit_countdown_redraw_active(state)
-        && !cache_cold_countdown_redraw_active(state)
-        && state.openai_reset_hint().is_none()
-        && crate::build::read_build_progress().is_none()
-        && !swarm_spinner_redraw_active(state)
-        && !session_picker_spinner_redraw_active(state)
-        && !todo_completion_age_redraw_active(state)
-    {
-        if state.client_focused()
-            && let Some(rem) = ui::todo_completion_flash::age_update_remaining(state.now_millis())
-            && rem < REDRAW_DEEP_IDLE
-        {
-            return rem.max(REDRAW_IDLE);
-        }
-        return REDRAW_DEEP_IDLE;
-    }
-
-    if idle_donut_paces_redraws(state, policy, animation_on_screen) {
-        // While the user is actively typing, the input line matters and the
-        // decoration does not. A 60fps donut means a keystroke can land behind an
-        // in-flight animation frame, so typing into a fresh session felt sluggish
-        // exactly when responsiveness is most visible. Keep animating (the donut
-        // still moves, just slower) at a cadence that leaves the loop free for
-        // keystrokes, and return to full smoothness as soon as typing pauses.
-        if actively_composing(state) {
-            return REDRAW_IDLE;
-        }
-        return match policy.tier {
-            crate::perf::PerformanceTier::Minimal => fast_interval,
-            // Decorative only: capped, because the cost is linear in frame rate
-            // and the perceived smoothness is not. See
-            // `DECORATIVE_ANIMATION_FPS_CAP`.
-            _ => decorative_animation_interval(policy),
-        };
-    }
-
-    if full_frame_status_animation_active_with_policy(state, policy) {
-        return match policy.tier {
-            crate::perf::PerformanceTier::Minimal => REDRAW_IDLE,
-            _ => fast_interval,
-        };
-    }
-
-    if primary_status_spinner_needs_full_redraw_with_policy(state, policy) {
-        return match policy.tier {
-            crate::perf::PerformanceTier::Minimal => REDRAW_IDLE,
-            _ => fast_interval,
-        };
-    }
-
-    // Swarm status spinners animate at a fixed 12.5 fps off the wall clock.
-    // Streaming/scroll branches below already repaint faster than this, but
-    // both the quiet-coordinator case and the processing-without-streaming
-    // case (which otherwise idles at the 1s passive-liveness cadence) need
-    // this to keep agent spinners smooth while the swarm works.
-    if (swarm_spinner_redraw_active(state) || session_picker_spinner_redraw_active(state))
-        && state.streaming_text().is_empty()
-        && !state.has_pending_mouse_scroll_animation()
-    {
-        return match policy.tier {
-            // Minimal tier drops decorative animation; a liveness-rate tick
-            // still advances the glyph so agents never look frozen.
-            crate::perf::PerformanceTier::Minimal => REDRAW_PASSIVE_LIVENESS,
-            _ => REDRAW_SWARM_SPINNER,
-        };
-    }
-
-    if !state.has_pending_mouse_scroll_animation()
-        && state.streaming_text().is_empty()
-        && (state.is_processing() || rate_limit_countdown_redraw_active(state))
-    {
-        return REDRAW_PASSIVE_LIVENESS;
-    }
-
-    // Streamed text is on screen but fully revealed while the turn continues
-    // (thinking or running a tool after emitting text). New deltas wake the
-    // loop themselves, so ticks only need to keep the status spinner and timer
-    // alive. Measured on a live client: this state held 66 full frames/s with
-    // zero changed cells, about 0.2 cores per waiting session.
-    if state.is_processing()
-        && !state.streaming_text().is_empty()
-        && !state.stream_reveal_pending()
-        && !state.has_pending_mouse_scroll_animation()
-        && !state.copy_selection_edge_autoscroll_active()
-        && !rate_limit_countdown_redraw_active(state)
-    {
-        return match policy.tier {
-            crate::perf::PerformanceTier::Minimal => REDRAW_IDLE,
-            _ => REDRAW_STATIC_STREAM,
-        };
-    }
-
-    if state.is_processing()
-        || !state.streaming_text().is_empty()
-        || state.has_pending_mouse_scroll_animation()
-        || state.copy_selection_edge_autoscroll_active()
-        || rate_limit_countdown_redraw_active(state)
-    {
-        return match policy.tier {
-            crate::perf::PerformanceTier::Minimal => REDRAW_IDLE,
-            _ => fast_interval,
-        };
-    }
-
-    // Static text chrome only needs a tick fast enough to retire it, never the
-    // animation cadence. Keep this below the animated branches above so live
-    // output still wins.
-    if static_text_chrome_active(state) {
-        return REDRAW_IDLE;
-    }
-
-    if state.remote_startup_phase_active() {
-        return REDRAW_REMOTE_STARTUP;
-    }
-
-    if deep_idle {
-        REDRAW_DEEP_IDLE
-    } else {
-        REDRAW_IDLE
-    }
-}
-
-/// Policy-only cadence: what the schedule would be if the decorative animation
-/// were on screen.
-///
-/// This is the right entry point for reasoning about (and testing) the cadence
-/// *policy* without depending on renderer state. The live loop must use
-/// [`redraw_interval`], which additionally accounts for the animation having
-/// been dropped by layout.
-///
-/// Only tests call this today (the run loop needs the live variant), hence the
-/// allow: it documents the policy/liveness split rather than being dead weight.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn redraw_interval_with_policy(
-    state: &dyn TuiState,
-    policy: &crate::perf::TuiPerfPolicy,
-) -> Duration {
-    redraw_interval_with_policy_and_animation(state, policy, true)
-}
-
-pub(crate) fn redraw_interval(state: &dyn TuiState) -> Duration {
-    let policy = crate::perf::tui_policy();
-    redraw_interval_with_policy_and_animation(state, &policy, animation_on_screen_now())
-}
+mod cadence;
+#[cfg(test)]
+pub(crate) use cadence::redraw_interval_with_policy_and_animation;
+pub(crate) use cadence::{redraw_interval, redraw_interval_with_policy};
 
 pub(crate) fn periodic_redraw_required(state: &dyn TuiState) -> bool {
     periodic_redraw_required_inner(state, true)
@@ -781,75 +481,4 @@ fn live_activity_redraw_reason(state: &dyn TuiState) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Both tests mutate the single process-wide reason slot, so they must not
-    /// interleave.
-    fn reason_slot_lock() -> std::sync::MutexGuard<'static, ()> {
-        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    /// Reasons are recorded by index into a fixed table, so a name that is not
-    /// in the table would silently record nothing. Pin every reason the code
-    /// actually passes so a rename cannot quietly blind the diagnostics.
-    #[test]
-    fn every_recorded_reason_is_in_the_reason_table() {
-        let _lock = reason_slot_lock();
-        for reason in [
-            "processing",
-            "streaming",
-            "tail_catchup",
-            "status_notice",
-            "learn_hint",
-            "mouse_scroll_animation",
-            "copy_autoscroll",
-            "notification",
-            "rate_limit_countdown",
-            "remote_startup",
-            "status_animation",
-            "swarm_spinner",
-            "session_picker_spinner",
-            "session_picker_preview",
-        ] {
-            assert!(
-                FULL_FRAME_REDRAW_REASONS.contains(&reason),
-                "{reason} is recorded but missing from FULL_FRAME_REDRAW_REASONS"
-            );
-            record_full_frame_redraw_reason(reason);
-            assert_eq!(
-                last_full_frame_redraw_reason(),
-                Some(reason),
-                "{reason} did not round-trip through the reason slot"
-            );
-        }
-    }
-
-    #[test]
-    fn unknown_reasons_do_not_corrupt_the_reason_slot() {
-        let _lock = reason_slot_lock();
-        record_full_frame_redraw_reason("notification");
-        record_full_frame_redraw_reason("not-a-real-reason");
-        assert_eq!(last_full_frame_redraw_reason(), Some("notification"));
-    }
-
-    /// The static-chrome cadence has to be fast enough to retire a notice
-    /// promptly (notices expire after 3s) while being far slower than the
-    /// animation cadence that caused the lag.
-    ///
-    /// The behavioral gate (a notice must not pull a real state to animation
-    /// cadence) lives in `ui_tests::basic::redraw_cadence`, which can build a
-    /// full `TuiState`.
-    #[test]
-    fn static_chrome_cadence_retires_notices_without_animation_cost() {
-        assert!(
-            REDRAW_IDLE <= Duration::from_millis(250),
-            "a notice must retire within a frame or two of its 3s expiry"
-        );
-        assert!(
-            REDRAW_IDLE >= fps_to_duration(60) * 4,
-            "static chrome must cost far fewer frames than animation cadence"
-        );
-    }
-}
+mod tests;

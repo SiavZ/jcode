@@ -1,3 +1,22 @@
+// Purpose: Prepare a local marketplace with default and custom commands, skills and agents for activation tests.
+// Invariants: Hold the environment lock across the temporary Jcode home and restore the prior value on drop.
+// Outbound module/file tree:
+// crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── crates/jcode-base/src/agent_profile_plugin_tests.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/observer_tests.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
+// ├── crates/jcode-base/src/plugin/data.rs
+// ├── crates/jcode-base/src/plugin_components.rs
+// ├── crates/jcode-base/src/skill/plugin_commands_tests.rs
+// └── crates/jcode-base/src/skill/plugin_tests.rs
 //! Offline registry fixtures shared by skill and profile activation tests.
 use std::path::{Path, PathBuf};
 

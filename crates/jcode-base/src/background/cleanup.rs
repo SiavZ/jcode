@@ -1,3 +1,20 @@
+// Purpose: Remove stale task artifacts subject to age, session and status filters.
+// Invariants: Keep live handoff sources and recent replacement files, and count only successful removals.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/cleanup.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/handoff.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/background/cleanup.rs
+// ├── crates/jcode-base/src/background.rs
+// └── crates/jcode-base/src/background/live_output_tests.rs
 use super::*;
 
 impl BackgroundTaskManager {

@@ -1,4 +1,22 @@
-//! Purpose: Keep focused regression cases separate from their shared fixtures.
+// Purpose: Verify VSLLM context fallback, Venice defaults and synchronous credential errors.
+// Invariants: Keep user overrides and report credential failures before yielding an event stream.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/wire_cases_1_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/request_options.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Keep focused regression cases separate from their shared fixtures.
 use super::*;
 
 #[test]

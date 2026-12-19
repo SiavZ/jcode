@@ -1,3 +1,10 @@
+// Purpose: Run report generation and print its Markdown, PNG location and scan measurements.
+// Invariants: Send diagnostics to stderr and propagate generation errors to the caller.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/examples/run.rs
+// ├── crates/jcode-productivity-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
 fn main() -> anyhow::Result<()> {
     let t = std::time::Instant::now();
     let out = jcode_productivity_core::generate()?;

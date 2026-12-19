@@ -1,3 +1,23 @@
+// Purpose: Exercise script composition, unified MCP lookup, nested policy checks and background handoff.
+// Invariants: Run fake tools through a test registry and reject recursive calls and disallowed operations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/codemode_tests.rs
+// ├── crates/jcode-app-core/src/tool/codemode.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-codemode/src/lib.rs
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio_util [test]
 use super::*;
 use crate::tool::Registry;
 use std::collections::HashSet;

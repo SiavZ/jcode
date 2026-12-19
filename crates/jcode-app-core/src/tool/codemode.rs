@@ -1,3 +1,24 @@
+// Purpose: Run scripts against session-visible tools and persist the session store between calls.
+// Invariants: Exclude recursive composition, dispatch through the normal registry and retain the outer background owner.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/codemode.rs
+// ├── crates/jcode-app-core/src/tool/codemode_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-codemode/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: futures [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Opt-in `codemode` tool: run model-written JavaScript in an embedded QuickJS
 //! sandbox that can call any tool available to the session.
 //!

@@ -1,3 +1,19 @@
+// Purpose: Parse Claude Code account transport choices and save Claude and Copilot policy changes.
+// Invariants: Validate command values before persistence and expose write failures in the UI.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_provider_settings.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_provider_settings.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_commands/parser.rs
 //! Provider settings saved from `/accounts`.
 
 use super::*;

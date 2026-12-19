@@ -1,100 +1,58 @@
+// Purpose: Rebuild filtered or grouped rows after search batches, scope changes and manual toggles.
+// Invariants: Preserve held preview offsets and selected IDs while keeping search ranking independent of saved and server sections.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/search_selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/saved_placement.rs
+// ├── crates/jcode-tui/src/tui/session_picker/time_labels.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker_presence.rs
+// ├── external: chrono [runtime]
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/prompt_relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/queued_submission_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_speed_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/typing_bench.rs
+// ├── crates/jcode-tui/src/tui/session_picker_resume_setup.rs
+// ├── crates/jcode-tui/src/tui/session_picker_scope_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/actions.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/benchmarks.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/identity_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/live_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/loading_and_benchmarks.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/ranking.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/refresh_keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/resume_canvas.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/search_refresh.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/visibility.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests_additional_tests.rs
 use super::*;
-
-#[derive(Default)]
-pub(super) struct SearchSelection {
-    query: String,
-    follow_until: Option<std::time::Instant>,
-    last_publish: Option<std::time::Instant>,
-    unpublished_results: bool,
-    /// Rows shown before the query changed, in display order. They stay on
-    /// screen until the worker reports for the new query, so typing never
-    /// blanks or reshuffles the list between keystrokes.
-    held: Option<Vec<String>>,
-    /// When the current query started, for delaying busy chrome.
-    query_changed_at: Option<std::time::Instant>,
-}
-
-/// Searches that finish sooner than this never show busy chrome, so the help
-/// line and border do not blink on every keystroke.
-const BUSY_CHROME_DELAY: std::time::Duration = std::time::Duration::from_millis(150);
-
-impl SearchSelection {
-    /// `shown` lists the rows currently on screen, read only on a change.
-    fn update_query(&mut self, query: &str, shown: impl FnOnce() -> Vec<String>) {
-        let query = query.trim().to_lowercase();
-        if self.query != query {
-            if query.is_empty() {
-                self.held = None;
-            } else if self.held.is_none() {
-                self.held = Some(shown());
-            }
-            self.query_changed_at = Some(std::time::Instant::now());
-            self.follow_until = (!query.is_empty())
-                .then(|| std::time::Instant::now() + std::time::Duration::from_secs(1));
-            self.query = query;
-            self.last_publish = Some(std::time::Instant::now());
-            self.unpublished_results = false;
-        }
-    }
-
-    pub(super) fn following(&self) -> bool {
-        self.follow_until
-            .is_some_and(|until| std::time::Instant::now() < until)
-    }
-
-    pub(super) fn stop(&mut self) {
-        self.follow_until = None;
-    }
-
-    /// The list still shows the previous query's rows.
-    pub(super) fn holding(&self) -> bool {
-        self.held.is_some()
-    }
-
-    /// Auto-focus was not overridden by manual navigation for this query.
-    fn wants_focus(&self) -> bool {
-        self.follow_until.is_some()
-    }
-
-    /// Whether a still-running search has lasted long enough to say so.
-    pub(super) fn busy_visible(&self) -> bool {
-        self.query_changed_at
-            .is_none_or(|at| at.elapsed() >= BUSY_CHROME_DELAY)
-    }
-
-    #[cfg(test)]
-    pub(super) fn show_busy_for_test(&mut self) {
-        self.query_changed_at = None;
-    }
-
-    /// Coalesce worker batches into at most eight list/preview updates per
-    /// second. Completion always flushes, including a channel disconnect with
-    /// no new results in that poll.
-    fn publish_results(&mut self, changed: bool, pending: bool) -> bool {
-        self.unpublished_results |= changed;
-        let ready = !pending
-            || self
-                .last_publish
-                .is_none_or(|last| last.elapsed() >= std::time::Duration::from_millis(125));
-        if self.unpublished_results && ready {
-            self.unpublished_results = false;
-            self.last_publish = Some(std::time::Instant::now());
-            true
-        } else {
-            false
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn publish_next_poll_for_test(&mut self) {
-        self.last_publish = None;
-    }
-
-    #[cfg(test)]
-    pub(super) fn expire_for_test(&mut self) {
-        self.follow_until = Some(std::time::Instant::now());
-    }
-}
+mod matching;
+mod search_selection;
+pub(super) use search_selection::SearchSelection;
 
 impl SessionPicker {
     /// Commit the best evidence available when queued Enter completes or its
@@ -115,93 +73,6 @@ impl SessionPicker {
             self.scroll_offset = 0;
             self.auto_scroll_preview = true;
         }
-    }
-
-    fn normalized_search_query(query: &str) -> String {
-        query.trim().to_lowercase()
-    }
-
-    fn all_session_refs(&self) -> Vec<SessionRef> {
-        let mut refs = Vec::new();
-        if !self.all_server_groups.is_empty() {
-            for (group_idx, group) in self.all_server_groups.iter().enumerate() {
-                refs.extend(
-                    (0..group.sessions.len()).map(|session_idx| SessionRef::Group {
-                        group_idx,
-                        session_idx,
-                    }),
-                );
-            }
-            refs.extend((0..self.all_orphan_sessions.len()).map(SessionRef::Orphan));
-        } else {
-            refs.extend((0..self.all_sessions.len()).map(SessionRef::Flat));
-        }
-        refs
-    }
-
-    fn search_matched_session_refs(&mut self, query: &str) -> Vec<SessionRef> {
-        let normalized = Self::normalized_search_query(query);
-        if self.cached_search_query.is_empty() && !normalized.is_empty() {
-            self.cached_search_refs.clear();
-        }
-        let mut transcript_search = std::mem::take(&mut self.transcript_search);
-        transcript_search.reset(
-            &normalized,
-            self.all_sessions
-                .iter()
-                .chain(self.all_orphan_sessions.iter())
-                .chain(
-                    self.all_server_groups
-                        .iter()
-                        .flat_map(|group| group.sessions.iter()),
-                ),
-        );
-        self.transcript_search = transcript_search;
-        if normalized.is_empty() {
-            self.cached_search_query.clear();
-            self.cached_search_refs.clear();
-            return self.all_session_refs();
-        }
-
-        // Only consume worker evidence here. Metadata and structured identity
-        // matching run on the worker, regardless of history size.
-        let candidates = self.all_session_refs();
-        let matches = candidates
-            .into_iter()
-            .filter(|session_ref| {
-                self.session_by_ref(*session_ref)
-                    .is_some_and(|session| self.transcript_search.contains(&session.id))
-            })
-            .collect::<Vec<_>>();
-
-        // Until the worker reports for this query, keep the rows already on
-        // screen instead of blanking the list or showing a partial one.
-        let hold = self.search_selection.holding()
-            && self.transcript_search.pending()
-            && !self.transcript_search.has_results()
-            && (self.transcript_search.defers_metadata() || matches.is_empty());
-        let matches = match self.search_selection.held.take() {
-            Some(held) if hold => {
-                let by_id: std::collections::HashMap<&str, SessionRef> = self
-                    .all_session_refs()
-                    .into_iter()
-                    .filter_map(|session_ref| {
-                        Some((self.session_by_ref(session_ref)?.id.as_str(), session_ref))
-                    })
-                    .collect();
-                let refs = held
-                    .iter()
-                    .filter_map(|id| by_id.get(id.as_str()).copied())
-                    .collect();
-                self.search_selection.held = Some(held);
-                refs
-            }
-            _ => matches,
-        };
-
-        self.cached_search_query = normalized;
-        self.cached_search_refs = matches.clone();
-        matches
     }
 
     /// A running search has lasted long enough to be worth announcing.
@@ -232,148 +103,6 @@ impl SessionPicker {
             if self.selected_session().map(|session| &session.id) == selected.as_ref() {
                 self.scroll_offset = preview_scroll;
                 self.auto_scroll_preview = auto_scroll;
-            }
-        }
-    }
-
-    fn filtered_session_refs(
-        &self,
-        search_matches: &[SessionRef],
-        show_test: bool,
-        filter_mode: SessionFilterMode,
-    ) -> Vec<SessionRef> {
-        let mut filtered = search_matches
-            .iter()
-            .copied()
-            .filter(|session_ref| {
-                self.session_by_ref(*session_ref).is_some_and(|session| {
-                    (show_test || !session.is_debug)
-                        && (self.show_spawned_sessions || session.parent_id.is_none())
-                        && self.session_matches_filter_mode(session, filter_mode)
-                })
-            })
-            .collect::<Vec<_>>();
-        if self.search_selection.holding() {
-            // Held rows keep the order they were last displayed in.
-            return filtered;
-        }
-
-        filtered.sort_by_cached_key(|session_ref| {
-            std::cmp::Reverse(
-                self.session_by_ref(*session_ref)
-                    .map(super::session_resume_time)
-                    .unwrap_or_default(),
-            )
-        });
-        // Sort only numeric evidence computed by the worker. Stable sorting
-        // keeps recency as the deterministic final tie-break.
-        if !self.search_query.trim().is_empty() {
-            filtered.sort_by_cached_key(|session_ref| {
-                std::cmp::Reverse(self.session_by_ref(*session_ref).map(|session| {
-                    (
-                        self.transcript_search.identity_rank(&session.id),
-                        self.transcript_search.rank(&session.id),
-                    )
-                }))
-            });
-        }
-        if filter_mode != SessionFilterMode::Active && self.search_query.trim().is_empty() {
-            filtered.sort_by_key(|session_ref| {
-                std::cmp::Reverse(self.session_by_ref(*session_ref).and_then(|session| {
-                    self.session_recently_closed(session)
-                        .then(|| self.recent_window_closures.get(&session.id).copied())
-                        .flatten()
-                }))
-            });
-        }
-        if filter_mode == SessionFilterMode::Active && self.search_query.trim().is_empty() {
-            // Triage order for the active sessions manager: sessions that are
-            // ready for input (done streaming) float above ones still working,
-            // each group keeping the recency order from the sort above.
-            filtered.sort_by_key(|session_ref| {
-                self.session_by_ref(*session_ref)
-                    .map(|session| self.session_is_streaming(session))
-                    .unwrap_or(false)
-            });
-        }
-        filtered
-    }
-
-    fn hidden_test_count_for_refs(
-        &self,
-        refs: &[SessionRef],
-        show_test: bool,
-        filter_mode: SessionFilterMode,
-    ) -> usize {
-        if show_test {
-            return 0;
-        }
-        refs.iter()
-            .filter_map(|session_ref| self.session_by_ref(*session_ref))
-            .filter(|session| {
-                session.is_debug && self.session_matches_filter_mode(session, filter_mode)
-            })
-            .count()
-    }
-
-    fn visible_session_ids(&self) -> std::collections::HashSet<String> {
-        self.visible_sessions
-            .iter()
-            .filter_map(|session_ref| self.session_by_ref(*session_ref))
-            .map(|session| session.id.clone())
-            .collect()
-    }
-
-    pub(super) fn session_is_claude_code(session: &SessionInfo) -> bool {
-        jcode_tui_session_picker::session_is_claude_code(session.source, &session.id)
-    }
-
-    pub(super) fn session_is_codex(session: &SessionInfo) -> bool {
-        jcode_tui_session_picker::session_is_codex(session.source, session.model.as_deref())
-    }
-
-    pub(super) fn session_is_pi(session: &SessionInfo) -> bool {
-        jcode_tui_session_picker::session_is_pi(
-            session.source,
-            session.provider_key.as_deref(),
-            session.model.as_deref(),
-        )
-    }
-
-    pub(super) fn session_is_open_code(session: &SessionInfo) -> bool {
-        jcode_tui_session_picker::session_is_open_code(
-            session.source,
-            session.provider_key.as_deref(),
-        )
-    }
-
-    pub(super) fn session_is_cursor(session: &SessionInfo) -> bool {
-        jcode_tui_session_picker::session_is_cursor(session.source, session.provider_key.as_deref())
-    }
-
-    fn session_matches_filter_mode(
-        &self,
-        session: &SessionInfo,
-        filter_mode: SessionFilterMode,
-    ) -> bool {
-        match filter_mode {
-            SessionFilterMode::All => true,
-            SessionFilterMode::CurrentDir => self.session_in_current_dir(session),
-            SessionFilterMode::CatchUp => session.needs_catchup,
-            SessionFilterMode::Saved => session.saved,
-            SessionFilterMode::Cloud => session.server_icon.as_deref() == Some("☁"),
-            SessionFilterMode::Active => self.session_is_live(session),
-            SessionFilterMode::ClaudeCode => Self::session_is_claude_code(session),
-            SessionFilterMode::Codex => Self::session_is_codex(session),
-            SessionFilterMode::Pi => Self::session_is_pi(session),
-            SessionFilterMode::OpenCode => Self::session_is_open_code(session),
-            SessionFilterMode::Cursor => Self::session_is_cursor(session),
-            SessionFilterMode::ExternalClis => {
-                Self::session_is_codex(session)
-                    || Self::session_is_claude_code(session)
-                    || Self::session_is_pi(session)
-                    || Self::session_is_open_code(session)
-                    || Self::session_is_cursor(session)
             }
         }
     }
@@ -682,61 +411,5 @@ impl SessionPicker {
             self.refresh_live_presence();
         }
         self.rebuild_items();
-    }
-}
-
-#[cfg(test)]
-mod search_selection_tests {
-    use super::*;
-
-    #[test]
-    fn progressive_batches_wait_for_publish_interval_but_completion_flushes() {
-        let mut selection = SearchSelection::default();
-        selection.update_query("needle", Vec::new);
-        assert!(!selection.publish_results(true, true));
-        assert!(!selection.publish_results(true, true));
-        selection.last_publish =
-            Some(std::time::Instant::now() - std::time::Duration::from_millis(126));
-        assert!(selection.publish_results(false, true));
-        assert!(!selection.publish_results(false, true));
-        assert!(!selection.publish_results(true, true));
-        assert!(selection.publish_results(false, false));
-        assert!(!selection.publish_results(false, false));
-    }
-
-    #[test]
-    fn changing_query_discards_unpublished_results() {
-        let mut selection = SearchSelection::default();
-        selection.update_query("old", Vec::new);
-        assert!(!selection.publish_results(true, true));
-        selection.update_query("new", Vec::new);
-        assert!(!selection.publish_results(false, false));
-    }
-
-    #[test]
-    fn follows_for_one_second_without_extending_on_rebuild() {
-        let mut selection = SearchSelection::default();
-        selection.update_query("needle", Vec::new);
-        assert!(selection.following());
-        let deadline = selection.follow_until.unwrap();
-        selection.update_query("needle", Vec::new);
-        assert_eq!(selection.follow_until, Some(deadline));
-        selection.follow_until = Some(std::time::Instant::now());
-        assert!(!selection.following());
-        selection.update_query("needle", Vec::new);
-        assert!(
-            !selection.following(),
-            "same query must not restart an expired window"
-        );
-        selection.update_query("another query", Vec::new);
-        assert!(selection.following());
-        selection.stop();
-        selection.update_query("another query", Vec::new);
-        assert!(
-            !selection.following(),
-            "refresh must not undo a manual override"
-        );
-        selection.update_query("", Vec::new);
-        assert!(!selection.following());
     }
 }

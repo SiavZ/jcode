@@ -1,3 +1,15 @@
+// Purpose: Exercise persisted and legacy reasoning across full, current and disabled display modes.
+// Invariants: Place visible reasoning before answers and suppress historical reasoning outside full mode.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/reasoning_render_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session_tests/mod.rs
+// └── crates/jcode-render-core/src/lib.rs
 use super::*;
 
 #[test]

@@ -1,4 +1,17 @@
+// Purpose: Exercise extension negotiation, bounded inflation and frame exchange through a loopback WebSocket peer.
+// Invariants: Echoed payloads must survive context takeover. Declined negotiation and disabled sending leave outbound frames uncompressed.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/ws_deflate_tests.rs
+// ├── crates/jcode-provider-core/src/request_compression.rs
+// ├── crates/jcode-provider-core/src/ws_deflate.rs
+// ├── crates/jcode-provider-core/src/ws_deflate/stream.rs
+// ├── external: flate2 [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio-tungstenite [test]
 use super::*;
+use crate::request_compression::CompressionMode;
 use futures::{SinkExt, StreamExt};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::Message;

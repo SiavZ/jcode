@@ -13,7 +13,27 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tool-core/src/lib.rs
-// └── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/args.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/context.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/history.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/trace.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch/report.rs
+// ├── crates/jcode-app-core/src/tool/batch.rs
+// ├── crates/jcode-app-core/src/tool/batch_tests.rs
+// ├── crates/jcode-app-core/src/tool/large_output.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/memory/tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_04.rs
+// ├── crates/jcode-app-core/src/tool/todo/schema.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity_bench.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity_tests.rs
+// ├── crates/jcode-base/tests/mcp_stdio_collision_integration.rs
+// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 #![deny(unsafe_code)]
 use anyhow::Result;
 use async_trait::async_trait;

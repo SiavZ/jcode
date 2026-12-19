@@ -1,3 +1,13 @@
+// Purpose: Infer role, action latency and stop reason from session counters and workflow evidence.
+// Invariants: Apply crash and error reasons before inactivity and completion heuristics.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/session_outcome.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// └── crates/jcode-usage-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/session_outcome.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// └── crates/jcode-telemetry-core/src/lifecycle.rs
 //! Infer first-useful-action timing, role, and stop reason from session state.
 
 use super::*;

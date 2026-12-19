@@ -1,3 +1,15 @@
+// Purpose: Resolve CLI instances, account labels, home paths and the Claude executable.
+// Invariants: Drop invalid or duplicate instance IDs, provide an implicit instance when needed and prefer a nonblank binary override.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/claude_code.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/claude_code.rs
+// ├── crates/jcode-base/src/usage/claude_code.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// └── crates/jcode-config-types/src/provider.rs
 //! `[provider.claude_code]`: Claude via the local Claude Code CLI.
 //!
 //! This mode runs turns through the official `claude` binary instead of

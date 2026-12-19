@@ -1,4 +1,23 @@
-//! Purpose: Keep creation-time ceilings immutable across SDK overlays, empty sessions and restore.
+// Purpose: Test tool allowlist attenuation through callbacks, empty intersections and session restore.
+// Invariants: Verify blocked writes leave no sentinel or callback and restored planning retains the empty grant.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/creation_policy_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Keep creation-time ceilings immutable across SDK overlays, empty sessions and restore.
 use super::*;
 
 #[tokio::test]
@@ -35,8 +54,7 @@ async fn creation_policy_blocks_overlay_widening_at_registry_dispatch() {
                 ctx.clone(),
             )
             .await
-            .err()
-            .expect("creation ceiling must deny callback substitution and writes");
+            .expect_err("creation ceiling must deny callback substitution and writes");
         assert!(error.to_string().contains("creation policy"), "{error}");
     }
     assert!(!path.exists());

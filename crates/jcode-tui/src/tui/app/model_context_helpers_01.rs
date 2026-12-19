@@ -1,3 +1,29 @@
+// Purpose: Repair broken tool history for /fix and settle model refresh notifications.
+// Invariants: Keep refresh results scoped to the session and report compaction failures to the user.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/model_context_helpers_01.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
+// └── crates/jcode-tui/src/tui/status_rows.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/model_context_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/commands/settings.rs
+// ├── crates/jcode-tui/src/tui/app/local/events.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// └── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // Purpose: Keep model context helpers in bounded source units.
 impl App {
 

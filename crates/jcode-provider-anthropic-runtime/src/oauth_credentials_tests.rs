@@ -1,3 +1,13 @@
+// Purpose: Test live-login validation at credential publication time.
+// Invariants: Reject invalid, superseded or expired credentials without overwriting a valid login.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/oauth_credentials_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Purpose: Reject stale, expired and invalid Claude logins during live cache publication.
 
 use super::*;

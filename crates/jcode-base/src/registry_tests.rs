@@ -1,3 +1,16 @@
+// Purpose: Exercise colliding IDs and names, socket lookup, stale cleanup and repair validation.
+// Invariants: Protect live sockets and session routing and verify rejected repairs leave registrations unchanged.
+// Outbound module/file tree:
+// crates/jcode-base/src/registry_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/registry.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::storage::lock_test_env;
 #[cfg(unix)]

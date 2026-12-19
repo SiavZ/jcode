@@ -1,3 +1,25 @@
+// Purpose: Validate and install browser-specific host manifests and reconcile attested alias replies.
+// Invariants: Restrict origins and extension IDs to the expected executable and require unchanged evidence for aliases.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_native_host.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/attestation.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: Windows registry [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/browser_native_host.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/readiness.rs
+// ├── crates/jcode-base/src/browser/setup.rs
+// ├── crates/jcode-base/src/browser_attestation_tests.rs
+// ├── crates/jcode-base/src/browser_tests.rs
+// └── crates/jcode-base/src/browser_tests/installation.rs
 use super::*;
 
 pub(super) fn native_host_manifest_json(kind: BrowserKind, host_path: &str) -> serde_json::Value {

@@ -1,3 +1,42 @@
+// Purpose: Truncate UTF-8 safely, estimate token sizes, recover SSE data and summarize open file descriptors.
+// Invariants: Carry incomplete code points across chunks and track JSON string escapes when splitting payloads. Treat missing descriptor limits as unknown.
+// Outbound module/file tree:
+// crates/jcode-core/src/util.rs
+// ├── crates/jcode-core/src/sse_stream_integrity_tests.rs
+// └── external: Linux procfs [runtime]
+// Inbound consuming file tree:
+// crates/jcode-core/src/util.rs
+// ├── crates/jcode-app-core/src/tool/mcp_tests/discovery.rs
+// ├── crates/jcode-app-core/src/tool/session_search/external.rs
+// ├── crates/jcode-app-core/src/tool/session_search/opencode.rs
+// ├── crates/jcode-base/src/import/discovery.rs
+// ├── crates/jcode-base/src/import/history.rs
+// ├── crates/jcode-base/src/memory_log.rs
+// ├── crates/jcode-base/src/provider_activity_oauth.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-core/src/sse_stream_integrity_tests.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-provider-openai/src/stream.rs
+// ├── crates/jcode-provider-openrouter/src/stream.rs
+// ├── crates/jcode-todo-policy/src/messages/tests.rs
+// ├── crates/jcode-tui-permissions/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/helpers_environment.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_tool_input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
+// ├── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/app/turn_system_reminder.rs
+// ├── crates/jcode-tui/src/tui/session_picker/canvas.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/claude_codex.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/cursor.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/opencode_db.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/pi_sessions.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_opencode.rs
+// └── crates/jcode-tui/src/tui/ui_tests/compact_agent_dms.rs
 /// Truncate a string at a valid UTF-8 character boundary.
 ///
 /// Returns a slice of at most `max_bytes` bytes, ending at a valid char boundary.

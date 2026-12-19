@@ -1,4 +1,17 @@
-//! Purpose: Pure production eligibility policy shared by model ranking and its proof harness.
+// Purpose: Recognize general GPT releases and optional named profiles for model promotion.
+// Invariants: Reject overflow, empty components and specialized tier suffixes without panicking on catalog input.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/model_routing_policy.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/model_routing_policy.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/lifecycle/frontier.rs
+// ├── crates/jcode-base/src/auth/lifecycle/frontier/tests.rs
+// ├── crates/jcode-base/src/auth/lifecycle/selection.rs
+// ├── verification/model_routing/check.py
+// └── verification/model_routing/test_check.py
+//! Pure production eligibility policy shared by model ranking and its proof harness.
 //!
 //! A named GPT release profile is still a general flagship. Tier/modality
 //! suffixes are not: a newer mini, Codex, or Pro route must not silently replace

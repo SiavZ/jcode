@@ -1,4 +1,18 @@
-//! Purpose: check recall after concurrent journal backfills complete.
+// Purpose: Check refresh after persisted backfill for active and cached sessions.
+// Invariants: Merging saved recall must retain submissions queued after the backfill.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_saved_tests.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_writer.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// └── external: tempfile [test]
+//! check recall after concurrent journal backfills complete.
 use super::*;
 
 fn saved_backfill_refreshes_recall(cached: bool) {

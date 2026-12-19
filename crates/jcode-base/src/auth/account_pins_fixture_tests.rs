@@ -1,4 +1,19 @@
-//! Purpose: Isolate retained source proof fixtures from real credential files.
+// Purpose: Redirect home, external configuration and test session variables for account identity tests.
+// Invariants: Keep the sandbox lock until the saved environment has been restored.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pool_rename_tests.rs
+// ├── crates/jcode-base/src/auth/account_selector_tests.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// └── crates/jcode-base/src/auth/claude_saved_grants_tests.rs
+//! Isolate retained source proof fixtures from real credential files.
 
 pub(crate) struct TestHome {
     _sandbox: crate::auth::test_sandbox::AuthTestSandbox,

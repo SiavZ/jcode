@@ -1,3 +1,16 @@
+// Purpose: Describe serializable viewport, input and message changes for debug clients.
+// Invariants: Keep debug payloads separate from live server events and preserve their serialized fields.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/debug_events.rs
+// ├── crates/jcode-base/src/message.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend/debug_events.rs
+// ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_debug_socket.rs
+// ├── crates/jcode-tui/src/tui/app/turn/events.rs
+// ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// └── crates/jcode-tui/src/tui/backend.rs
 use crate::message::ToolCall;
 use serde::{Deserialize, Serialize};
 

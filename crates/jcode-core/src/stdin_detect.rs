@@ -1,3 +1,16 @@
+// Purpose: Estimate whether a process is waiting on standard input using platform-specific evidence.
+// Invariants: Bound Linux descendant traversal to 32 levels and 512 visited entries. Report unknown on unsupported platforms.
+// Outbound module/file tree:
+// crates/jcode-core/src/stdin_detect.rs
+// ├── crates/jcode-core/src/stdin_detect_tests.rs
+// ├── crates/jcode-sys/src/macos.rs
+// ├── external: Linux procfs [runtime]
+// └── external: libc [runtime]
+// Inbound consuming file tree:
+// crates/jcode-core/src/stdin_detect.rs
+// ├── crates/jcode-base/src/stdin_detect.rs
+// ├── crates/jcode-core/src/lib.rs
+// └── crates/jcode-core/src/stdin_detect_tests.rs
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StdinState {
     Reading,

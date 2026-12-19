@@ -1,3 +1,13 @@
+// Purpose: Extract offending keywords, formats and tool names from Gemini, OpenAI and Anthropic error messages.
+// Invariants: Collect multiple named violations and distinguish structural errors from actionable rejections and unrelated operational failures.
+// Outbound module/file tree:
+// crates/jcode-schema-dialect/src/rejection.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-schema-dialect/src/rejection.rs
+// ├── crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// └── crates/jcode-schema-dialect/src/tests.rs
 //! Recognizing a schema rejection in a provider's error text.
 //!
 //! The allow-list in [`crate::registry`] shrinks the blast radius of an unknown

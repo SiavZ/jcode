@@ -1,3 +1,12 @@
+// Purpose: Exercise WebSocket authentication, scope changes, bounded frames and polling fallback on local sockets.
+// Invariants: Keep credentials out of URLs and verify dropped tasks and buffered hints respect cancellation and retry deadlines.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_runner_events_tests.rs
+// ├── crates/jcode-base/src/mobile_runner/cloud.rs
+// ├── crates/jcode-base/src/mobile_runner_events.rs
+// ├── external: futures [test]
+// ├── external: tokio [test]
+// └── external: tokio_tungstenite [test]
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::net::{TcpListener, TcpStream};

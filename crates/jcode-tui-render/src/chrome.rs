@@ -1,3 +1,11 @@
+// Purpose: Clear frame regions, pad centered content and draw right rail borders and titles.
+// Invariants: Intersect clears with the buffer and reserve a title row only when the rail has usable content space.
+// Outbound module/file tree:
+// crates/jcode-tui-render/src/chrome.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-render/src/chrome.rs
+// └── crates/jcode-tui-render/src/lib.rs
 use ratatui::prelude::*;
 use ratatui::widgets::{Block, Borders, Paragraph};
 

@@ -1,3 +1,19 @@
+// Purpose: Hold unsolicited Claude turns and identify prompts that adopt or retire their wake tokens.
+// Invariants: Bound retained wakes and refuse stale or abandoned requests without forwarding wake text.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/self_turn.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/self_turn.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs
+// └── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
 // Purpose: Hold turns Claude Code starts on its own and hand them to the jcode turn that adopts them.
 //! Turns Claude Code starts on its own.
 //!

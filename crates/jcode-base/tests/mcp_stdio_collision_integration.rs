@@ -1,3 +1,14 @@
+// Purpose: Run competing MCP stdio fixtures through eager and cached tool discovery and invoke collided aliases.
+// Invariants: Keep user configuration isolated and verify original tool names, server identity and arguments at dispatch.
+// Outbound module/file tree:
+// crates/jcode-base/tests/mcp_stdio_collision_integration.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: python3 [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Real stdio coverage of the public MCP manager/proxy API. No configured user
 //! servers are loaded. The test re-execs itself with an empty home/environment
 //! before constructing a runtime, keeping config/provenance globals isolated.

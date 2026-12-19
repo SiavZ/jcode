@@ -1,3 +1,13 @@
+// Purpose: Check session pins, defaults, failover changes, credential notices and history labels.
+// Invariants: Preserve provider-specific labels and decode frames from before account metadata was added.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_tests/session_accounts.rs
+// ├── crates/jcode-protocol/src/protocol_tests.rs
+// ├── crates/jcode-protocol/src/transport.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: anyhow [test]
+// └── external: serde_json [test]
 #[test]
 fn test_session_account_requests_roundtrip() -> Result<()> {
     let requests = [

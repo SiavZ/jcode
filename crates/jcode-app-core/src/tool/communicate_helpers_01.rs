@@ -1,11 +1,8 @@
-// Purpose: Keep communicate helpers in bounded source units.
-
-
 /// Map common action synonyms/typos to the canonical swarm action name. Models
 /// frequently invent near-miss verbs (e.g. `inbox` for reading messages, `send`
 /// for `message`), which previously produced an "Unknown action" error. Unknown
 /// inputs are returned unchanged so the normal validation path still reports them.
-fn canonical_swarm_action(action: &str) -> &str {
+pub(super) fn canonical_swarm_action(action: &str) -> &str {
     match action.trim().to_ascii_lowercase().as_str() {
         "inbox" | "messages" | "check_messages" | "read_messages" | "read_inbox" => "read",
         "send" | "msg" | "send_message" => "message",

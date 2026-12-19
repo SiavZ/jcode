@@ -224,6 +224,7 @@ async fn mock_gateway_turn_error(status: &'static str, body: &'static str) -> St
 }
 
 #[tokio::test]
+#[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
 async fn only_missing_vault_conflict_invalidates_cached_grant() {
     let _lock = crate::storage::lock_test_env();
     let home = tempfile::tempdir().unwrap();

@@ -1,3 +1,14 @@
+// Purpose: Publish named UI readiness markers for screenshot automation.
+// Invariants: Only emit signals when enabled and keep files under the runtime screenshot directory.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/screenshot.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/screenshot.rs
+// ├── crates/jcode-tui/src/tui/app/debug/presentation.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Screenshot Automation Support
 //!
 //! Provides hooks for autonomous screenshot capture by emitting signals

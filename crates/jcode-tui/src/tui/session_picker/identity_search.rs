@@ -1,7 +1,18 @@
+// Purpose: Rank complete token matches on session names, identifiers, labels, directories and servers.
+// Invariants: Exclude topical titles and partial matches. Give cloud ownership credit only to cloud rows.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/identity_search.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/identity_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/identity_search.rs
 //! Names and locations describe the session itself, unlike transcript mentions.
 #[cfg(test)]
 use super::SessionInfo;
-use super::transcript_search::lowercase_field;
+use super::transcript_search::source::lowercase_field;
 
 /// Complete structured matches lead. An exact animal/name and actual cloud
 /// ownership break ties, so `swan cloud` finds the cloud swan even if renamed.

@@ -1,3 +1,18 @@
+// Purpose: Refresh cached shortcuts after a configuration reload.
+// Invariants: Check configuration generation before replacing binding snapshots.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_keybindings.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-logging/src/events.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// └── crates/jcode-tui/src/tui/keybind.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_keybindings.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 use super::*;
 
 impl App {

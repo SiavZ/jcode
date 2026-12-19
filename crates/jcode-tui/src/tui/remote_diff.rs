@@ -1,3 +1,19 @@
+// Purpose: Track per-tool arguments, original file contents and execution time for client-side diffs.
+// Invariants: Correlate concurrent tool IDs, release completed state and preserve tool output when no diff is available.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/remote_diff.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-tool-display/src/lib.rs
+// ├── external: serde_json [runtime]
+// ├── external: similar [runtime]
+// └── external: tempfile [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/remote_diff.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/connection_state.rs
+// ├── crates/jcode-tui/src/tui/backend/event_state.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 use serde_json::Value;
 use similar::TextDiff;
 use std::collections::HashMap;

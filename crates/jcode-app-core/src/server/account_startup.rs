@@ -1,4 +1,3 @@
-//! Purpose: Bind startup account and CLI login receipts to one home, window, runtime and connection.
 use super::{SessionAgents, client_writer::write_direct_event};
 use crate::{
     agent::Agent,
@@ -23,7 +22,8 @@ type Receipts = HashMap<Key, Arc<Receipt>>;
 static RECEIPTS: OnceLock<StdMutex<Receipts>> = OnceLock::new();
 #[path = "account_startup_choice.rs"]
 mod choice;
-use choice::{Applied, Origin, SavedChoice, SourceChoice};
+mod identity;
+use identity::{Applied, Origin, SavedChoice, SourceChoice};
 #[path = "account_startup_control.rs"]
 mod control;
 pub(super) use control::handle_attached;

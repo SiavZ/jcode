@@ -1,3 +1,31 @@
+// Purpose: Route selected, scoped, label and source refresh calls through owned OAuth transactions.
+// Invariants: Keep the selected source and pin across asynchronous work and preserve validation context.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_records.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_tokens.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── external: anyhow [runtime]
+// ├── external: jcode_provider_core [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/account_pin_tests.rs
+// ├── crates/jcode-base/src/auth/claude_code/access.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// └── crates/jcode-base/src/usage/claude_refresh_source_tests.rs
 //! Purpose: Keep public Claude refresh entrypoints tied to their captured source and owned task.
 use super::*;
 pub async fn refresh_claude_tokens(refresh_token: &str) -> Result<OAuthTokens> {

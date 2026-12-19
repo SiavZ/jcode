@@ -1,4 +1,17 @@
-//! Purpose: Runtime tab 5: per-person onboarding timelines reported by the gateway.
+// Purpose: Render per-tenant onboarding states and recent events for the Runtime panel.
+// Invariants: Order by state then recent activity, distinguish reconstructed history and limit each person to eight events.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/onboarding.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/onboarding.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
+// └── crates/jcode-serverless-tui/src/main.rs
+//! Runtime tab 5: per-person onboarding timelines reported by the gateway.
 use crate::widgets::*;
 use jcode_serverless::gateway::{GatewayStatusSnapshot, TenantOnboardingSnapshot};
 use ratatui::text::Line;

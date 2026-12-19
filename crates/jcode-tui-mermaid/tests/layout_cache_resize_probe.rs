@@ -1,3 +1,10 @@
+// Purpose: Measure layout reuse and rasterization timing across distinct terminal width buckets.
+// Invariants: Require one layout for the width sequence and compare warm and cold renders at the same width.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/tests/layout_cache_resize_probe.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_debug.rs
+// └── crates/jcode-tui-mermaid/src/render_pipeline.rs
 //! Resize-speedup probe for the mermaid layout-tier cache (commit 72bd457b).
 //!
 //! Verifies, through the public sized-render API only, that:

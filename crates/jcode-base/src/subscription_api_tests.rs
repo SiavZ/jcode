@@ -1,3 +1,15 @@
+// Purpose: Serve canned account, authorization and billing responses over loopback.
+// Invariants: Check revoked-key redaction, bounded backoff and rejection of unsafe redirect URLs.
+// Outbound module/file tree:
+// crates/jcode-base/src/subscription_api_tests.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/subscription_api/billing.rs
+// ├── crates/jcode-base/src/subscription_api/login.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use std::io::{Read, Write};
 

@@ -1,3 +1,10 @@
+// Purpose: Exercise terminated, final, oversized and interrupted reads including aggregate PDF payloads.
+// Invariants: A cancelled UTF-8 prefix survives and counts toward the next read limit.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/framing_tests.rs
+// ├── crates/jcode-harness-api-server/src/framing.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Frame-reading limits: the bridge must not let one client's malformed or
 //! unbounded input cost it memory or silence.
 

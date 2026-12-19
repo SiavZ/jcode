@@ -1,3 +1,28 @@
+// Purpose: Reconcile history and wakes, choose a child and drive the requested conversation turn.
+// Invariants: Serialize prompt delivery and avoid replaying visible output after a child failure.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/session_turn.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/history.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/prompt.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/self_turn.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings/launch_args.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/translate/limits.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/turn.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/session_turn.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// └── crates/jcode-provider-claude-code-runtime/src/provider.rs
 //! Session turn orchestration, including retained-child history reconciliation.
 
 use std::path::PathBuf;

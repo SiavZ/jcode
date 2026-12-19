@@ -1,3 +1,20 @@
+// Purpose: Simulate capability denial, overload, quota, oversized responses and proxy settings.
+// Invariants: Do not upload after failed preflight, retry permanent errors or include sensitive response bodies in diagnostics.
+// Outbound module/file tree:
+// crates/jcode-base/src/jev/transport_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/jev/laya.rs
+// ├── crates/jcode-base/src/jev/route_resolution.rs
+// ├── crates/jcode-base/src/jev/tests.rs
+// ├── crates/jcode-base/src/jev/transport.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_notice.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: loopback TCP [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::{tests::*, *};
 
 #[tokio::test]

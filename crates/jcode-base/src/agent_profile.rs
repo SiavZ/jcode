@@ -1,3 +1,36 @@
+// Purpose: Resolve project, user and enabled plugin personas and report ignored YAML metadata.
+// Invariants: Validate names and snapshot only instructions. Apply tool narrowing only on the worker path.
+// Outbound module/file tree:
+// crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/agent_profile/worker.rs
+// ├── crates/jcode-base/src/agent_profile_plugin_tests.rs
+// ├── crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin_components.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_yaml [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
+// ├── crates/jcode-base/src/agent_profile/worker.rs
+// ├── crates/jcode-base/src/agent_profile_plugin_tests.rs
+// ├── crates/jcode-base/src/agent_profile_tools_tests.rs
+// ├── crates/jcode-base/src/instruction_sources_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/session/clone_policy_tests.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/journal.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/session/remote_startup_snapshot.rs
+// ├── crates/jcode-base/src/session_tests/cases/metadata.rs
+// └── crates/jcode-base/src/skill/plugin_tests.rs
 //! Session profiles accept Markdown with optional OpenCode-style YAML frontmatter.
 //! Only the instruction body is snapshotted; metadata never changes a session's
 //! runtime policy. A swarm worker spawned with a profile is the one exception:
@@ -5,8 +38,11 @@
 
 #[path = "agent_profile_tools.rs"]
 mod tools;
+mod worker;
+
+pub use tools::ToolNarrowing;
 pub(crate) use tools::map_entries as map_worker_tool_entries;
-pub use tools::{MAX_WORKER_PERSONA_BYTES, ToolNarrowing, apply_to_worker_session};
+pub use worker::{MAX_WORKER_PERSONA_BYTES, apply_to_worker_session};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};

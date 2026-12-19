@@ -1,3 +1,9 @@
+// Purpose: Measure syntax highlight throughput and resident memory on a multilingual workload.
+// Invariants: Keep benchmarks opt-in and report memory only when the process exposes it.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/tests/highlight_backend_probe.rs
+// ├── crates/jcode-tui-markdown/src/highlight.rs
+// └── crates/jcode-tui-markdown/src/lib.rs
 //! Ignored perf/memory probe for the syntect regex backend.
 //!
 //! Motivation: a jemalloc heap profile of a long-lived TUI client attributed

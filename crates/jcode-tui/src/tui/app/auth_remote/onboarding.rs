@@ -1,21 +1,41 @@
+// Purpose: Probe remote sign-in status once and offer import when the host is known to have no configured providers.
+// Invariants: Leave drafts and explicit logins intact. Missing or unknown provider status cannot establish an empty host.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_remote/onboarding.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command/reply.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/login_keys.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/private_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/start.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// ├── external: crossterm [test]
+// ├── external: hex [runtime]
+// ├── external: rand [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_remote/onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/start.rs
+// └── crates/jcode-tui/src/tui/app/remote/tick.rs
 //! First-attach import suggestion. Probes only remote status, never local credentials.
-use super::{
-    App, DisplayMessage, Operation, PendingLogin, Phase, RemoteLogin, Reply, Target, Task,
-};
+use super::super::{App, DisplayMessage, PendingLogin};
+#[cfg(test)]
+use super::Onboarding;
+use super::{Operation, Phase, RemoteLogin, Target, Task, command::Reply};
 use crate::tui::{InlineInteractiveState, PickerAction, PickerEntry, PickerKind, PickerOption};
-
-#[derive(Default)]
-pub(in crate::tui::app) struct Onboarding {
-    checked: bool,
-    task: Option<Task>,
-}
-
-impl Onboarding {
-    pub(super) fn dismiss(&mut self) {
-        self.checked = true;
-        self.task = None;
-    }
-}
 
 fn remote_has_no_logins(providers: &[super::command::ProviderStatus]) -> bool {
     // Missing/unknown rows, expired logins, and credentials for non-OAuth routes
@@ -156,33 +176,6 @@ impl App {
             effort_step: None,
         });
         self.set_status_notice("Choose Yes or No with arrows (or Y/N), then Enter. Esc cancels.");
-    }
-
-    pub(in crate::tui::app) fn select_ssh_import_decision(&mut self, accept: bool) {
-        if !crate::tui::is_ssh_remote() {
-            return;
-        }
-        let Some(login) = self.remote_login.as_mut() else {
-            return;
-        };
-        match login.phase {
-            Phase::ImportOffer => {
-                login.phase = Phase::Choosing;
-                login.input.clear();
-                self.input.clear();
-                self.cursor_pos = 0;
-                self.open_ssh_login_picker(accept);
-            }
-            Phase::ImportConsent => {
-                if !accept {
-                    self.cancel_ssh_login();
-                } else {
-                    login.input = "yes".into();
-                    self.submit_ssh_login_input();
-                }
-            }
-            _ => {}
-        }
     }
 }
 

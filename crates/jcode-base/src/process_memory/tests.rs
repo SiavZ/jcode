@@ -1,3 +1,13 @@
+// Purpose: Exercise snapshot history, allocator availability, trim thresholds and serialized size estimates.
+// Invariants: Respect OS and allocator feature gates, especially glibc-only operations on Linux.
+// Outbound module/file tree:
+// crates/jcode-base/src/process_memory/tests.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/process_memory/allocator.rs
+// ├── crates/jcode-base/src/process_memory/retention.rs
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

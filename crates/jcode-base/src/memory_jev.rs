@@ -1,3 +1,28 @@
+// Purpose: Read active scoped memories and select them in deterministic byte-bounded decision batches.
+// Invariants: Skip oversized entries whole, compare scores before rounding and fail the selection on any batch error.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory_jev.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/jev/route_resolution.rs
+// ├── crates/jcode-base/src/jev/transport.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/graph_store.rs
+// ├── crates/jcode-base/src/memory_jev_tests.rs
+// ├── crates/jcode-base/src/memory_types.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory_jev.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/memory/retrieval.rs
+// ├── crates/jcode-base/src/memory_jev/selection_tests.rs
+// ├── crates/jcode-base/src/memory_jev_tests.rs
+// └── crates/jcode-base/src/memory_tests.rs
 //! Direct, fail-closed typed relevance selection. No embeddings, lexical prefilter,
 //! sidecar, cached answers, or recent-memory cap are used.
 //!

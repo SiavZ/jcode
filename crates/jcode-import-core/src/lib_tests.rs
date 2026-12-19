@@ -1,4 +1,14 @@
-// Purpose: Keep existing jcode-import-core regression coverage separate from its production module.
+// Purpose: Verify Cursor paths, Claude parent ordering and block conversion, JSONL recovery, OpenCode part fallback, titles and recent file selection.
+// Invariants: Check equal modification times at the selection limit and ensure inline image data stays out of flattened tool results.
+// Outbound module/file tree:
+// crates/jcode-import-core/src/lib_tests.rs
+// ├── crates/jcode-import-core/src/claude.rs
+// ├── crates/jcode-import-core/src/cursor.rs
+// ├── crates/jcode-import-core/src/lib.rs
+// ├── crates/jcode-import-core/src/loaders.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]
@@ -416,4 +426,55 @@ fn tool_result_missing_content_defaults_to_empty() {
         ClaudeCodeContentBlock::ToolResult { content, .. } => assert_eq!(content, ""),
         other => panic!("expected tool_result, got {other:?}"),
     }
+}
+
+#[test]
+fn jsonl_readers_skip_incomplete_entries_and_keep_later_messages() -> ImportCoreResult<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("session.jsonl");
+    std::fs::write(
+        &path,
+        r#"{"type":"session","id":"s"}
+invalid
+{"type":"message","message":{"content":"missing role"}}
+{"type":"user","message":{"content":"claude"}}
+{"type":"message","role":"user","content":"codex"}
+{"type":"message","message":{"role":"assistant","content":"pi"}}
+"#,
+    )?;
+    let claude = load_claude_external_messages(&path, false);
+    let codex = load_codex_external_session(&path, false)?.unwrap();
+    let pi = load_pi_external_session(&path, false)?.unwrap();
+    for (messages, expected) in [
+        (claude, "claude"),
+        (codex.messages, "codex"),
+        (pi.messages, "pi"),
+    ] {
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].text, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn opencode_uses_inline_summary_until_nonempty_parts_exist() -> ImportCoreResult<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let path = root.join("session.json");
+    std::fs::write(&path, r#"{"id":"s"}"#)?;
+    std::fs::create_dir(root.join("s"))?;
+    std::fs::write(
+        root.join("s/message.json"),
+        r#"{"id":"m","role":"user","summary":"inline"}"#,
+    )?;
+    std::fs::create_dir(root.join("m"))?;
+    for (part, expected) in [(" ", "inline"), ("body", "body")] {
+        std::fs::write(
+            root.join("m/part.json"),
+            serde_json::json!({"type":"text","text":part}).to_string(),
+        )?;
+        let session = load_opencode_external_session(&path, root, root, false, 1)?.unwrap();
+        assert_eq!(session.messages[0].text, expected);
+    }
+    Ok(())
 }

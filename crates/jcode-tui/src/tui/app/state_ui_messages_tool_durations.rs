@@ -1,3 +1,12 @@
+// Purpose: Carry known elapsed times into replacement tool rows by call ID.
+// Invariants: Preserve incoming durations and avoid assigning elapsed time to unrelated calls.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_messages_tool_durations.rs
+// └── crates/jcode-tui-messages/src/message.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_messages_tool_durations.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
 // Purpose: Carry known tool durations over to reloaded history messages by tool call id.
 use super::*;
 

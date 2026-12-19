@@ -1,3 +1,15 @@
+// Purpose: Compare the fast membership predicate with subtree traversal across graph and display modes.
+// Invariants: Check cycles, transitive descendants and elapsed time without enabling the ignored benchmark.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_state_inline_swarm_tests.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-config-types/src/lib_agents_defaults.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_inline_swarm.rs
+// └── crates/jcode-tui/src/tui/render_state.rs
 use super::{filter_inline_swarm_subtree, has_inline_swarm_descendants};
 use crate::protocol::SwarmMemberStatus;
 use crate::tui::TuiState as _;

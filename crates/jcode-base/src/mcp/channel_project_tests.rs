@@ -1,4 +1,16 @@
-//! Purpose: Reject live project channel pushes after consent or configuration changes.
+// Purpose: Inject channel notifications after approval, revocation, replacement and file removal.
+// Invariants: Only the original server with current approval can deliver a peer message.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/channel_project_tests.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: uuid [test]
 use super::*;
 
 #[test]

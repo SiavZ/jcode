@@ -1,3 +1,12 @@
+// Purpose: Check provider effort, legacy compaction thresholds and explicit reasoning display selection.
+// Invariants: A mixed-case provider lookup overrides only specified fields. Explicit reasoning changes keep show_thinking in sync.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/reasoning_display_defaults_tests.rs
+// ├── crates/jcode-config-types/src/compaction.rs
+// ├── crates/jcode-config-types/src/display.rs
+// ├── crates/jcode-config-types/src/display_modes.rs
+// ├── crates/jcode-config-types/src/provider.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

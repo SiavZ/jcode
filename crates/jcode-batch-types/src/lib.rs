@@ -6,7 +6,11 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-batch-types/src/lib.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
 // ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-protocol/src/wire/events/stream_events.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
 // └── crates/jcode-tui/src/tui/ui_tests/prepare/frame_layout.rs
 #![deny(unsafe_code)]

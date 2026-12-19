@@ -1,4 +1,22 @@
-//! Purpose: Polling, raw reads, pipes, terminals, clocks and resource limits.
+// Purpose: Poll and read descriptors, create pipes and PTYs and query clocks and resource limits.
+// Invariants: Separate readiness from POLLIN and transfer ownership of both descriptors on successful pair creation.
+// Outbound module/file tree:
+// crates/jcode-sys/src/unix_io.rs
+// ├── external: libc [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sys/src/unix_io.rs
+// ├── crates/jcode-base/src/usage/startup_snapshot_sizing_tests.rs
+// ├── crates/jcode-session-types/src/prelowercased_tokenization_probe.rs
+// ├── crates/jcode-session-types/tests/search_traversals.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-sys/src/linux.rs
+// ├── crates/jcode-sys/src/linux/evdev.rs
+// ├── crates/jcode-voice/src/global/hotkey.rs
+// ├── crates/jcode-voice/src/global/hotkey/tests/fixtures.rs
+// ├── crates/jcode-voice/src/timing.rs
+// └── scripts/miri_jcode_sys.sh
+//! Polling, raw reads, pipes, terminals, clocks and resource limits.
 
 use std::ffi::CStr;
 use std::io;

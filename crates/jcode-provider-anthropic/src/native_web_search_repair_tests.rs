@@ -1,3 +1,13 @@
+// Purpose: Check search replay after interruption, pause and invalid encrypted payload errors.
+// Invariants: Drop orphaned history while retaining matched pairs and the resumable final call.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/native_web_search_repair_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-provider-anthropic/src/content.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/messages.rs
+// └── external: serde_json [test]
 use super::*;
 use jcode_message_types::{ContentBlock, Message, Role};
 use serde_json::json;

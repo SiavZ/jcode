@@ -11,7 +11,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/model_picker_routes.rs
-// └── none
+// └── crates/jcode-base/src/provider/mod.rs
 
 //! Effective native picker routes, shared by TUI discovery and model control.
 

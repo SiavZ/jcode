@@ -1,3 +1,18 @@
+// Purpose: Limit glibc arenas and release unused heap pages after heavy bridge operations.
+// Invariants: Honor MALLOC_ARENA_MAX and throttle trim attempts to one per two seconds.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/allocator.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-harness-api-server/src/translate.rs
+// ├── crates/jcode-sys/src/linux.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api-server/src/allocator.rs
+// ├── crates/jcode-harness-api-server/src/bin/bridge.rs
+// ├── crates/jcode-harness-api-server/src/connection.rs
+// ├── crates/jcode-harness-api-server/src/framing.rs
+// └── crates/jcode-harness-api-server/src/lib.rs
 //! Keep the long-lived bridge process small.
 //!
 //! The bridge is a thin JSON translator, yet glibc's default of one malloc

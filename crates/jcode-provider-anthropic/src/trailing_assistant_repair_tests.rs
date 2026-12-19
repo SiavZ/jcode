@@ -1,3 +1,11 @@
+// Purpose: Check continuation insertion on assistant, user and incomplete tool endings.
+// Invariants: Append exactly one user turn when required and leave an already repaired final answer intact.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/trailing_assistant_repair_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/messages.rs
+// └── external: serde_json [test]
 //! Regression coverage for #600.
 //!
 //! Anthropic rejects a request whose final message is an assistant turn on

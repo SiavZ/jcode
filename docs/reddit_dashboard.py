@@ -1,3 +1,12 @@
+# Purpose: Plot subreddit ranking, engagement and posting windows from the embedded dataset.
+# Invariants: Keep the shared subreddit palette and normalize each hourly heatmap row separately.
+# Outbound module/file tree:
+# docs/reddit_dashboard.py
+# ├── external: matplotlib.gridspec [runtime]
+# ├── external: matplotlib.patches [runtime]
+# ├── external: matplotlib.pyplot [runtime]
+# ├── external: numpy [runtime]
+# └── external: seaborn [runtime]
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns

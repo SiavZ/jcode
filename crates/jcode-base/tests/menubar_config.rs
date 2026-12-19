@@ -1,3 +1,9 @@
+// Purpose: Check menubar defaults, explicit opt-out and the shipped configuration text.
+// Invariants: Default and empty configurations enable the menubar and an explicit false value survives parsing.
+// Outbound module/file tree:
+// crates/jcode-base/tests/menubar_config.rs
+// ├── crates/jcode-base/src/config.rs
+// └── external: toml [test]
 use jcode_base::config::Config;
 
 #[test]

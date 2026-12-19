@@ -1,31 +1,94 @@
+// Purpose: Coordinate self-development builds, source checks, the auth gate and local installation.
+// Invariants: Recheck source after compilation and gate local promotion before moving channels under the store lock.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/channels.rs
+// ├── crates/jcode-build-support/src/launcher.rs
+// ├── crates/jcode-build-support/src/linux_prerelease.rs
+// ├── crates/jcode-build-support/src/manifest.rs
+// ├── crates/jcode-build-support/src/overlay_tests.rs
+// ├── crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-build-support/src/platform_support.rs
+// ├── crates/jcode-build-support/src/prune.rs
+// ├── crates/jcode-build-support/src/publication.rs
+// ├── crates/jcode-build-support/src/server_smoke.rs
+// ├── crates/jcode-build-support/src/source_state.rs
+// ├── crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/store_lock.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// ├── crates/jcode-build-support/src/validation.rs
+// ├── crates/jcode-build-support/src/version_gc.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── external: anyhow [runtime]
+// ├── external: bash [runtime]
+// ├── external: cargo [runtime]
+// ├── external: std [runtime]
+// ├── scripts/check_auth_regressions.sh
+// └── scripts/dev_cargo.sh
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec/diagnostics.rs
+// ├── crates/jcode-build-support/src/overlay_tests.rs
+// ├── crates/jcode-build-support/src/publication/tests.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// ├── crates/jcode-build-support/src/tests/activation.rs
+// └── crates/jcode-build-support/src/tests/reload.rs
 #![deny(unsafe_code)]
+
+mod channels;
+mod launcher;
 mod linux_prerelease;
+mod manifest;
 mod paths;
 mod platform_support;
+mod prune;
 mod publication;
+mod server_smoke;
+mod source_state;
+mod storage_helpers;
+mod store_lock;
+mod validation;
+mod version_gc;
+
+use channels::is_release_channel_marker;
+pub use channels::{
+    SharedServerRepair, advance_shared_server_if_tracking_stable, promote_version_to_shared_server,
+    repair_stale_shared_server_channel, shared_server_tracks_stable, update_canary_symlink,
+    update_current_symlink, update_shared_server_symlink, update_stable_symlink,
+};
+pub use launcher::{
+    client_update_candidate, launcher_binary_path, launcher_dir, preferred_reload_candidate,
+    shared_server_update_candidate, update_launcher_symlink_to_current,
+    update_launcher_symlink_to_stable, version_matches_installed_channel,
+};
+pub use manifest::{
+    BuildManifest, complete_pending_activation_for_session, rollback_pending_activation_for_session,
+};
 pub use publication::{
     PreparedBuildChannel, install_local_binary, install_prepared_payload, local_binary_version,
     publish_prepared_build,
 };
-mod prune;
-mod source_state;
-mod storage_helpers;
-mod store_lock;
-mod version_gc;
+pub use server_smoke::smoke_test_server_binary;
+use validation::{
+    read_binary_version_report, validate_binary_version_matches_source_report,
+    validate_dev_binary_matches_source,
+};
+pub use validation::{
+    smoke_test_binary, write_current_dev_binary_source_metadata, write_dev_binary_source_metadata,
+};
 
 pub use linux_prerelease::{
     LinuxReleaseStatus, dispatch_linux_prerelease, linux_prerelease_candidate,
     linux_release_status_path, read_linux_release_status, read_linux_release_status_from,
 };
 pub use paths::{
-    SELFDEV_CARGO_PROFILE, binary_name, binary_stem, client_update_candidate,
-    current_binary_build_time_string, current_binary_built_at, find_dev_binary,
-    find_repo_in_ancestors, get_repo_dir, is_dynamic_loader_path, is_jcode_repo,
-    launcher_binary_path, launcher_dir, preferred_reload_candidate, release_binary_path,
-    resolve_binary_payload, run_selfdev_build, selfdev_binary_path, selfdev_build_command,
-    selfdev_build_command_for_target, shared_server_update_candidate,
-    update_launcher_symlink_to_current, update_launcher_symlink_to_stable,
-    version_matches_installed_channel,
+    SELFDEV_CARGO_PROFILE, binary_name, binary_stem, current_binary_build_time_string,
+    current_binary_built_at, find_dev_binary, find_repo_in_ancestors, get_repo_dir,
+    is_dynamic_loader_path, is_jcode_repo, release_binary_path, resolve_binary_payload,
+    selfdev_binary_path, selfdev_build_command, selfdev_build_command_for_target,
 };
 pub use prune::{
     DEFAULT_KEEP_VERSIONS, KEEP_VERSIONS_ENV, PruneReport, keep_versions_setting,
@@ -52,212 +115,14 @@ pub use version_gc::{
 pub use store_lock::{BuildStoreLock, acquire_build_store_lock};
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use jcode_storage as storage;
-use serde::{Deserialize, Serialize};
-#[cfg(unix)]
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
-use std::time::{Duration, Instant};
 
 pub use jcode_selfdev_types::{
     BinaryChoice, BinaryVersionReport, BuildInfo, CanaryStatus, CrashInfo, DevBinarySourceMetadata,
     MigrationContext, PendingActivation, PublishedBuild, SelfDevBuildCommand, SelfDevBuildTarget,
     SourceState,
 };
-
-/// Manifest tracking build versions and their status
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct BuildManifest {
-    /// Current stable build hash (known good)
-    pub stable: Option<String>,
-    /// Current canary build hash (being tested)
-    pub canary: Option<String>,
-    /// Session ID testing the canary build
-    pub canary_session: Option<String>,
-    /// Status of canary testing
-    pub canary_status: Option<CanaryStatus>,
-    /// History of recent builds
-    #[serde(default)]
-    pub history: Vec<BuildInfo>,
-    /// Last crash information (if canary crashed)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_crash: Option<CrashInfo>,
-    /// Pending activation being validated across reload/resume.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pending_activation: Option<PendingActivation>,
-}
-
-impl BuildManifest {
-    /// Load manifest from disk
-    pub fn load() -> Result<Self> {
-        let path = manifest_path()?;
-        if path.exists() {
-            let bytes = std::fs::read(&path)?;
-            match serde_json::from_slice(&bytes) {
-                Ok(manifest) => Ok(manifest),
-                Err(primary_error) => {
-                    // Recover for callers without turning an older backup into deletion authority.
-                    let backup = path.with_extension("bak");
-                    let bytes = std::fs::read(&backup).with_context(|| {
-                        format!(
-                            "Corrupt build manifest at {}: {primary_error}",
-                            path.display()
-                        )
-                    })?;
-                    let manifest = serde_json::from_slice(&bytes).with_context(|| {
-                        format!("Corrupt build manifest backup at {}", backup.display())
-                    })?;
-                    jcode_logging::warn(
-                        "Using build manifest backup; damaged primary remains preserved",
-                    );
-                    Ok(manifest)
-                }
-            }
-        } else {
-            Ok(Self::default())
-        }
-    }
-
-    pub(crate) fn load_for_pruning() -> Result<Self> {
-        // A recovered backup can omit a newer rollback target from the primary.
-        match std::fs::read(manifest_path()?) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(error.into()),
-        }
-    }
-
-    /// Save manifest to disk
-    pub fn save(&self) -> Result<()> {
-        let _store_lock = acquire_build_store_lock()?;
-        let path = manifest_path()?;
-        storage::write_json(&path, self)
-    }
-
-    /// Check if we should use stable or canary for a given session
-    pub fn binary_for_session(&self, session_id: &str) -> BinaryChoice {
-        // If this session is the canary tester, use canary
-        if let Some(ref canary_session) = self.canary_session
-            && canary_session == session_id
-            && let Some(ref canary) = self.canary
-        {
-            return BinaryChoice::Canary(canary.clone());
-        }
-        // Otherwise use stable
-        if let Some(ref stable) = self.stable {
-            BinaryChoice::Stable(stable.clone())
-        } else {
-            BinaryChoice::Current
-        }
-    }
-
-    /// Start canary testing for a session
-    pub fn start_canary(&mut self, hash: &str, session_id: &str) -> Result<()> {
-        self.canary = Some(hash.to_string());
-        self.canary_session = Some(session_id.to_string());
-        self.canary_status = Some(CanaryStatus::Testing);
-        self.save()
-    }
-
-    /// Mark canary as passed
-    pub fn mark_canary_passed(&mut self) -> Result<()> {
-        self.canary_status = Some(CanaryStatus::Passed);
-        self.save()
-    }
-
-    /// Mark canary as failed
-    pub fn mark_canary_failed(&mut self) -> Result<()> {
-        self.canary_status = Some(CanaryStatus::Failed);
-        self.save()
-    }
-
-    /// Record a crash
-    pub fn record_crash(
-        &mut self,
-        hash: &str,
-        exit_code: i32,
-        stderr: &str,
-        diff: Option<String>,
-    ) -> Result<()> {
-        self.last_crash = Some(CrashInfo {
-            build_hash: hash.to_string(),
-            exit_code,
-            stderr: stderr.chars().take(4096).collect(), // Truncate
-            crashed_at: Utc::now(),
-            diff,
-        });
-        self.canary_status = Some(CanaryStatus::Failed);
-        self.save()
-    }
-
-    /// Clear crash info after it's been handled
-    pub fn clear_crash(&mut self) -> Result<()> {
-        self.last_crash = None;
-        self.save()
-    }
-
-    pub fn set_pending_activation(&mut self, activation: PendingActivation) -> Result<()> {
-        self.pending_activation = Some(activation);
-        self.save()
-    }
-
-    pub fn clear_pending_activation(&mut self) -> Result<()> {
-        self.pending_activation = None;
-        self.save()
-    }
-
-    /// Add build to history
-    pub fn add_to_history(&mut self, info: BuildInfo) -> Result<()> {
-        // Keep last 20 builds
-        self.history.insert(0, info);
-        self.history.truncate(20);
-        self.save()
-    }
-}
-
-pub fn complete_pending_activation_for_session(session_id: &str) -> Result<Option<String>> {
-    let _store_lock = acquire_build_store_lock()?;
-    let mut manifest = BuildManifest::load()?;
-    let Some(pending) = manifest.pending_activation.clone() else {
-        return Ok(None);
-    };
-    if pending.session_id != session_id {
-        return Ok(None);
-    }
-
-    manifest.canary = Some(pending.new_version.clone());
-    manifest.canary_session = Some(session_id.to_string());
-    manifest.canary_status = Some(CanaryStatus::Passed);
-    manifest.pending_activation = None;
-    manifest.last_crash = None;
-    manifest.save()?;
-    Ok(Some(pending.new_version))
-}
-
-pub fn rollback_pending_activation_for_session(session_id: &str) -> Result<Option<String>> {
-    let _store_lock = acquire_build_store_lock()?;
-    let mut manifest = BuildManifest::load()?;
-    let Some(pending) = manifest.pending_activation.clone() else {
-        return Ok(None);
-    };
-    if pending.session_id != session_id {
-        return Ok(None);
-    }
-
-    if let Some(previous) = pending.previous_current_version.as_deref() {
-        update_current_symlink(previous)?;
-        update_launcher_symlink_to_current()?;
-    }
-    if let Some(previous) = pending.previous_shared_server_version.as_deref() {
-        update_shared_server_symlink(previous)?;
-    }
-    manifest.canary_status = Some(CanaryStatus::Failed);
-    manifest.pending_activation = None;
-    manifest.save()?;
-    Ok(Some(pending.new_version))
-}
 
 /// Install a binary at a specific immutable version path.
 ///
@@ -277,456 +142,6 @@ pub fn install_binary_at_version(source: &std::path::Path, version: &str) -> Res
         version,
         vec![(binary_name().into(), source.to_owned())],
     )
-}
-
-fn binary_source_metadata_path(binary: &Path) -> PathBuf {
-    let file_name = binary
-        .file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_string)
-        .unwrap_or_else(|| binary_stem().to_string());
-    binary.with_file_name(format!("{file_name}.source.json"))
-}
-
-pub fn write_dev_binary_source_metadata(binary: &Path, source: &SourceState) -> Result<PathBuf> {
-    let path = binary_source_metadata_path(binary);
-    storage::write_json(&path, &DevBinarySourceMetadata::from(source))?;
-    Ok(path)
-}
-
-pub fn write_current_dev_binary_source_metadata(
-    repo_dir: &Path,
-    source: &SourceState,
-) -> Result<PathBuf> {
-    let binary = find_dev_binary(repo_dir)
-        .ok_or_else(|| anyhow::anyhow!("Binary not found in target/selfdev or target/release"))?;
-    write_dev_binary_source_metadata(&binary, source)
-}
-
-fn read_binary_version_report(binary: &Path) -> Result<BinaryVersionReport> {
-    let output = jcode_env::command(binary)
-        .args(["version", "--json"])
-        .env("JCODE_NON_INTERACTIVE", "1")
-        .output()?;
-
-    if !output.status.success() {
-        anyhow::bail!(
-            "Binary smoke test failed for {} with exit code {:?}: {}",
-            binary.display(),
-            output.status.code(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
-
-    serde_json::from_slice(&output.stdout).map_err(|err| {
-        anyhow::anyhow!(
-            "Binary smoke test for {} returned invalid JSON: {}",
-            binary.display(),
-            err
-        )
-    })
-}
-
-pub fn smoke_test_binary(binary: &Path) -> Result<()> {
-    let report = read_binary_version_report(binary)?;
-    if report.version.as_deref().unwrap_or_default().is_empty() {
-        anyhow::bail!(
-            "Binary smoke test for {} returned JSON without a version field",
-            binary.display()
-        );
-    }
-    Ok(())
-}
-
-fn validate_binary_version_matches_source_report(
-    report: &BinaryVersionReport,
-    binary: &Path,
-    source: &SourceState,
-) -> Result<()> {
-    let git_hash = report.git_hash.as_deref().unwrap_or_default();
-    if git_hash.is_empty() {
-        anyhow::bail!(
-            "Binary {} version report did not include git_hash; rebuild before publishing {}",
-            binary.display(),
-            source.version_label
-        );
-    }
-    if git_hash != source.short_hash && git_hash != source.full_hash {
-        anyhow::bail!(
-            "Refusing to publish {} as {}: binary was built from git hash {}, but source state is {}",
-            binary.display(),
-            source.version_label,
-            git_hash,
-            source.short_hash
-        );
-    }
-    Ok(())
-}
-
-fn dirty_status_paths(repo_dir: &Path) -> Result<Vec<(PathBuf, bool)>> {
-    let output = jcode_env::command("git")
-        .args(["status", "--porcelain=v1", "-z", "--untracked-files=all"])
-        .current_dir(repo_dir)
-        .output()?;
-    if !output.status.success() {
-        anyhow::bail!(
-            "git status failed while validating dirty build freshness with status {:?}",
-            output.status.code()
-        );
-    }
-
-    let mut entries = output.stdout.split(|byte| *byte == 0).peekable();
-    let mut paths = Vec::new();
-    while let Some(entry) = entries.next() {
-        if entry.is_empty() || entry.len() < 4 {
-            continue;
-        }
-        let x = entry[0];
-        let y = entry[1];
-        let path = String::from_utf8_lossy(&entry[3..]).to_string();
-        let deleted = x == b'D' || y == b'D';
-        paths.push((PathBuf::from(path), deleted));
-
-        if matches!(x, b'R' | b'C') || matches!(y, b'R' | b'C') {
-            let _ = entries.next();
-        }
-    }
-
-    Ok(paths)
-}
-
-fn validate_dirty_binary_freshness_without_metadata(
-    repo_dir: &Path,
-    binary: &Path,
-    source: &SourceState,
-) -> Result<()> {
-    if !source.dirty {
-        return Ok(());
-    }
-
-    let binary_mtime = std::fs::metadata(binary)
-        .and_then(|metadata| metadata.modified())
-        .map_err(|err| {
-            anyhow::anyhow!(
-                "Could not read binary modification time for {}: {}",
-                binary.display(),
-                err
-            )
-        })?;
-    let dirty_paths = dirty_status_paths(repo_dir)?;
-    let mut unverifiable = Vec::new();
-    let mut newer_than_binary = Vec::new();
-
-    for (relative, deleted) in dirty_paths {
-        if deleted {
-            unverifiable.push(relative.display().to_string());
-            continue;
-        }
-        let path = repo_dir.join(&relative);
-        let modified = match std::fs::metadata(&path).and_then(|metadata| metadata.modified()) {
-            Ok(modified) => modified,
-            Err(_) => {
-                unverifiable.push(relative.display().to_string());
-                continue;
-            }
-        };
-        if modified > binary_mtime {
-            newer_than_binary.push(relative.display().to_string());
-        }
-    }
-
-    if !unverifiable.is_empty() {
-        anyhow::bail!(
-            "Refusing to publish dirty build {} without source metadata: these changed paths cannot be checked against the binary timestamp: {}",
-            source.version_label,
-            unverifiable.join(", ")
-        );
-    }
-    if !newer_than_binary.is_empty() {
-        anyhow::bail!(
-            "Refusing to publish stale dirty build {}: changed paths are newer than {}: {}",
-            source.version_label,
-            binary.display(),
-            newer_than_binary.join(", ")
-        );
-    }
-
-    Ok(())
-}
-
-fn validate_dev_binary_source_metadata(binary: &Path, source: &SourceState) -> Result<bool> {
-    let path = binary_source_metadata_path(binary);
-    if !path.exists() {
-        return Ok(false);
-    }
-
-    let metadata: DevBinarySourceMetadata = storage::read_json(&path)?;
-    if metadata.source_fingerprint != source.fingerprint
-        || metadata.version_label != source.version_label
-        || metadata.short_hash != source.short_hash
-        || metadata.full_hash != source.full_hash
-        || metadata.dirty != source.dirty
-    {
-        anyhow::bail!(
-            "Refusing to publish {} as {}: source metadata at {} was for {} ({})",
-            binary.display(),
-            source.version_label,
-            path.display(),
-            metadata.version_label,
-            metadata.source_fingerprint
-        );
-    }
-    Ok(true)
-}
-
-fn validate_dev_binary_matches_source(
-    repo_dir: &Path,
-    binary: &Path,
-    source: &SourceState,
-) -> Result<()> {
-    let report = read_binary_version_report(binary)?;
-    if report.version.as_deref().unwrap_or_default().is_empty() {
-        anyhow::bail!(
-            "Binary smoke test for {} returned JSON without a version field",
-            binary.display()
-        );
-    }
-    validate_binary_version_matches_source_report(&report, binary, source)?;
-    if !validate_dev_binary_source_metadata(binary, source)? {
-        validate_dirty_binary_freshness_without_metadata(repo_dir, binary, source)?;
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SmokeTestReplyKind {
-    Ack,
-    Pong,
-}
-
-#[cfg(unix)]
-fn smoke_test_server_request(
-    stream: &mut BufReader<std::os::unix::net::UnixStream>,
-    request: &serde_json::Value,
-    expected_reply_kind: SmokeTestReplyKind,
-    expected_reply_id: u64,
-) -> Result<()> {
-    let payload = serde_json::to_string(request)? + "\n";
-    stream.get_mut().write_all(payload.as_bytes())?;
-    stream.get_mut().flush()?;
-
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let mut line = String::new();
-        let bytes = stream.read_line(&mut line)?;
-        if bytes == 0 {
-            anyhow::bail!(
-                "server closed the smoke-test socket before sending {:?} {}",
-                expected_reply_kind,
-                expected_reply_id
-            );
-        }
-        let value: serde_json::Value = serde_json::from_str(line.trim()).map_err(|err| {
-            anyhow::anyhow!("server smoke test returned invalid JSON line: {}", err)
-        })?;
-        let reply_type = value.get("type").and_then(|t| t.as_str());
-        let reply_id = value.get("id").and_then(|id| id.as_u64());
-        let kind_matches = match expected_reply_kind {
-            SmokeTestReplyKind::Ack => reply_type == Some("ack"),
-            SmokeTestReplyKind::Pong => reply_type == Some("pong"),
-        };
-        if kind_matches && reply_id == Some(expected_reply_id) {
-            return Ok(());
-        }
-        if Instant::now() >= deadline {
-            anyhow::bail!(
-                "timed out waiting for {:?} {} during server smoke test",
-                expected_reply_kind,
-                expected_reply_id
-            );
-        }
-    }
-}
-
-#[cfg(unix)]
-fn smoke_test_server_connect(
-    path: &Path,
-) -> std::io::Result<BufReader<std::os::unix::net::UnixStream>> {
-    let stream = std::os::unix::net::UnixStream::connect(path)?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    Ok(BufReader::new(stream))
-}
-
-#[cfg(unix)]
-fn smoke_test_server_protocol(path: &Path, working_dir: &str) -> Result<()> {
-    // The server handles an initial Ping on a dedicated lightweight-control
-    // connection and closes it after replying, so the subscribed-client probe
-    // must use a fresh socket.
-    {
-        let mut stream = smoke_test_server_connect(path)?;
-        smoke_test_server_request(
-            &mut stream,
-            &serde_json::json!({
-                "type": "ping",
-                "id": 1
-            }),
-            SmokeTestReplyKind::Pong,
-            1,
-        )?;
-    }
-
-    let mut stream = smoke_test_server_connect(path)?;
-    smoke_test_server_request(
-        &mut stream,
-        &serde_json::json!({
-            "type": "subscribe",
-            "id": 2,
-            "working_dir": working_dir
-        }),
-        SmokeTestReplyKind::Ack,
-        2,
-    )?;
-    Ok(())
-}
-
-#[cfg(unix)]
-pub fn smoke_test_server_binary(binary: &Path) -> Result<()> {
-    use std::fs::File;
-    use std::process::Stdio;
-    use std::thread;
-
-    smoke_test_binary(binary)?;
-
-    let temp = tempfile::tempdir()?;
-    let runtime_dir = temp.path().join("runtime");
-    storage::ensure_dir(&runtime_dir)?;
-    let socket_path = temp.path().join("jcode-smoke.sock");
-    let stderr_path = temp.path().join("jcode-smoke.stderr.log");
-    let stderr = File::create(&stderr_path)?;
-
-    let mut child = jcode_env::command(binary)
-        .arg("serve")
-        .arg("--socket")
-        .arg(&socket_path)
-        .env("JCODE_NON_INTERACTIVE", "1")
-        .env("JCODE_RUNTIME_DIR", &runtime_dir)
-        .env("JCODE_GATEWAY_ENABLED", "0")
-        .env("JCODE_TEMP_SERVER", "1")
-        .env("JCODE_SERVER_OWNER_PID", std::process::id().to_string())
-        .env("JCODE_TEMP_SERVER_IDLE_SECS", "300")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::from(stderr))
-        .spawn()?;
-
-    let result = (|| -> Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            if let Some(status) = child.try_wait()? {
-                let stderr = std::fs::read_to_string(&stderr_path).unwrap_or_default();
-                anyhow::bail!(
-                    "server smoke test process exited early with status {:?}: {}",
-                    status.code(),
-                    stderr.trim()
-                );
-            }
-
-            match smoke_test_server_connect(&socket_path) {
-                Ok(_) => {
-                    smoke_test_server_protocol(&socket_path, env!("CARGO_MANIFEST_DIR"))?;
-                    return Ok(());
-                }
-                Err(err)
-                    if matches!(
-                        err.kind(),
-                        std::io::ErrorKind::NotFound
-                            | std::io::ErrorKind::ConnectionRefused
-                            | std::io::ErrorKind::WouldBlock
-                    ) =>
-                {
-                    if Instant::now() >= deadline {
-                        let stderr = std::fs::read_to_string(&stderr_path).unwrap_or_default();
-                        anyhow::bail!(
-                            "timed out waiting for server smoke test socket {}: {}",
-                            socket_path.display(),
-                            stderr.trim()
-                        );
-                    }
-                    thread::sleep(Duration::from_millis(50));
-                }
-                Err(err) => return Err(err.into()),
-            }
-        }
-    })();
-
-    let _ = child.kill();
-    let shutdown_deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        if child.try_wait()?.is_some() {
-            break;
-        }
-        if Instant::now() >= shutdown_deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            break;
-        }
-        thread::sleep(Duration::from_millis(25));
-    }
-
-    result
-}
-
-#[cfg(not(unix))]
-pub fn smoke_test_server_binary(binary: &Path) -> Result<()> {
-    smoke_test_binary(binary)
-}
-
-fn update_channel_symlink(channel: &str, version: &str) -> Result<PathBuf> {
-    let channel_dir = builds_dir()?.join(channel);
-    storage::ensure_dir(&channel_dir)?;
-
-    let link_path = channel_dir.join(binary_name());
-    let target = version_binary_path(version)?;
-    if !target.exists() {
-        anyhow::bail!("Version binary not found at {:?}", target);
-    }
-
-    let temp = channel_dir.join(format!(
-        ".{}-{}-{}",
-        binary_stem(),
-        channel,
-        std::process::id()
-    ));
-    crate::platform_support::atomic_symlink_swap(&target, &link_path, &temp)?;
-
-    Ok(link_path)
-}
-
-/// Update stable symlink to point to a version and publish stable-version marker.
-pub fn update_stable_symlink(version: &str) -> Result<PathBuf> {
-    let _store_lock = acquire_build_store_lock()?;
-    let stable_link = update_channel_symlink("stable", version)?;
-    std::fs::write(stable_version_file()?, version)?;
-    Ok(stable_link)
-}
-
-/// Update current symlink to point to a version and publish current-version marker.
-pub fn update_current_symlink(version: &str) -> Result<PathBuf> {
-    let _store_lock = acquire_build_store_lock()?;
-    let current_link = update_channel_symlink("current", version)?;
-    std::fs::write(current_version_file()?, version)?;
-    Ok(current_link)
-}
-
-/// Update the shared server symlink to point to a version and publish the
-/// shared-server-version marker.
-pub fn update_shared_server_symlink(version: &str) -> Result<PathBuf> {
-    let _store_lock = acquire_build_store_lock()?;
-    let shared_link = update_channel_symlink("shared-server", version)?;
-    std::fs::write(shared_server_version_file()?, version)?;
-    Ok(shared_link)
 }
 
 pub fn publish_local_current_build_for_source(
@@ -776,217 +191,6 @@ pub fn publish_local_current_build_for_source(
 pub fn publish_local_current_build(repo_dir: &std::path::Path) -> Result<PathBuf> {
     let source = current_source_state(repo_dir)?;
     Ok(publish_local_current_build_for_source(repo_dir, &source)?.versioned_path)
-}
-
-/// Promote an already installed immutable version onto the shared server channel.
-pub fn promote_version_to_shared_server(version: &str) -> Result<Option<String>> {
-    let _store_lock = acquire_build_store_lock()?;
-    if version.is_empty()
-        || version.trim() != version
-        || version == "."
-        || version == ".."
-        || version.contains(['/', '\\', ':'])
-    {
-        anyhow::bail!("Invalid installed version label: {version:?}");
-    }
-    let previous = read_shared_server_version()?;
-    if previous.as_deref() == Some(version) {
-        let target = version_binary_path(version)?;
-        if !target.exists() {
-            anyhow::bail!("Version binary not found at {:?}", target);
-        }
-        return Ok(previous);
-    }
-    update_shared_server_symlink(version)?;
-    Ok(previous)
-}
-
-/// Returns true when the `shared-server` channel is merely tracking the
-/// `stable` channel rather than pinned to a deliberately-promoted build (e.g. a
-/// local self-dev binary).
-///
-/// Updates only advance `current`/`stable`, so the long-lived daemon's reload
-/// target (`shared-server`) can drift behind an update. When the channel was
-/// just following stable we want updates to carry it forward automatically;
-/// when it was explicitly promoted to a self-dev build we must leave it alone
-/// so an update never silently wipes that build out from under a force reload.
-///
-/// A never-promoted (missing/empty) shared-server marker counts as "tracking":
-/// there is no deliberate build to protect, so it is safe for updates to begin
-/// populating the channel.
-pub fn shared_server_tracks_stable() -> Result<bool> {
-    let shared = read_shared_server_version()?;
-    let shared = shared.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let Some(shared) = shared else {
-        return Ok(true);
-    };
-    let stable = read_stable_version()?;
-    let stable = stable.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    Ok(stable == Some(shared))
-}
-
-/// Advance the `shared-server` channel to `version`, but only when it is
-/// currently tracking `stable` (see [`shared_server_tracks_stable`]). Returns
-/// `Ok(true)` when the channel was advanced.
-///
-/// Callers in the update path MUST invoke this *before* moving the `stable`
-/// marker, otherwise the pre-update comparison would always disagree.
-pub fn advance_shared_server_if_tracking_stable(version: &str) -> Result<bool> {
-    let _store_lock = acquire_build_store_lock()?;
-    if shared_server_tracks_stable()? {
-        update_shared_server_symlink(version)?;
-        Ok(true)
-    } else {
-        Ok(false)
-    }
-}
-
-/// Outcome of [`repair_stale_shared_server_channel`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SharedServerRepair {
-    /// The `shared-server` channel was repointed at the installed `stable`
-    /// release because stable was strictly newer on disk.
-    Repaired {
-        previous: Option<String>,
-        repaired_to: String,
-    },
-    /// Nothing to do: shared-server is already at/newer than stable, or there is
-    /// no usable stable target.
-    AlreadyCurrent,
-}
-
-/// Drag a *stale* `shared-server` channel forward to the installed `stable`
-/// release so a long-lived daemon can actually reload into a newer binary.
-///
-/// This is the client-side counterpart to [`advance_shared_server_if_tracking_stable`].
-/// Updates advance `stable` but only advance `shared-server` *during the install
-/// path*; a client that is already on the newest release (so `/update` is a
-/// no-op) never re-runs that install path, leaving a long-lived older daemon
-/// pinned to its old `shared-server` binary forever. A newer client that detects
-/// an older server calls this to repoint `shared-server` -> `stable` before
-/// asking the server to reload, so the forced reload has a strictly-newer target
-/// to exec into instead of re-execing the same old binary (the "current client,
-/// stale server" report).
-///
-/// Safety: we only repair when the `stable` binary is *strictly newer by mtime*
-/// than the current `shared-server` binary. That preserves a deliberately-pinned
-/// self-dev `shared-server` build whenever it is at least as fresh as stable (the
-/// case the pin exists to protect), and never downgrades the channel.
-pub fn repair_stale_shared_server_channel() -> Result<SharedServerRepair> {
-    let _store_lock = acquire_build_store_lock()?;
-    let stable_version = read_stable_version()?;
-    let Some(stable_version) = stable_version
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    else {
-        return Ok(SharedServerRepair::AlreadyCurrent);
-    };
-
-    let stable_binary = stable_binary_path()?;
-    if !stable_binary.exists() {
-        return Ok(SharedServerRepair::AlreadyCurrent);
-    }
-
-    // If shared-server already resolves to the same version marker, there is
-    // nothing to repair.
-    let previous = read_shared_server_version()?;
-    if previous.as_deref().map(str::trim).filter(|s| !s.is_empty()) == Some(stable_version) {
-        return Ok(SharedServerRepair::AlreadyCurrent);
-    }
-    if previous
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .is_some_and(|previous| !is_release_channel_marker(previous))
-    {
-        return Ok(SharedServerRepair::AlreadyCurrent);
-    }
-
-    // Only repair when stable is strictly newer than the current shared-server
-    // binary on disk. This never downgrades, and it preserves a self-dev pin
-    // that is fresher than stable.
-    let shared_binary = shared_server_binary_path()?;
-    if !shared_server_binary_is_strictly_older_than(&shared_binary, &stable_binary) {
-        return Ok(SharedServerRepair::AlreadyCurrent);
-    }
-
-    update_shared_server_symlink(stable_version)?;
-    Ok(SharedServerRepair::Repaired {
-        previous: previous
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
-        repaired_to: stable_version.to_string(),
-    })
-}
-
-fn is_release_channel_marker(marker: &str) -> bool {
-    let marker = marker.trim();
-    let marker = marker.strip_prefix('v').unwrap_or(marker);
-    if marker.starts_with("main-") {
-        return true;
-    }
-    if let Some(rest) = marker.strip_prefix("selfdev-")
-        && let Some((platform, sha)) = rest.split_once('-')
-    {
-        return !platform.is_empty()
-            && platform
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-            && sha.len() == 40
-            && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    }
-    let core = marker
-        .split_once(['-', '+'])
-        .map_or(marker, |(base, _)| base);
-    let mut parts = core.split('.');
-    let Some(major) = parts.next() else {
-        return false;
-    };
-    let Some(minor) = parts.next() else {
-        return false;
-    };
-    let Some(patch) = parts.next() else {
-        return false;
-    };
-    parts.next().is_none()
-        && [major, minor, patch]
-            .into_iter()
-            .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()))
-}
-
-/// True when `shared` exists and is strictly older (by mtime) than `stable`, or
-/// when `shared` is missing entirely (nothing to protect). Any mtime
-/// uncertainty on an existing shared binary is treated as "not older" so we
-/// never repair away an unverifiable (possibly newer) pinned build.
-///
-/// Both paths are resolved through [`resolve_binary_payload`] so release
-/// installs (wrapper script + `.bin` payload) compare the payloads that
-/// actually run instead of the tiny wrapper scripts, whose mtimes carry no
-/// version information.
-fn shared_server_binary_is_strictly_older_than(
-    shared: &std::path::Path,
-    stable: &std::path::Path,
-) -> bool {
-    let mtime = |p: &std::path::Path| {
-        std::fs::metadata(resolve_binary_payload(p))
-            .ok()
-            .and_then(|m| m.modified().ok())
-    };
-    let stable_mtime = match mtime(stable) {
-        Some(m) => m,
-        None => return false,
-    };
-    if !shared.exists() {
-        // No deliberate pin on disk; safe to point the channel at stable.
-        return true;
-    }
-    match mtime(shared) {
-        Some(shared_mtime) => shared_mtime < stable_mtime,
-        None => false,
-    }
 }
 
 pub const SKIP_AUTH_GATE_ENV: &str = "JCODE_SKIP_AUTH_GATE";
@@ -1117,11 +321,22 @@ pub fn install_version(repo_dir: &std::path::Path, hash: &str) -> Result<PathBuf
     install_binary_at_version(&source, hash)
 }
 
-/// Update canary symlink to point to a version
-pub fn update_canary_symlink(hash: &str) -> Result<()> {
-    let _store_lock = acquire_build_store_lock()?;
-    let _ = update_channel_symlink("canary", hash)?;
-    Ok(())
+pub fn run_selfdev_build(repo_dir: &Path) -> Result<SelfDevBuildCommand> {
+    let source = current_source_state(repo_dir)?;
+    let build = selfdev_build_command(repo_dir);
+    let status = jcode_env::command(&build.program)
+        .args(&build.args)
+        .current_dir(repo_dir)
+        .status()?;
+
+    if !status.success() {
+        anyhow::bail!("Build failed: {}", build.display);
+    }
+
+    let source_after_build = ensure_source_state_matches(repo_dir, &source)?;
+    write_current_dev_binary_source_metadata(repo_dir, &source_after_build)?;
+
+    Ok(build)
 }
 
 #[cfg(test)]

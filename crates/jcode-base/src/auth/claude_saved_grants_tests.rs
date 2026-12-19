@@ -1,3 +1,20 @@
+// Purpose: Replay a synthetic native snapshot after rotation, removal and explicit reset.
+// Invariants: Follow verified rotations only and avoid reading the system Keychain.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_saved_grants_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pins_fixture_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Purpose: Regress Keychain snapshot continuity without accessing the system Keychain.
 use super::*;
 

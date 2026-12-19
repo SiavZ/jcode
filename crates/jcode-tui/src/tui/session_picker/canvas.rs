@@ -1,3 +1,21 @@
+// Purpose: Position the compact search card over the transcript and paint the Claude takeover prompt above the picker.
+// Invariants: Clamp card bounds to the terminal, reserve the list region and draw confirmation last.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/canvas.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-render/src/lib.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/list.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// ├── crates/jcode-tui/src/tui/session_picker/render.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/canvas.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// └── crates/jcode-tui/src/tui/session_picker/frame.rs
 //! Full conversation canvas with a bounded, positive-space resume control card.
 use super::*;
 
@@ -82,6 +100,62 @@ impl SessionPicker {
         self.last_list_area = Some(list);
         self.render_session_list(frame, list);
         self.render_claude_takeover_confirmation(frame);
+    }
+}
+
+impl SessionPicker {
+    pub(super) fn render_claude_takeover_confirmation(&self, frame: &mut Frame) {
+        let Some(target) = self.pending_claude_takeover.as_ref() else {
+            return;
+        };
+        let ResumeTarget::ClaudeCodeSession { session_id, .. } = target else {
+            return;
+        };
+        let frame_area = frame.area();
+        if frame_area.width < 8 || frame_area.height < 5 {
+            return;
+        }
+        let width = frame_area.width.saturating_sub(4).min(74);
+        let height = frame_area.height.saturating_sub(2).min(8);
+        let area = Rect {
+            x: frame_area.x + frame_area.width.saturating_sub(width) / 2,
+            y: frame_area.y + frame_area.height.saturating_sub(height) / 2,
+            width,
+            height,
+        };
+        frame.render_widget(Clear, area);
+        let body = vec![
+            Line::from(Span::styled(
+                format!(
+                    "Take over live Claude session {}?",
+                    jcode_core::util::truncate_str(session_id, 12)
+                ),
+                Style::default()
+                    .fg(Color::White)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                "Jcode will prepare the transcript first, then ask Claude to exit.",
+                Style::default().fg(rgb(190, 190, 200)),
+            )),
+            Line::from(Span::styled(
+                "Enter/Y confirm · Esc/N cancel",
+                Style::default()
+                    .fg(rgb(255, 193, 7))
+                    .add_modifier(Modifier::BOLD),
+            )),
+        ];
+        let modal = Paragraph::new(body)
+            .block(
+                Block::default()
+                    .title(" Explicit Claude takeover ")
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(rgb(255, 193, 7))),
+            )
+            .wrap(ratatui::widgets::Wrap { trim: false });
+        frame.render_widget(modal, area);
     }
 }
 

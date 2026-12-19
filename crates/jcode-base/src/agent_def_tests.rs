@@ -1,4 +1,13 @@
-//! Purpose: Verify definition discovery precedence, metadata validation and trust-origin classification.
+// Purpose: Exercise recursive lookup, policy spellings, descriptions, project scope and user directory precedence.
+// Invariants: Resolve identity from frontmatter and keep user definitions outside project trust even on ancestor walks.
+// Outbound module/file tree:
+// crates/jcode-base/src/agent_def_tests.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 struct Env(&'static str, Option<std::ffi::OsString>);

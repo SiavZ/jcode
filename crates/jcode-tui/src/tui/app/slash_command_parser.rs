@@ -5,7 +5,9 @@
 // └── crates/jcode-protocol/src/command/legacy.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/slash_command_parser.rs
+// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 // └── crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs
 

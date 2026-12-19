@@ -1,4 +1,55 @@
+// Purpose: Build OpenAI authorization and token requests and complete browser or device login.
+// Invariants: Require matching callback state, respect device expiry and polling intervals and preserve serialized device request field order.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/oauth/openai_login_helpers.rs
+// ├── crates/jcode-base/src/auth/login_ui.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_login.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/auth/oauth_callback_io.rs
+// ├── crates/jcode-base/src/companion_client.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [test]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: urlencoding [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/oauth/openai_login_helpers.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/flow.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/flow/exchange.rs
+// └── crates/jcode-base/src/auth/oauth_tests/openai_device_code.rs
 use super::*;
+
+/// A started OpenAI device-code login. The user enters `user_code` at
+/// `verification_url`; `device_auth_id` stays with the caller for polling.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OpenAiDeviceCode {
+    pub device_auth_id: String,
+    pub user_code: String,
+    pub interval: u64,
+    pub verification_url: String,
+    /// Unix milliseconds. Defaults to 15 minutes when the server omits it.
+    pub expires_at_ms: i64,
+}
+
+// Field order preserves the sorted keys of the legacy serde_json maps.
+#[derive(Serialize)]
+struct OpenAiDeviceStartRequest<'a> {
+    client_id: &'a str,
+}
+
+#[derive(Serialize)]
+struct OpenAiDevicePollRequest<'a> {
+    device_auth_id: &'a str,
+    user_code: &'a str,
+}
 
 pub fn openai_auth_url(redirect_uri: &str, challenge: &str, state: &str) -> String {
     openai_auth_url_with_prompt(redirect_uri, challenge, state, None)
@@ -300,4 +351,87 @@ pub async fn login_openai(no_browser: bool) -> Result<OAuthTokens> {
         anyhow::bail!("No callback URL entered.");
     }
     exchange_openai_callback_input(&verifier, trimmed, &state, &redirect_uri).await
+}
+
+#[cfg(test)]
+mod device_request_tests {
+    use super::{OpenAiDevicePollRequest, OpenAiDeviceStartRequest, openai};
+
+    #[test]
+    fn device_request_serialization_matches_legacy_bytes() {
+        let start = OpenAiDeviceStartRequest {
+            client_id: openai::CLIENT_ID,
+        };
+        assert_eq!(
+            serde_json::to_vec(&start).unwrap(),
+            serde_json::to_vec(&serde_json::json!({"client_id": openai::CLIENT_ID})).unwrap()
+        );
+        for (device_auth_id, user_code) in [
+            ("", ""),
+            ("fake-device", "FAKE-CODE"),
+            ("quote\"\\\n\t", "雪\r\u{0000}"),
+        ] {
+            let poll = OpenAiDevicePollRequest {
+                device_auth_id,
+                user_code,
+            };
+            assert_eq!(
+                serde_json::to_vec(&poll).unwrap(),
+                serde_json::to_vec(&serde_json::json!({
+                    "device_auth_id": device_auth_id,
+                    "user_code": user_code,
+                }))
+                .unwrap()
+            );
+        }
+        assert_eq!(
+            serde_json::to_string(&OpenAiDevicePollRequest {
+                device_auth_id: "",
+                user_code: "",
+            })
+            .unwrap(),
+            r#"{"device_auth_id":"","user_code":""}"#
+        );
+    }
+
+    #[test]
+    fn device_request_bodies_outlive_borrowed_sources() {
+        let client = reqwest::Client::new();
+        let (start, poll) = {
+            let client_id = String::from("fake-client");
+            let device_auth_id = String::from("fake-device");
+            let user_code = String::from("FAKE-CODE");
+            let start = client
+                .post("http://127.0.0.1:1/api/accounts/deviceauth/usercode")
+                .json(&OpenAiDeviceStartRequest {
+                    client_id: &client_id,
+                })
+                .build()
+                .unwrap();
+            let poll = client
+                .post("http://127.0.0.1:1/api/accounts/deviceauth/token")
+                .json(&OpenAiDevicePollRequest {
+                    device_auth_id: &device_auth_id,
+                    user_code: &user_code,
+                })
+                .build()
+                .unwrap();
+            (start, poll)
+        };
+        // Building serializes synchronously. No source or payload survives here,
+        // and neither request is sent to a network endpoint.
+        for (request, expected) in [
+            (start, r#"{"client_id":"fake-client"}"#),
+            (
+                poll,
+                r#"{"device_auth_id":"fake-device","user_code":"FAKE-CODE"}"#,
+            ),
+        ] {
+            assert_eq!(request.headers()["content-type"], "application/json");
+            assert_eq!(
+                request.body().unwrap().as_bytes().unwrap(),
+                expected.as_bytes()
+            );
+        }
+    }
 }

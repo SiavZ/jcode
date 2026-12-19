@@ -2,7 +2,8 @@
 # Invariants: Header text is reviewed metadata, never inferred from filenames.
 # Outbound module/file tree:
 # scripts/architecture/headers.py
-# └── external: re [runtime]
+# ├── external: re [runtime]
+# └── external: urllib.parse [runtime]
 # Inbound consuming file tree:
 # scripts/architecture/headers.py
 # ├── scripts/architecture/check.py
@@ -10,6 +11,7 @@
 # ├── scripts/test_architecture.py
 # └── scripts/test_architecture_formats.py
 import re
+from urllib.parse import quote
 
 ENCODING = re.compile(r'^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+')
 SLASH_COMMENTS = {'javascript', 'typescript', 'swift', 'c', 'cpp', 'go', 'protobuf'}
@@ -19,6 +21,7 @@ MARKERS = {
     'rust': ('//!', '///', '//'), 'sql': ('--',), 'tla': ('\\*',),
 }
 TREE_PREFIXES = ('├──', '└──', 'Inbound consuming', 'Outbound module')
+GROUP_WIDTH = 120  # Leave eight columns for the comment and branch markers.
 
 
 def shebang(line, language):
@@ -80,8 +83,33 @@ def first_comment(text: str, language: str) -> list[str]:
     return result
 
 
+def _consumer_rows(consumers: list[str]) -> list[str]:
+    if len(set(consumers)) != len(consumers):
+        raise ValueError('duplicate inbound consumer')
+    if len(consumers) <= 100:
+        return sorted(consumers)
+
+    directories = {}
+    for path in sorted(consumers):
+        directory, slash, name = quote(path).rpartition('/')
+        directories.setdefault('./' + directory + slash, []).append(name)
+
+    rows = []
+    for prefix, names in directories.items():
+        for i, name in enumerate(names):
+            group = prefix + '{' + name + '}'
+            if len(group) > GROUP_WIDTH:
+                raise ValueError('inbound path exceeds group width: ' + group)
+            if i and len(rows[-1]) + 2 + len(name) <= GROUP_WIDTH:
+                rows[-1] = rows[-1][:-1] + ', ' + name + '}'
+            elif rows and len(rows[-1]) + 1 + len(group) <= GROUP_WIDTH:
+                rows[-1] += ' ' + group
+            else:
+                rows.append(group)
+    return rows
+
+
 def tree(title: str, path: str, children: list[str]) -> list[str]:
-    children = sorted(children)
     return [title, path] + ([f'{"└──" if i == len(children)-1 else "├──"} {child}'
                             for i, child in enumerate(children)] if children else ['└── none'])
 
@@ -90,9 +118,9 @@ def expected(path: str, node: dict, consumers: list[str]) -> list[str]:
     result = ['Purpose: ' + node['purpose'], 'Invariants: ' + node['invariants']]
     targets = [edge['target'] + (f" [{edge['usage']}]" if edge['target'].startswith('external: ')
                                else '') for edge in node['outbound']]
-    result += tree('Outbound module/file tree:', path, targets)
+    result += tree('Outbound module/file tree:', path, sorted(targets))
     if node['reusable']:
-        result += tree('Inbound consuming file tree:', path, consumers)
+        result += tree('Inbound consuming file tree:', path, _consumer_rows(consumers))
     return result
 
 
@@ -102,10 +130,13 @@ def verify(text: str, language: str, path: str, node: dict, consumers: list[str]
         start = next(i for i, line in enumerate(actual) if line.startswith('Purpose:'))
     except StopIteration:
         return [f'{path}: missing first-comment Purpose header']
-    wanted = expected(path, node, consumers)
+    try:
+        wanted = expected(path, node, consumers)
+    except ValueError as exc:
+        return [f'{path}: {exc}']
     if actual[start:start + len(wanted)] != wanted:
         return [f'{path}: stale purpose/invariants or direct dependency tree']
-    tail = actual[start + len(wanted):]
-    if any(line.startswith(TREE_PREFIXES) for line in tail):
+    extra = actual[:start] + actual[start + len(wanted):]
+    if any(line.startswith(TREE_PREFIXES) for line in extra):
         return [f'{path}: unexpected extra tree entries']
     return []

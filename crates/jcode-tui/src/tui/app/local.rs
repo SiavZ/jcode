@@ -1,3 +1,109 @@
+// Purpose: Drive local turns alongside terminal input, ticks and usage settlement.
+// Invariants: Drain only bounded input bursts and consume the merged usage snapshot before another provider call.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/cache_baseline.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/handoff.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/migration.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/idle_heap_release.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/route_load.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/session_actions.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/session_load.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/input/followups.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/redraw.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/justrust_status.rs
+// ├── crates/jcode-tui/src/tui/app/local/background.rs
+// ├── crates/jcode-tui/src/tui/app/local/background_delivery_tests.rs
+// ├── crates/jcode-tui/src/tui/app/local/events.rs
+// ├── crates/jcode-tui/src/tui/app/local/usage.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/wheel.rs
+// ├── crates/jcode-tui/src/tui/app/oauth_telemetry.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_memory.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_overnight.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_paging.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_panels.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title.rs
+// ├── crates/jcode-tui/src/tui/app/todo_completion.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view/panel.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_keybindings.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/app/turn_notify.rs
+// ├── crates/jcode-tui/src/tui/app/update_sim.rs
+// ├── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset.rs
+// ├── crates/jcode-tui/src/tui/app/voice_input.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/stream_buffer.rs
+// ├── crates/jcode-tui/src/tui/terminal_events.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/window_visibility.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: ratatui [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/local/background_delivery_tests.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests/final_response_followup.rs
+// ├── crates/jcode-tui/src/tui/app/tests/queued_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_01_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/startup_update_progress.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_04.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/panel_scroll.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/cerebras_login.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_activation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/session_commands_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/todo_confidence.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03_turn_completion.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_replacement.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_limit_resume.rs
+// └── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
 use super::{App, DisplayMessage, ProcessingStatus, is_context_limit_error};
 use crate::bus::{
     BackgroundTaskCompleted, BackgroundTaskProgressEvent, BusEvent, InputShellCompleted,
@@ -16,8 +122,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 
-const BACKGROUND_PROGRESS_NOTICE_MIN_INTERVAL: Duration = Duration::from_millis(400);
-const BACKGROUND_PROGRESS_IDENTICAL_NOTICE_TTL: Duration = Duration::from_secs(2);
+mod background;
+mod events;
+mod usage;
+pub(super) use events::{handle_bus_event, handle_ui_activity};
+pub(super) use usage::finish_call_usage;
 
 pub(super) async fn process_turn_with_input(
     app: &mut App,
@@ -218,261 +327,6 @@ pub(super) fn handle_terminal_event(
     Ok(needs_redraw)
 }
 
-pub(super) fn handle_bus_event(
-    app: &mut App,
-    bus_event: std::result::Result<BusEvent, RecvError>,
-) -> bool {
-    match bus_event {
-        Ok(BusEvent::BackgroundTaskCompleted(task)) => {
-            handle_background_task_completed(app, task);
-            true
-        }
-        Ok(BusEvent::BackgroundTaskProgress(progress)) => {
-            handle_background_task_progress(app, progress);
-            true
-        }
-        Ok(BusEvent::BackgroundTaskStalled(task)) => {
-            handle_background_task_stalled(app, task);
-            true
-        }
-        Ok(BusEvent::InputShellCompleted(shell)) => {
-            handle_input_shell_completed(app, shell);
-            true
-        }
-        Ok(BusEvent::ClipboardPasteCompleted(result)) => {
-            app.handle_clipboard_paste_completed(result)
-        }
-        Ok(BusEvent::ModelRefreshCompleted(result)) => {
-            app.handle_model_refresh_completed(result);
-            true
-        }
-        Ok(BusEvent::UiActivity(activity)) => handle_ui_activity(app, activity),
-        Ok(BusEvent::GitStatusCompleted(result)) => {
-            super::commands::handle_git_status_completed(app, result);
-            true
-        }
-        Ok(BusEvent::ProductivityReportReady(event)) => {
-            app.handle_productivity_report_ready(event);
-            true
-        }
-        Ok(BusEvent::MermaidRenderCompleted) => true,
-        Ok(BusEvent::GitInfoRefreshed) => true,
-        Ok(BusEvent::ClientBinaryChanged) => app.maybe_hot_reload_onto_new_binary(),
-        Ok(BusEvent::UsageReport(results)) => {
-            app.handle_usage_report(results);
-            true
-        }
-        Ok(BusEvent::UsageReportProgress(progress)) => {
-            app.handle_usage_report_progress(progress);
-            true
-        }
-        Ok(BusEvent::SavedAccountLoginCompleted(completion)) => {
-            let success = completion.login.success;
-            let provider = completion.login.provider.clone();
-            let handled = app.handle_saved_account_login_completed(completion);
-            if handled && success {
-                app.release_rate_limit_hold_after_credentials_changed(Some(&provider));
-            }
-            handled
-        }
-        Ok(BusEvent::LoginCompleted(login)) => {
-            let success = login.success;
-            let provider = login.provider.clone();
-            app.handle_login_completed(login);
-            if success {
-                app.release_rate_limit_hold_after_credentials_changed(Some(&provider));
-            }
-            true
-        }
-        Ok(BusEvent::OnboardingModelValidated(result)) => {
-            app.handle_onboarding_model_validated(result)
-        }
-        Ok(BusEvent::ModelsUpdated) => {
-            app.invalidate_model_picker_cache();
-            app.maybe_apply_event_driven_onboarding_model();
-            true
-        }
-        Ok(BusEvent::ModelUsageUpdated(_)) => {
-            app.invalidate_model_picker_cache();
-            true
-        }
-        Ok(BusEvent::AuthCatalogRefreshReady) => {
-            app.finish_auth_catalog_refresh();
-            true
-        }
-        Ok(BusEvent::ProviderModelActivated {
-            session_id,
-            model,
-            provider_key,
-            message,
-            open_picker,
-        }) => {
-            if session_id != app.session.id {
-                return false;
-            }
-            app.provider_session_id = None;
-            app.session.provider_session_id = None;
-            app.upstream_provider = None;
-            app.invalidate_model_picker_cache();
-            app.update_context_limit_for_model(&model, None);
-            app.session.provider_key = provider_key.or_else(|| {
-                crate::provider::MultiProvider::session_provider_key_after_model_switch(
-                    &model,
-                    app.provider.name(),
-                    app.session.provider_key.as_deref(),
-                )
-            });
-            app.session.model = Some(model.clone());
-            let _ = app.session.save();
-            if !app.auth_catalog_refresh_pending {
-                app.push_display_message(crate::tui::DisplayMessage::system(message));
-            }
-            app.set_status_notice(format!("Model → {}", model));
-            if open_picker {
-                app.open_model_picker();
-            }
-            true
-        }
-        Ok(BusEvent::UpdateStatus(status)) => {
-            app.handle_update_status(status);
-            true
-        }
-        Ok(BusEvent::SessionUpdateStatus(status)) => {
-            app.handle_session_update_status(status);
-            true
-        }
-        Ok(BusEvent::DictationCompleted {
-            dictation_id,
-            session_id,
-            text,
-            mode,
-        }) => {
-            if !app.owns_dictation_event(&dictation_id, session_id.as_deref()) {
-                return false;
-            }
-            app.handle_local_dictation_completed(text, mode);
-            true
-        }
-        Ok(BusEvent::DictationFailed {
-            dictation_id,
-            session_id,
-            message,
-        }) => {
-            if !app.owns_dictation_event(&dictation_id, session_id.as_deref()) {
-                return false;
-            }
-            app.handle_dictation_failure(message);
-            true
-        }
-        Ok(BusEvent::VoiceInputWake) => app.handle_voice_input_wake_local(),
-        Ok(BusEvent::CompactionFinished) => app.poll_compaction_completion(),
-        Ok(BusEvent::SidePanelUpdated(update)) => {
-            if update.session_id == app.session.id {
-                app.set_side_panel_snapshot(update.snapshot);
-                true
-            } else {
-                false
-            }
-        }
-        Ok(BusEvent::TodoUpdated(event)) => {
-            if event.session_id == app.session.id {
-                app.update_terminal_title();
-                app.refresh_todos_view_now()
-            } else {
-                false
-            }
-        }
-        Ok(BusEvent::ManualToolCompleted(result)) => {
-            handle_manual_tool_completed(app, result);
-            true
-        }
-        _ => false,
-    }
-}
-
-pub(super) fn handle_ui_activity(app: &mut App, activity: UiActivity) -> bool {
-    let Some(session_id) = app.active_client_session_id() else {
-        return false;
-    };
-    if !activity.is_visible_to_session(session_id) {
-        return false;
-    }
-
-    match activity.kind {
-        UiActivityKind::Background => {
-            if !app.upsert_running_background_task_started(&activity.message) {
-                app.push_display_message(DisplayMessage::background_task(activity.message.clone()))
-            }
-        }
-        UiActivityKind::Auth | UiActivityKind::Catalog => {
-            if activity.message.trim().is_empty() {
-                // Status-only lifecycle updates should not leave blank transcript
-                // entries.
-            } else if activity.kind == UiActivityKind::Catalog
-                && crate::message::parse_background_task_progress_notification_markdown(
-                    &activity.message,
-                )
-                .is_some()
-            {
-                app.upsert_running_background_task_progress(&activity.message);
-            } else {
-                app.push_display_message(DisplayMessage::system(activity.message.clone()))
-            }
-        }
-    }
-    if let Some(status_notice) = activity.status_notice {
-        app.set_status_notice(status_notice);
-    }
-    true
-}
-
-fn handle_manual_tool_completed(app: &mut App, result: ManualToolCompleted) {
-    if result.session_id != app.session.id {
-        return;
-    }
-
-    let display_output = if result.is_error
-        && !result.output.starts_with("Error:")
-        && !result.output.starts_with("error:")
-        && !result.output.starts_with("Failed:")
-    {
-        format!("Error: {}", result.output)
-    } else {
-        result.output.clone()
-    };
-    let _ = app.replace_latest_tool_display_message(
-        result.tool_call.id.as_str(),
-        result.title.clone(),
-        display_output,
-    );
-
-    app.add_provider_message(Message::tool_result_with_duration(
-        &result.tool_call.id,
-        &result.output,
-        result.is_error,
-        Some(result.duration_ms),
-    ));
-    app.session.add_message_with_duration(
-        Role::User,
-        vec![ContentBlock::ToolResult {
-            tool_use_id: result.tool_call.id.clone(),
-            content: result.output.clone(),
-            is_error: if result.is_error { Some(true) } else { None },
-        }],
-        Some(result.duration_ms),
-    );
-    let _ = app.session.save();
-
-    if result.tool_call.name == "subagent" {
-        app.subagent_status = None;
-        app.set_status_notice(if result.is_error {
-            "Subagent failed"
-        } else {
-            "Subagent completed"
-        });
-    }
-}
-
 fn apply_terminal_event(
     app: &mut App,
     _terminal: &mut DefaultTerminal,
@@ -522,238 +376,6 @@ fn apply_terminal_event(
     }
 }
 
-fn handle_background_task_completed(app: &mut App, task: BackgroundTaskCompleted) {
-    if task.session_id == app.session.id {
-        let label = crate::message::background_task_display_label(
-            &task.tool_name,
-            task.display_name.as_deref(),
-        );
-        let status = if task.status == crate::bus::BackgroundTaskStatus::Completed {
-            crate::tui::BackgroundTaskRowStatus::Completed
-        } else {
-            crate::tui::BackgroundTaskRowStatus::Failed
-        };
-        app.finish_background_task(task.task_id.clone(), label, status);
-    }
-    if !task.notify || task.session_id != app.session.id {
-        return;
-    }
-
-    let notification = format_background_task_notification_markdown(&task);
-    app.set_status_notice(background_task_status_notice(&task));
-
-    if app.is_processing {
-        // Mid-turn, the transcript cannot take a user message between a tool
-        // call and its result. Deliver it once the turn ends, like a queued
-        // soft interrupt; process_queued_messages starts that follow-up turn.
-        if task.wake && first_model_delivery(&task) {
-            app.push_display_message(DisplayMessage::background_task(notification.clone()));
-            app.hidden_queued_system_messages.push(notification);
-        }
-    } else if !task.wake {
-        // As in server mode, a completion that must not wake the model (such
-        // as a requested stop) is only shown, never written to its history.
-        if first_model_delivery(&task) {
-            app.push_display_message(DisplayMessage::background_task(notification));
-        }
-    } else if first_model_delivery(&task) {
-        app.push_display_message(DisplayMessage::background_task(notification.clone()));
-        app.add_provider_message(Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: notification,
-                cache_control: None,
-            }]
-            .into(),
-            timestamp: Some(chrono::Utc::now()),
-            tool_duration_ms: None,
-        });
-        app.session.add_message_with_display_role(
-            Role::User,
-            vec![ContentBlock::Text {
-                text: format_background_task_notification_markdown(&task),
-                cache_control: None,
-            }],
-            Some(StoredDisplayRole::BackgroundTask),
-        );
-        let _ = app.session.save();
-
-        if !app.cloud_handoff_blocks_work() {
-            app.pending_turn = true;
-            app.is_processing = true;
-            app.status = ProcessingStatus::Sending;
-            if app.processing_started.is_none() {
-                app.processing_started = Some(std::time::Instant::now());
-            }
-            app.visible_turn_started = Some(std::time::Instant::now());
-        }
-    }
-}
-
-/// A turn's tool-execution loop subscribes to the bus beside the main loop, so
-/// one completion can arrive twice; only the first reaches the model. Keyed by
-/// `wake` too: a passive copy is only shown, so it must not stop a later
-/// waking republish (an interrupted `bg wait` releasing its hold) from
-/// reaching the model.
-/// shortcut: process-wide and never pruned (one small key per finished task);
-/// move onto `App` if sessions ever run thousands of background tasks.
-fn first_model_delivery(task: &BackgroundTaskCompleted) -> bool {
-    static DELIVERED: std::sync::LazyLock<
-        std::sync::Mutex<std::collections::HashSet<(String, String, bool)>>,
-    > = std::sync::LazyLock::new(Default::default);
-    DELIVERED
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert((task.session_id.clone(), task.task_id.clone(), task.wake))
-}
-
-fn handle_background_task_stalled(app: &mut App, task: crate::bus::BackgroundTaskStalled) {
-    if task.session_id != app.session.id {
-        return;
-    }
-
-    let notification = crate::message::format_background_task_stalled_markdown(&task);
-    let percent = app
-        .background_task_rows_ref()
-        .iter()
-        .find(|row| row.task_id == task.task_id)
-        .and_then(|row| row.percent);
-    app.upsert_running_background_task(
-        task.task_id.clone(),
-        crate::message::background_task_display_label(
-            &task.tool_name,
-            task.display_name.as_deref(),
-        ),
-        percent,
-    );
-    let label = crate::message::background_task_display_label(
-        &task.tool_name,
-        task.display_name.as_deref(),
-    );
-    app.set_status_notice(if task.elapsed_review {
-        format!(
-            "Background task review · {label} · running {:.0}s",
-            task.running_secs
-        )
-    } else {
-        format!(
-            "Background task stalled · {label} · no output for {}s",
-            task.stall_wake_seconds
-        )
-    });
-
-    if !app.is_processing {
-        app.push_display_message(DisplayMessage::background_task(notification.clone()));
-        app.add_provider_message(Message {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: notification.clone(),
-                cache_control: None,
-            }]
-            .into(),
-            timestamp: Some(chrono::Utc::now()),
-            tool_duration_ms: None,
-        });
-        app.session.add_message_with_display_role(
-            Role::User,
-            vec![ContentBlock::Text {
-                text: notification,
-                cache_control: None,
-            }],
-            Some(StoredDisplayRole::BackgroundTask),
-        );
-        let _ = app.session.save();
-
-        if task.wake && !app.cloud_handoff_blocks_work() {
-            app.pending_turn = true;
-            app.is_processing = true;
-            app.status = ProcessingStatus::Sending;
-            if app.processing_started.is_none() {
-                app.processing_started = Some(std::time::Instant::now());
-            }
-            app.visible_turn_started = Some(std::time::Instant::now());
-        }
-    }
-}
-
-fn handle_background_task_progress(app: &mut App, event: BackgroundTaskProgressEvent) {
-    if event.session_id != app.session.id {
-        return;
-    }
-
-    let label = crate::message::background_task_display_label(
-        &event.tool_name,
-        event.display_name.as_deref(),
-    );
-    app.upsert_running_background_task(event.task_id.clone(), label, event.progress.percent);
-
-    let notice = format!(
-        "Background task · {} · {}",
-        crate::message::background_task_display_label(
-            &event.tool_name,
-            event.display_name.as_deref()
-        ),
-        crate::background::format_progress_summary(&event.progress)
-    );
-    maybe_set_background_progress_notice(app, notice);
-}
-
-fn maybe_set_background_progress_notice(app: &mut App, notice: String) {
-    let now = Instant::now();
-    if let Some((current, at)) = app.status_notice.as_ref() {
-        let age = now.saturating_duration_since(*at);
-        if current == &notice && age < BACKGROUND_PROGRESS_IDENTICAL_NOTICE_TTL {
-            return;
-        }
-        if current.starts_with("Background task ·") && age < BACKGROUND_PROGRESS_NOTICE_MIN_INTERVAL
-        {
-            return;
-        }
-    }
-
-    app.set_status_notice(notice);
-}
-
-fn handle_input_shell_completed(app: &mut App, shell: InputShellCompleted) {
-    if shell.session_id != app.session.id {
-        return;
-    }
-
-    app.push_display_message(DisplayMessage::system(
-        crate::message::format_input_shell_result_markdown(&shell.result),
-    ));
-    app.set_status_notice(crate::message::input_shell_status_notice(&shell.result));
-}
-
-/// Consume the merged provider snapshot once, before a tool or queued prompt
-/// starts another call. A footer is optional and may follow accounting.
-pub(super) fn finish_call_usage(
-    app: &mut App,
-    pending: &mut jcode_provider_core::SimpleCompletionUsage,
-) -> jcode_provider_core::SimpleCompletionUsage {
-    let usage = std::mem::take(pending);
-    if usage.is_empty() {
-        return usage;
-    }
-    let input = usage.input_tokens.unwrap_or(0);
-    let output = usage.output_tokens.unwrap_or(0);
-    app.streaming.streaming_input_tokens = input;
-    app.streaming.streaming_output_tokens = output;
-    app.streaming.streaming_cache_read_tokens = usage.cache_read_input_tokens;
-    app.streaming.streaming_cache_creation_tokens = usage.cache_creation_input_tokens;
-    app.streaming.streaming_usage_call_reset_pending = false;
-    let totals = &mut app.token_accounting;
-    totals.total_input_tokens = totals.total_input_tokens.saturating_add(input);
-    totals.total_output_tokens = totals.total_output_tokens.saturating_add(output);
-    if !app.record_completed_stream_cache_usage() {
-        // Output-only calls have no cache baseline but are already counted.
-        app.kv_cache.current_api_usage_recorded = true;
-        app.kv_cache.pending_kv_cache_request = None;
-    }
-    app.update_cost_impl();
-    usage
-}
-
 pub(super) fn finish_turn(app: &mut App) {
     app.remember_terminal_title_work();
     let turn_duration_secs = app.display_turn_duration_secs();
@@ -782,106 +404,4 @@ pub(super) fn finish_turn(app: &mut App) {
 }
 
 #[cfg(test)]
-mod background_delivery_tests {
-    use super::*;
-
-    #[test]
-    fn completion_during_turn_is_queued_for_next_turn_and_delivered_once() {
-        let mut app = super::super::tests::create_test_app();
-        app.is_processing = true;
-        let before = app.session.messages.len();
-        let task = BackgroundTaskCompleted {
-            task_id: "bg-midturn".to_string(),
-            tool_name: "bash".to_string(),
-            display_name: None,
-            session_id: app.session.id.clone(),
-            status: crate::bus::BackgroundTaskStatus::Completed,
-            exit_code: Some(0),
-            output_preview: "done\n".to_string(),
-            output_file: std::env::temp_dir().join("bg-midturn.output"),
-            duration_secs: 1.0,
-            notify: true,
-            wake: true,
-        };
-
-        handle_bus_event(
-            &mut app,
-            Ok(BusEvent::BackgroundTaskCompleted(task.clone())),
-        );
-
-        assert_eq!(app.hidden_queued_system_messages.len(), 1);
-        assert!(app.hidden_queued_system_messages[0].contains("bg-midturn"));
-        assert_eq!(app.session.messages.len(), before, "no mid-turn injection");
-
-        // The main loop's receiver sees the same event after the turn ends.
-        app.is_processing = false;
-        handle_bus_event(&mut app, Ok(BusEvent::BackgroundTaskCompleted(task)));
-        assert_eq!(app.session.messages.len(), before);
-        assert_eq!(app.hidden_queued_system_messages.len(), 1);
-        assert!(!app.pending_turn);
-    }
-
-    #[test]
-    fn passive_completion_does_not_block_a_later_waking_republish() {
-        let mut app = super::super::tests::create_test_app();
-        let before = app.session.messages.len();
-        let mut task = BackgroundTaskCompleted {
-            task_id: "bg-held".to_string(),
-            tool_name: "bash".to_string(),
-            display_name: None,
-            session_id: app.session.id.clone(),
-            status: crate::bus::BackgroundTaskStatus::Completed,
-            exit_code: Some(0),
-            output_preview: "done\n".to_string(),
-            output_file: std::env::temp_dir().join("bg-held.output"),
-            duration_secs: 1.0,
-            notify: true,
-            wake: false,
-        };
-        handle_bus_event(
-            &mut app,
-            Ok(BusEvent::BackgroundTaskCompleted(task.clone())),
-        );
-        assert_eq!(app.session.messages.len(), before);
-
-        task.wake = true;
-        handle_bus_event(
-            &mut app,
-            Ok(BusEvent::BackgroundTaskCompleted(task.clone())),
-        );
-        assert_eq!(app.session.messages.len(), before + 1, "delivered once");
-        assert!(app.pending_turn);
-        handle_bus_event(&mut app, Ok(BusEvent::BackgroundTaskCompleted(task)));
-        assert_eq!(app.session.messages.len(), before + 1, "not twice");
-    }
-
-    #[test]
-    fn idle_completion_that_must_not_wake_is_shown_but_kept_out_of_history() {
-        let mut app = super::super::tests::create_test_app();
-        let before = app.session.messages.len();
-        let task = BackgroundTaskCompleted {
-            task_id: "bg-stopped".to_string(),
-            tool_name: "bash".to_string(),
-            display_name: None,
-            session_id: app.session.id.clone(),
-            status: crate::bus::BackgroundTaskStatus::Failed,
-            exit_code: None,
-            output_preview: "Cancelled by user".to_string(),
-            output_file: std::env::temp_dir().join("bg-stopped.output"),
-            duration_secs: 1.0,
-            notify: true,
-            wake: false,
-        };
-
-        handle_bus_event(&mut app, Ok(BusEvent::BackgroundTaskCompleted(task)));
-
-        assert_eq!(app.session.messages.len(), before, "no model history write");
-        assert!(!app.pending_turn);
-        assert!(
-            app.display_messages()
-                .iter()
-                .any(|message| message.content.contains("bg-stopped")),
-            "the user still sees the completion"
-        );
-    }
-}
+mod background_delivery_tests;

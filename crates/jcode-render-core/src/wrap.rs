@@ -1,3 +1,13 @@
+// Purpose: Wrap text using a caller-supplied width measure or Unicode terminal cells.
+// Invariants: Carry alignment and span styling across splits and return the input unchanged for a zero budget.
+// Outbound module/file tree:
+// crates/jcode-render-core/src/wrap.rs
+// ├── crates/jcode-render-core/src/model.rs
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-render-core/src/wrap.rs
+// ├── crates/jcode-render-core/src/lib.rs
+// └── crates/jcode-render-core/src/tests.rs
 //! Backend-neutral width measurement and line wrapping.
 //!
 //! Wrapping needs to know how "wide" text is, but width is backend-specific:

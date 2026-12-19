@@ -1,3 +1,30 @@
+// Purpose: Merge cumulative usage, attribute OAuth limits and publish terminal stream counters.
+// Invariants: Match the serving bearer before recording account usage and retain absent delta fields.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/sse_types.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
+// └── crates/jcode-provider-anthropic-runtime/src/transport.rs
 //! Attribute completed Messages responses to the credential used for the request.
 use super::*;
 use crate::sse_types::UsageInfo;

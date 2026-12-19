@@ -1,5 +1,5 @@
-// Purpose: Own shared registry state and publish MCP catalog changes for active server registrations.
-// Invariants: Registry clones share tools and skills but start with independent compaction state. MCP replacements update aliases while holding the tool map writer.
+// Purpose: Compose the tool modules, expose registry state and derive dispatch names for MCP proxies.
+// Invariants: Share the tool map and policy index across registry handles and compute MCP names from the complete proxy set.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/tool/mod.rs
 // ├── crates/jcode-app-core/src/tool/agentgrep.rs
@@ -48,9 +48,12 @@
 // ├── crates/jcode-app-core/src/tool/registry_builtins.rs
 // ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 // ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
 // ├── crates/jcode-app-core/src/tool/registry_lifecycle.rs
 // ├── crates/jcode-app-core/src/tool/registry_mcp.rs
 // ├── crates/jcode-app-core/src/tool/registry_mcp_allow_list_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_session.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_surface.rs
 // ├── crates/jcode-app-core/src/tool/registry_output.rs
 // ├── crates/jcode-app-core/src/tool/registry_touched_paths.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec.rs
@@ -69,41 +72,69 @@
 // ├── crates/jcode-app-core/src/tool/webfetch.rs
 // ├── crates/jcode-app-core/src/tool/websearch.rs
 // ├── crates/jcode-app-core/src/tool/withheld_identity.rs
-// └── crates/jcode-app-core/src/tool/write.rs
+// ├── crates/jcode-app-core/src/tool/write.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/tool.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/mod.rs
-// ├── crates/jcode-app-core/src/ambient/runner_cycle.rs
-// ├── crates/jcode-app-core/src/ambient/runner_delivery.rs
-// ├── crates/jcode-app-core/src/ambient/runner_durable_tests.rs
-// ├── crates/jcode-app-core/src/lib.rs
-// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
-// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
-// ├── crates/jcode-app-core/src/serverless_runtime.rs
-// ├── crates/jcode-app-core/src/tool/ambient.rs
-// ├── crates/jcode-app-core/src/tool/ambient/channel.rs
-// ├── crates/jcode-app-core/src/tool/ambient/permission.rs
-// ├── crates/jcode-app-core/src/tool/ambient/schedule.rs
-// ├── crates/jcode-app-core/src/tool/ambient/session_registry.rs
-// ├── crates/jcode-app-core/src/tool/feedback.rs
-// ├── crates/jcode-app-core/src/tool/policy/approval_tests.rs
-// ├── crates/jcode-app-core/src/tool/policy/effect_tests.rs
-// ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
-// ├── crates/jcode-app-core/src/tool/policy/guard_tests.rs
-// ├── crates/jcode-app-core/src/tool/policy/management.rs
-// ├── crates/jcode-app-core/src/tool/policy/management_tests.rs
-// ├── crates/jcode-app-core/src/tool/policy/mod.rs
-// ├── crates/jcode-app-core/src/tool/policy/session.rs
-// ├── crates/jcode-app-core/src/tool/policy/tests.rs
-// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
-// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
-// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
-// ├── crates/jcode-app-core/src/tool/registry_output.rs
-// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
-// ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
-// ├── crates/jcode-tui/src/tui/app/tests/chatgpt_web_efforts.rs
-// ├── crates/jcode-tui/src/tui/app/tests/kv_cache_provider_identity.rs
-// ├── crates/jcode-tui/src/tui/app/tests/onboarding_quality_first_fixture.rs
-// └── src/cli/commands/tests/session_routing.rs
+// ├── ./crates/jcode-app-core/src/agent/{construction.rs}
+// ├── ./crates/jcode-app-core/src/agent/response_recovery/{malformed_tool_call_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_execution/{session_options.rs, tool_access.rs, tool_definitions.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{tool_round.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/deferred_tools/{announcements.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{mcp_exposure.rs, tool_policy.rs}
+// ├── ./crates/jcode-app-core/src/ambient/{runner_cycle.rs, runner_delivery.rs, runner_durable_tests.rs}
+// ├── ./crates/jcode-app-core/src/{lib.rs, serverless_runtime.rs} ./crates/jcode-app-core/src/server/{client_lifecycle.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_tests.rs} ./crates/jcode-app-core/src/server/debug/{clients.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_command_exec/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_model_choice/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_tests/{debug_execution_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{settings.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{failover.rs}
+// ├── ./crates/jcode-app-core/src/tool/{agentgrep.rs, agentgrep_tests.rs, ambient.rs, applet.rs, applet_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{apply_patch.rs, apply_patch_tests.rs, batch.rs, batch_tests.rs, client_approval.rs}
+// ├── ./crates/jcode-app-core/src/tool/{client_approval_tests.rs, clock.rs, codemode.rs, codemode_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{config_edit_notice_tests.rs, debug_socket.rs, edit.rs, edit_stats.rs, env.rs}
+// ├── ./crates/jcode-app-core/src/tool/{feedback.rs, file_diff.rs, jcode_docs.rs, load_tools.rs, lsp.rs}
+// ├── ./crates/jcode-app-core/src/tool/{lsp_special_file_tests.rs, name_suggestions.rs, panel.rs, panel_tests.rs, patch.rs}
+// ├── ./crates/jcode-app-core/src/tool/{patch_tests.rs, read.rs, registry_builtins.rs, registry_catalog.rs}
+// ├── ./crates/jcode-app-core/src/tool/{registry_dispatch.rs, registry_handles.rs, registry_mcp_surface.rs}
+// ├── ./crates/jcode-app-core/src/tool/{registry_output.rs, sdk.rs, side_panel.rs, side_panel_tests.rs, skill.rs}
+// ├── ./crates/jcode-app-core/src/tool/{skill_generation.rs, skill_tests.rs, tests_part_01.rs, tests_part_02.rs}
+// ├── ./crates/jcode-app-core/src/tool/{tests_part_03.rs, tests_part_04.rs, tests_part_05.rs, write.rs}
+// ├── ./crates/jcode-app-core/src/tool/ambient/{channel.rs, permission.rs, schedule.rs, schedule_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/ambient/{session_registry.rs} ./crates/jcode-app-core/src/tool/bash/{execution.rs}
+// ├── ./crates/jcode-app-core/src/tool/bash/{foreground.rs} ./crates/jcode-app-core/src/tool/bash_tests/{foreground.rs}
+// ├── ./crates/jcode-app-core/src/tool/bash_tests/{handoff.rs} ./crates/jcode-app-core/src/tool/bg/{actions.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/bg/{wait.rs} ./crates/jcode-app-core/src/tool/communicate/{output.rs, status.rs}
+// ├── ./crates/jcode-app-core/src/tool/conversation_search/{tests.rs} ./crates/jcode-app-core/src/tool/mcp/{discovery.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{approval_tests.rs, effect_tests.rs, execution_guard.rs, guard_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{management.rs, management_tests.rs, mod.rs, session.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/read/{tests.rs} ./crates/jcode-app-core/src/tool/remote_exec/{dispatch.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/tests/{builds.rs} ./crates/jcode-app-core/src/tool/tests/{mcp_collision.rs}
+// ├── ./crates/jcode-app-core/src/tool/tests/{mcp_collision_stdio.rs, sdk.rs} ./crates/jcode-tui/src/tui/{app.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{chatgpt_web_efforts.rs, kv_cache_provider_identity.rs, model_effort_step.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{onboarding_quality_first_fixture.rs, state_model_poke_03.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{window_accounts_local.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{speed_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{catalog_cache.rs, catalog_failures.rs, cerebras_login.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{login_activation.rs, provider_labels.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{provider_fixtures.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_02/{credential_fallback.rs, picker_providers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_initial_state.rs, tui_lifecycle_remote_startup.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_runtime.rs, tui_lifecycle_startup.rs, turn_fields.rs}
+// └── ./src/cli/commands/tests/{session_routing.rs}
 pub(crate) const BACKGROUND_WAIT_GUIDANCE: &str = "Meanwhile, work on anything that does not depend on its result. Do not start a second copy or change inputs it is still using.";
 /// What a backgrounded task's reply tells the model about its completion.
 pub(crate) fn background_delivery_notice(wake: bool) -> &'static str {
@@ -152,9 +183,16 @@ mod plugin_mcp_refresh;
 mod registry_builtins;
 mod registry_catalog;
 mod registry_dispatch;
+mod registry_handles;
+mod registry_lifecycle;
 mod registry_mcp;
+mod registry_mcp_session;
+mod registry_mcp_surface;
 mod registry_output;
+mod registry_touched_paths;
 use plugin_mcp_refresh::PluginMcpRefresh;
+pub use registry_handles::Registry;
+pub(crate) use registry_handles::WeakRegistry;
 pub(crate) mod load_tools;
 mod lsp;
 pub use jcode_docs::{BundledDocs, bundled_docs, register_bundled_docs};
@@ -196,16 +234,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[path = "name_policy.rs"]
 mod name_policy;
 pub mod policy;
-pub(crate) use name_policy::tool_name_is_allowed;
+pub(crate) use name_policy::{tool_name_is_allowed, tool_name_is_disabled};
+pub(crate) use registry_catalog::session_mcp_alias_is_allowed;
 #[cfg(test)]
 pub(crate) use registry_catalog::session_mcp_dispatch_is_allowed;
-use registry_catalog::{
-    McpPolicyIndex, ensure_mcp_action_allowed, is_fixed_mcp_tool, is_mcp_tool_name,
-};
-pub(crate) use registry_catalog::{session_mcp_alias_is_allowed, tool_name_is_disabled};
+use registry_catalog::{McpPolicyIndex, ensure_mcp_action_allowed};
 use std::sync::{LazyLock, RwLock as StdRwLock};
 use tokio::sync::RwLock;
 
@@ -234,257 +269,23 @@ use large_output::{
     take_repeated_withheld_call,
 };
 
-/// Registry of available tools (Arc-wrapped for sharing)
-///
-/// Clone creates a fresh CompactionManager so each subagent gets independent
-/// message history tracking. Tools and skills are shared via Arc.
-pub struct Registry {
-    tools: Arc<RwLock<HashMap<String, Arc<dyn Tool>>>>,
-    mcp_policy: Arc<StdRwLock<McpPolicyIndex>>,
-    plugin_mcp_refresh: Arc<RwLock<Option<PluginMcpRefresh>>>,
-    skills: Arc<RwLock<SkillRegistry>>,
-    compaction: Arc<RwLock<CompactionManager>>,
-}
-
-/// Non-owning handle used by tools stored inside a registry.
-///
-/// A tool cannot strongly own the registry containing it without creating an
-/// Arc cycle. Upgrade this handle only for the duration of a tool call.
-#[derive(Clone)]
-pub(crate) struct WeakRegistry {
-    tools: std::sync::Weak<RwLock<HashMap<String, Arc<dyn Tool>>>>,
-    mcp_policy: Arc<StdRwLock<McpPolicyIndex>>,
-    plugin_mcp_refresh: Arc<RwLock<Option<PluginMcpRefresh>>>,
-    skills: Arc<RwLock<SkillRegistry>>,
-    compaction: Arc<RwLock<CompactionManager>>,
-}
-
-impl WeakRegistry {
-    pub(crate) fn upgrade(&self) -> Option<Registry> {
-        Some(Registry {
-            tools: self.tools.upgrade()?,
-            mcp_policy: Arc::clone(&self.mcp_policy),
-            plugin_mcp_refresh: Arc::clone(&self.plugin_mcp_refresh),
-            skills: Arc::clone(&self.skills),
-            compaction: Arc::clone(&self.compaction),
+fn mcp_dispatch_names(proxies: &[Arc<dyn Tool>]) -> Vec<String> {
+    let defs: Vec<_> = proxies
+        .iter()
+        .map(|tool| {
+            let (server, raw) = tool.mcp_identity().expect("MCP proxy");
+            (
+                server.to_string(),
+                crate::mcp::McpToolDef {
+                    annotations: None,
+                    name: raw.to_string(),
+                    description: None,
+                    input_schema: Value::Null,
+                },
+            )
         })
-    }
-}
-
-impl Clone for Registry {
-    fn clone(&self) -> Self {
-        Self {
-            tools: self.tools.clone(),
-            mcp_policy: Arc::clone(&self.mcp_policy),
-            plugin_mcp_refresh: Arc::clone(&self.plugin_mcp_refresh),
-            skills: self.skills.clone(),
-            // Each clone gets a fresh CompactionManager to prevent parallel
-            // subagents from corrupting each other's message history
-            compaction: Arc::new(RwLock::new(CompactionManager::new())),
-        }
-    }
-}
-
-#[path = "registry_touched_paths.rs"]
-mod registry_touched_paths;
-
-#[path = "registry_lifecycle.rs"]
-mod registry_lifecycle;
-
-impl Registry {
-    pub(crate) fn downgrade(&self) -> WeakRegistry {
-        WeakRegistry {
-            tools: Arc::downgrade(&self.tools),
-            mcp_policy: Arc::clone(&self.mcp_policy),
-            plugin_mcp_refresh: Arc::clone(&self.plugin_mcp_refresh),
-            skills: Arc::clone(&self.skills),
-            compaction: Arc::clone(&self.compaction),
-        }
-    }
-
-    /// True when every fresh MCP tool already exists with an identical
-    /// description and input schema, so replacing it would change nothing.
-    fn mcp_tools_match(
-        current: &HashMap<String, Arc<dyn Tool>>,
-        fresh: &[(String, Arc<dyn Tool>)],
-    ) -> bool {
-        let by_identity: HashMap<(&str, &str), &Arc<dyn Tool>> = current
-            .values()
-            .filter_map(|tool| tool.mcp_identity().map(|id| (id, tool)))
-            .collect();
-        fresh.iter().all(|(_, tool)| {
-            tool.mcp_identity()
-                .and_then(|id| by_identity.get(&id))
-                .is_some_and(|existing| {
-                    existing.description() == tool.description()
-                        && existing.parameters_schema() == tool.parameters_schema()
-                })
-        })
-    }
-
-    /// Refresh connected servers, retaining cached proxies for offline servers.
-    /// Recompute aliases over the combined surface, not only the live subset.
-    pub async fn refresh_mcp_tools(
-        &self,
-        fresh: Vec<(String, Arc<dyn Tool>)>,
-        refreshed_servers: &[String],
-    ) {
-        self.refresh_mcp_tools_inner(fresh, refreshed_servers, false, None)
-            .await;
-    }
-
-    /// Like [`Self::refresh_mcp_tools`], for a single newly connected server.
-    /// The cached proxies advertised at spawn usually match the live catalog
-    /// exactly, and rebuilding every alias across ~400 tools for each of ~13
-    /// connections per session was most of a reload storm's CPU. When the
-    /// server's tools are already registered with identical identities and
-    /// definitions, nothing about the combined surface (and so no alias) can
-    /// change, so skip the rebuild. Removals still go through the full path.
-    pub async fn refresh_connected_mcp_server(
-        &self,
-        fresh: Vec<(String, Arc<dyn Tool>)>,
-        server: &str,
-    ) {
-        self.refresh_mcp_tools_inner(fresh, std::slice::from_ref(&server.to_string()), true, None)
-            .await;
-    }
-
-    async fn refresh_mcp_tools_inner(
-        &self,
-        fresh: Vec<(String, Arc<dyn Tool>)>,
-        refreshed_servers: &[String],
-        skip_if_unchanged: bool,
-        registration: Option<&Arc<dyn Tool>>,
-    ) -> bool {
-        let mut tools = self.tools.write().await;
-        if registration.is_some_and(|expected| {
-            tools
-                .get("mcp")
-                .is_none_or(|current| !Arc::ptr_eq(current, expected))
-        }) {
-            return false;
-        }
-        if skip_if_unchanged {
-            let mut existing: Vec<(&str, &str)> = tools
-                .values()
-                .filter_map(|tool| tool.mcp_identity())
-                .filter(|(server, _)| refreshed_servers.iter().any(|s| s == server))
-                .collect();
-            let mut incoming: Vec<(&str, &str)> = fresh
-                .iter()
-                .filter_map(|(_, tool)| tool.mcp_identity())
-                .collect();
-            existing.sort_unstable();
-            incoming.sort_unstable();
-            if existing == incoming && Self::mcp_tools_match(&tools, &fresh) {
-                return true;
-            }
-        }
-        let mut proxies: Vec<Arc<dyn Tool>> = tools
-            .values()
-            .filter(|tool| {
-                tool.mcp_identity()
-                    .is_some_and(|(server, _)| !refreshed_servers.iter().any(|s| s == server))
-            })
-            .cloned()
-            .collect();
-        proxies.extend(fresh.into_iter().map(|(_, tool)| tool));
-        let defs: Vec<_> = proxies
-            .iter()
-            .map(|tool| {
-                let (server, raw) = tool.mcp_identity().expect("MCP proxy");
-                (
-                    server.to_string(),
-                    crate::mcp::McpToolDef {
-                        annotations: None,
-                        name: raw.to_string(),
-                        description: None,
-                        input_schema: Value::Null,
-                    },
-                )
-            })
-            .collect();
-        let names = crate::mcp::dispatch_names(&defs);
-        tools.retain(|_, tool| tool.mcp_identity().is_none());
-        tools.extend(names.into_iter().zip(proxies));
-        self.record_mcp_surface(&tools);
-        true
-    }
-
-    /// Atomically replace the MCP surface. Aliases depend on the complete set,
-    /// so inserting only new keys leaves obsolete cached aliases callable.
-    pub async fn reconcile_mcp_tools(&self, fresh: Vec<(String, Arc<dyn Tool>)>) {
-        let mut tools = self.tools.write().await;
-        tools.retain(|_, tool| tool.mcp_identity().is_none());
-        tools.extend(fresh);
-        self.record_mcp_surface(&tools);
-    }
-
-    /// Remove exact server membership, never a lossy normalized prefix.
-    pub async fn unregister_mcp_server(&self, server: &str) -> Vec<String> {
-        let mut tools = self.tools.write().await;
-        let mut removed = Vec::new();
-        tools.retain(|name, tool| {
-            let keep = !tool
-                .mcp_identity()
-                .is_some_and(|(owner, _)| owner == server);
-            if !keep {
-                removed.push(name.clone());
-            }
-            keep
-        });
-        self.record_mcp_surface(&tools);
-        removed
-    }
-
-    /// Register MCP tools (MCP management and server tools)
-    /// Connections happen in background to avoid blocking startup.
-    /// If `event_tx` is provided, sends an McpStatus event when connections complete.
-    /// If `shared_pool` is provided, shared servers reuse processes from the pool.
-    pub async fn register_mcp_tools(
-        &self,
-        event_tx: Option<tokio::sync::mpsc::UnboundedSender<crate::protocol::ServerEvent>>,
-        shared_pool: Option<std::sync::Arc<crate::mcp::SharedMcpPool>>,
-        session_id: Option<String>,
-    ) {
-        self.register_mcp_tools_for_dir(event_tx, shared_pool, session_id, None)
-            .await
-    }
-
-    /// Point this registry's MCP servers at the session `/clear` made. The
-    /// servers keep running, and their channel pushes (claude-peers, amq) must
-    /// reach the new session: the one it replaced is retired and never reads.
-    pub async fn rebind_mcp_session(&self, session_id: &str) {
-        let manager = self
-            .plugin_mcp_refresh
-            .read()
-            .await
-            .as_ref()
-            .map(|state| std::sync::Arc::clone(&state.manager));
-        if let Some(manager) = manager {
-            manager.read().await.rebind_session(session_id).await;
-        }
-    }
-
-    /// Give a test registry an MCP manager without loading the user's config,
-    /// which would start their real servers.
-    #[cfg(test)]
-    pub(crate) async fn install_mcp_manager_for_test(
-        &self,
-        manager: std::sync::Arc<RwLock<crate::mcp::McpManager>>,
-    ) {
-        *self.plugin_mcp_refresh.write().await = Some(PluginMcpRefresh::new(manager));
-    }
-
-    /// Get shared access to the skill registry
-    pub fn skills(&self) -> Arc<RwLock<SkillRegistry>> {
-        self.skills.clone()
-    }
-
-    /// Get shared access to the compaction manager
-    pub fn compaction(&self) -> Arc<RwLock<CompactionManager>> {
-        self.compaction.clone()
-    }
+        .collect();
+    crate::mcp::dispatch_names(&defs)
 }
 
 #[cfg(test)]

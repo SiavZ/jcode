@@ -1,4 +1,21 @@
-use super::*;
+// Purpose: Classify commands and format picker labels, badges, command previews and provider colors.
+// Invariants: Keep native and text commands grouped by intent and use placeholders for prompt values.
+// Outbound module/file tree:
+// crates/jcode-tui-account-picker/src/overlay_render.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-account-picker/src/overlay_render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/details.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// └── crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs
+use crate::{AccountPickerCommand, AccountPickerItem, AccountProviderKind};
+use ratatui::prelude::*;
+
+pub(super) const MUTED_DARK: Color = Color::Rgb(100, 106, 122);
 
 pub(super) fn hotkey(text: &'static str) -> Span<'static> {
     Span::styled(text, Style::default().fg(Color::White).bg(Color::DarkGray))

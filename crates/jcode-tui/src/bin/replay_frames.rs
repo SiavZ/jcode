@@ -1,3 +1,15 @@
+// Purpose: Sample a saved timeline into ANSI frames, optional cell grids and a JSON manifest.
+// Invariants: Check geometry, duration and cell budget before creating a new output directory. Reuse identical frames.
+// Outbound module/file tree:
+// crates/jcode-tui/src/bin/replay_frames.rs
+// ├── crates/jcode-app-core/src/replay.rs
+// ├── crates/jcode-tui/src/tui/app/replay_export.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── external: anyhow [runtime]
+// ├── external: clap [runtime]
+// ├── external: ratatui [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
 //! Export production TUI replay frames without a terminal or provider connection.
 use anyhow::{Context, Result, ensure};
 use clap::Parser;

@@ -8,7 +8,22 @@
 //! └── external: serde_json [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-protocol/src/history.rs
-//! └── crates/jcode-protocol/src/lib.rs
+//! ├── crates/jcode-protocol/src/comm_format.rs
+//! ├── crates/jcode-protocol/src/lib.rs
+//! ├── crates/jcode-protocol/src/protocol_tests/core_events.rs
+//! ├── crates/jcode-protocol/src/protocol_tests/history_events.rs
+//! ├── crates/jcode-protocol/src/wire/events/control_events.rs
+//! ├── crates/jcode-protocol/src/wire/events/session_events.rs
+//! ├── crates/jcode-protocol/src/wire/session_requests.rs
+//! ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
+//! ├── crates/jcode-tui/src/tui/app/remote/server_events/history_dedup_tests.rs
+//! ├── crates/jcode-tui/src/tui/app/remote/server_events/history_fingerprint.rs
+//! ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
+//! ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
+//! ├── crates/jcode-tui/src/tui/app/state_ui_history_marker.rs
+//! ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+//! ├── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
+//! └── crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
 
 use jcode_message_types::ToolCall;
 use serde::{Deserialize, Serialize};

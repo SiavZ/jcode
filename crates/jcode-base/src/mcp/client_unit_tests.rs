@@ -1,4 +1,17 @@
-// Purpose: Test MCP client environment isolation, initialization failures, and pagination.
+// Purpose: Exercise child environment filtering, paging loops, initialization failure and working directories.
+// Invariants: Only explicit overrides restore filtered variables and missing directories fall back to inherited cwd.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/client_unit_tests.rs
+// ├── crates/jcode-base/src/mcp/child_env.rs
+// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/client/stdio.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/client_unit_tests.rs
+// └── crates/jcode-base/src/mcp/client.rs
 use super::{McpClient, is_sensitive_inherited_env_key, mcp_child_env};
 use crate::mcp::protocol::McpServerConfig;
 use std::collections::HashMap;

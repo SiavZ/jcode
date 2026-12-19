@@ -1,3 +1,13 @@
+// Purpose: Register and invoke cache invalidation callbacks across layers.
+// Invariants: Recover poisoned registry locks and allow invalidation without a registered client.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_list_cache.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session_list_cache.rs
+// ├── crates/jcode-app-core/src/server/session_metadata.rs
+// ├── crates/jcode-base/src/import/claude.rs
+// └── crates/jcode-base/src/lib.rs
 //! Cross-layer invalidation signal for the cached session list.
 //!
 //! The session list cache itself is a TUI session-picker implementation detail,

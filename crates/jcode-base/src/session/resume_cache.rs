@@ -1,68 +1,38 @@
+// Purpose: Validate resume rows, backfill missing metadata and choose prewarmed, durable or handoff sessions.
+// Invariants: Recheck fingerprints around reads and allow a handoff fallback only when the durable snapshot is missing.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/resume_cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/recent_session_index.rs
+// ├── crates/jcode-base/src/recent_session_index/fingerprint.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/prewarm.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/session/reload_handoff.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/resume_cache.rs
+// ├── crates/jcode-base/src/recent_session_index/backfill.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/crash/batch_crash_tests/resume.rs
+// ├── crates/jcode-base/src/session/lookup.rs
+// ├── crates/jcode-base/src/session/prewarm.rs
+// └── crates/jcode-base/src/session/reload_handoff.rs
 //! Fingerprint-validated resume lookups backed by the shared SQLite index.
 //! Session persistence populates the index before the first title lookup.
 //! Older/unindexed snapshots are backfilled on demand or by the daemon worker.
+use super::Session;
+use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::SystemTime;
 
-use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
-
-use super::Session;
-
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct FileFingerprint {
-    len: u64,
-    modified: SystemTime,
-}
-
-fn fingerprint(path: &Path) -> std::io::Result<Option<FileFingerprint>> {
-    match std::fs::metadata(path) {
-        Ok(meta) => Ok(Some(FileFingerprint {
-            len: meta.len(),
-            modified: meta.modified()?,
-        })),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct SessionFingerprint {
-    snapshot: FileFingerprint,
-    journal: Option<FileFingerprint>,
-}
-
-impl SessionFingerprint {
-    pub(crate) fn read(path: &Path) -> Option<Self> {
-        let read = || -> std::io::Result<Option<Self>> {
-            let Some(snapshot) = fingerprint(path)? else {
-                return Ok(None);
-            };
-            Ok(Some(Self {
-                snapshot,
-                journal: fingerprint(&super::session_journal_path_from_snapshot(path))?,
-            }))
-        };
-        match read() {
-            Ok(fingerprint) => fingerprint,
-            Err(error) => {
-                crate::logging::debug(&format!(
-                    "Cannot fingerprint resume snapshot {}: {error}",
-                    path.display()
-                ));
-                None
-            }
-        }
-    }
-}
-
-pub(crate) struct Entry {
-    pub fingerprint: SessionFingerprint,
-    pub short_name: Option<String>,
-    pub title: Option<String>,
-    pub updated_at: DateTime<Utc>,
-}
+use crate::recent_session_index::fingerprint::{Entry, SessionFingerprint};
 
 pub(super) struct Cache {
     entries: HashMap<String, Entry>,
@@ -168,4 +138,34 @@ pub(crate) fn backfill() -> anyhow::Result<()> {
     }
     cache.finish();
     Ok(())
+}
+
+impl Session {
+    /// Like [`Self::load`], but uses the copy parsed in the background at
+    /// server startup when it still matches disk (see `session::prewarm`).
+    /// Only for resume, which consumes the copy exactly once.
+    pub fn load_for_resume(session_id: &str) -> Result<Self> {
+        if let Some(mut session) = super::prewarm::take(session_id) {
+            session.refresh_agent_model_overrides()?;
+            crate::logging::info(&format!(
+                "[TIMING] session_load: session={session_id}, source=prewarm, messages={}",
+                session.messages.len()
+            ));
+            return Ok(session);
+        }
+        match Self::load(session_id) {
+            Ok(session) => Ok(session),
+            Err(error) if !super::session_exists(session_id) => {
+                if let Some(session) = super::reload_handoff::load_reload_handoff(session_id)? {
+                    crate::logging::info(&format!(
+                        "[TIMING] session_load: session={session_id}, source=reload_handoff, messages={}",
+                        session.messages.len()
+                    ));
+                    return Ok(session);
+                }
+                Err(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
 }

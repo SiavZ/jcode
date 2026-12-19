@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
-# Purpose: Pinned upstream release, never vendor the jar or write state into the checkout.
+# Purpose: Verify corrected reload scenarios and reproduce two specific TLC counterexamples.
+# Invariants: Pin the TLC release and checksum, keep state outside the checkout and validate both the failed invariant and transition.
+# Outbound module/file tree:
+# verification/tla/run.sh
+# ├── external: Java and TLC [test]
+# ├── external: curl [test]
+# ├── external: python3 [test]
+# ├── verification/tla/ReloadRecovery.tla
+# ├── verification/tla/fail-open-account.cfg
+# ├── verification/tla/fixed.cfg
+# ├── verification/tla/legacy-upgrade.cfg
+# └── verification/tla/recovered-upgrade.cfg
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 version=1.7.4

@@ -1,3 +1,17 @@
+// Purpose: Compare a cloud session identity with competing literal mentions before and after transcript search.
+// Invariants: Do not elevate incomplete identity matches, topical titles or incidental cloud wording.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker_tests/identity_search.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/identity_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// └── external: chrono [test]
 use super::*;
 
 fn cloud_swan() -> SessionInfo {

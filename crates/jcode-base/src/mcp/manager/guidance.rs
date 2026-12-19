@@ -1,4 +1,17 @@
-//! Purpose: Expose initialization guidance only while its MCP connection remains usable.
+// Purpose: Read instructions from an active pooled or owned MCP connection.
+// Invariants: A closed handle cannot supply initialization guidance.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/manager/guidance.rs
+// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/client/handle.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 impl McpManager {

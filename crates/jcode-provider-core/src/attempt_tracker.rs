@@ -1,3 +1,20 @@
+// Purpose: Forward a single attempt in order and track visible output that requires rollback before a replay.
+// Invariants: Finishing drains the forwarder. Dropping the guard aborts it and status-only events do not count as output.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/attempt_tracker.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: rand [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/attempt_tracker.rs
+// ├── crates/jcode-provider-copilot-runtime/src/transport.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
 //! Per-attempt stream output tracking for provider retry loops.
 //!
 //! Retry loops re-invoke a provider's `stream_response` with the same event

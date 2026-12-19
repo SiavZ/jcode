@@ -1,3 +1,12 @@
+// Purpose: Compare catalog authentication headers for Anthropic and compatible hosts.
+// Invariants: Only Anthropic gets its version header and translated API key.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/catalog_auth_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── external: reqwest [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

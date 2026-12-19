@@ -26,8 +26,11 @@
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/page.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/protocol.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/tests.rs
-// └── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
+// ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// └── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 
+use super::send_best_effort;
 use anyhow::{Context, Result};
 use jcode_base::provider::chatgpt_web::ChatGptWebModel;
 use jcode_base::provider::chatgpt_web_instance as web_instance;
@@ -62,11 +65,6 @@ fn response_timeout_secs() -> u64 {
         Ok(value) => value.parse::<u64>().unwrap_or(900).max(30),
         Err(_) => 900,
     }
-}
-
-// Closed output means the caller left. Cleanup still has to finish.
-async fn send_best_effort(tx: &mpsc::Sender<Result<StreamEvent>>, event: Result<StreamEvent>) {
-    drop(tx.send(event).await);
 }
 
 async fn send_phase(

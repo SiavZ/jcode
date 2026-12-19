@@ -1,4 +1,16 @@
-//! Purpose: Preserve bounded Windows owner and DACL descriptors before atomic checkpoint replacement.
+// Purpose: Read and restore file ownership and discretionary access controls for Windows checkpoints.
+// Invariants: Validate self-relative descriptors and bound buffers before passing data to Windows security APIs.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_windows.rs
+// ├── external: std [runtime]
+// └── external: windows_sys [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/file_history_windows.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history_apply.rs
+// ├── crates/jcode-base/src/file_history_conversation.rs
+// ├── crates/jcode-base/src/file_history_tests/permissions.rs
+// └── crates/jcode-base/src/file_history_windows_owner_tests.rs
 use std::{ffi::c_void, io, os::windows::ffi::OsStrExt, path::Path};
 use windows_sys::Win32::Security::{
     DACL_SECURITY_INFORMATION, GetFileSecurityW, OWNER_SECURITY_INFORMATION, SetFileSecurityW,

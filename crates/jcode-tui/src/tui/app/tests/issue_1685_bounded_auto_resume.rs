@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/protocol.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/retry_policy.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs

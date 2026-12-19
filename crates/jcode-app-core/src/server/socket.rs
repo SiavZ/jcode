@@ -308,14 +308,17 @@ pub(super) fn mark_close_on_exec<T: std::os::fd::AsFd>(io: &T) -> std::io::Resul
 pub(crate) fn bind_stale_socket(path: &std::path::Path) {
     use std::os::unix::ffi::OsStrExt;
     let bytes = path.as_os_str().as_bytes();
+    // SAFETY: sockaddr_un is plain C data for which all-zero bytes are valid.
     let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
     assert!(bytes.len() < addr.sun_path.len(), "socket path too long");
     for (dst, src) in addr.sun_path.iter_mut().zip(bytes) {
         *dst = *src as libc::c_char;
     }
+    // SAFETY: socket takes no pointers.
     let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0) };
     assert!(fd >= 0, "socket: {}", std::io::Error::last_os_error());
+    // SAFETY: fd is open, and the pointer and length describe the live addr.
     let rc = unsafe {
         libc::bind(
             fd,
@@ -324,6 +327,7 @@ pub(crate) fn bind_stale_socket(path: &std::path::Path) {
         )
     };
     let err = std::io::Error::last_os_error();
+    // SAFETY: fd is open and owned here; nothing uses it after this close.
     unsafe { libc::close(fd) };
     assert_eq!(rc, 0, "bind stale socket: {err}");
 }

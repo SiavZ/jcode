@@ -1,3 +1,13 @@
+// Purpose: Identify unexpected cache creation or absent reads on providers with reliable telemetry.
+// Invariants: Wait through warmup, require reliable warmth and distinguish an explicit zero read from missing data.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/cache_diagnostics.rs
+// └── crates/jcode-tui/src/tui/status_rows.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/cache_diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/tests.rs
 //! Conservative provider-aware prompt-cache diagnostics.
 use super::*;
 

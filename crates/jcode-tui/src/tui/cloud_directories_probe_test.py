@@ -1,3 +1,15 @@
+# Purpose: Load the adjacent probe against synthetic snapshots, journals and live registries.
+# Invariants: Use temporary directories and explicit liveness fixtures. Require complete records and honor deadlines.
+# Outbound module/file tree:
+# crates/jcode-tui/src/tui/cloud_directories_probe_test.py
+# ├── crates/jcode-tui/src/tui/cloud_directories_probe.py
+# ├── external: importlib.util [test]
+# ├── external: json [test]
+# ├── external: pathlib [test]
+# ├── external: sys [test]
+# ├── external: tempfile [test]
+# ├── external: time [test]
+# └── external: unittest [test]
 """Focused, synthetic-only checks. Run: python3 cloud_directories_probe_test.py.
 
 --benchmark BASELINE_PATH compares identical frozen synthetic files, never user state.

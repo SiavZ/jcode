@@ -1,4 +1,16 @@
-//! Purpose: Preserve per-session MCP channel ownership, clear rebind and client identity.
+// Purpose: Check per-session channel delivery, client identity and ownership after a session clear.
+// Invariants: Channel servers cannot share their message destination or inherit the daemon agent identity.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/manager_channel_tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 /// claude-peers style server: declares `claude/channel` and pushes one
 /// channel message right after listing tools.

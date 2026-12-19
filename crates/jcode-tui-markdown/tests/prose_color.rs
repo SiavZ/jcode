@@ -1,3 +1,10 @@
+// Purpose: Exercise per-render foreground overrides across prose and semantic spans.
+// Invariants: Preserve modifiers and semantic colors without leaking the override into later renders.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/tests/prose_color.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// └── external: ratatui [test]
 use jcode_tui_markdown::{render_markdown_with_width, render_markdown_with_width_and_prose_color};
 use ratatui::{
     style::{Color, Modifier, Style},

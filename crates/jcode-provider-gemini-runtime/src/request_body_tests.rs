@@ -1,3 +1,14 @@
+// Purpose: Compare replayable HTTP body bytes, allocation counts and serialization errors with the legacy JSON pipeline.
+// Invariants: Keep identical headers and payload bytes, reuse backing storage across attempts and leave the Linux CPU probe opt-in.
+// Outbound module/file tree:
+// crates/jcode-provider-gemini-runtime/src/request_body_tests.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-provider-gemini-runtime/src/lib.rs
+// ├── external: libc [test]
+// ├── external: reqwest [test]
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Exact legacy wire oracle and isolated allocation/thread-CPU measurements.
 use super::*;
 

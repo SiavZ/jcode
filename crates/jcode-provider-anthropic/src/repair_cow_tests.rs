@@ -1,3 +1,17 @@
+// Purpose: Compare duplicate filtering and late-result movement with frozen eager copies.
+// Invariants: Match serialized history and preserve backing storage only for unchanged content.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/repair_cow_tests.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/history_repair.rs
+// ├── crates/jcode-provider-anthropic/src/repair_cow_probe.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic/src/repair_cow_tests.rs
+// ├── crates/jcode-provider-anthropic/src/history_repair.rs
+// └── crates/jcode-provider-anthropic/src/repair_cow_probe.rs
 //! Frozen repair oracles before unaffected-content COW optimization.
 use super::*;
 

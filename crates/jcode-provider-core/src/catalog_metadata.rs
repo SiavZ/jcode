@@ -1,32 +1,25 @@
+// Purpose: Publish and retrieve the latest Copilot model capabilities from structured routes.
+// Invariants: Publication replaces the map. Route imports require a Copilot method and metadata, and lookup strips only the Copilot prefix.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/catalog_metadata.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-core/src/selection.rs
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/catalog_metadata.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/models/context.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// └── crates/jcode-tui/src/tui/app/model_context_budget.rs
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ModelMetadata {
-    pub context_window: Option<usize>,
-    pub max_input_tokens: Option<usize>,
-    pub max_output_tokens: Option<usize>,
-    pub max_non_streaming_output_tokens: Option<usize>,
-    pub supports_chat: Option<bool>,
-    pub supports_thinking: Option<bool>,
-    pub input_modalities: Vec<String>,
-    pub output_modalities: Vec<String>,
-    pub reasoning_efforts: Vec<String>,
-    /// Provider labels for the selectable reasoning values, such as ChatGPT's
-    /// `none` = Instant and `max` = Pro. Older catalogs omit these labels.
-    #[serde(skip_serializing_if = "HashMap::is_empty")]
-    pub reasoning_effort_labels: HashMap<String, String>,
-    pub supports_image_input: Option<bool>,
-    pub supports_tool_calls: Option<bool>,
-    pub supports_streaming: Option<bool>,
-    pub supports_structured_outputs: Option<bool>,
-    pub supports_parallel_tool_calls: Option<bool>,
-    pub supports_adaptive_thinking: Option<bool>,
-    pub supported_endpoints: Vec<String>,
-}
+pub use crate::model_catalog::ModelMetadata;
 
 static COPILOT_MODEL_METADATA: LazyLock<RwLock<HashMap<String, ModelMetadata>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));

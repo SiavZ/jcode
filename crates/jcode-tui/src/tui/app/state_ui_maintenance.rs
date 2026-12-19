@@ -1,5 +1,34 @@
+// Purpose: Select update channels, track session rebuilds and schedule client reloads.
+// Invariants: Respect SSH boundaries, filter session events and save input before an idle reload.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// ├── crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/config/config_preferences.rs
+// ├── crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-config-types/src/update_policy.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance_cards.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance_merge.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/update_sim.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-update-core/src/lib.rs
+// └── external: crossterm [runtime]
 use super::*;
 
+#[path = "state_ui_maintenance_cards.rs"]
+mod cards;
+#[path = "state_ui_maintenance_merge.rs"]
+mod merge;
 impl App {
     /// Open the harmless update preview from anywhere in the TUI. Terminals may
     /// report Alt+_ as either Alt+_ or Alt+Shift+_, so accept both forms.
@@ -17,86 +46,6 @@ impl App {
             return false;
         }
         self.restart_update_simulator();
-        true
-    }
-
-    fn client_maintenance_busy_message(
-        current: crate::bus::ClientMaintenanceAction,
-        requested: crate::bus::ClientMaintenanceAction,
-    ) -> String {
-        if current == requested {
-            format!("{} already running in the background.", current.title())
-        } else {
-            format!(
-                "{} already running in the background. Wait for it to finish before starting {}.",
-                current.title(),
-                requested.noun()
-            )
-        }
-    }
-
-    fn client_maintenance_card_title(action: crate::bus::ClientMaintenanceAction) -> String {
-        action.title().to_string()
-    }
-
-    fn client_maintenance_card_message(
-        action: crate::bus::ClientMaintenanceAction,
-        status: impl Into<String>,
-        note: impl Into<String>,
-    ) -> String {
-        let note = note.into();
-        let mut content = format!("Status: {}", status.into());
-        if !note.is_empty() {
-            content.push_str("\n\n");
-            content.push_str(&note);
-        }
-        if action == crate::bus::ClientMaintenanceAction::Rebuild {
-            content.push_str(
-                "\n\nPipeline: git pull --ff-only → cargo build --release → cargo test --release -- --test-threads=1",
-            );
-        }
-        content
-    }
-
-    fn set_client_maintenance_message(
-        &mut self,
-        action: crate::bus::ClientMaintenanceAction,
-        content: String,
-    ) {
-        let title = Self::client_maintenance_card_title(action);
-        if let Some(idx) = self
-            .display_messages
-            .iter()
-            .rposition(|message| Self::is_client_maintenance_message(message, &title))
-        {
-            let message = &mut self.display_messages[idx];
-            let title_changed = message.title.as_deref() != Some(title.as_str());
-            if title_changed {
-                message.title = Some(title);
-            }
-            if message.content != content || title_changed {
-                message.content = content;
-                self.bump_display_messages_version();
-            }
-        } else {
-            self.push_display_message(DisplayMessage::system(content).with_title(title));
-        }
-    }
-
-    fn remove_client_maintenance_message(
-        &mut self,
-        action: crate::bus::ClientMaintenanceAction,
-    ) -> bool {
-        let title = Self::client_maintenance_card_title(action);
-        let Some(idx) = self
-            .display_messages
-            .iter()
-            .rposition(|message| Self::is_client_maintenance_message(message, &title))
-        else {
-            return false;
-        };
-        self.display_messages.remove(idx);
-        self.bump_display_messages_version();
         true
     }
 
@@ -496,108 +445,6 @@ impl App {
             key_label
         ));
         self.pending_merge_offer = Some(super::PendingMergeOffer { repo_dir, detail });
-    }
-
-    pub(super) fn clear_update_merge_offer(&mut self) {
-        self.pending_merge_offer = None;
-    }
-
-    /// Whether the configured fallback/accept key should be treated as accepting
-    /// the armed merge offer (true only while an offer is pending).
-    pub(super) fn merge_offer_key_matches(
-        &self,
-        code: crossterm::event::KeyCode,
-        modifiers: crossterm::event::KeyModifiers,
-    ) -> bool {
-        self.pending_merge_offer.is_some() && self.fallback_switch_key_matches(code, modifiers)
-    }
-
-    /// Accept the armed merge offer: spawn a fresh jcode session pre-loaded with
-    /// a prompt to reconcile the diverged branches. Returns true when an offer
-    /// was present and consumed.
-    pub(super) fn accept_update_merge_offer(&mut self) -> bool {
-        let Some(offer) = self.pending_merge_offer.take() else {
-            return false;
-        };
-
-        let repo_label = offer
-            .repo_dir
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "the jcode repository".to_string());
-        let prompt = format!(
-            "A jcode self-update could not fast-forward because the local checkout and upstream have diverged.\n\n\
-Repository: {repo}\n\
-Update error: {detail}\n\n\
-Please reconcile the local and upstream histories so the update can proceed:\n\
-1. Inspect the divergence (`git status`, `git fetch`, `git log --oneline --graph HEAD @{{u}}`).\n\
-2. Merge or rebase onto the upstream branch, resolving any conflicts.\n\
-3. Verify the build still works.\n\
-Do not force-push or discard local commits without confirming they are already upstream.",
-            repo = repo_label,
-            detail = if offer.detail.is_empty() {
-                "(local and upstream have diverged)".to_string()
-            } else {
-                offer.detail.clone()
-            },
-        );
-
-        match self.launch_update_merge_agent(prompt, offer.repo_dir.as_deref()) {
-            Ok(true) => {
-                self.push_display_message(DisplayMessage::system(
-                    "↗ Spawned a jcode agent to merge the diverged update.",
-                ));
-                self.set_status_notice("Merge agent launched");
-            }
-            Ok(false) => {
-                self.push_display_message(DisplayMessage::system(
-                    "Could not open a new terminal for the merge agent. Run `git pull` / `git rebase` manually, or start `jcode` in the repo and ask it to merge.",
-                ));
-                self.set_status_notice("No terminal available for merge agent");
-            }
-            Err(error) => {
-                self.push_display_message(DisplayMessage::error(format!(
-                    "Failed to spawn merge agent: {}",
-                    error
-                )));
-                self.set_status_notice("Merge agent failed to start");
-            }
-        }
-        true
-    }
-
-    /// Spawn a fresh jcode session, in the repo directory when known, with a
-    /// startup prompt instructing it to merge the diverged update.
-    fn launch_update_merge_agent(
-        &self,
-        prompt: String,
-        repo_dir: Option<&std::path::Path>,
-    ) -> anyhow::Result<bool> {
-        let mut session = crate::session::Session::create(Some(self.session.id.clone()), None);
-        if let Some(dir) = repo_dir {
-            session.working_dir = Some(dir.display().to_string());
-        } else {
-            session.working_dir = self.session.working_dir.clone();
-        }
-        let session_id = session.id.clone();
-        let _ = session.save();
-        App::save_startup_submission_for_session(&session_id, prompt, Vec::new());
-        self.spawn_merge_session_terminal(&session_id, repo_dir)
-    }
-
-    fn spawn_merge_session_terminal(
-        &self,
-        session_id: &str,
-        repo_dir: Option<&std::path::Path>,
-    ) -> anyhow::Result<bool> {
-        let exe = super::launch_client_executable();
-        let cwd = repo_dir
-            .map(std::path::Path::to_path_buf)
-            .filter(|path| path.is_dir())
-            .or_else(|| std::env::current_dir().ok())
-            .unwrap_or_else(|| std::path::PathBuf::from("."));
-        let socket = jcode_env::var("JCODE_SOCKET").ok();
-        super::spawn_in_new_terminal(&exe, session_id, &cwd, socket.as_deref())
     }
 }
 

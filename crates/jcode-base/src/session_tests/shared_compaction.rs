@@ -1,3 +1,25 @@
+// Purpose: Verify allocation sharing, serialization, redacted copies and compaction transitions on replay.
+// Invariants: Preserve byte compatibility and isolate mutations from clones and persisted summaries.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/shared_compaction.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/journal.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persist_state.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/remote_startup_snapshot.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/session_redaction.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Regression coverage for shared compaction payloads. Hook as a child of session.rs.
 use super::*;
 use std::collections::HashSet;

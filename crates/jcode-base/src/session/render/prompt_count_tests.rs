@@ -1,3 +1,14 @@
+// Purpose: Check hidden prompt totals across compacted tool rounds and synthetic background wakes.
+// Invariants: Count visible human turns consistently and exclude tool results and legacy notification cards.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/render/prompt_count_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session/render/history.rs
+// └── external: std [test]
 use super::*;
 use crate::session::StoredCompactionState;
 

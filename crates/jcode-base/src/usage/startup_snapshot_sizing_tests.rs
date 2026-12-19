@@ -1,3 +1,12 @@
+// Purpose: Check compact JSON byte accounting against real serialization and quota boundaries.
+// Invariants: Propagate serialization failures and leave the timing probe opt-in.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/startup_snapshot_sizing_tests.rs
+// ├── crates/jcode-base/src/usage/startup_snapshot.rs
+// ├── crates/jcode-sys/src/unix_io.rs
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 fn fixture(accounts: usize) -> Snapshot {

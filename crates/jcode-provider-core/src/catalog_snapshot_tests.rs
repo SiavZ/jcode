@@ -1,4 +1,19 @@
+// Purpose: Verify default and overridden catalog snapshots through concrete and dynamic providers.
+// Invariants: The combined hook must work without separate lookups and each snapshot owns its model list.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/catalog_snapshot_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// └── external: std [test]
 use super::*;
+use anyhow::Result;
+use async_trait::async_trait;
+use jcode_message_types::{Message, ToolDefinition};
+use std::sync::Arc;
 
 #[derive(Clone)]
 struct CatalogProvider;

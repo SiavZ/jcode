@@ -1,4 +1,33 @@
-use crate::{DiagramDisplayMode, MarkdownSpacingMode};
+// Purpose: Resolve diagram, alignment, spacing and streaming overrides for the active render.
+// Invariants: Restore scoped values on unwind and require native image support before rendering a diagram.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_mermaid_fallback.rs
+// ├── crates/jcode-tui-markdown/src/markdown_types.rs
+// └── crates/jcode-tui-mermaid/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/checkpoint_tests.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_incremental.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/latex_streaming.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/list_spacing.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/streaming_cache.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/structured_alignment.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/tables_and_diagrams.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/mod.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter.rs
+// ├── crates/jcode-tui-markdown/src/render_state.rs
+// ├── crates/jcode-tui-markdown/src/render_state/blocks.rs
+// ├── crates/jcode-tui-markdown/src/render_state/code.rs
+// ├── crates/jcode-tui-markdown/src/render_state/inline.rs
+// ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests/scrolling.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests_additional_tests.rs
+// └── crates/jcode-tui/src/tui/ui_tests/prepare/batch_tools.rs
+use crate::{DiagramDisplayMode, MarkdownSpacingMode, mermaid};
 use std::cell::Cell;
 use std::sync::{LazyLock, Mutex};
 
@@ -56,7 +85,7 @@ pub fn get_diagram_mode_override() -> Option<DiagramDisplayMode> {
     DIAGRAM_MODE_OVERRIDE.lock().ok().and_then(|mode| *mode)
 }
 
-pub(super) fn effective_diagram_mode() -> DiagramDisplayMode {
+fn effective_diagram_mode() -> DiagramDisplayMode {
     if let Some(scoped) = DIAGRAM_MODE_SCOPE.with(|ctx| ctx.get()) {
         return scoped;
     }
@@ -139,6 +168,16 @@ pub fn center_code_blocks() -> bool {
 /// setting afterwards (including during unwinding).
 pub fn with_center_code_blocks<T>(centered: bool, f: impl FnOnce() -> T) -> T {
     CENTER_CODE_BLOCKS.with(|ctx| with_scoped_cell_value(ctx, centered, f))
+}
+
+pub(super) fn should_render_mermaid_block(lang: Option<&str>) -> bool {
+    mermaid_rendering_enabled()
+        && lang.map(mermaid::is_mermaid_lang).unwrap_or(false)
+        && mermaid::native_image_protocol_available()
+}
+
+pub(super) fn mermaid_should_register_active() -> bool {
+    !matches!(effective_diagram_mode(), DiagramDisplayMode::None)
 }
 
 #[cfg(test)]

@@ -1,0 +1,381 @@
+// Purpose: Replay recorded CLI envelopes and verify translated deltas, tools, usage and errors.
+// Invariants: Emit each content block once and retain account-specific failure information.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/translate_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/translate.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/translate/events.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/translate/limits.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/fixtures/permission.jsonl
+// ├── crates/jcode-provider-claude-code-runtime/tests/fixtures/sdk_mcp.jsonl
+// ├── crates/jcode-provider-claude-code-runtime/tests/fixtures/simple.jsonl
+// ├── crates/jcode-provider-claude-code-runtime/tests/fixtures/tool.jsonl
+// └── external: serde_json [test]
+use super::*;
+use serde_json::json;
+
+const SIMPLE: &str = include_str!("../tests/fixtures/simple.jsonl");
+const TOOL: &str = include_str!("../tests/fixtures/tool.jsonl");
+const PERMISSION: &str = include_str!("../tests/fixtures/permission.jsonl");
+const SDK_MCP: &str = include_str!("../tests/fixtures/sdk_mcp.jsonl");
+
+fn clock() -> i64 {
+    1_791_100_000
+}
+
+fn run(fixture: &str) -> (Vec<StreamEvent>, Vec<LineOutcome>) {
+    let mut t = Translator::new("claude auth login", None).with_clock(clock);
+    let mut events = Vec::new();
+    let mut outcomes = Vec::new();
+    for line in fixture.lines().filter(|l| !l.trim().is_empty()) {
+        let value: Value = serde_json::from_str(line).unwrap();
+        let ty = value.get("type").and_then(Value::as_str).unwrap_or("");
+        if ty.starts_with("control_") {
+            continue;
+        }
+        let outcome = t.handle(&value);
+        events.extend(outcome.events.iter().cloned());
+        outcomes.push(outcome);
+    }
+    (events, outcomes)
+}
+
+fn text(events: &[StreamEvent]) -> String {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            StreamEvent::TextDelta(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn simple_turn_streams_text_once_and_ends() {
+    let (events, outcomes) = run(SIMPLE);
+    assert_eq!(
+        text(&events),
+        "OK",
+        "snapshot text must not duplicate partials"
+    );
+    assert!(matches!(events.first(), Some(StreamEvent::ThinkingStart)));
+    assert!(events.iter().any(|e| matches!(e, StreamEvent::ThinkingEnd)));
+    let usage: Vec<_> = events
+        .iter()
+        .filter(|e| matches!(e, StreamEvent::TokenUsage { .. }))
+        .collect();
+    assert_eq!(usage.len(), 1, "message_delta usage only: {usage:?}");
+    assert!(matches!(
+        usage[0],
+        StreamEvent::TokenUsage {
+            output_tokens: Some(55),
+            cache_read_input_tokens: Some(13803),
+            ..
+        }
+    ));
+    assert!(matches!(
+        events.last(),
+        Some(StreamEvent::MessageEnd { stop_reason: Some(r) }) if r == "end_turn"
+    ));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::Error { .. }))
+    );
+    let finished: Vec<_> = outcomes.iter().filter(|o| o.turn_finished).collect();
+    assert_eq!(finished.len(), 1);
+    assert_eq!(
+        finished[0].session_id.as_deref(),
+        Some("8a32e911-d927-4172-9b1c-d4399dd50dc2")
+    );
+    assert!(
+        outcomes
+            .iter()
+            .any(|o| o.session_id.is_some() && !o.turn_finished)
+    );
+    let limits = outcomes.iter().find_map(|o| o.rate_limits.clone()).unwrap();
+    assert_eq!(limits.status, "allowed_warning");
+    assert_eq!(limits.seven_day.unwrap().utilization, Some(0.89));
+    assert_eq!(limits.five_hour.unwrap().resets_at, Some(1791123600));
+    assert!(!outcomes.iter().any(|o| o.rate_limit_rejected));
+}
+
+#[test]
+fn tool_turn_without_partials_uses_snapshots() {
+    let (events, _) = run(TOOL);
+    let pos_start = events
+        .iter()
+        .position(|e| matches!(e, StreamEvent::ToolUseStart { id, name } if id == "toolu_015k6qhFR4NpzYda6vra2umD" && name == "Read"))
+        .expect("tool start");
+    assert!(
+        matches!(&events[pos_start + 1], StreamEvent::ToolInputDelta(j) if j.contains("note.txt"))
+    );
+    assert!(matches!(events[pos_start + 2], StreamEvent::ToolUseEnd));
+    assert!(events.iter().any(|e| matches!(e,
+        StreamEvent::ToolResult { tool_use_id, content, is_error: false }
+            if tool_use_id == "toolu_015k6qhFR4NpzYda6vra2umD" && content == "1\thello\n2\t")));
+    assert_eq!(text(&events), "hello");
+    // usage reported once per API message (two messages), not result total.
+    let usage = events
+        .iter()
+        .filter(|e| matches!(e, StreamEvent::TokenUsage { .. }))
+        .count();
+    assert_eq!(usage, 2);
+    assert!(matches!(
+        events.last(),
+        Some(StreamEvent::MessageEnd { .. })
+    ));
+}
+
+#[test]
+fn permission_fixture_reports_write_tool_and_result() {
+    let (events, _) = run(PERMISSION);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::ToolUseStart { name, .. } if name == "Write"))
+    );
+    assert!(events.iter().any(|e| matches!(e, StreamEvent::ToolResult { content, .. } if content.starts_with("File created successfully"))));
+    assert_eq!(text(&events), "Done.");
+}
+
+#[test]
+fn sdk_mcp_tool_names_are_stripped_for_display() {
+    let (events, _) = run(SDK_MCP);
+    let names: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            StreamEvent::ToolUseStart { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, vec!["ToolSearch", "echo"]);
+    assert!(events.iter().any(|e| matches!(e, StreamEvent::ToolResult { content, .. } if content == "[tool loaded: mcp__jcode__echo]")));
+    assert!(
+        events.iter().any(
+            |e| matches!(e, StreamEvent::ToolResult { content, .. } if content == "echo:MCPOK")
+        )
+    );
+    assert_eq!(text(&events), "echo:MCPOK");
+}
+
+#[test]
+fn display_names_never_hit_reexecuted_tools() {
+    assert_eq!(display_tool_name("mcp__jcode__memory"), "memory");
+    assert_eq!(
+        display_tool_name("mcp__jcode__selfdev"),
+        "mcp__jcode__selfdev"
+    );
+    assert_eq!(display_tool_name("communicate"), "claude_code_communicate");
+    assert_eq!(display_tool_name("Bash"), "Bash");
+}
+
+#[test]
+fn subagent_partials_are_ignored() {
+    let mut t = Translator::new("x", None);
+    let out = t.handle(&json!({"type":"stream_event","parent_tool_use_id":"toolu_1",
+        "event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"inner"}}}));
+    assert!(out.events.is_empty());
+    let out = t.handle(&json!({"type":"assistant","parent_tool_use_id":"toolu_1",
+        "message":{"id":"m","content":[{"type":"tool_use","id":"t2","name":"Grep","input":{}}]}}));
+    assert!(
+        matches!(&out.events[..], [StreamEvent::StatusDetail { detail }] if detail == "Subagent: Grep")
+    );
+    let out = t.handle(&json!({"type":"user","parent_tool_use_id":"toolu_1",
+        "message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":"x"}]}}));
+    assert!(out.events.is_empty());
+}
+
+#[test]
+fn captured_rate_limit_event_becomes_account_usage_windows() {
+    let (_, outcomes) = run(SIMPLE);
+    let limits = outcomes
+        .into_iter()
+        .find_map(|o| o.rate_limits)
+        .expect("fixture has a rate_limit_event");
+    let usage = limits.account_usage("Claude Code".into()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&usage).unwrap(),
+        json!({
+            "provider": "anthropic", "label": "Claude Code", "exhausted": false,
+            "checkedAt": "2026-10-04T07:46:40Z",
+            "windows": [
+                {"id": "five_hour", "kind": "session", "label": "5h", "usedPercent": 6.0,
+                 "resetsAt": "2026-10-04T14:20:00Z", "windowDurationMins": 300},
+                {"id": "seven_day", "kind": "weekly", "label": "7d", "usedPercent": 89.0,
+                 "resetsAt": "2026-10-09T20:00:00Z", "windowDurationMins": 10080}
+            ]
+        })
+    );
+}
+
+#[test]
+fn account_usage_keeps_only_reported_windows() {
+    // A per-model limit that `unifiedWindows` does not carry is added as `other`.
+    let limits = ClaudeCodeRateLimits::from_event(
+        &json!({"status":"rejected","rateLimitType":"seven_day_opus","utilization":1.0,
+            "resetsAt": clock() + 3600,"isUsingOverage":false,
+            "unifiedWindows":{"five_hour":{"utilization":0.2}}}),
+        clock(),
+    );
+    let usage = limits.account_usage("Claude Code".into()).unwrap();
+    assert!(usage.exhausted);
+    let windows: Vec<_> = usage
+        .windows
+        .iter()
+        .map(|w| {
+            (
+                w.id.as_str(),
+                w.kind.as_str(),
+                w.label.as_str(),
+                w.used_percent,
+            )
+        })
+        .collect();
+    assert_eq!(
+        windows,
+        [
+            ("five_hour", "session", "5h", 20.0),
+            ("seven_day_opus", "other", "weekly Opus", 100.0)
+        ]
+    );
+    assert_eq!(usage.windows[0].resets_at, None, "no reset was reported");
+
+    // No utilization and no rejection: nothing to report, so no entry.
+    let empty = ClaudeCodeRateLimits::from_event(&json!({"status":"allowed"}), clock());
+    assert_eq!(empty.account_usage("Claude Code".into()), None);
+}
+
+#[test]
+fn rate_limit_rejected_yields_retry_after() {
+    let mut t = Translator::new("x", None).with_clock(clock);
+    let out = t.handle(&json!({"type":"rate_limit_event","rate_limit_info":{
+        "status":"rejected","resetsAt": clock() + 7200,"rateLimitType":"five_hour",
+        "utilization":1.0,"isUsingOverage":false}}));
+    assert!(out.rate_limit_rejected);
+    match &out.events[..] {
+        [
+            StreamEvent::Error {
+                message,
+                retry_after_secs,
+            },
+        ] => {
+            assert_eq!(*retry_after_secs, Some(7200));
+            assert!(message.contains("5-hour limit reached"), "{message}");
+            assert!(message.contains("2h 0m"));
+            assert!(message.contains("[account-usage-limit resets_at="));
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn short_rate_limit_has_no_exhaustion_marker() {
+    let limits = ClaudeCodeRateLimits {
+        status: "rejected".into(),
+        resets_at: Some(clock() + 30),
+        ..Default::default()
+    };
+    match rate_limit_error(&limits, clock(), "Claude Code") {
+        StreamEvent::Error {
+            message,
+            retry_after_secs,
+        } => {
+            assert_eq!(retry_after_secs, Some(30));
+            assert!(!message.contains("account-usage-limit"));
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn authentication_failure_is_actionable() {
+    let mut t = Translator::new("CLAUDE_CONFIG_DIR=/h claude auth login", None);
+    t.handle(&json!({"type":"assistant","error":"authentication_failed",
+        "message":{"id":"m1","content":[{"type":"text","text":"Invalid API key · Please run /login"}]}}));
+    assert!(t.auth_failed());
+    let out = t.handle(&json!({"type":"result","subtype":"success","is_error":true,
+        "result":"Invalid API key","session_id":"s"}));
+    assert!(out.turn_finished);
+    assert!(
+        out.events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::Error { message, .. }
+        if message.contains("CLAUDE_CONFIG_DIR=/h claude auth login")))
+    );
+}
+
+#[test]
+fn overloaded_and_error_subtypes() {
+    let mut t = Translator::new("x", None);
+    let out = t.handle(&json!({"type":"result","subtype":"success","is_error":true,
+        "api_error_status":529,"result":"overloaded"}));
+    assert!(out.events.iter().any(
+        |e| matches!(e, StreamEvent::Error { message, .. } if message.contains("overloaded (529)"))
+    ));
+
+    let mut t = Translator::new("x", None);
+    let out = t.handle(
+        &json!({"type":"result","subtype":"error_max_turns","is_error":true,
+        "errors":["[ede_diagnostic] hidden","Reached max turns"]}),
+    );
+    let msg = out
+        .events
+        .iter()
+        .find_map(|e| match e {
+            StreamEvent::Error { message, .. } => Some(message.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(msg.contains("Reached max turns") && !msg.contains("ede_diagnostic"));
+
+    let mut t = Translator::new("x", None);
+    let out = t.handle(
+        &json!({"type":"result","subtype":"error_during_execution","is_error":true,
+        "terminal_reason":"aborted_streaming","errors":["Request was aborted"]}),
+    );
+    assert!(
+        !out.events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::Error { .. }))
+    );
+    assert!(out.turn_finished);
+}
+
+#[test]
+fn result_for_other_turn_is_ignored() {
+    let mut t = Translator::new("x", Some("turn-a".into()));
+    let out =
+        t.handle(&json!({"type":"result","subtype":"success","user_message_uuids":["turn-b"]}));
+    assert!(!out.turn_finished && out.events.is_empty());
+    let out =
+        t.handle(&json!({"type":"result","subtype":"success","user_message_uuids":["turn-a"]}));
+    assert!(out.turn_finished);
+}
+
+#[test]
+fn compaction_and_retry_status() {
+    let mut t = Translator::new("x", None);
+    let out = t.handle(&json!({"type":"system","subtype":"compact_boundary",
+        "compact_metadata":{"trigger":"manual","pre_tokens":12345}}));
+    assert!(
+        matches!(&out.events[..], [StreamEvent::Compaction { trigger, pre_tokens: Some(12345), .. }] if trigger == "manual")
+    );
+    let out = t.handle(&json!({"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"error_status":500}));
+    assert!(
+        matches!(&out.events[..], [StreamEvent::StatusDetail { detail }] if detail == "Claude API retry 2/10 (500)")
+    );
+}
+
+#[test]
+fn separate_messages_get_paragraph_break() {
+    let mut t = Translator::new("x", None);
+    let a = t.handle(
+        &json!({"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"one"}]}}),
+    );
+    let b = t.handle(
+        &json!({"type":"assistant","message":{"id":"m2","content":[{"type":"text","text":"two"}]}}),
+    );
+    let all: Vec<_> = a.events.into_iter().chain(b.events).collect();
+    assert_eq!(text(&all), "one\n\ntwo");
+}

@@ -1,3 +1,31 @@
+// Purpose: Time local and external preview reads and transcript search against isolated on-disk fixtures.
+// Invariants: Restore environment and caches on drop. Track failed observations independently of successful timings.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 //! Offline disk-backed resume benchmarks. Run ignored tests serially with --nocapture.
 //! Newly written fixtures are OS-page-cache warm, never claimed as cold disk reads.
 //! The 16 ms polling below models observation cadence, not the live terminal loop.

@@ -1,3 +1,36 @@
+// Purpose: Hash compact request JSON and compare message prefixes against the last input for each session, provider, model and format.
+// Invariants: Stable hashes use the first eight SHA-256 bytes in big-endian order. A failed JSON serialization retains the empty-input fingerprint.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-provider-core/src/fingerprint/tests.rs
+// ├── crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs
+// ├── crates/jcode-provider-core/src/fingerprint_tests.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sha2 [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-bedrock/src/provider.rs
+// ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-provider-core/src/fingerprint/tests.rs
+// ├── crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs
+// ├── crates/jcode-provider-core/src/fingerprint_tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-cursor-runtime/src/lib.rs
+// ├── crates/jcode-provider-cursor-runtime/src/prompt.rs
+// ├── crates/jcode-provider-gemini-runtime/src/catalog.rs
+// ├── crates/jcode-provider-gemini-runtime/src/generate.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_canonical_logging_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/replay.rs
+// ├── crates/jcode-provider-openai-runtime/src/ws_input.rs
+// ├── crates/jcode-provider-openai/src/stream/metadata.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/azure_responses.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_canonical_input_tests.rs
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -403,57 +436,4 @@ mod borrowed_tests;
 mod optimization_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn stable_hash_preserves_sha256_prefix_and_big_endian_order() {
-        assert_eq!(stable_hash_str(""), 0xe3b0_c442_98fc_1c14);
-        assert_eq!(stable_hash_str("abc"), 0xba78_16bf_8f01_cfea);
-        assert_eq!(stable_hash_json(&json!([])), 0x4f53_cda1_8c2b_aa0c);
-    }
-
-    #[test]
-    fn prefix_matching_allows_append_only_growth() {
-        assert!(prefix_matches(&[1, 2, 3], &[1, 2]));
-    }
-
-    #[test]
-    fn prefix_matching_detects_changed_prefix() {
-        assert!(!prefix_matches(&[1, 9, 3], &[1, 2]));
-        assert_eq!(common_prefix_len(&[1, 9, 3], &[1, 2]), 1);
-    }
-
-    #[test]
-    fn stale_baselines_are_pruned_once_map_is_large() {
-        let snapshot = |age: std::time::Duration| ProviderInputSnapshot {
-            request_hash: 0,
-            item_hashes: vec![1, 2, 3],
-            item_hashes_hash: 0,
-            system_hash: None,
-            tools_hash: None,
-            captured_at: Instant::now().checked_sub(age).unwrap_or_else(Instant::now),
-        };
-        let old = BASELINE_MAX_AGE + std::time::Duration::from_secs(1);
-        let mut small: HashMap<String, ProviderInputSnapshot> =
-            HashMap::from([("old".to_string(), snapshot(old))]);
-        prune_stale_baselines(&mut small);
-        assert_eq!(small.len(), 1, "small maps are not scanned");
-
-        let mut large: HashMap<String, ProviderInputSnapshot> = (0..BASELINE_PRUNE_THRESHOLD)
-            .map(|i| (format!("old{i}"), snapshot(old)))
-            .collect();
-        large.insert("fresh".into(), snapshot(std::time::Duration::ZERO));
-        prune_stale_baselines(&mut large);
-        assert_eq!(large.keys().collect::<Vec<_>>(), vec!["fresh"]);
-    }
-
-    #[test]
-    fn json_hashes_are_content_sensitive() {
-        assert_ne!(
-            stable_hash_json(&json!({"a": 1})),
-            stable_hash_json(&json!({"a": 2}))
-        );
-    }
-}
+mod tests;

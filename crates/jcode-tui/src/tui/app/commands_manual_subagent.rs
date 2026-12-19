@@ -113,3 +113,152 @@ pub(super) fn launch_manual_subagent(app: &mut App, spec: ManualSubagentSpec) {
         }));
     });
 }
+
+pub(in crate::tui::app) fn current_subagent_model_summary(app: &App) -> String {
+    match app.session.subagent_model.as_deref() {
+        Some(model) => format!("fixed {}", model),
+        None => format!("inherit current ({})", app.provider.model()),
+    }
+}
+
+fn derive_subagent_description(prompt: &str) -> String {
+    let words: Vec<&str> = prompt.split_whitespace().take(4).collect();
+    if words.is_empty() {
+        "Manual subagent".to_string()
+    } else {
+        words.join(" ")
+    }
+}
+
+pub(in crate::tui::app) fn parse_manual_subagent_spec(
+    rest: &str,
+) -> Result<ManualSubagentSpec, String> {
+    let mut iter = rest.split_whitespace().peekable();
+    let mut subagent_type = "general".to_string();
+    let mut model = None;
+    let mut session_id = None;
+    let mut prompt_tokens = Vec::new();
+
+    while let Some(token) = iter.next() {
+        match token {
+            "--type" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "Missing value for --type.".to_string())?;
+                subagent_type = value.to_string();
+            }
+            "--model" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "Missing value for --model.".to_string())?;
+                model = Some(value.to_string());
+            }
+            "--continue" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "Missing value for --continue.".to_string())?;
+                session_id = Some(value.to_string());
+            }
+            flag if flag.starts_with("--") => {
+                return Err(format!("Unknown flag {}.", flag));
+            }
+            prompt_start => {
+                prompt_tokens.push(prompt_start.to_string());
+                prompt_tokens.extend(iter.map(str::to_string));
+                break;
+            }
+        }
+    }
+
+    let prompt = prompt_tokens.join(" ").trim().to_string();
+    if prompt.is_empty() {
+        return Err("Missing prompt. Add text after /subagent.".to_string());
+    }
+
+    Ok(ManualSubagentSpec {
+        subagent_type,
+        model,
+        session_id,
+        prompt,
+    })
+}
+
+pub(super) fn handle_subagent_model_command(app: &mut App, trimmed: &str) -> bool {
+    if !trimmed.starts_with("/subagent-model") {
+        return false;
+    }
+
+    if app.is_remote {
+        app.push_display_message(DisplayMessage::error(
+            "/subagent-model requires a live jcode server connection in remote mode.".to_string(),
+        ));
+        return true;
+    }
+
+    let rest = trimmed.strip_prefix("/subagent-model").unwrap_or("").trim();
+
+    if rest.is_empty() || matches!(rest, "show" | "status") {
+        app.push_display_message(DisplayMessage::system(format!(
+            "Subagent model for this session: {}\n\nUse /subagent-model <name> to pin a model, or /subagent-model inherit to use the current model.",
+            current_subagent_model_summary(app)
+        )));
+        return true;
+    }
+
+    if matches!(rest, "inherit" | "reset" | "clear") {
+        app.session.subagent_model = None;
+        if app.session.save().is_err() {
+            crate::logging::warn("Could not save session changes");
+        }
+        app.push_display_message(DisplayMessage::system(format!(
+            "Subagent model reset to inherit the current model ({}).",
+            app.provider.model()
+        )));
+        app.set_status_notice("Subagent model: inherit");
+        return true;
+    }
+
+    app.session.subagent_model = Some(rest.to_string());
+    if app.session.save().is_err() {
+        crate::logging::warn("Could not save session changes");
+    }
+    app.push_display_message(DisplayMessage::system(format!(
+        "Subagent model pinned to {} for this session.",
+        rest
+    )));
+    app.set_status_notice(format!("Subagent model → {}", rest));
+    true
+}
+
+pub(super) fn handle_subagent_command(app: &mut App, trimmed: &str) -> bool {
+    if !trimmed.starts_with("/subagent") || trimmed.starts_with("/subagent-model") {
+        return false;
+    }
+
+    if app.is_remote {
+        app.push_display_message(DisplayMessage::error(
+            "/subagent requires a live jcode server connection in remote mode.".to_string(),
+        ));
+        return true;
+    }
+
+    let rest = trimmed.strip_prefix("/subagent").unwrap_or("").trim();
+    if rest.is_empty() {
+        app.push_display_message(DisplayMessage::error(
+            "Usage: /subagent [--type <kind>] [--model <name>] [--continue <session_id>] <prompt>"
+                .to_string(),
+        ));
+        return true;
+    }
+
+    match parse_manual_subagent_spec(rest) {
+        Ok(spec) => launch_manual_subagent(app, spec),
+        Err(error) => {
+            app.push_display_message(DisplayMessage::error(format!(
+                "{}\nUsage: /subagent [--type <kind>] [--model <name>] [--continue <session_id>] <prompt>",
+                error
+            )));
+        }
+    }
+    true
+}

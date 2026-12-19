@@ -1,3 +1,21 @@
+// Purpose: Choose the configured resume timestamp and format compact relative ages.
+// Invariants: Clamp activity to the last message time and fall back to message time when open history is missing.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/time_labels.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// └── external: chrono [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/time_labels.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_refresh_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/rows.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
 //! Compact session age labels.
 
 use crate::config::ResumeTimeMode;

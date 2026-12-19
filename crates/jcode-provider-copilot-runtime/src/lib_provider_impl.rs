@@ -1,3 +1,31 @@
+// Purpose: Implement completion, switching, catalog refresh, effort controls and session forks.
+// Invariants: Validate capabilities before sending, respect explicit selection and share catalog state across forks.
+// Outbound module/file tree:
+// crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
+// ├── crates/jcode-provider-copilot-runtime/src/transport.rs
+// ├── crates/jcode-provider-copilot/src/lib.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/models/context.rs
+// ├── crates/jcode-provider-core/src/selection.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio-stream [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/effort.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/routing_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// └── crates/jcode-provider-copilot-runtime/src/lib.rs
 use super::*;
 
 #[async_trait]
@@ -113,10 +141,7 @@ impl Provider for CopilotApiProvider {
     }
 
     fn model(&self) -> String {
-        self.model
-            .try_read()
-            .map(|m| m.clone())
-            .unwrap_or_else(|_| DEFAULT_MODEL.to_string())
+        self.selected_model()
     }
 
     fn set_model(&self, model: &str) -> Result<()> {
@@ -241,12 +266,7 @@ impl Provider for CopilotApiProvider {
     }
 
     fn model_metadata(&self, model: &str) -> Option<ModelMetadata> {
-        let model = jcode_provider_core::strip_own_model_prefix(model, "copilot:");
-        self.model_metadata
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(model)
-            .cloned()
+        self.lookup_metadata(model)
     }
 
     fn supports_image_input(&self) -> bool {

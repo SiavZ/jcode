@@ -1,3 +1,16 @@
+// Purpose: Update recent active-day counts and infer project characteristics from a bounded workspace walk.
+// Invariants: Deduplicate UTC days and filter excluded directories before deriving project signals.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/lib_project_profile.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: std [runtime]
+// └── external: walkdir [runtime]
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/lib_project_profile.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// └── crates/jcode-telemetry-core/src/lifecycle.rs
 use super::*;
 
 pub(super) fn update_active_days(id: &str) -> (u32, u32) {

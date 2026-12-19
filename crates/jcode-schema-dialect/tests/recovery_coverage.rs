@@ -1,3 +1,17 @@
+// Purpose: Check dialect recovery decisions and inspect the runtime sources that own schema learning or retry.
+// Invariants: Account for every registered dialect, isolate learned state and count recovery calls only on non-comment lines.
+// Outbound module/file tree:
+// crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/lib.rs
+// ├── crates/jcode-provider-gemini-runtime/src/generate.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/quirks.rs
+// ├── crates/jcode-schema-dialect/src/registry.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Does the recovery layer actually cover the providers that need it?
 //!
 //! The live experiment that closed this loop exercised exactly one route
@@ -161,7 +175,7 @@ fn no_dialect_treats_an_operational_failure_as_a_schema_rejection() {
 /// recovery. That flaw was found by unwiring the native route and watching an
 /// earlier version of this test pass anyway.
 const RUNTIME_RECOVERY_EXPECTATIONS: &[(&str, bool)] = &[
-    ("../jcode-provider-gemini-runtime/src/lib.rs", true),
+    ("../jcode-provider-gemini-runtime/src/generate.rs", true),
     // Delegates turns to the official Antigravity agent over ACP, which sends
     // its own tool schemas, so jcode has no schema rejection to recover from.
     ("../jcode-provider-antigravity-runtime/src/lib.rs", false),

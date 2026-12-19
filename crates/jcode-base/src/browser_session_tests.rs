@@ -1,3 +1,16 @@
+// Purpose: Exercise real Unix socket limits, session naming, liveness and gate descriptor inheritance.
+// Invariants: Keep colliding sanitized IDs distinct and close only the verified inherited gate descriptor.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_session_tests.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/browser_session.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use std::os::unix::net::UnixListener;
 
@@ -61,10 +74,7 @@ fn session_child_cannot_retain_parent_gate_lock() {
         .write(true)
         .open(gate.path())
         .unwrap();
-    assert_eq!(
-        unsafe { libc::flock(owner.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
-        0
-    );
+    assert!(jcode_sys::try_lock_exclusive(&owner).unwrap());
     let owner_fd = owner.as_raw_fd();
     let other_fds = [gate.as_file().as_raw_fd(), contender.as_raw_fd()];
     let mut command = jcode_env::command("/bin/cat");
@@ -83,9 +93,8 @@ fn session_child_cannot_retain_parent_gate_lock() {
     }
     prevent_inherited_cargo_gate(&mut command, Some(gate.path()));
     let mut child = command.spawn().unwrap();
-    assert_ne!(
-        unsafe { libc::flock(contender.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
-        0,
+    assert!(
+        !jcode_sys::try_lock_exclusive(&contender).unwrap(),
         "parent must retain its lock"
     );
     let path = gate.path().to_path_buf();
@@ -106,7 +115,8 @@ fn session_child_cannot_retain_parent_gate_lock() {
             child.try_wait().unwrap().is_none(),
             "probe child must remain alive"
         );
-        if unsafe { libc::flock(contender.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        // Any failure here means the lock was not acquired; keep waiting.
+        if jcode_sys::try_lock_exclusive(&contender).unwrap_or(false) {
             break;
         }
         assert!(

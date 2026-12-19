@@ -128,6 +128,26 @@ pub(super) fn new_session_agent_profile(
     crate::agent_profile::load(name, Path::new(working_dir)).map(Some)
 }
 
+pub(super) async fn apply_creation_overrides(
+    agent: &Mutex<Agent>,
+    provisional: bool,
+    target: Option<&str>,
+    tool_allowlist: Option<Vec<String>>,
+    prompt: Option<&str>,
+) -> anyhow::Result<()> {
+    if let Some(names) = tool_allowlist {
+        anyhow::ensure!(
+            provisional && target.is_none(),
+            "Tool restrictions require a fresh session"
+        );
+        agent.lock().await.set_creation_tool_allowlist(names)?;
+    }
+    if let Some(prompt) = new_session_system_prompt(provisional, target, prompt) {
+        agent.lock().await.set_system_prompt(prompt);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod agent_profile_tests {
     use super::*;
@@ -179,24 +199,4 @@ mod agent_profile_tests {
             );
         }
     }
-}
-
-pub(super) async fn apply_creation_overrides(
-    agent: &Mutex<Agent>,
-    provisional: bool,
-    target: Option<&str>,
-    tool_allowlist: Option<Vec<String>>,
-    prompt: Option<&str>,
-) -> anyhow::Result<()> {
-    if let Some(names) = tool_allowlist {
-        anyhow::ensure!(
-            provisional && target.is_none(),
-            "Tool restrictions require a fresh session"
-        );
-        agent.lock().await.set_creation_tool_allowlist(names)?;
-    }
-    if let Some(prompt) = new_session_system_prompt(provisional, target, prompt) {
-        agent.lock().await.set_system_prompt(prompt);
-    }
-    Ok(())
 }

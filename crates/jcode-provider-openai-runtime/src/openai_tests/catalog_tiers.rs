@@ -5,10 +5,14 @@
 // ├── crates/jcode-base/src/auth/codex.rs
 // ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
 // ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
 // ├── external: serde_json [test]
 // ├── external: std [test]

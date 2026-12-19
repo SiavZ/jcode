@@ -1,4 +1,28 @@
-// Purpose: Abort live background tasks before an exec reload and hand their pending completions to the resumed session.
+// Purpose: Drain live work before exec and persist undelivered completions for resumed sessions.
+// Invariants: Allow a bounded grace period, preserve settled results and cap the pending queue without overwriting corrupt input.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/reload.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/reload/tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/background/reload.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/claim_tests.rs
+// ├── crates/jcode-base/src/background/reconciliation.rs
+// ├── crates/jcode-base/src/background/reload/tests.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/background/tests.rs
+// └── crates/jcode-base/src/background/tests/recovery.rs
 use super::*;
 
 #[cfg(test)]
@@ -175,7 +199,7 @@ impl BackgroundTaskManager {
         }
     }
 
-    fn pending_completions_path(&self) -> PathBuf {
+    pub(super) fn pending_completions_path(&self) -> PathBuf {
         self.output_dir.join("reload-pending-completions.json")
     }
 
@@ -268,57 +292,21 @@ impl BackgroundTaskManager {
         }
         completions
     }
-
-    /// Drain any reload-interrupted background task completions persisted for
-    /// `session_id` before `exec` replaced the previous server process, or
-    /// found orphaned by this process's startup sweep.
-    pub async fn take_reload_pending_completions(
-        &self,
-        session_id: &str,
-    ) -> Vec<BackgroundTaskCompleted> {
-        self.reconcile_orphaned_tasks_once().await;
-        let _status_guard = self.progress_updates.lock().await;
-        let pending_path = self.pending_completions_path();
-        let entries = match read_pending_completions(&pending_path).await {
-            Ok(entries) => entries,
-            Err(error) => {
-                // Preserve unreadable/corrupt data for diagnosis rather than deleting it.
-                crate::logging::warn(&format!("Cannot load reload completions: {error:#}"));
-                return Vec::new();
-            }
-        };
-        let (matched, remaining): (Vec<_>, Vec<_>) = entries
-            .into_iter()
-            .partition(|entry| entry.session_id == session_id);
-        if matched.is_empty() {
-            return Vec::new();
-        }
-        let update = if remaining.is_empty() {
-            tokio::fs::remove_file(&pending_path)
-                .await
-                .map_err(anyhow::Error::from)
-        } else {
-            write_pending_completions(pending_path.clone(), remaining).await
-        };
-        if let Err(error) = update {
-            crate::logging::warn(&format!("Cannot drain reload completions: {error:#}"));
-            return Vec::new();
-        }
-        matched
-    }
 }
 
 const PENDING_COMPLETIONS_CAP: usize = 256;
 
 /// Off the async workers: the file can hold `PENDING_COMPLETIONS_CAP` entries.
-async fn write_pending_completions(
+pub(super) async fn write_pending_completions(
     path: PathBuf,
     entries: Vec<BackgroundTaskCompleted>,
 ) -> Result<()> {
     tokio::task::spawn_blocking(move || crate::storage::write_json(&path, &entries)).await?
 }
 
-async fn read_pending_completions(path: &std::path::Path) -> Result<Vec<BackgroundTaskCompleted>> {
+pub(super) async fn read_pending_completions(
+    path: &std::path::Path,
+) -> Result<Vec<BackgroundTaskCompleted>> {
     match tokio::fs::read(path).await {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),

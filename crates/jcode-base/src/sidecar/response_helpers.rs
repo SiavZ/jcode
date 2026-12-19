@@ -1,4 +1,26 @@
+// Purpose: Build provider request bodies, consume Responses streams and extract text, usage and model attribution.
+// Invariants: Separate OAuth and API-key system blocks and report only response-supplied served model identities.
+// Outbound module/file tree:
+// crates/jcode-base/src/sidecar/response_helpers.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/sidecar.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/sidecar/response_helpers.rs
+// ├── crates/jcode-base/src/sidecar.rs
+// ├── crates/jcode-base/src/sidecar/transport.rs
+// ├── crates/jcode-base/src/sidecar_part_01_tests.rs
+// └── crates/jcode-base/src/sidecar_part_02_tests.rs
 use super::*;
+use crate::auth;
 
 pub(super) fn resolve_openai_request_model(
     preferred_model: &str,

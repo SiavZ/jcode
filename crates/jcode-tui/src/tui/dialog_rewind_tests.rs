@@ -1,3 +1,15 @@
+// Purpose: Drive checkpoint search, explicit restore modes, cancellation and small viewports.
+// Invariants: Verify stable checkpoint IDs and prevent a restore when the current position is selected.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_rewind_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// ├── crates/jcode-tui/src/tui/dialog_rendering.rs
+// ├── crates/jcode-tui/src/tui/dialog_rewind.rs
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
 use super::*;
 use crate::protocol::RewindTargetKind;
 

@@ -1,37 +1,31 @@
-//! Purpose: Keep peer prompt display and recall bound to their captured session owner.
+// Purpose: Route incoming user prompts and swarm notices to the owning session and journal.
+// Invariants: Validate the owner before recording and keep inactive prompts out of the visible transcript.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/auto_poke.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_writer.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications_presentation.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/actions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/auto_poke_cycles.rs
+// └── crates/jcode-tui/src/tui/app/tests/remote_reload_followup_tests.rs
+//! Keep peer prompt display and recall bound to their captured session owner.
 use super::*;
 use crate::tui::DisplayMessage;
 
 impl App {
-    pub(in crate::tui::app) fn cache_prompt_history(
-        &mut self,
-        session_id: String,
-        history: Vec<String>,
-        revision: u64,
-    ) {
-        let bytes = |history: &Vec<String>| {
-            history.capacity() * std::mem::size_of::<String>()
-                + history.iter().map(String::capacity).sum::<usize>()
-        };
-        let retained = bytes(&history);
-        if self.prompt_history_scope.sessions.len() >= MAX_CACHED_SESSIONS
-            || self
-                .prompt_history_scope
-                .sessions
-                .values()
-                .map(|(history, _)| bytes(history))
-                .sum::<usize>()
-                > MAX_PERSISTED_BYTES.saturating_sub(retained)
-        {
-            self.prompt_history_scope.sessions.clear();
-        }
-        if retained <= MAX_PERSISTED_BYTES {
-            self.prompt_history_scope
-                .sessions
-                .insert(session_id, (history, revision));
-        }
-    }
-
     pub(in crate::tui::app) fn handle_peer_user_message(
         &mut self,
         session_id: Option<&str>,

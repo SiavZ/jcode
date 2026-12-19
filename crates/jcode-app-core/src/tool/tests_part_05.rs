@@ -1,4 +1,31 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Validate registry schemas across provider dialects and exercise post-tool feedback and session MCP isolation.
+// Invariants: Check a nonempty catalog against every dialect and keep session-only servers out of unrelated registries.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/tests_part_05.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+// ├── crates/jcode-app-core/src/tool/tests/sdk.rs
+// ├── crates/jcode-app-core/src/tool/tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-app-core/src/tool/touched_path_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 
 /// Every built-in tool, normalized for every provider dialect, must be
 /// sendable.

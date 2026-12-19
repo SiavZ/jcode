@@ -1,3 +1,13 @@
+// Purpose: Describe plural command parsing and picker translation for Claude Code instances and saved logins.
+// Invariants: Keep this unregistered fixture separate from the active singular-command suite and preserve labels with spaces.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_commands_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/parser.rs
+// └── crates/jcode-tui/src/tui/app/auth_types.rs
 use super::*;
 
 #[test]

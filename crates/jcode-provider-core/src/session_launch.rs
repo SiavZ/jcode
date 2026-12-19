@@ -1,3 +1,14 @@
+// Purpose: Carry session environment, MCP servers, planning policy and approval callbacks to provider-owned tool runtimes.
+// Invariants: Debug output omits environment names, values and server payloads. An unanswered approval stays distinct from a denial.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/session_launch.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/session_launch.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// └── crates/jcode-provider-core/src/provider/runtime.rs
 //! Session-scoped launch context for providers that start their own tools.
 
 use std::collections::BTreeMap;

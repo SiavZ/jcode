@@ -1,3 +1,16 @@
+// Purpose: Verify image recovery when transport text excludes owned markers.
+// Invariants: Preserve attachment order, deduplicate images and keep a newer draft intact.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_lifecycle_retry_tests.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// └── external: tokio [test]
 use super::*;
 
 #[test]

@@ -1,3 +1,12 @@
+// Purpose: Compare claim request bytes and drive a stub session host against loopback command responses.
+// Invariants: Check exact delivery counts and completion errors, including unsupported photos and stale session IDs.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_runner_local_tests.rs
+// ├── crates/jcode-base/src/mobile_runner_local.rs
+// ├── external: anyhow [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Uses a loopback HTTP fixture only. No live mobile API is contacted.
 
 use super::*;

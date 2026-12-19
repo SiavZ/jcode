@@ -1,3 +1,32 @@
+// Purpose: Resolve build storage, channel markers, migration contexts and cached build progress.
+// Invariants: Respect the explicit Jcode home and invalidate cached progress when writing or clearing it.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/channels.rs
+// ├── crates/jcode-build-support/src/launcher.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/manifest.rs
+// ├── crates/jcode-build-support/src/overlay_tests.rs
+// ├── crates/jcode-build-support/src/prune.rs
+// ├── crates/jcode-build-support/src/prune/tests.rs
+// ├── crates/jcode-build-support/src/publication.rs
+// ├── crates/jcode-build-support/src/publication/tests.rs
+// ├── crates/jcode-build-support/src/publication/tests/processes.rs
+// ├── crates/jcode-build-support/src/store_lock.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// ├── crates/jcode-build-support/src/tests/activation.rs
+// ├── crates/jcode-build-support/src/tests/reload.rs
+// ├── crates/jcode-build-support/src/version_gc.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 use super::{MigrationContext, binary_name};
 use anyhow::Result;
 use jcode_storage as storage;

@@ -1,3 +1,17 @@
+// Purpose: Merge project and global memory graphs into indexed nodes and edges for visualization.
+// Invariants: Sort identifiers, deduplicate nodes and remap retained edges when limiting the graph to 96 nodes.
+// Outbound module/file tree:
+// crates/jcode-tui-core/src/graph_topology.rs
+// ├── crates/jcode-memory-types/src/graph.rs
+// └── crates/jcode-memory-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui-core/src/graph_topology.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_graph.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_subgraph.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_tests.rs
+// └── crates/jcode-tui/src/tui/info_widget_tests.rs
 #[derive(Debug, Clone)]
 pub struct GraphNode {
     /// Stable node ID from memory graph (mem:*, tag:*, cluster:*)

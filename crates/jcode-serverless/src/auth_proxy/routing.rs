@@ -1,29 +1,32 @@
+// Purpose: Apply credential imports and expose tenant routing and credential snapshots.
+// Invariants: Preserve rotated slots only for matching origins and publish new revisions after persistence.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/auth_proxy/routing.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/auth_proxy/grants.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence.rs
+// ├── crates/jcode-serverless/src/auth_proxy/vault.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: hex [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/auth_proxy/routing.rs
+// ├── crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/auth_proxy/oauth.rs
+// └── crates/jcode-serverless/src/auth_proxy/persistence_tests.rs
 //! Purpose: Atomic tenant credential/policy snapshots. Legacy uploads never authorize
 //! alternate billing identities merely by placing secrets in the vault.
 
+use super::vault::{validate_manifest, validate_oauth};
 use super::*;
+#[cfg(test)]
 use jcode_provider_core::VaultRoutingManifest;
-
-#[derive(Default, Clone)]
-pub(super) struct VaultState {
-    pub secrets: HashMap<(String, String), SecretString>,
-    pub routing: HashMap<String, VaultRoutingManifest>,
-    pub revisions: HashMap<String, u64>,
-    pub oauth: HashMap<(String, String), super::oauth::OAuthCredential>,
-    pub import_origins: HashMap<(String, String), (String, String)>,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
-pub(super) enum VaultImport {
-    Snapshot {
-        credentials: HashMap<String, String>,
-        routing: VaultRoutingManifest,
-        #[serde(default)]
-        oauth_credentials: HashMap<String, super::oauth::OAuthCredential>,
-    },
-    Legacy(HashMap<String, String>),
-}
+use sha2::{Digest, Sha256};
 
 impl TenantSecretVault {
     pub(super) fn import(&self, tenant: &TenantId, request: VaultImport) -> Result<usize> {
@@ -34,7 +37,7 @@ impl TenantSecretVault {
                 oauth_credentials,
             } => {
                 validate_manifest(&routing, &credentials)?;
-                super::oauth::validate_oauth(&oauth_credentials, &credentials)?;
+                validate_oauth(&oauth_credentials, &credentials)?;
                 (credentials, Some(routing), oauth_credentials)
             }
             VaultImport::Legacy(credentials) => (credentials, None, HashMap::new()),
@@ -137,43 +140,6 @@ impl TenantSecretVault {
             "routing_revision": state.revisions.get(tenant).copied().unwrap_or(0),
         }))
     }
-}
-
-pub(super) fn validate_manifest(
-    manifest: &VaultRoutingManifest,
-    credentials: &HashMap<String, String>,
-) -> Result<()> {
-    anyhow::ensure!(
-        manifest.version == 1,
-        "unsupported vault routing policy version"
-    );
-    anyhow::ensure!(
-        manifest.routes.len() == credentials.len(),
-        "routing snapshot must describe every credential"
-    );
-    let mut slots = std::collections::HashSet::new();
-    for route in &manifest.routes {
-        anyhow::ensure!(slots.insert(&route.slot), "duplicate routing slot");
-        anyhow::ensure!(
-            !route.account_key.trim().is_empty(),
-            "missing routing identity"
-        );
-        anyhow::ensure!(
-            credentials
-                .get(&route.slot)
-                .is_some_and(|s| !s.trim().is_empty()),
-            "routing credential missing"
-        );
-        anyhow::ensure!(
-            route.slot.split('#').next() == Some(route.provider.as_str()),
-            "routing provider mismatch"
-        );
-        anyhow::ensure!(
-            !route.provider.is_empty() && !route.provider.contains(['#', ':', '/', '\\']),
-            "invalid routing provider"
-        );
-    }
-    Ok(())
 }
 
 #[cfg(test)]

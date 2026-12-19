@@ -1,3 +1,17 @@
+// Purpose: Save timestamped batches of cancelled todos and reasons in a separate session history.
+// Invariants: Validate session IDs and reasons, hold the file lock through replacement and refuse to overwrite corrupt history.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/store/cancellation.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// ├── crates/jcode-todo-policy/src/store.rs
+// ├── crates/jcode-todo-policy/src/store/files.rs
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-todo-policy/src/store/cancellation.rs
+// └── crates/jcode-todo-policy/src/store.rs
 use crate::TodoItem;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

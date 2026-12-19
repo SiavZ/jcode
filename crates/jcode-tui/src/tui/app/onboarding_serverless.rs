@@ -1,4 +1,18 @@
-// Purpose: Preserve the onboarding serverless implementation in bounded source parts.
+// Purpose: Model signup options, email verification state, asynchronous results and the rendered serverless page.
+// Invariants: Share the result slot across cloned views and keep the displayed free allowance consistent.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/onboarding_serverless.rs
+// ├── crates/jcode-base/src/account_login.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_serverless_part_01.rs
+// ├── crates/jcode-tui/src/tui/onboarding_views.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/onboarding_serverless.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_serverless_part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs
+// └── crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs
 //! Onboarding page: turn on the serverless Jcode runtime.
 //!
 //! Shown once, after the user has a working model login. Serverless needs a
@@ -12,10 +26,8 @@
 //! Skipping is allowed but labelled "not recommended". The choice is saved to
 //! `features.serverless` so the page never shows again. Rehearsals
 //! (`--onboarding-sim`, Alt+5) never send email, call the account API, or save.
-
-use super::App;
-use super::onboarding_flow::OnboardingPhase;
-use crossterm::event::KeyCode;
+#[path = "onboarding_serverless_part_01.rs"]
+mod signup;
 use std::sync::{Arc, Mutex};
 
 /// Free serverless session hours every account gets per month. Shown on the
@@ -62,11 +74,13 @@ impl AsyncSlot {
         });
         *self.1.lock().unwrap_or_else(|e| e.into_inner()) = Some(task.abort_handle());
     }
+
     fn put(&self, value: ServerlessAsync) {
         if let Ok(mut slot) = self.0.lock() {
             *slot = Some(value);
         }
     }
+
     fn take(&self) -> Option<ServerlessAsync> {
         self.0
             .lock()
@@ -87,6 +101,7 @@ impl PartialEq for AsyncSlot {
         Arc::ptr_eq(&self.0, &other.0)
     }
 }
+
 impl Eq for AsyncSlot {}
 
 /// One choosable row on the first serverless screen.
@@ -136,6 +151,7 @@ impl PartialEq for LoginHandle {
         self.0.email() == other.0.email()
     }
 }
+
 impl Eq for LoginHandle {}
 
 impl ServerlessPage {
@@ -211,5 +227,3 @@ impl ServerlessPage {
         &self.options[self.cursor.min(self.options.len() - 1)]
     }
 }
-
-include!("onboarding_serverless_part_01.rs");

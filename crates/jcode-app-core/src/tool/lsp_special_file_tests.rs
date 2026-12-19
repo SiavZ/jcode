@@ -1,4 +1,21 @@
-//! Purpose: Reject nonregular plugin LSP inputs without leaving blocked I/O workers.
+// Purpose: Test workspace and plugin input rejection for FIFOs, sockets, directories and oversized files.
+// Invariants: Run blocking-risk probes in bounded subprocesses and restore the isolated plugin home.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/lsp_special_file_tests.rs
+// ├── crates/jcode-app-core/src/tool/lsp.rs
+// ├── crates/jcode-app-core/src/tool/lsp/config.rs
+// ├── crates/jcode-app-core/src/tool/lsp_test_fixture.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Reject nonregular plugin LSP inputs without leaving blocked I/O workers.
 use super::*;
 
 fn enabled_fixture(root: &Path) -> (PathBuf, PathBuf, ToolContext) {
@@ -62,12 +79,9 @@ fn query_error(context: ToolContext) -> String {
 fn make_fifo(path: &Path) {
     use std::os::unix::ffi::OsStrExt;
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
-    assert_eq!(
-        unsafe { libc::mkfifo(path.as_ptr(), 0o600) },
-        0,
-        "mkfifo: {}",
-        std::io::Error::last_os_error()
-    );
+    // SAFETY: path is a live NUL-terminated C string.
+    let rc = unsafe { libc::mkfifo(path.as_ptr(), 0o600) };
+    assert_eq!(rc, 0, "mkfifo: {}", std::io::Error::last_os_error());
 }
 
 #[cfg(unix)]

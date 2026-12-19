@@ -1,4 +1,16 @@
-// Purpose: Implement panel behavior for Jcode.
+// Purpose: Define the ordered Workers and Runtime tabs used by the dashboard.
+// Invariants: Keep stable panel indices and tab order for navigation and saved views.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/panel.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/panel.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/replacement.rs
+// └── crates/jcode-serverless-tui/src/runtime.rs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Panel {
     Workers,

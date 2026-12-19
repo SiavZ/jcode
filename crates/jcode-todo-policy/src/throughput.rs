@@ -1,4 +1,17 @@
-//! Purpose: Plan throughput analysis over lanes and phases.
+// Purpose: Derive the longest open dependency chain, estimate parallelism and flag concentrated lane load.
+// Invariants: Count finished work at zero cost, bound traversal on cycles and suppress repeated write nudges for unchanged bottlenecks.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/throughput.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// ├── crates/jcode-todo-policy/src/quality.rs
+// ├── crates/jcode-todo-policy/src/stages/layout.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-todo-policy/src/throughput.rs
+// ├── crates/jcode-todo-policy/src/followup.rs
+// └── crates/jcode-todo-policy/src/lib.rs
+//! Plan throughput analysis over lanes and phases.
 //!
 //! The model plans with lanes and phases only. This module derives the
 //! dependency graph those imply so the harness, not the model, can see how

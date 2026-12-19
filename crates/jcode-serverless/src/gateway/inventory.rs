@@ -1,3 +1,18 @@
+// Purpose: Enumerate unique tenant session keys and read bounded checkpoint metadata on Unix.
+// Invariants: Reject invalid names and unsafe directory or file entries before reading a checkpoint.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/inventory.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── external: rustix [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/inventory.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage/backfill.rs
+// └── crates/jcode-serverless/src/gateway/startup.rs
 //! Purpose: Metadata-only inventory for sessions that predate connection lifecycle tracking.
 use std::collections::BTreeSet;
 use std::fs;

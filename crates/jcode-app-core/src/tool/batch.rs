@@ -1,3 +1,23 @@
+// Purpose: Normalize flat and nested calls, dispatch concurrently and publish ordered progress.
+// Invariants: Reject empty or oversized batches, recursion and interactive questions, then restore input order for text and images.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/batch.rs
+// ├── crates/jcode-app-core/src/tool/batch_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: futures [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 use super::{Registry, Tool, ToolContext, ToolOutput, WeakRegistry};
 use crate::bus::{BatchSubcallProgress, BatchSubcallState};
 use crate::message::ToolCall;

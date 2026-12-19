@@ -1,3 +1,26 @@
+// Purpose: Fetch Code Assist or paginated Developer API catalogs and persist discovered IDs by endpoint and route.
+// Invariants: Capture the endpoint before awaiting, bypass the 15-minute cache on forced refresh and publish only complete nonempty results to the cache.
+// Outbound module/file tree:
+// crates/jcode-provider-gemini-runtime/src/catalog.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-gemini-runtime/src/http.rs
+// ├── crates/jcode-provider-gemini-runtime/src/lib.rs
+// ├── crates/jcode-provider-gemini/src/lib.rs
+// ├── crates/jcode-provider-gemini/src/onboarding.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-gemini-runtime/src/catalog.rs
+// ├── crates/jcode-provider-gemini-runtime/src/catalog_tests.rs
+// ├── crates/jcode-provider-gemini-runtime/src/lib.rs
+// └── crates/jcode-provider-gemini-runtime/src/lib_provider_impl.rs
 //! Live model discovery and persistent catalog lifecycle.
 
 use super::*;

@@ -1,3 +1,12 @@
+// Purpose: Verify home redirection, secret permissions, environment file replacement and symlink refusal.
+// Invariants: Use temporary homes and require owner-only modes for Unix secret files and their directories.
+// Outbound module/file tree:
+// crates/jcode-base/src/storage/tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: tempfile [test]
 use super::*;
 
 #[cfg(unix)]

@@ -1,3 +1,12 @@
+// Purpose: Translate exact slash tokens and premium shortcuts into daemon runtime commands.
+// Invariants: Resolve host-specific commands first and forward confirmation arguments without claiming lookalike skills.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling_runtime_commands.rs
+// └── crates/jcode-tui/src/tui/app/remote/ssh_host.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling_runtime_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
 //! Remote runtime commands.
 
 /// Route runtime commands and their validation/confirmation to the SSH daemon.

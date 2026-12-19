@@ -14,7 +14,12 @@
 //! crates/jcode-base/src/config/config_preferences.rs
 //! ├── crates/jcode-base/src/config/config_file.rs
 //! ├── crates/jcode-base/src/config/config_preference_tests.rs
-//! └── crates/jcode-base/src/config/role_transaction_tests.rs
+//! ├── crates/jcode-base/src/config/role_transaction_tests.rs
+//! ├── crates/jcode-base/src/config_latex_tests.rs
+//! ├── crates/jcode-base/src/config_tests/persistence.rs
+//! ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+//! ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+//! └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
 use super::*;
 
 impl Config {

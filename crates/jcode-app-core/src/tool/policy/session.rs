@@ -9,6 +9,10 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/policy/session.rs
+//! ├── crates/jcode-app-core/src/tool/codemode_tests.rs
+//! ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
+//! ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+//! ├── crates/jcode-app-core/src/tool/mcp_tests/discovery.rs
 //! ├── crates/jcode-app-core/src/tool/policy/approval.rs
 //! ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
 //! ├── crates/jcode-app-core/src/tool/policy/grant_store.rs
@@ -17,7 +21,10 @@
 //! ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 //! ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
 //! ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
-//! └── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+//! ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+//! ├── crates/jcode-app-core/src/tool/tests/sdk.rs
+//! ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+//! └── crates/jcode-app-core/src/tool/tests_part_02.rs
 use super::super::*;
 
 /// Immutable in-memory tool ceiling. This is not a persisted approval or sandbox.

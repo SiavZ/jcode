@@ -1,3 +1,21 @@
+// Purpose: Show branch history with unpushed markers, change counts and short ages.
+// Invariants: Hide pushed history once the newest commit reaches 24 hours. Drop statistics and age before sacrificing the subject.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_commits.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/info_widget_text.rs
+// ├── external: ratatui [runtime]
+// ├── external: std [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_commits.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// └── crates/jcode-tui/src/tui/info_widget_selection.rs
 //! Commits widget: what has landed on the current branch recently.
 //!
 //! The Changes widget answers "what is dirty". This one answers "what did we

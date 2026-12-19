@@ -1,3 +1,22 @@
+// Purpose: Normalize registered tool definitions and order eager and deferred tools for Anthropic.
+// Invariants: Preserve registered options through OAuth naming and never send a list with only deferred definitions.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-core/src/anthropic.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/registry.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// ├── crates/jcode-provider-anthropic/src/cache_prefix_invariant_tests.rs
+// ├── crates/jcode-provider-anthropic/src/deferred_tools_tests.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/oauth_tool_schema_tests.rs
+// ├── crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs
+// └── crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs
 use super::*;
 
 /// Normalize a tool schema for Anthropic's `input_schema`.

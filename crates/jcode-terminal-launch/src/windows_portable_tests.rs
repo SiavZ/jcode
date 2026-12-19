@@ -1,3 +1,12 @@
+// Purpose: Verify Windows fallback, argument quoting and runtime identity across hosts.
+// Invariants: Exercise cmd and Windows Terminal construction without launching either process.
+// Outbound module/file tree:
+// crates/jcode-terminal-launch/src/windows_portable_tests.rs
+// ├── crates/jcode-terminal-launch/src/candidates.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
+// ├── crates/jcode-terminal-launch/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/lib_spawn_command.rs
+// └── external: std [test]
 //! Windows spawn checks that run on every platform.
 //!
 //! The Windows tests in `lib.rs` are all `cfg(not(unix))`, so none of them run

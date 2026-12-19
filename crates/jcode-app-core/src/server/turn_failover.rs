@@ -400,6 +400,8 @@ pub(super) async fn process_reserved_locked_message_with_server_failover(
     super::runtime_ssh_loops::run_reserved_followups(agent, lease, event_tx).await
 }
 
+include!("turn_failover_helpers_01.rs");
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1190,5 +1192,3 @@ mod tests {
         assert!(!error_wants_failover("stream closed unexpectedly"));
     }
 }
-
-include!("turn_failover_helpers_01.rs");

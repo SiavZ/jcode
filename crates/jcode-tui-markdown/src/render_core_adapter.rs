@@ -1,3 +1,20 @@
+// Purpose: Convert shared Markdown blocks and semantic span roles to styled terminal lines.
+// Invariants: Apply the configured link policy, shared table alignment and display wrapping conventions.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/render_core_adapter.rs
+// ├── crates/jcode-render-core/src/markdown.rs
+// ├── crates/jcode-render-core/src/model.rs
+// ├── crates/jcode-tui-markdown/src/display_helpers.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter_tests.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/render_core_adapter.rs
+// ├── crates/jcode-tui-markdown/src/adapter_parity_tests.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// └── crates/jcode-tui-markdown/src/render_core_adapter_tests.rs
 //! Adapter: backend-neutral [`jcode_render_core::Document`] -> ratatui lines.
 //!
 //! This is the thin TUI-side translation layer for the shared render core. It

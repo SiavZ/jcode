@@ -1,3 +1,8 @@
+// Purpose: Time token scoring across 3000 synthetic model names.
+// Invariants: Count successful scores over the full fixed query set and report the total number of comparisons.
+// Outbound module/file tree:
+// crates/jcode-fuzzy/examples/bench.rs
+// └── crates/jcode-fuzzy/src/lib.rs
 fn main() {
     let names: Vec<String> = (0..3000)
         .map(|i| {

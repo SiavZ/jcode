@@ -1,3 +1,12 @@
+// Purpose: Replay overlapping tool histories and placeholders through message formatting.
+// Invariants: Prefer real output, keep the first equivalent answer and avoid empty or unpaired turns.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/duplicate_tool_result_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/messages.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Regression coverage for the 400 "unexpected `tool_use_id` found in
 //! `tool_result` blocks" rejection.
 //!

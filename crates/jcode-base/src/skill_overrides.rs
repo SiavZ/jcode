@@ -1,3 +1,29 @@
+// Purpose: Persist nondefault skill modes and filter prompt entries according to model visibility.
+// Invariants: Exclude user-only and disabled skills, omit name-only descriptions and default missing overrides to on.
+// Outbound module/file tree:
+// crates/jcode-base/src/skill_overrides.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/skill_overrides.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/tool/skill.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// ├── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// └── crates/jcode-tui/src/tui/dialog_tests.rs
 //! Per-skill visibility chosen in the `/skills` dialog, stored in
 //! `~/.jcode/skill-overrides.json` as `{"skill-name": "off", ...}`.
 //! Same four states and cycle order as Claude Code's `skillOverrides`.

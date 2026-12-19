@@ -1,0 +1,2809 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-base/src/compaction.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "compaction state and budget",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Track the active history boundary, provider budget and compaction mode for a conversation.",
+      "invariants": "The caller owns message storage. A session cap can reduce the effective budget without replacing the model window.",
+      "public_api": [
+        "CompactionManager",
+        "CompactionManager::new",
+        "CompactionManager::reset",
+        "CompactionManager::with_budget",
+        "CompactionManager::set_budget",
+        "CompactionManager::set_provider",
+        "CompactionManager::set_budget_for_provider",
+        "CompactionManager::active_provider",
+        "CompactionManager::set_context_cap_override",
+        "CompactionManager::context_cap_override",
+        "CompactionManager::token_budget",
+        "CompactionManager::is_compacting",
+        "CompactionManager::mode",
+        "CompactionManager::set_mode",
+        "CompactionManager::compacted_count",
+        "CompactionManager::summary_chars",
+        "CompactionManager::active_messages_count",
+        "CHARS_PER_TOKEN",
+        "COMPACTION_THRESHOLD",
+        "CRITICAL_THRESHOLD",
+        "CompactionAction",
+        "CompactionEvent",
+        "CompactionStats",
+        "DEFAULT_TOKEN_BUDGET",
+        "EMBED_MAX_CHARS_PER_MSG",
+        "EMBEDDING_HISTORY_WINDOW",
+        "EMERGENCY_IMAGE_MAX_CHARS",
+        "EMERGENCY_TOOL_RESULT_MAX_CHARS",
+        "MANUAL_COMPACT_MIN_THRESHOLD",
+        "MIN_TURNS_TO_KEEP",
+        "PAYLOAD_IMAGE_CHAR_BUDGET",
+        "RECENT_TURNS_TO_KEEP",
+        "SEMANTIC_EMBED_CACHE_CAPACITY",
+        "SUMMARY_PROMPT",
+        "SYSTEM_OVERHEAD_TOKENS",
+        "Summary",
+        "TOKEN_HISTORY_WINDOW",
+        "build_compaction_prompt",
+        "build_emergency_summary_text",
+        "compacted_summary_text_block",
+        "content_char_count",
+        "effective_context_tokens_from_usage",
+        "emergency_strip_large_images",
+        "emergency_truncate_large_payloads",
+        "estimate_compaction_tokens",
+        "is_context_limit_error",
+        "is_image_rejection_error",
+        "is_request_payload_too_large_error",
+        "mean_embedding",
+        "message_char_count",
+        "reusable_cache_tokens_from_usage",
+        "safe_compaction_cutoff",
+        "semantic_cache_key",
+        "semantic_goal_text",
+        "semantic_message_text",
+        "strip_large_images_in_contents",
+        "summary_payload_char_count",
+        "uncached_input_tokens_from_usage",
+        "EmergencyRecovery",
+        "build_transfer_compaction_state",
+        "CompactionManager methods for accounting, background compaction, strategies, generation and recovery"
+      ],
+      "tests": [
+        "crates/jcode-base/src/compaction/persistence_tests.rs",
+        "crates/jcode-base/src/compaction/recovery_tests.rs",
+        "crates/jcode-base/src/compaction_budget_tests.rs",
+        "crates/jcode-base/src/compaction_native_usage_tests.rs",
+        "crates/jcode-base/src/compaction_tests.rs",
+        "crates/jcode-base/src/compaction_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod compaction"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod accounting", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction/active_char_estimate.rs", "kind": "static", "usage": "runtime", "evidence": "ActiveCharEstimate stored in CompactionManager"},
+        {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod background", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction/recovery.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod recovery", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction/strategy.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod strategy", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction/summary_generation.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod summary_generation", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction_transfer.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod transfer", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionConfig and CompactionMode"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message and ContentBlock"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "Provider for shared summary inputs"},
+        {"target": "crates/jcode-base/src/provider/openai_request.rs", "kind": "static", "usage": "runtime", "evidence": "openai_encrypted_content_is_sendable and fallback summary imports"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Summary, CompactionEvent and prompt, cutoff and estimate exports"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for CompactionResult"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections::{HashMap, VecDeque}, std::sync::Arc, std::time::Instant"
+        },
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "JoinHandle for pending_task"}
+      ]
+    },
+    "crates/jcode-base/src/compaction/accounting.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "context accounting",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Maintain rolling message counts, persist summaries and calibrate token estimates against reported usage.",
+      "invariants": "Restores suppress triggers until a new message arrives. Discarding an oversized encrypted body keeps its prefix covered.",
+      "public_api": [
+        "CompactionManager::notify_message_added",
+        "CompactionManager::notify_message_added_with",
+        "CompactionManager::notify_message_added_blocks",
+        "CompactionManager::add_message",
+        "CompactionManager::seed_restored_messages",
+        "CompactionManager::seed_restored_messages_with",
+        "CompactionManager::seed_restored_stored_messages_with",
+        "CompactionManager::restore_persisted_state",
+        "CompactionManager::restore_persisted_state_with",
+        "CompactionManager::restore_persisted_stored_state_with",
+        "CompactionManager::persisted_state_matches",
+        "CompactionManager::persisted_state",
+        "CompactionManager::discard_oversized_openai_native_compaction",
+        "CompactionManager::token_estimate_with",
+        "CompactionManager::estimate_calibration",
+        "CompactionManager::token_estimate",
+        "CompactionManager::update_observed_input_tokens",
+        "CompactionManager::effective_token_count_with",
+        "CompactionManager::effective_token_count",
+        "CompactionManager::context_usage_with",
+        "CompactionManager::hard_context_usage_with",
+        "CompactionManager::context_usage",
+        "CompactionManager::stats",
+        "CompactionManager::stats_with"
+      ],
+      "tests": [
+        "crates/jcode-base/src/compaction/persistence_tests.rs",
+        "crates/jcode-base/src/compaction_budget_tests.rs",
+        "crates/jcode-base/src/compaction_tests.rs",
+        "crates/jcode-base/src/compaction_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod accounting"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionManager, active_messages and CompactionOutcomeLog"},
+        {"target": "crates/jcode-base/src/compaction/active_char_estimate.rs", "kind": "static", "usage": "runtime", "evidence": "append_exact, invalidate and reset_pending"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports warn, info"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message and ContentBlock lengths"},
+        {"target": "crates/jcode-base/src/provider/openai_request.rs", "kind": "static", "usage": "runtime", "evidence": "openai_encrypted_content_is_sendable and openai_encrypted_content_fallback_summary"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session imports StoredMessage, StoredCompactionState"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "estimate_compaction_tokens and content_char_count"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync::atomic::Ordering::Relaxed"}
+      ]
+    },
+    "crates/jcode-base/src/compaction/active_char_estimate.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "active suffix counter",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Keep the character estimate and its dirty flag together across appends, resets and rescans.",
+      "invariants": "Invalidation requires a recount. Exact updates clear the flag and appends saturate.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/compaction/persistence_tests.rs",
+        "crates/jcode-base/src/compaction_budget_tests.rs",
+        "crates/jcode-base/src/compaction_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod active_char_estimate"
+      ],
+      "outbound": []
+    },
+    "crates/jcode-base/src/compaction/background.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "background compaction lifecycle",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Guard requests against the hard window, apply completed work and assemble the provider message view.",
+      "invariants": "Wait only within the hard threshold deadline. Reject stale results and leave uncovered messages active.",
+      "public_api": [
+        "CompactionManager::ensure_context_fits",
+        "CompactionManager::check_and_apply_compaction_with",
+        "CompactionManager::check_and_apply_compaction",
+        "CompactionManager::take_compaction_event",
+        "CompactionManager::messages_for_api_with",
+        "CompactionManager::poll_compaction_event_with"
+      ],
+      "tests": [
+        "crates/jcode-base/src/compaction/persistence_tests.rs",
+        "crates/jcode-base/src/compaction_budget_tests.rs",
+        "crates/jcode-base/src/compaction_native_usage_tests.rs",
+        "crates/jcode-base/src/compaction_tests.rs",
+        "crates/jcode-base/src/compaction_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod background"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionManager, refresh_context_cap and HardThresholdWait"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "runtime", "evidence": "clamp_compacted_count_to_messages and effective_token_count_with"},
+        {"target": "crates/jcode-base/src/compaction/active_char_estimate.rs", "kind": "static", "usage": "runtime", "evidence": "active_chars updates after applying the summary"},
+        {"target": "crates/jcode-base/src/compaction/recovery.rs", "kind": "static", "usage": "runtime", "evidence": "hard_compact_with at the hard threshold"},
+        {"target": "crates/jcode-base/src/compaction/strategy.rs", "kind": "static", "usage": "runtime", "evidence": "maybe_start_compaction_with before API calls"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports warn, info, error"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message, Role and ContentBlock for API replay"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "Provider passed to background work"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionAction, CompactionEvent and compacted_summary_text_block"},
+        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "futures::executor::block_on"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration::from_millis, std::thread::sleep"}
+      ]
+    },
+    "crates/jcode-base/src/compaction/persistence_tests.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "compaction snapshot tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Compare persisted state and verify the API view and token savings after compaction.",
+      "invariants": "Restore must preserve encrypted content, distinguish field changes and avoid resurrecting a covered prefix.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/compaction/persistence_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction_tests.rs mod persistence_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "test", "evidence": "CompactionManager boundary"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "test", "evidence": "persisted_state_matches and restore_persisted_state"},
+        {"target": "crates/jcode-base/src/compaction/active_char_estimate.rs", "kind": "static", "usage": "test", "evidence": "active_chars.invalidate for the invalid boundary fixture"},
+        {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "static", "usage": "test", "evidence": "messages_for_api_with and take_compaction_event"},
+        {"target": "crates/jcode-base/src/compaction/recovery.rs", "kind": "static", "usage": "test", "evidence": "hard_compact_with"},
+        {"target": "crates/jcode-base/src/compaction_tests.rs", "kind": "static", "usage": "test", "evidence": "make_text_message history"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock and Role fixtures"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "crate::session imports StoredCompactionState"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Summary and CRITICAL_THRESHOLD"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_vec"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::iter::once, std::time::Instant::now, std::hint::black_box"}
+      ]
+    },
+    "crates/jcode-base/src/compaction/recovery.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "emergency compaction",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Recover space immediately by replacing an old prefix and shortening large payloads when needed.",
+      "invariants": "Abort conflicting work, keep a safe recent suffix and report actual drops and truncations separately.",
+      "public_api": [
+        "CompactionManager::hard_compact_with",
+        "CompactionManager::emergency_truncate_with",
+        "CompactionManager::recover_within_budget",
+        "EmergencyRecovery",
+        "EmergencyRecovery::did_anything",
+        "EmergencyRecovery::summary_line"
+      ],
+      "tests": [
+        "crates/jcode-base/src/compaction/persistence_tests.rs",
+        "crates/jcode-base/src/compaction/recovery_tests.rs",
+        "crates/jcode-base/src/compaction_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod recovery"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionManager, active_messages and CompactionOutcomeLog"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "runtime", "evidence": "token estimates, clamp_compacted_count_to_messages and log_compaction_outcome"},
+        {"target": "crates/jcode-base/src/compaction/active_char_estimate.rs", "kind": "static", "usage": "runtime", "evidence": "active_chars after dropping a prefix"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports warn"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message slice for emergency truncation"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "safe_compaction_cutoff, build_emergency_summary_text and emergency_truncate_large_payloads"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result with explicit error type"}
+      ]
+    },
+    "crates/jcode-base/src/compaction/recovery_tests.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "emergency recovery tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise repeated hard compaction, chained tool dependencies and oversized tool results.",
+      "invariants": "Cutoffs must keep tool pairs together. Recovery only shortens payloads when dropping history is insufficient.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/compaction/recovery_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction_tests.rs mod recovery_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "test", "evidence": "CompactionManager::new"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "test", "evidence": "observed input and token accounting"},
+        {"target": "crates/jcode-base/src/compaction/active_char_estimate.rs", "kind": "static", "usage": "test", "evidence": "active_chars.invalidate before a repeat compact"},
+        {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "static", "usage": "test", "evidence": "messages_for_api_with"},
+        {"target": "crates/jcode-base/src/compaction/recovery.rs", "kind": "static", "usage": "test", "evidence": "hard_compact_with, emergency_truncate_with and recover_within_budget"},
+        {"target": "crates/jcode-base/src/compaction_tests.rs", "kind": "static", "usage": "test", "evidence": "make_text_message fixture"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "Message and tool ContentBlock fixtures"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "safe_compaction_cutoff and emergency payload limits"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json!"}
+      ]
+    },
+    "crates/jcode-base/src/compaction/strategy.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "automatic compaction strategy",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Select a reactive, forecast or semantic cutoff and launch background summarization.",
+      "invariants": "Respect cooldown and pending work. Missing embeddings fall back to the proactive strategy.",
+      "public_api": [
+        "CompactionManager::push_token_snapshot",
+        "CompactionManager::push_embedding_snapshot",
+        "CompactionManager::should_compact_with",
+        "CompactionManager::maybe_start_compaction_with"
+      ],
+      "tests": [
+        "crates/jcode-base/src/compaction_budget_tests.rs",
+        "crates/jcode-base/src/compaction_tests.rs",
+        "crates/jcode-base/src/compaction_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod strategy",
+        "runtime_activity::spawn and BusEvent::CompactionFinished"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "crate::bus imports Bus, BusEvent"},
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionManager, effective thresholds and active_messages"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "runtime", "evidence": "context_usage_with and effective_token_count_with"},
+        {"target": "crates/jcode-base/src/compaction/summary_generation.rs", "kind": "static", "usage": "runtime", "evidence": "generate_compaction_artifact in the spawned task"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config imports CompactionMode"},
+        {"target": "crates/jcode-base/src/embedding.rs", "kind": "conditional", "usage": "runtime", "evidence": "cosine_similarity, embed with embeddings enabled"},
+        {"target": "crates/jcode-base/src/embedding_stub.rs", "kind": "conditional", "usage": "runtime", "evidence": "cosine_similarity, embed through the embedding_stub alias without embeddings"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message history"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "Provider for generated summaries"},
+        {"target": "crates/jcode-base/src/runtime_activity.rs", "kind": "static", "usage": "runtime", "evidence": "crate::runtime_activity imports spawn"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "semantic_cache_key, mean_embedding and safe_compaction_cutoff"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Instant::now"}
+      ]
+    },
+    "crates/jcode-base/src/compaction/summary_generation.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "summary generation",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Run focused or automatic summaries through native compaction and bounded text completion.",
+      "invariants": "Account for provider usage, reject refusals and never replace encrypted-only history with a lossy text fallback.",
+      "public_api": [
+        "CompactionManager::force_compact_with",
+        "CompactionManager::force_compact_focused_with"
+      ],
+      "tests": [
+        "crates/jcode-base/src/compaction_budget_tests.rs",
+        "crates/jcode-base/src/compaction_native_usage_tests.rs",
+        "crates/jcode-base/src/compaction_tests.rs",
+        "crates/jcode-base/src/compaction_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod summary_generation",
+        "Manual compaction task and BusEvent::CompactionFinished"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "crate::bus imports Bus, BusEvent"},
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionManager, active_messages and CompactionResult"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "runtime", "evidence": "context_usage_with for the manual minimum"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info, warn"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message::user for manual focus"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "Provider::native_compact and complete_simple_with_usage"},
+        {"target": "crates/jcode-base/src/provider/openai_request.rs", "kind": "static", "usage": "runtime", "evidence": "openai_encrypted_content_is_sendable and fallback summary"},
+        {"target": "crates/jcode-base/src/runtime_activity.rs", "kind": "static", "usage": "runtime", "evidence": "crate::runtime_activity imports spawn"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "build_compaction_prompt_with_coverage and safe_compaction_cutoff"},
+        {"target": "crates/jcode-telemetry-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "record_simple_completion_usage and record_simple_completion_failure_usage via crate::telemetry"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::ensure!, anyhow::bail!"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Instant::now, std::borrow::Cow"}
+      ]
+    },
+    "crates/jcode-base/src/compaction_budget_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "context limit tests",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Exercise live cap changes, proactive floors and partial coverage of a long text prompt.",
+      "invariants": "A zero cap leaves the model budget intact and unrepresented messages stay active.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/compaction_budget_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction_tests.rs mod compaction_budget_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "test", "evidence": "CompactionManager::capped_budget and set_context_cap_override"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "test", "evidence": "active_message_chars_with and observed tokens"},
+        {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "static", "usage": "test", "evidence": "check_and_apply_compaction_with and take_compaction_event"},
+        {"target": "crates/jcode-base/src/compaction/strategy.rs", "kind": "static", "usage": "test", "evidence": "anti_signals_block and maybe_start_compaction_with"},
+        {"target": "crates/jcode-base/src/compaction/summary_generation.rs", "kind": "static", "usage": "test", "evidence": "force_compact_focused_with"},
+        {"target": "crates/jcode-base/src/compaction_tests.rs", "kind": "static", "usage": "test", "evidence": "MockSummaryProvider"},
+        {"target": "crates/jcode-base/src/compaction_transfer.rs", "kind": "static", "usage": "test", "evidence": "build_transfer_compaction_state partial coverage rejection"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config imports CompactionConfig, Config"},
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "Message::user and ContentBlock"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "RECENT_TURNS_TO_KEEP"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::ffi::OsString"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::time::timeout, tokio::task::yield_now, tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/compaction_native_usage_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "native usage tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Simulate usage-only native results and errors with an encrypted prior summary.",
+      "invariants": "Record the native attempt before text fallback and keep existing history if safe replay fails.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/compaction_native_usage_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction_tests.rs mod native_usage"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "test", "evidence": "CompactionManager::new"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "test", "evidence": "seed_restored_messages_with and notify_message_added"},
+        {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "static", "usage": "test", "evidence": "messages_for_api_with and take_compaction_event"},
+        {"target": "crates/jcode-base/src/compaction/summary_generation.rs", "kind": "static", "usage": "test", "evidence": "generate_compaction_artifact and force_compact_with"},
+        {"target": "crates/jcode-base/src/compaction_budget_tests.rs", "kind": "static", "usage": "test", "evidence": "settle_compaction"},
+        {"target": "crates/jcode-base/src/compaction_tests.rs", "kind": "static", "usage": "test", "evidence": "MockSummaryProvider and make_text_message"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "crate::message imports ToolDefinition"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "test", "evidence": "NativeUsageProvider implements Provider"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "RECENT_TURNS_TO_KEEP"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "NativeCompactionResult and SimpleCompletionUsage"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "Result for provider calls"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "test", "evidence": "async_trait::async_trait"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::sync::atomic::AtomicUsize, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::AtomicUsize::new"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/compaction_tests.rs": {
+      "owner": "phase02-sessions",
+      "kind": "first-party",
+      "role": "background compaction tests",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Drive the context guard with mock completions, stale results and refusal responses.",
+      "invariants": "Aborted or refused summaries cannot advance the boundary or discard the live conversation.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/compaction_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "test", "evidence": "CompactionManager and its pending state"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "test", "evidence": "update_observed_input_tokens and token estimates"},
+        {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "static", "usage": "test", "evidence": "ensure_context_fits and check_and_apply_compaction_with"},
+        {"target": "crates/jcode-base/src/compaction/persistence_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod persistence_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction/recovery.rs", "kind": "static", "usage": "test", "evidence": "hard_compact_with"},
+        {"target": "crates/jcode-base/src/compaction/recovery_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod recovery_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction/strategy.rs", "kind": "static", "usage": "test", "evidence": "maybe_start_compaction_with"},
+        {"target": "crates/jcode-base/src/compaction/summary_generation.rs", "kind": "static", "usage": "test", "evidence": "validate_compaction_summary and force_compact_with"},
+        {"target": "crates/jcode-base/src/compaction_budget_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod compaction_budget_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction_native_usage_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod native_usage", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/compaction_tests_additional_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod additional_test_new_manager", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "crate::message imports ToolDefinition, StreamEvent"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "test", "evidence": "crate::provider imports EventStream, Provider"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CompactionAction and Summary"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SimpleCompletionUsage returned by MockSummaryProvider"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "Result for mock completion"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "test", "evidence": "async_trait::async_trait"},
+        {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "futures::stream::empty, futures::stream::iter"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::sync::Arc, std::time::{Duration, Instant}"
+        },
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test, tokio::time::sleep"}
+      ]
+    },
+    "crates/jcode-base/src/compaction_tests_additional_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "compaction trigger tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check fresh and restored managers, provider overrides, manual compaction and guard thresholds.",
+      "invariants": "Restore suppresses automatic work until a new turn and observed input drives threshold decisions.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/compaction_tests_additional_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction_tests.rs mod additional_test_new_manager"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "test", "evidence": "CompactionManager::new and set_mode"},
+        {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "test", "evidence": "seed_restored_messages and effective_token_count_with"},
+        {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "static", "usage": "test", "evidence": "ensure_context_fits and messages_for_api_with"},
+        {"target": "crates/jcode-base/src/compaction/strategy.rs", "kind": "static", "usage": "test", "evidence": "should_compact_with"},
+        {"target": "crates/jcode-base/src/compaction/summary_generation.rs", "kind": "static", "usage": "test", "evidence": "force_compact_with"},
+        {"target": "crates/jcode-base/src/compaction_tests.rs", "kind": "static", "usage": "test", "evidence": "MockSummaryProvider and make_text_message"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config imports CompactionMode, ProviderCompactionConfig"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "Message and Role history"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CompactionAction variants"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test, tokio::time::sleep"}
+      ]
+    },
+    "crates/jcode-base/src/compaction_transfer.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "transfer summary",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Build a portable compaction snapshot for a child session without the original message tail.",
+      "invariants": "Require complete active coverage before transfer and reset the child compacted count to zero.",
+      "public_api": [
+        "build_transfer_compaction_state"
+      ],
+      "tests": [
+        "crates/jcode-base/src/compaction_budget_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/compaction.rs mod transfer"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "runtime", "evidence": "CompactionResult coverage and payload"},
+        {"target": "crates/jcode-base/src/compaction/summary_generation.rs", "kind": "static", "usage": "runtime", "evidence": "generate_compaction_artifact and summarized_messages"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message history"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "Provider passed to summarization"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session imports StoredCompactionState"},
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Summary for the previous compacted prefix"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::ensure!"}
+      ]
+    },
+    "crates/jcode-base/src/embedding.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "local embedding cache",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Share a lazily loaded embedder, cached vectors and runtime memory statistics.",
+      "invariants": "Throttle failed loads for a bounded interval and release retained heap after unloading the model.",
+      "public_api": [
+        "EmbeddingVec",
+        "Embedder",
+        "EmbedderStats",
+        "Embedder::load",
+        "Embedder::load_from_dir",
+        "Embedder::embed",
+        "Embedder::embed_batch",
+        "get_embedder",
+        "embed",
+        "maybe_unload_if_idle",
+        "unload_now",
+        "stats",
+        "cosine_similarity",
+        "batch_cosine_similarity",
+        "find_similar",
+        "models_dir",
+        "is_model_available",
+        "embedding_dim",
+        "CrossEncoder"
+      ],
+      "tests": [
+        "crates/jcode-base/src/embedding/tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod embedding with embeddings"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/embedding/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/process_memory.rs", "kind": "static", "usage": "runtime", "evidence": "crate::process_memory imports release_retained_heap"},
+        {"target": "crates/jcode-base/src/runtime_memory_log.rs", "kind": "static", "usage": "runtime", "evidence": "crate::runtime_memory_log imports emit_event, RuntimeMemoryLogEvent; pub use EmbedderStats"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage imports jcode_dir"},
+        {"target": "crates/jcode-embedding/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "backend::Embedder, CrossEncoder and vector similarity functions"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for loads and inference"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::path::PathBuf, std::sync::{Arc, Mutex, OnceLock}, std::time::{Duration, Instant}"
+        }
+      ]
+    },
+    "crates/jcode-base/src/embedding/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "local embedding tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check vector ordering, load retry expiry and idle unloading without loading model artifacts.",
+      "invariants": "Repeated failures cannot extend the retry deadline indefinitely and unloading an empty cache is harmless.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/embedding/tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/embedding.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/embedding.rs", "kind": "static", "usage": "test", "evidence": "load_with_retry, cosine_similarity, find_similar and maybe_unload_if_idle"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "test", "evidence": "anyhow::bail!"}
+      ]
+    },
+    "crates/jcode-base/src/embedding_backend.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "embedding backend selection",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Choose local inference or configured OpenAI embeddings and return model tags with vectors.",
+      "invariants": "Remote use requires explicit selection and credentials. Restore index order and reject a wrong result count.",
+      "public_api": [
+        "EmbeddingBackend",
+        "LocalOnnxBackend",
+        "OpenAiEmbeddingBackend",
+        "DEFAULT_OPENAI_EMBEDDING_MODEL",
+        "OpenAiEmbeddingBackend::new",
+        "active_backend",
+        "openai_backend_from_config",
+        "active_model_id",
+        "model_matches_active",
+        "embed_query_active",
+        "embed_passage_active"
+      ],
+      "tests": [
+        "crates/jcode-base/src/embedding_backend/tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod embedding_backend",
+        "EmbeddingBackend implementations for LocalOnnxBackend and OpenAiEmbeddingBackend"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config imports config"},
+        {"target": "crates/jcode-base/src/embedding.rs", "kind": "conditional", "usage": "runtime", "evidence": "embedding_dim, embed with embeddings enabled"},
+        {"target": "crates/jcode-base/src/embedding_backend/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/embedding_stub.rs", "kind": "conditional", "usage": "runtime", "evidence": "embedding_dim, embed through the embedding_stub alias without embeddings"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports warn"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "crate::memory_types imports LEGACY_EMBEDDING_MODEL"},
+        {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "crate::provider_catalog imports load_api_key_from_env_or_config"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::bail!, anyhow::anyhow!"},
+        {"target": "external: embeddings endpoint", "kind": "host-service", "usage": "runtime", "evidence": "embed_inputs posts a model and input list to /embeddings"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "blocking::Client POST to the configured embeddings endpoint"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "EmbeddingsRequest and EmbeddingsResponse derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::thread::scope, std::time::Duration::from_secs"}
+      ]
+    },
+    "crates/jcode-base/src/embedding_backend/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "embedding protocol tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Capture blocking embedding calls on loopback and verify formatting, response order and errors.",
+      "invariants": "Empty inputs avoid network access and the local model tag must match legacy vectors.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/embedding_backend/tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/embedding_backend.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/embedding_backend.rs", "kind": "static", "usage": "test", "evidence": "OpenAiEmbeddingBackend and LocalOnnxBackend via EmbeddingBackend"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "LEGACY_EMBEDDING_MODEL assertion"},
+        {"target": "external: loopback TCP", "kind": "host-service", "usage": "test", "evidence": "TcpListener captures test requests and returns indexed vectors"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_vec, serde_json::json!"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::io::{Read, Write}, std::net::TcpListener, std::thread::JoinHandle"
+        }
+      ]
+    },
+    "crates/jcode-base/src/embedding_stub.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "embedding feature fallback",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose unavailable inference and local vector operations in builds without embeddings.",
+      "invariants": "Model requests return errors and cosine comparisons handle empty norms and dimension mismatch.",
+      "public_api": [
+        "EmbeddingVec",
+        "EmbedderStats",
+        "Embedder",
+        "Embedder::load",
+        "get_embedder",
+        "embed",
+        "maybe_unload_if_idle",
+        "unload_now",
+        "stats",
+        "cosine_similarity",
+        "batch_cosine_similarity",
+        "find_similar",
+        "is_model_available",
+        "embedding_dim"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/ranking_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod embedding_stub without embeddings, re-exported as embedding"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn, debug for disabled inference and comparison diagnostics"},
+        {"target": "crates/jcode-memory-types/src/ranking.rs", "kind": "static", "usage": "runtime", "evidence": "top_k_by_score in find_similar"},
+        {"target": "crates/jcode-base/src/runtime_memory_log.rs", "kind": "static", "usage": "runtime", "evidence": "pub use crate::runtime_memory_log::EmbedderStats"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::bail!"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration, std::sync::Arc"}
+      ]
+    },
+    "crates/jcode-base/src/import.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "resume dispatch",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Resolve native and external resume identifiers and reuse previously imported sessions.",
+      "invariants": "Skip external scans for native IDs. A saved continuation remains authoritative on repeated resume.",
+      "public_api": [
+        "imported_session_id_for_target",
+        "resolve_resume_target_to_jcode",
+        "import_external_resume_id",
+        "repo_ranking",
+        "cursor_cwd_from_transcript_path",
+        "cursor_session_id_from_path",
+        "extract_external_text_from_json_value",
+        "imported_claude_code_session_id",
+        "imported_codex_session_id",
+        "imported_cursor_session_id",
+        "imported_opencode_session_id",
+        "imported_pi_session_id",
+        "is_cursor_subagent_transcript",
+        "import_session",
+        "import_session_from_file",
+        "take_over_live_claude_session",
+        "list_claude_code_sessions",
+        "list_claude_code_sessions_lazy",
+        "list_sessions_for_project",
+        "import_opencode_db_session",
+        "import_opencode_session",
+        "import_opencode_session_from_path",
+        "import_codex_session",
+        "import_codex_session_from_path",
+        "import_cursor_session",
+        "import_cursor_session_from_path",
+        "import_pi_session"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import/claude_tests.rs",
+        "crates/jcode-base/src/import/sqlite_resume_tests.rs",
+        "crates/jcode-base/src/import/takeover_tests.rs",
+        "crates/jcode-base/src/import/transcript_tests.rs",
+        "crates/jcode-base/src/import_tests.rs",
+        "crates/jcode-base/src/opencode_db/wal_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod import"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "crate::id imports is_generated_session_id"},
+        {"target": "crates/jcode-base/src/import/claude.rs", "kind": "static", "usage": "runtime", "evidence": "import_session_from_file for Claude targets"},
+        {"target": "crates/jcode-base/src/import/content_conversion.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod content_conversion", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/import/discovery.rs", "kind": "static", "usage": "runtime", "evidence": "find_session_file by external id"},
+        {"target": "crates/jcode-base/src/import/history.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod history", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/import/opencode.rs", "kind": "static", "usage": "runtime", "evidence": "import_opencode_db_session and import_opencode_session_from_path"},
+        {"target": "crates/jcode-base/src/import/transcripts.rs", "kind": "static", "usage": "runtime", "evidence": "import_codex_session_from_path, import_pi_session and import_cursor_session_from_path"},
+        {"target": "crates/jcode-base/src/import_sqlite_budget_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod sqlite_budget_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/import_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "ContentBlock and Role for child importers"},
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "runtime", "evidence": "crate::opencode_db imports path_with_session"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "Session::load for native continuation reuse"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "repo_ranking, cursor path helpers and imported session ID exports"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ResumeTarget dispatch"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Context and Result for store resolution"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime and Utc shared by transcript importers"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections::HashSet, std::fs::File, std::io::{BufRead, BufReader}"
+        }
+      ]
+    },
+    "crates/jcode-base/src/import/claude.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Claude import and takeover",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Convert Claude transcripts into stored sessions and coordinate explicit live handoff.",
+      "invariants": "Stage history before requesting a stop. Verify source identity and retain staged data when termination is uncertain.",
+      "public_api": [
+        "import_session",
+        "import_session_from_file",
+        "take_over_live_claude_session"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import/claude_tests.rs",
+        "crates/jcode-base/src/import/takeover_tests.rs",
+        "crates/jcode-base/src/import_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod claude"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/claude_live.rs", "kind": "static", "usage": "runtime", "evidence": "crate::claude_live imports find_live_claude_session, stop_live_claude_session, StopLiveClaudeOutcome"},
+        {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "crate::id imports new_id"},
+        {"target": "crates/jcode-base/src/import/content_conversion.rs", "kind": "static", "usage": "runtime", "evidence": "convert_content_blocks"},
+        {"target": "crates/jcode-base/src/import/discovery.rs", "kind": "static", "usage": "runtime", "evidence": "load_claude_code_entries, find_session_file and list_claude_code_sessions"},
+        {"target": "crates/jcode-base/src/import/history.rs", "kind": "static", "usage": "runtime", "evidence": "finalize_imported_session"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Role of converted Claude turns"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "Session::create_with_id and session_journal_path_from_snapshot"},
+        {"target": "crates/jcode-base/src/session_list_cache.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session_list_cache imports invalidate"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ordered_claude_code_message_entries and imported_claude_code_session_id"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ResumeTarget for explicit takeover"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::bail!, anyhow::anyhow!"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime::parse_from_rfc3339 and Utc"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::fs::remove_file, std::time::Duration::from_secs, std::time::Duration"}
+      ]
+    },
+    "crates/jcode-base/src/import/claude_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Claude discovery tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise transcript discovery, stale indexes, role filtering and repeated Claude resume.",
+      "invariants": "Respect valid index metadata and retain Jcode-only continuation turns after a later import.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import/claude_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import_tests.rs mod claude_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/import.rs", "kind": "static", "usage": "test", "evidence": "resolve_resume_target_to_jcode and imported_session_id_for_target"},
+        {"target": "crates/jcode-base/src/import/claude.rs", "kind": "static", "usage": "test", "evidence": "import_session_from_file"},
+        {"target": "crates/jcode-base/src/import/discovery.rs", "kind": "static", "usage": "test", "evidence": "discover_projects, json_line_has_message_role and list_claude_code_sessions"},
+        {"target": "crates/jcode-base/src/import_tests.rs", "kind": "static", "usage": "test", "evidence": "EnvVarGuard::set_path"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "Session::load after picker resume"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "imported_claude_code_session_id"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_session_types::ResumeTarget"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::create_dir_all, std::fs::write"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new"}
+      ]
+    },
+    "crates/jcode-base/src/import/content_conversion.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Claude block adapter",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Translate Claude text, thinking and tool blocks into message content blocks.",
+      "invariants": "Preserve call IDs and error flags while skipping empty text and unknown block variants.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod content_conversion"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "ContentBlock text, reasoning, tool request and result variants"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ClaudeCodeContent and ClaudeCodeContentBlock"}
+      ]
+    },
+    "crates/jcode-base/src/import/discovery.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Claude transcript discovery",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Combine indexed Claude session metadata with discovered JSONL transcripts and lazy previews.",
+      "invariants": "Deduplicate session IDs and preserve the recent-file limit on the lazy scan.",
+      "public_api": [
+        "list_claude_code_sessions",
+        "list_claude_code_sessions_lazy",
+        "list_sessions_for_project"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import/claude_tests.rs",
+        "crates/jcode-base/src/import/takeover_tests.rs",
+        "crates/jcode-base/src/import_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod discovery"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports debug"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage imports user_home_path"},
+        {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "truncate_str for transcript metadata"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ClaudeCodeEntry, resolve_claude_session_path and collect_recent_files_recursive"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::bail!"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime and Utc session metadata"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::fs::read_dir, std::fs::read_to_string"}
+      ]
+    },
+    "crates/jcode-base/src/import/history.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "import history retention",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Normalize structured turns, bound recent history and save closed imported sessions.",
+      "invariants": "Keep whole recent turns within byte and count limits. Preserve a longer or already imported snapshot on disk.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import/claude_tests.rs",
+        "crates/jcode-base/src/import/sqlite_resume_tests.rs",
+        "crates/jcode-base/src/import/transcript_tests.rs",
+        "crates/jcode-base/src/import_sqlite_budget_tests.rs",
+        "crates/jcode-base/src/import_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod history"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "crate::id imports new_id"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Role and ContentBlock flattening"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "Session, SessionStatus, StoredMessage and session_path guard"},
+        {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "truncate_str for byte-safe prefixes"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for session persistence"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime and Utc for stored turns"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::to_string"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::mem::take"}
+      ]
+    },
+    "crates/jcode-base/src/import/opencode.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "OpenCode session importer",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Read OpenCode SQLite or legacy JSON sessions into normalized conversation history.",
+      "invariants": "Prefer the database and retain its failure when no usable legacy copy exists. Carry forward omission counts.",
+      "public_api": [
+        "import_opencode_session",
+        "import_opencode_db_session",
+        "import_opencode_session_from_path"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import/sqlite_resume_tests.rs",
+        "crates/jcode-base/src/import/transcript_tests.rs",
+        "crates/jcode-base/src/import_sqlite_budget_tests.rs",
+        "crates/jcode-base/src/opencode_db/wal_tests.rs",
+        "crates/jcode-base/src/opencode_db_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod opencode"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/import/history.rs", "kind": "static", "usage": "runtime", "evidence": "append_text_message, retention limits and finalize_imported_session_with_omissions"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Role for text turns"},
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "runtime", "evidence": "opencode_db_with_session alias, is_db_path and load_session"},
+        {"target": "crates/jcode-base/src/opencode_db/retention.rs", "kind": "static", "usage": "runtime", "evidence": "load_import_messages for the retained tail"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "Session::create_with_id"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage imports user_home_path"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "extract_opencode_part_text and imported_opencode_session_id"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::bail!, anyhow::anyhow!"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc and DateTime for legacy timestamps"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_reader, serde_json::Value"}
+      ]
+    },
+    "crates/jcode-base/src/import/sqlite_resume_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "SQLite resume tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise SQLite session conversion and cross-store fallback after database read failures.",
+      "invariants": "A damaged store must not suppress a valid alternative or silently hide a final import failure.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import/sqlite_resume_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import_sqlite_budget_tests.rs mod sqlite_resume_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/import.rs", "kind": "static", "usage": "test", "evidence": "import_external_resume_id and resolve_resume_target_to_jcode"},
+        {"target": "crates/jcode-base/src/import/opencode.rs", "kind": "static", "usage": "test", "evidence": "import_opencode_session and database fallback"},
+        {"target": "crates/jcode-base/src/import_sqlite_budget_tests.rs", "kind": "static", "usage": "test", "evidence": "HomeGuard, fixture, add and texts"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "Role and ContentBlock in opencode_text_messages"},
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "test", "evidence": "fixture builders and db_path"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "Session load and message comparison"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "imported_opencode_session_id and imported_pi_session_id"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_session_types::ResumeTarget"},
+        {"target": "external: rusqlite", "kind": "static", "usage": "test", "evidence": "execute_batch on the WAL fixture connection"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! for fallback store fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::create_dir_all, std::fs::copy, std::fs::write"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new, tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-base/src/import/takeover_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Linux live handoff tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Use synthetic Claude processes to check explicit takeover and ordinary resume independently.",
+      "invariants": "Only the matching process may stop. Invalid transcripts leave it running and timeouts preserve staged history.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import/takeover_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import_tests.rs mod takeover_tests (Linux)"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/import.rs", "kind": "static", "usage": "test", "evidence": "resolve_resume_target_to_jcode"},
+        {"target": "crates/jcode-base/src/import/claude.rs", "kind": "static", "usage": "test", "evidence": "take_over_live_claude_session and take_over_live_claude_session_with_timeout"},
+        {"target": "crates/jcode-base/src/import_tests.rs", "kind": "static", "usage": "test", "evidence": "EnvVarGuard for isolated transcript directories"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock in staged history"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "Session::load for staged history"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::command"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_session_types::ResumeTarget"},
+        {"target": "external: Linux process fixtures", "kind": "host-service", "usage": "test", "evidence": "jcode_env::command starts disposable processes and /proc supplies start tokens"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::read_to_string, std::path::Path, std::process::Child"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new"}
+      ]
+    },
+    "crates/jcode-base/src/import/transcript_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "external transcript tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise Pi, OpenCode, Codex and Cursor import through files and picker resume targets.",
+      "invariants": "Recover expected IDs and conversation order and preserve local turns on repeated Pi resume.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import/transcript_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import_tests.rs mod transcript_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/import.rs", "kind": "static", "usage": "test", "evidence": "resolve_resume_target_to_jcode"},
+        {"target": "crates/jcode-base/src/import/history.rs", "kind": "static", "usage": "test", "evidence": "append_text_message and IMPORT_HISTORY_MAX_MESSAGES"},
+        {"target": "crates/jcode-base/src/import/opencode.rs", "kind": "static", "usage": "test", "evidence": "import_opencode_session"},
+        {"target": "crates/jcode-base/src/import/transcripts.rs", "kind": "static", "usage": "test", "evidence": "import_pi_session and import_cursor_session"},
+        {"target": "crates/jcode-base/src/import_tests.rs", "kind": "static", "usage": "test", "evidence": "EnvVarGuard::set_path"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "Role and ContentBlock in imported turns"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "Session::load for imported turns"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "imported_codex_session_id and imported_cursor_session_id"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_session_types::ResumeTarget"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "Result for bounded Pi import"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::create_dir_all, std::fs::write"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new, tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-base/src/import/transcripts.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "line-oriented importers",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Locate Codex and Cursor transcripts and convert their turns and Pi events into sessions.",
+      "invariants": "Honor source identities and timestamps and pass each result through shared retention before saving.",
+      "public_api": [
+        "import_codex_session",
+        "import_codex_session_from_path",
+        "import_pi_session",
+        "import_cursor_session",
+        "import_cursor_session_from_path"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import/sqlite_resume_tests.rs",
+        "crates/jcode-base/src/import/transcript_tests.rs",
+        "crates/jcode-base/src/import_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod transcripts"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/import/discovery.rs", "kind": "static", "usage": "runtime", "evidence": "json_line_has_message_role for transcript lines"},
+        {"target": "crates/jcode-base/src/import/history.rs", "kind": "static", "usage": "runtime", "evidence": "append_text_message and finalize_imported_session"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Role for external events"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "Session::create_with_id"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage imports user_home_path"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "codex_title_candidate, parse_rfc3339_json, file_modified_datetime and Cursor path helpers"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::bail!, anyhow::anyhow!"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc and modified time for transcript timestamps"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str, serde_json::Value, serde_json::Value::Null"}
+      ]
+    },
+    "crates/jcode-base/src/import_sqlite_budget_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "SQLite import budgets",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Measure exact message, block and history limits with multipart Unicode database fixtures.",
+      "invariants": "Bounded reads must agree with the reference normalizer and reject invalid limits before opening storage.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import_sqlite_budget_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod sqlite_budget_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/import/history.rs", "kind": "static", "usage": "test", "evidence": "truncate_import_text, normalize_imported_history and history limits"},
+        {"target": "crates/jcode-base/src/import/opencode.rs", "kind": "static", "usage": "test", "evidence": "import_opencode_db_session"},
+        {"target": "crates/jcode-base/src/import/sqlite_resume_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod sqlite_resume_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock and Role assertions"},
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "test", "evidence": "fixture::Fixture for OpenCode rows"},
+        {"target": "crates/jcode-base/src/opencode_db/messages.rs", "kind": "static", "usage": "test", "evidence": "load_messages reference reader"},
+        {"target": "crates/jcode-base/src/opencode_db/retention.rs", "kind": "static", "usage": "test", "evidence": "load_import_messages invalid budget checks"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "session_exists after failed import"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "imported_opencode_session_id"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "Utc for fixture timestamps"},
+        {"target": "external: rusqlite", "kind": "static", "usage": "test", "evidence": "SQLite fixture connection and WAL pragmas"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::json, serde_json::json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::ffi::OsString, std::fs::create_dir, std::fs::copy"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new"}
+      ]
+    },
+    "crates/jcode-base/src/import_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "import conversion tests",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Check Claude block conversion, neutral tool history and durable reuse of cached imports.",
+      "invariants": "A repeated external resume must not rewrite a saved continuation or depend on the source still existing.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/import_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/import.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/import.rs", "kind": "static", "usage": "test", "evidence": "resolve_resume_target_to_jcode"},
+        {"target": "crates/jcode-base/src/import/claude.rs", "kind": "static", "usage": "test", "evidence": "import_session_from_file"},
+        {"target": "crates/jcode-base/src/import/claude_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod claude_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/import/content_conversion.rs", "kind": "static", "usage": "test", "evidence": "convert_content_blocks"},
+        {"target": "crates/jcode-base/src/import/history.rs", "kind": "static", "usage": "test", "evidence": "normalize_imported_history and history limits"},
+        {"target": "crates/jcode-base/src/import/takeover_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod takeover_tests (Linux)", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/import/transcript_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod transcript_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "Role and ContentBlock for legacy turns"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "Session::load and StoredMessage fixtures"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeContentBlock, truncate_title and imported ID helpers"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_session_types::ResumeTarget"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::json!, serde_json::to_value"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::ffi::OsString, std::path::Path, std::fs::write"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new"}
+      ]
+    },
+    "crates/jcode-base/src/jev.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Jev route identity",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Define decision purposes, provider capabilities, model overrides and client identity.",
+      "invariants": "Keep browser, voice and memory selectors independent and report the model attached to the client.",
+      "public_api": [
+        "DecisionTransportFailure",
+        "DEFAULT_MEMORY_JEV_MODEL",
+        "MAX_QUESTIONS",
+        "browser_jev_model_label",
+        "JevClient",
+        "JevClient::provider_name",
+        "JevClient::model_id",
+        "JevClient::max_questions",
+        "JevClient constructors, evaluate and evaluate_once"
+      ],
+      "tests": [
+        "crates/jcode-base/src/jev/route_tests.rs",
+        "crates/jcode-base/src/jev/tests.rs",
+        "crates/jcode-base/src/jev/transport_tests.rs",
+        "crates/jcode-base/src/jev/voice_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod jev"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config imports config"},
+        {"target": "crates/jcode-base/src/jev/laya.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod laya", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod route_resolution", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/jev/route_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod route_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/jev/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/jev/transport.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod transport", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/jev/transport_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod transport_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/jev/voice_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod voice_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/subscription_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "crate::subscription_catalog imports JCODE_API_KEY_ENV, JCODE_ENV_FILE"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and bail for selector validation"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "Client stored on JevClient"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map, Value and json for decision bodies"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration, std::fmt::Display, std::fmt::Formatter"}
+      ]
+    },
+    "crates/jcode-base/src/jev/laya.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Laya endpoint policy",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Resolve the Laya base and optional provider credential and choose direct connections.",
+      "invariants": "Validate the endpoint and bearer value and bypass ambient proxies for private or plaintext routes.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/jev/route_tests.rs",
+        "crates/jcode-base/src/jev/transport_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/jev.rs mod laya"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "runtime", "evidence": "JevProvider::credentials and LAYA_DEFAULT_BASE"},
+        {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "crate::provider_catalog imports load_env_value_from_env_or_config"},
+        {"target": "crates/jcode-provider-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "sanitize_secret_value for optional key and base"},
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::{Result, anyhow, ensure}"
+        },
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::Url, reqwest::header::HeaderValue::from_str"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::net::IpAddr, std::net::IpAddr::V4, std::net::IpAddr::V6"}
+      ]
+    },
+    "crates/jcode-base/src/jev/route_resolution.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "decision client construction",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Resolve the selected Jev route and build its clients, endpoint and entitlement URL.",
+      "invariants": "Keep credentials bound to their provider, restrict voice routes and disable redirects on decision clients.",
+      "public_api": [
+        "JevClient::available",
+        "JevClient::new",
+        "JevClient::for_browser",
+        "JevClient::for_voice"
+      ],
+      "tests": [
+        "crates/jcode-base/src/jev/route_tests.rs",
+        "crates/jcode-base/src/jev/tests.rs",
+        "crates/jcode-base/src/jev/transport_tests.rs",
+        "crates/jcode-base/src/jev/voice_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/jev.rs mod route_resolution"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config imports config"},
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "runtime", "evidence": "JevPurpose::selector_with, JevProvider::credentials, JevClient and resolve_jev_model"},
+        {"target": "crates/jcode-base/src/jev/laya.rs", "kind": "static", "usage": "runtime", "evidence": "resolve_laya_with, configured_laya_base, laya_endpoint and should_bypass_proxy"},
+        {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "crate::provider_catalog imports load_env_value_from_env_or_config"},
+        {"target": "crates/jcode-base/src/subscription_api.rs", "kind": "static", "usage": "runtime", "evidence": "crate::subscription_api imports configured_api_base"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var"},
+        {"target": "crates/jcode-provider-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "sanitize_secret_value before validating headers"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, ensure! and bail! for route failures"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::header::HeaderValue::from_str, reqwest::ClientBuilder, reqwest::redirect::Policy::none"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::net::IpAddr"}
+      ]
+    },
+    "crates/jcode-base/src/jev/route_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Jev routing tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise purpose defaults, explicit providers, endpoint validation and browser choice requests.",
+      "invariants": "Missing or malformed credentials cannot trigger cross-provider fallback or leak into errors.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/jev/route_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/jev.rs mod route_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "test", "evidence": "JevPurpose selectors, provider credentials and model labels"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "test", "evidence": "resolve_voice_with, resolve_with, endpoint and trusted_gateway_base"},
+        {"target": "crates/jcode-base/src/jev/tests.rs", "kind": "static", "usage": "test", "evidence": "questions and browser_questions"},
+        {"target": "crates/jcode-base/src/jev/transport.rs", "kind": "static", "usage": "test", "evidence": "request_body and request_body_for"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! for browser choice states"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::env::VarError::NotPresent, std::env::VarError::NotUnicode"}
+      ]
+    },
+    "crates/jcode-base/src/jev/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "decision wire fixtures",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Provide loopback decision servers and verify body sharing, model identity and answer shape.",
+      "invariants": "Retries preserve request bytes and rejected model overrides cannot cause fallback to a different model.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/jev/tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/jev.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "test", "evidence": "JevClient, model_id and resolve_model_override"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "test", "evidence": "client_builder for loopback fixtures"},
+        {"target": "crates/jcode-base/src/jev/transport.rs", "kind": "static", "usage": "test", "evidence": "send, evaluate, request_body_with_model and validate_answers"},
+        {"target": "external: bytes", "kind": "static", "usage": "test", "evidence": "bytes::Bytes::from"},
+        {"target": "external: loopback TCP", "kind": "host-service", "usage": "test", "evidence": "mock_server_with and concurrent_mock use TcpListener"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "reqwest::Body::from"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_slice, serde_json::from_str, serde_json::json!"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::io::{Read, Write}, std::thread::JoinHandle, std::net::TcpListener::bind"
+        },
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/jev/transport.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Jev evaluation transport",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Encode bounded typed decisions, verify entitlement and process retries or voice hedges.",
+      "invariants": "Preflight precedes subscription uploads. Validate complete answers and keep retries on the original route.",
+      "public_api": [
+        "JevClient::evaluate",
+        "JevClient::evaluate_once"
+      ],
+      "tests": [
+        "crates/jcode-base/src/jev/route_tests.rs",
+        "crates/jcode-base/src/jev/tests.rs",
+        "crates/jcode-base/src/jev/transport_tests.rs",
+        "crates/jcode-base/src/jev/voice_tests.rs",
+        "crates/jcode-base/src/memory_agent_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/jev.rs mod transport",
+        "JevClient::evaluate and evaluate_once share evaluate_policy"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "runtime", "evidence": "JevClient, JevPurpose::capability, provider limits and retry delays"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/subscription_api.rs", "kind": "static", "usage": "runtime", "evidence": "crate::subscription_api imports ME_FETCH_TIMEOUT"},
+        {"target": "crates/jcode-base/src/subscription_notice.rs", "kind": "static", "usage": "runtime", "evidence": "crate::subscription_notice imports QuotaExceeded, record"},
+        {"target": "external: Jev decision service", "kind": "host-service", "usage": "runtime", "evidence": "evaluate_policy checks subscription /me when required and send_once posts the typed request"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Error"},
+        {"target": "external: bytes", "kind": "static", "usage": "runtime", "evidence": "bytes::Bytes::from, bytes::Bytes"},
+        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "futures::StreamExt, futures::stream::FuturesUnordered::new"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::header::RETRY_AFTER, reqwest::header::CONTENT_TYPE"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::to_string, serde_json::to_vec, serde_json::from_slice"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::time::sleep"}
+      ]
+    },
+    "crates/jcode-base/src/jev/transport_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "decision transport tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Simulate capability denial, overload, quota, oversized responses and proxy settings.",
+      "invariants": "Do not upload after failed preflight, retry permanent errors or include sensitive response bodies in diagnostics.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/jev/transport_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/jev.rs mod transport_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "test", "evidence": "JevProvider, TRANSIENT_RETRY_DELAYS and voice selector constants"},
+        {"target": "crates/jcode-base/src/jev/laya.rs", "kind": "static", "usage": "test", "evidence": "should_bypass_proxy for local routes"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "test", "evidence": "JevClient::for_voice"},
+        {"target": "crates/jcode-base/src/jev/tests.rs", "kind": "static", "usage": "test", "evidence": "mock_client, mock_server and concurrent_mock"},
+        {"target": "crates/jcode-base/src/jev/transport.rs", "kind": "static", "usage": "test", "evidence": "evaluate and validate_answers"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-base/src/subscription_notice.rs", "kind": "static", "usage": "test", "evidence": "crate::subscription_notice imports from_error"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: loopback TCP", "kind": "host-service", "usage": "test", "evidence": "TcpListener proxy fixture for local Laya requests"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_str, serde_json::json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::net::TcpListener::bind, std::sync::atomic::Ordering::SeqCst"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/jev/voice_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "voice decision tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise hedged and single-attempt requests plus multi-batch voice classification.",
+      "invariants": "Return the first valid hedge and discard partial classification if a later batch fails.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/jev/voice_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/jev.rs mod voice_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "test", "evidence": "JevProvider, model and question limits"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "test", "evidence": "JevProvider::endpoint in route fixtures"},
+        {"target": "crates/jcode-base/src/jev/tests.rs", "kind": "static", "usage": "test", "evidence": "mock_client, questions and concurrent_mock"},
+        {"target": "crates/jcode-base/src/jev/transport.rs", "kind": "static", "usage": "test", "evidence": "evaluate, evaluate_once and validate_answers"},
+        {"target": "crates/jcode-base/src/voice_intent.rs", "kind": "static", "usage": "test", "evidence": "crate::voice_intent imports classify_with_client"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_str, serde_json::json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::sync::atomic::Ordering::SeqCst, std::time::Instant::now"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/memory.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory manager facade",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Bind memory operations to explicit project storage and expose activity, prompts and pending results.",
+      "invariants": "An absent project directory never implies the process directory. Optional extraction and recall have independent availability checks.",
+      "public_api": [
+        "register_synthetic_entry_provider",
+        "MemoryEventSink",
+        "memory_sidecar_enabled",
+        "memory_llm_judge_available",
+        "memory_runtime_active",
+        "project_memory_file",
+        "MemoryManager",
+        "MemoryRelevanceResult",
+        "MemoryManager::new",
+        "MemoryManager::with_project_dir",
+        "MemoryManager::with_skills",
+        "MemoryManager::new_test",
+        "MemoryManager::is_test_mode",
+        "MemoryManager::set_test_mode",
+        "MemoryManager::clear_test_storage",
+        "MemoryManager::load_project",
+        "MemoryManager::load_global",
+        "MemoryManager::save_project",
+        "MemoryManager::save_global",
+        "EMBEDDING_SIMILARITY_THRESHOLD",
+        "EMBEDDING_MAX_HITS",
+        "MAX_JEV_RECALL_CANDIDATES",
+        "MemoryCategory",
+        "MemoryEntry",
+        "MemoryScope",
+        "MemoryStore",
+        "Reinforcement",
+        "TrustLevel",
+        "format_relevant_display_prompt",
+        "format_relevant_prompt",
+        "activity_snapshot",
+        "add_event",
+        "apply_remote_activity_snapshot",
+        "check_staleness",
+        "clear_activity",
+        "get_activity",
+        "pipeline_start",
+        "pipeline_update",
+        "record_injected_prompt",
+        "set_state",
+        "set_pending_memory_for_project_with_selection",
+        "PendingMemory",
+        "clear_all_injected_memories",
+        "clear_all_pending_memory",
+        "clear_injected_memories",
+        "clear_pending_memory",
+        "has_any_pending_memory",
+        "has_pending_memory",
+        "is_memory_injected",
+        "is_memory_injected_any",
+        "mark_memories_injected",
+        "mark_memories_known",
+        "set_pending_memory",
+        "set_pending_memory_for_project",
+        "set_pending_memory_with_ids",
+        "set_pending_memory_with_ids_and_display",
+        "sync_injected_memories",
+        "take_pending_memory",
+        "take_pending_memory_for_project",
+        "focus_query_text",
+        "format_context_for_relevance",
+        "format_focused_query_for_relevance",
+        "format_context_for_extraction",
+        "format_full_context_for_extraction",
+        "MemoryManager methods for graph storage, extraction, retrieval and similarity"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/extraction_tests.rs",
+        "crates/jcode-base/src/memory/graph_tests.rs",
+        "crates/jcode-base/src/memory/pending/scoped_tests.rs",
+        "crates/jcode-base/src/memory/ranking_tests.rs",
+        "crates/jcode-base/src/memory_agent_tests.rs",
+        "crates/jcode-base/src/memory_jev/selection_tests.rs",
+        "crates/jcode-base/src/memory_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory",
+        "register_synthetic_entry_provider stores a callback for test candidate collection"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config imports config"},
+        {"target": "crates/jcode-base/src/embedding_backend.rs", "kind": "static", "usage": "runtime", "evidence": "crate::embedding_backend imports embed_passage_active"},
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "runtime", "evidence": "crate::jev imports JevClient"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "runtime", "evidence": "JevClient::available for memory_runtime_active"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/memory/activity.rs", "kind": "static", "usage": "runtime", "evidence": "activity_snapshot when emitting a ServerEvent"},
+        {"target": "crates/jcode-base/src/memory/cache.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod cache", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/extraction.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod extraction", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod graph_store", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/pending.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod pending", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/ranking.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod ranking", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/retrieval.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod retrieval", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/similarity.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod similarity", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_graph.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryGraph and GRAPH_VERSION imports"},
+        {"target": "crates/jcode-base/src/memory_prompt.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod prompt_support", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry and MemoryStore exports, ranking helpers and MemoryActivity"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "crate::protocol imports ServerEvent"},
+        {"target": "crates/jcode-base/src/sidecar.rs", "kind": "static", "usage": "runtime", "evidence": "crate::sidecar imports Sidecar"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir, read_json and write_json for scoped stores"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for scoped paths and stores"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime and Utc for graph migration"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize imports for legacy notes"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path::PathBuf, std::sync::Arc, std::time::Instant"}
+      ]
+    },
+    "crates/jcode-base/src/memory/activity.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory activity state",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Maintain pipeline activity and convert local state to and from protocol snapshots.",
+      "invariants": "Bound retained activity and injected previews and record injection events through the shared telemetry path.",
+      "public_api": [
+        "get_activity",
+        "activity_snapshot",
+        "apply_remote_activity_snapshot",
+        "set_state",
+        "add_event",
+        "pipeline_start",
+        "pipeline_update",
+        "check_staleness",
+        "clear_activity",
+        "record_injected_prompt"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_agent_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod activity"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/memory_log.rs", "kind": "static", "usage": "runtime", "evidence": "log_event when adding an activity event"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryActivity, MemoryEventKind, PipelineState and step types"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "crate::protocol imports MemoryActivitySnapshot, MemoryStateSnapshot, MemoryPipelineSnapshot"},
+        {"target": "crates/jcode-telemetry-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "record_memory_injected through crate::telemetry"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync::Mutex, std::time::Duration"}
+      ]
+    },
+    "crates/jcode-base/src/memory/cache.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "graph read cache",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Cache cloned memory graphs by path and modification time.",
+      "invariants": "Return a cached graph only while the observed modification time matches the stored value.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory/graph_tests.rs",
+        "crates/jcode-base/src/memory/pending/scoped_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod cache"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory_graph.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryGraph values cloned into GraphCacheEntry"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections::HashMap, std::path::PathBuf, std::sync::{Mutex, OnceLock}"
+        }
+      ]
+    },
+    "crates/jcode-base/src/memory/extraction.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "transcript extraction",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Deduplicate sidecar extraction by session and project and record successful transcript checkpoints.",
+      "invariants": "Serialize work on the same checkpoint and graph writes without holding the writer lock during inference.",
+      "public_api": [
+        "MemoryManager::extract_from_transcript"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/extraction_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod extraction",
+        "MemoryManager::extract_from_transcript"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports warn, info, debug"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryManager and memory_llm_judge_available"},
+        {"target": "crates/jcode-base/src/memory/extraction_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "runtime", "evidence": "remember_project for extracted entries"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry, MemoryCategory and TrustLevel"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session imports Session"},
+        {"target": "crates/jcode-base/src/sidecar.rs", "kind": "static", "usage": "runtime", "evidence": "crate::sidecar imports Sidecar"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir, read_json and write_json for checkpoint persistence"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result of extract_from_transcript"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::to_vec"},
+        {"target": "external: sha2", "kind": "static", "usage": "runtime", "evidence": "Sha256 digests of scope and transcript"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections::HashMap, std::sync::{LazyLock, Mutex, Weak}, std::path::Path"
+        },
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::Mutex, tokio::sync::Mutex::new"}
+      ]
+    },
+    "crates/jcode-base/src/memory/extraction_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "extraction concurrency tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Run isolated provider fixtures to test duplicate transcripts, retries and blocked extraction.",
+      "invariants": "One blocked checkpoint cannot stall another project and failed work must remain eligible for retry.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory/extraction_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory/extraction.rs mod tests",
+        "run_in_child uses memory::extraction::tests with an exact function name"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/mod.rs", "kind": "static", "usage": "test", "evidence": "crate::auth imports test_sandbox"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager project scope"},
+        {"target": "crates/jcode-base/src/memory/extraction.rs", "kind": "static", "usage": "test", "evidence": "extract_from_transcript under concurrent tasks"},
+        {"target": "crates/jcode-base/src/memory/retrieval.rs", "kind": "static", "usage": "test", "evidence": "list_all after extraction"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "crate::message imports Message, ToolDefinition, StreamEvent"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "test", "evidence": "crate::provider imports Provider, EventStream, set_active_provider"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "read_json for the checkpoint digest"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os, jcode_env::command"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "test", "evidence": "anyhow::ensure!"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "test", "evidence": "async_trait::async_trait"},
+        {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "futures::stream::once, futures::poll!"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::sync::atomic::{AtomicBool, AtomicUsize, Ordering}, std::time::Duration::from_millis, std::env::current_exe"
+        },
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: test subprocess", "kind": "host-service", "usage": "test", "evidence": "run_in_child invokes the current executable with --exact and a temporary home"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::sync::Notify, tokio::time::sleep, tokio::runtime::Builder::new_current_thread"}
+      ]
+    },
+    "crates/jcode-base/src/memory/graph_store.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory graph storage",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Load, migrate and update scoped memory graphs, their tags, links and cached copies.",
+      "invariants": "Keep legacy note identities, reinforce within scope and invalidate old embeddings when content changes.",
+      "public_api": [
+        "MemoryManager::remember_project",
+        "MemoryManager::remember_global",
+        "MemoryManager::upsert_project_memory",
+        "MemoryManager::upsert_global_memory",
+        "MemoryManager::forget",
+        "MemoryManager::load_project_graph",
+        "MemoryManager::load_global_graph",
+        "MemoryManager::save_project_graph",
+        "MemoryManager::save_global_graph",
+        "MemoryManager::tag_memory",
+        "MemoryManager::link_memories",
+        "MemoryManager::get_related",
+        "MemoryManager::graph_stats"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/extraction_tests.rs",
+        "crates/jcode-base/src/memory/graph_tests.rs",
+        "crates/jcode-base/src/memory/pending/scoped_tests.rs",
+        "crates/jcode-base/src/memory/ranking_tests.rs",
+        "crates/jcode-base/src/memory_agent_tests.rs",
+        "crates/jcode-base/src/memory_jev/selection_tests.rs",
+        "crates/jcode-base/src/memory_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod graph_store"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryManager project_memory_path, global_memory_path and get_project_dir"},
+        {"target": "crates/jcode-base/src/memory/cache.rs", "kind": "static", "usage": "runtime", "evidence": "cached_graph and cache_graph around scoped file access"},
+        {"target": "crates/jcode-base/src/memory_graph.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryGraph::from_legacy_store and GRAPH_VERSION"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryStore, MemoryEntry, normalize_memory_search_text and MemoryCategory"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "read_json, write_json and jcode_dir for notes"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::ensure!, anyhow::anyhow!"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime and Utc on LegacyNoteEntry"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize for legacy note migration"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::fs::create_dir_all, std::collections::hash_map::DefaultHasher, std::hash::{Hash, Hasher}"
+        }
+      ]
+    },
+    "crates/jcode-base/src/memory/graph_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory graph tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check persistence, forgetting, links, search, recent prompts and test storage isolation.",
+      "invariants": "Explicit project directories remain separate and test mode cannot modify real project memory.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory/graph_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_tests.rs mod graph_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager::new_test and with_project_dir"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "test", "evidence": "remember_project, forget, link_memories and graph_stats"},
+        {"target": "crates/jcode-base/src/memory/retrieval.rs", "kind": "static", "usage": "test", "evidence": "search_scoped and get_prompt_memories_scoped"},
+        {"target": "crates/jcode-base/src/memory_tests.rs", "kind": "static", "usage": "test", "evidence": "with_temp_home"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "MemoryEntry, MemoryCategory and MemoryScope fixtures"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "Utc and Duration for ordered prompt entries"}
+      ]
+    },
+    "crates/jcode-base/src/memory/pending.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "session injection state",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Track pending prompts, recent memory IDs and in-flight checks and read validation snapshots from disk.",
+      "invariants": "Keep bookkeeping per session. Snapshot reads bypass cached graphs and cannot migrate or write memory.",
+      "public_api": [
+        "PendingMemory",
+        "PendingMemory::is_fresh",
+        "mark_memories_injected",
+        "mark_memories_known",
+        "sync_injected_memories",
+        "is_memory_injected",
+        "is_memory_injected_any",
+        "clear_injected_memories",
+        "clear_all_injected_memories",
+        "clear_pending_memory",
+        "clear_all_pending_memory",
+        "has_pending_memory",
+        "has_any_pending_memory",
+        "set_pending_memory_for_project_with_selection",
+        "set_pending_memory",
+        "set_pending_memory_for_project",
+        "set_pending_memory_with_ids",
+        "set_pending_memory_with_ids_and_display",
+        "take_pending_memory",
+        "take_pending_memory_for_project"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/pending/scoped_tests.rs",
+        "crates/jcode-base/src/memory/pending_tests.rs",
+        "crates/jcode-base/src/memory_agent_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod pending"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryManager project_memory_path and global_memory_path"},
+        {"target": "crates/jcode-base/src/memory/pending/delivery.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod delivery", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/pending/scoped_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod scoped_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_graph.rs", "kind": "static", "usage": "runtime", "evidence": "GRAPH_VERSION and MemoryGraph::new for missing files"},
+        {"target": "crates/jcode-base/src/memory_log.rs", "kind": "static", "usage": "runtime", "evidence": "crate::memory_log imports log_marked_injected, log_marked_known"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry fields used by semantic_signature"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::ensure!, anyhow::bail!"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_slice, serde_json::to_string"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections::{HashMap, HashSet}, std::sync::Mutex, std::time::Instant"
+        }
+      ]
+    },
+    "crates/jcode-base/src/memory/pending/delivery.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "pending publication and consumption",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Validate scoped selections on publication and again when consuming a queued prompt.",
+      "invariants": "Reject stale, changed, ambiguous or duplicate payloads before marking their IDs injected.",
+      "public_api": [
+        "take_pending_memory",
+        "take_pending_memory_for_project",
+        "set_pending_memory",
+        "set_pending_memory_with_ids",
+        "set_pending_memory_with_ids_and_display",
+        "set_pending_memory_for_project",
+        "set_pending_memory_for_project_with_selection"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/pending/scoped_tests.rs",
+        "crates/jcode-base/src/memory/pending_tests.rs",
+        "crates/jcode-base/src/memory_agent_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory/pending.rs mod delivery"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory/pending.rs", "kind": "static", "usage": "runtime", "evidence": "PENDING_MEMORY, snapshot_selected_memories, overlap checks and mark_memories_injected"},
+        {"target": "crates/jcode-base/src/memory_log.rs", "kind": "static", "usage": "runtime", "evidence": "crate::memory_log imports log_pending_discarded, log_pending_consumed, log_pending_prepared"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry and format_relevant_prompt for canonical publication"}
+      ]
+    },
+    "crates/jcode-base/src/memory/pending/scoped_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "scoped delivery tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Change memory files, project scope and metadata between selection, publication and consumption.",
+      "invariants": "Reject mismatches even with unchanged timestamps and preserve the selected order on a valid take.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory/pending/scoped_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory/pending.rs mod scoped_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager and explicit project paths"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "test", "evidence": "save_project_graph and save_global_graph for scoped fixtures"},
+        {"target": "crates/jcode-base/src/memory/pending.rs", "kind": "static", "usage": "test", "evidence": "injection checks and pending state reset"},
+        {"target": "crates/jcode-base/src/memory/pending/delivery.rs", "kind": "static", "usage": "test", "evidence": "set_pending_memory_for_project_with_selection and take_pending_memory_for_project"},
+        {"target": "crates/jcode-base/src/memory_graph.rs", "kind": "static", "usage": "test", "evidence": "crate::memory_graph imports MemoryGraph"},
+        {"target": "crates/jcode-base/src/memory_tests.rs", "kind": "static", "usage": "test", "evidence": "PENDING_MEMORY_TEST_LOCK"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "MemoryEntry and format_relevant_prompt"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_vec"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::ffi::OsString, std::slice::from_ref, std::fs::metadata"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir, tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-base/src/memory/pending_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory suppression tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise pending age, overlapping ID sets, known memories and session isolation.",
+      "invariants": "Immediate duplicates stay suppressed and previously injected IDs expire after the configured lifetime.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory/pending_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_tests.rs mod pending_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory/pending.rs", "kind": "static", "usage": "test", "evidence": "PendingMemory, insert_pending_memory_for_test and backdate_injected_memory_for_test"},
+        {"target": "crates/jcode-base/src/memory/pending/delivery.rs", "kind": "static", "usage": "test", "evidence": "set_pending_memory_with_ids and take_pending_memory"},
+        {"target": "crates/jcode-base/src/memory_tests.rs", "kind": "static", "usage": "test", "evidence": "PENDING_MEMORY_TEST_LOCK"}
+      ]
+    },
+    "crates/jcode-base/src/memory/ranking.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "lexical candidate ranking",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Rank normalized memory text with BM25 and cap the retained Jev candidate pool.",
+      "invariants": "Pass small pools through unchanged and exclude zero-overlap entries when ranking a large pool.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory/ranking_tests.rs",
+        "crates/jcode-base/src/memory_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod ranking"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MAX_JEV_RECALL_CANDIDATES"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "normalize_search_text and MemoryEntry::searchable_text"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::HashSet, std::collections::HashMap, std::collections::HashMap::new"}
+      ]
+    },
+    "crates/jcode-base/src/memory/ranking_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "hybrid retrieval tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Combine synthetic skills, dense scores and lexical matches in scoped retrieval fixtures.",
+      "invariants": "Preserve lexical rescues and dense-only hits while excluding superseded facts.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory/ranking_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_tests.rs mod ranking_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "register_synthetic_entry_provider and MemoryManager::with_skills"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "test", "evidence": "remember_project and save_project_graph"},
+        {"target": "crates/jcode-base/src/memory/retrieval.rs", "kind": "static", "usage": "test", "evidence": "collect_retrieval_candidates_scoped"},
+        {"target": "crates/jcode-base/src/memory/similarity.rs", "kind": "static", "usage": "test", "evidence": "hybrid_fuse, score_and_filter and find_similar_hybrid"},
+        {"target": "crates/jcode-base/src/memory_tests.rs", "kind": "static", "usage": "test", "evidence": "with_temp_home"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "collect_skill_query_terms and MemoryEntry fixtures"},
+        {"target": "crates/jcode-base/src/skill.rs", "kind": "static", "usage": "test", "evidence": "crate::skill imports SkillRegistry"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "fs writes the synthetic skill fixture"}
+      ]
+    },
+    "crates/jcode-base/src/memory/retrieval.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory retrieval",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Build scoped prompts and searches, run explicit Jev recall and manage the retained background check path.",
+      "invariants": "Automatic parallel recall clears pending data and remains disabled. Explicit recall still checks the requested scope.",
+      "public_api": [
+        "MemoryManager::get_prompt_memories",
+        "MemoryManager::get_prompt_memories_scoped",
+        "MemoryManager::relevant_prompt_for_messages",
+        "MemoryManager::relevant_prompt_for_context",
+        "MemoryManager::search",
+        "MemoryManager::search_scoped",
+        "MemoryManager::list_all",
+        "MemoryManager::list_all_scoped",
+        "MemoryManager::get_relevant_for_context",
+        "MemoryManager::get_relevant_keywords",
+        "MemoryManager::spawn_relevance_check",
+        "MemoryManager::get_relevant_parallel",
+        "MemoryManager::get_relevant_parallel_enabled"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/graph_tests.rs",
+        "crates/jcode-base/src/memory/ranking_tests.rs",
+        "crates/jcode-base/src/memory_agent_tests.rs",
+        "crates/jcode-base/src/memory_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod retrieval",
+        "spawn_relevance_check calls tokio::spawn"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "runtime", "evidence": "crate::jev imports JevClient"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "runtime", "evidence": "JevClient::new for the retained path"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports error"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryManager, emit_memory_activity and MemoryRelevanceResult"},
+        {"target": "crates/jcode-base/src/memory/activity.rs", "kind": "static", "usage": "runtime", "evidence": "pipeline_start, pipeline_update and set_state"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "runtime", "evidence": "load_project_graph and load_global_graph"},
+        {"target": "crates/jcode-base/src/memory/pending.rs", "kind": "static", "usage": "runtime", "evidence": "begin_memory_check, finish_memory_check, clear_pending_memory and is_memory_injected"},
+        {"target": "crates/jcode-base/src/memory/pending/delivery.rs", "kind": "static", "usage": "runtime", "evidence": "set_pending_memory_for_project_with_selection on a successful check"},
+        {"target": "crates/jcode-base/src/memory/ranking.rs", "kind": "static", "usage": "runtime", "evidence": "prefilter_for_jev in retained recall"},
+        {"target": "crates/jcode-base/src/memory_jev.rs", "kind": "static", "usage": "runtime", "evidence": "recall, collect_scoped and select"},
+        {"target": "crates/jcode-base/src/memory_prompt.rs", "kind": "static", "usage": "runtime", "evidence": "format_context_for_relevance and format_focused_query_for_relevance"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "memory_matches_search, top_k_by_ord and format_relevant_prompt"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "crate::message imports Message"},
+        {"target": "crates/jcode-base/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "crate::util imports truncate_str"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for scoped retrieval"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync::Arc"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::spawn"}
+      ]
+    },
+    "crates/jcode-base/src/memory/similarity.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "vector retrieval",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Rank compatible memory vectors, fuse dense and lexical results and expand related graph entries.",
+      "invariants": "Compare only matching vector spaces and backfill missing embeddings without replacing existing ones.",
+      "public_api": [
+        "MemoryManager::find_similar",
+        "MemoryManager::find_similar_scoped",
+        "MemoryManager::find_similar_with_embedding",
+        "MemoryManager::find_similar_with_embedding_scoped",
+        "MemoryManager::find_similar_hybrid",
+        "MemoryManager::find_similar_hybrid_scoped",
+        "MemoryManager::backfill_embeddings",
+        "MemoryManager::find_similar_with_cascade",
+        "MemoryManager::find_similar_with_cascade_scoped"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/ranking_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod similarity"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/embedding.rs", "kind": "conditional", "usage": "runtime", "evidence": "batch_cosine_similarity with embeddings enabled"},
+        {"target": "crates/jcode-base/src/embedding_backend.rs", "kind": "static", "usage": "runtime", "evidence": "crate::embedding_backend imports embed_query_active, active_model_id"},
+        {"target": "crates/jcode-base/src/embedding_stub.rs", "kind": "conditional", "usage": "runtime", "evidence": "batch_cosine_similarity through the embedding_stub alias without embeddings"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info, warn"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryManager, MemoryEntryEmbeddingExt::ensure_embedding and retrieval thresholds"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "runtime", "evidence": "load_project_graph, load_global_graph and graph saves during backfill"},
+        {"target": "crates/jcode-base/src/memory/ranking.rs", "kind": "static", "usage": "runtime", "evidence": "bm25_rank inside hybrid_fuse"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry, MemoryScope, skill_retrieval_bonus and top_k_by_score"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for vector queries and backfill"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::HashMap, std::collections::HashMap::new"}
+      ]
+    },
+    "crates/jcode-base/src/memory_agent.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory agent",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Queue per-session context updates and schedule optional periodic and final transcript extraction.",
+      "invariants": "Drop aged updates, reset state on project changes and suppress repeated or recently failed checks.",
+      "public_api": [
+        "MemoryAgentStats",
+        "build_transcript_for_extraction",
+        "MemoryAgentHandle",
+        "MemoryAgentHandle::update_context",
+        "MemoryAgentHandle::update_context_sync",
+        "MemoryAgentHandle::update_context_sync_with_dir",
+        "MemoryAgentHandle::reset",
+        "MemoryAgent",
+        "init",
+        "get",
+        "update_context",
+        "update_context_sync",
+        "update_context_sync_with_dir",
+        "reset",
+        "trigger_final_extraction",
+        "trigger_final_extraction_with_dir",
+        "is_active",
+        "stats"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_agent_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory_agent",
+        "init installs the channel handle in MEMORY_AGENT"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryManager and memory_runtime_active"},
+        {"target": "crates/jcode-base/src/memory/activity.rs", "kind": "static", "usage": "runtime", "evidence": "add_event and set_state"},
+        {"target": "crates/jcode-base/src/memory/extraction.rs", "kind": "static", "usage": "runtime", "evidence": "extract_from_transcript for optional extraction"},
+        {"target": "crates/jcode-base/src/memory/pending.rs", "kind": "static", "usage": "runtime", "evidence": "clear_pending_memory and mark_memories_known"},
+        {"target": "crates/jcode-base/src/memory/pending/delivery.rs", "kind": "static", "usage": "runtime", "evidence": "set_pending_memory_for_project_with_selection when a prompt exists"},
+        {"target": "crates/jcode-base/src/memory/retrieval.rs", "kind": "static", "usage": "runtime", "evidence": "get_relevant_parallel clears pending recall while disabled"},
+        {"target": "crates/jcode-base/src/memory_agent_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_log.rs", "kind": "static", "usage": "runtime", "evidence": "crate::memory_log imports log_final_extraction"},
+        {"target": "crates/jcode-base/src/memory_prompt.rs", "kind": "static", "usage": "runtime", "evidence": "format_context_for_extraction, format_full_context_for_extraction and format_focused_query_for_relevance"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEventKind and MemoryState"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "crate::message imports Message"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections::HashMap, std::sync::{Arc, Mutex}, std::time::{Duration, Instant}"
+        },
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::mpsc, tokio::sync::OnceCell, tokio::sync::OnceCell::const_new"}
+      ]
+    },
+    "crates/jcode-base/src/memory_agent_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory agent tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Verify extraction context, missing routes and the retained relevance path against a mock Jev server.",
+      "invariants": "Do not infer a project directory or fall back to an embedder when recall is unavailable.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory_agent_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_agent.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager and MemoryEntry fixtures"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "test", "evidence": "remember_project for relevance candidates"},
+        {"target": "crates/jcode-base/src/memory/pending.rs", "kind": "static", "usage": "test", "evidence": "clear_pending_memory and has_pending_memory"},
+        {"target": "crates/jcode-base/src/memory/pending/delivery.rs", "kind": "static", "usage": "test", "evidence": "set_pending_memory_for_project_with_selection and take_pending_memory_for_project"},
+        {"target": "crates/jcode-base/src/memory/retrieval.rs", "kind": "static", "usage": "test", "evidence": "get_relevant_parallel_enabled against loopback Jev"},
+        {"target": "crates/jcode-base/src/memory_agent.rs", "kind": "static", "usage": "test", "evidence": "manager_for_working_dir and build_transcript_for_extraction"},
+        {"target": "crates/jcode-base/src/memory_prompt.rs", "kind": "static", "usage": "test", "evidence": "format_context_for_extraction for comparison"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "crate::message imports Message"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: loopback TCP", "kind": "host-service", "usage": "test", "evidence": "TcpListener serves capability and relevance replies"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::json!, serde_json::Value, serde_json::from_slice"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::ffi::OsString, std::io::{Read, Write}, std::net::TcpListener::bind"
+        },
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/memory_graph.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory graph exports",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Keep graph types and their version accessible through the original memory_graph module.",
+      "invariants": "Re-export the shared graph definitions without duplicating their schema or state.",
+      "public_api": [
+        "ClusterEntry",
+        "Edge",
+        "EdgeKind",
+        "GRAPH_VERSION",
+        "GraphMetadata",
+        "MemoryGraph",
+        "TagEntry"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/graph_tests.rs",
+        "crates/jcode-base/src/memory/pending/scoped_tests.rs",
+        "crates/jcode-base/src/memory_jev/selection_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory_graph"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryGraph, GRAPH_VERSION, Edge and cluster metadata re-exports"}
+      ]
+    },
+    "crates/jcode-base/src/memory_jev.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Jev memory selection",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Read active scoped memories and select them in deterministic byte-bounded decision batches.",
+      "invariants": "Skip oversized entries whole, compare scores before rounding and fail the selection on any batch error.",
+      "public_api": [
+        "MAX_BATCH_ENTRIES",
+        "MAX_REQUEST_BYTES",
+        "MAX_QUERY_BYTES",
+        "RelevanceTransport",
+        "collect_scoped",
+        "recall",
+        "select",
+        "build_batch",
+        "parse_scores",
+        "select_with_transport"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_agent_tests.rs",
+        "crates/jcode-base/src/memory_jev/selection_tests.rs",
+        "crates/jcode-base/src/memory_jev_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory_jev",
+        "RelevanceTransport implementation for JevClient"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config imports config"},
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "runtime", "evidence": "JevClient::model_id and DEFAULT_MEMORY_JEV_MODEL"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "runtime", "evidence": "JevClient::new for explicit recall"},
+        {"target": "crates/jcode-base/src/jev/transport.rs", "kind": "static", "usage": "runtime", "evidence": "JevClient::evaluate in RelevanceTransport"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports info"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryManager, MemoryEntry and MemoryScope"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "runtime", "evidence": "load_project_graph and load_global_graph in collect_scoped"},
+        {"target": "crates/jcode-base/src/memory_jev_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry contents and MemoryScope filters"},
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::{Context, Result, ensure}"
+        },
+        {"target": "external: async-trait", "kind": "macro", "usage": "runtime", "evidence": "async_trait::async_trait"},
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::{Map, Value, json}, serde_json::to_vec, serde_json::to_string"
+        },
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration, std::collections::VecDeque"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::time::timeout, tokio::task::yield_now"}
+      ]
+    },
+    "crates/jcode-base/src/memory_jev/selection_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "scoped score tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise project and global graph filtering and numeric threshold boundaries.",
+      "invariants": "Propagate storage errors, exclude inactive entries and compare the original score before rounding.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory_jev/selection_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_jev_tests.rs mod selection_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager::new_test"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "test", "evidence": "save_project_graph and save_global_graph"},
+        {"target": "crates/jcode-base/src/memory_graph.rs", "kind": "static", "usage": "test", "evidence": "crate::memory_graph imports MemoryGraph"},
+        {"target": "crates/jcode-base/src/memory_jev.rs", "kind": "static", "usage": "test", "evidence": "collect_scoped and select_with_transport"},
+        {"target": "crates/jcode-base/src/memory_jev_tests.rs", "kind": "static", "usage": "test", "evidence": "entry and Mock"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "MemoryEntry and MemoryScope"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "test", "evidence": "async_trait on NumericScores"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "Map, Value and json! for typed score replies"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::panic::catch_unwind, std::fs::write, std::panic::resume_unwind"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/memory_jev_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "Jev selection tests",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Check request isolation, exhaustive batching, malformed answers, ordering and optional live acceptance.",
+      "invariants": "Mock failures must discard prior scores and the live gate requires explicit opt-in with synthetic data.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory_jev_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_jev.rs mod tests",
+        "Ignored live_synthetic_relevance_acceptance requires an explicit environment opt-in"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config imports config"},
+        {"target": "crates/jcode-base/src/jev.rs", "kind": "static", "usage": "test", "evidence": "JevClient identity in live acceptance"},
+        {"target": "crates/jcode-base/src/jev/route_resolution.rs", "kind": "static", "usage": "test", "evidence": "JevClient::new under the ignored live gate"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager::new and MemoryCategory"},
+        {"target": "crates/jcode-base/src/memory_jev.rs", "kind": "static", "usage": "test", "evidence": "RelevanceTransport mock, build_batch, parse_scores, select_with_transport and recall"},
+        {"target": "crates/jcode-base/src/memory_jev/selection_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod selection_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "MemoryEntry fixtures"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "test", "evidence": "anyhow::bail!, anyhow::anyhow!"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "test", "evidence": "async_trait on Mock"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::DateTime::from_timestamp"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_value, serde_json::to_string, serde_json::from_str"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::sync::Mutex, std::time::Instant::now"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
+    "crates/jcode-base/src/memory_judge_metrics.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "judge decision metrics",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Classify reranking outcomes and expose process counters and conversion rates.",
+      "invariants": "Separate intentional skips from degradation and use a nonzero denominator for empty snapshots.",
+      "public_api": [
+        "JudgeDecision",
+        "JudgeDecision::label",
+        "JudgeDecision::is_no_llm",
+        "JudgeDecision::is_degradation",
+        "JudgeDecision::ALL",
+        "JudgeDecision::from_rerank_outcome",
+        "record",
+        "count",
+        "reset",
+        "JudgeMetricsSnapshot",
+        "snapshot"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_judge_metrics.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory_judge_metrics",
+        "Inline tests for decision labels, classification and snapshot rates"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports event_rate_limited, LogLevel"},
+        {"target": "crates/jcode-base/src/memory_log.rs", "kind": "static", "usage": "runtime", "evidence": "log_judge_decision in record"},
+        {"target": "crates/jcode-base/src/memory_rerank.rs", "kind": "static", "usage": "runtime", "evidence": "RerankOutcome mapping"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize for JudgeMetricsSnapshot"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::sync::atomic::{AtomicU64, Ordering}, std::time::Duration::from_secs, std::collections::BTreeMap"
+        }
+      ]
+    },
+    "crates/jcode-base/src/memory_log.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory event logging",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Append dated memory events, injection diagnostics and judge decisions and retire old logs.",
+      "invariants": "Rotate by local date and keep logging failure from interrupting the memory operation.",
+      "public_api": [
+        "log_event",
+        "log_pending_prepared",
+        "log_marked_injected",
+        "log_marked_known",
+        "log_pending_consumed",
+        "log_pending_discarded",
+        "log_topic_change",
+        "log_final_extraction",
+        "log_candidate_filter",
+        "log_judge_decision",
+        "cleanup_old_memory_logs"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_log/tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory_log"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports warn, current_session"},
+        {"target": "crates/jcode-base/src/memory_log/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEventKind dispatch"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage imports logs_dir"},
+        {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "truncate_str for bounded event details"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::Local, chrono::DateTime, chrono::Duration::days"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize for LogEntry"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::to_string, serde_json::Value, serde_json::json!"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::fs::{self, File, OpenOptions}, std::io::Write, std::path::PathBuf"
+        }
+      ]
+    },
+    "crates/jcode-base/src/memory_log/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory log cleanup test",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Set file modification times around the fourteen-day memory log retention window.",
+      "invariants": "Delete only expired memory logs and preserve recent and unrelated files.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory_log/tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_log.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory_log.rs", "kind": "static", "usage": "test", "evidence": "cleanup_old_memory_logs_in with dated files"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "Local::now as the cleanup reference"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "std::time::{Duration, SystemTime}, std::env::temp_dir, std::process::id"
+        }
+      ]
+    },
+    "crates/jcode-base/src/memory_prompt.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory prompt formatting",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Build focused relevance queries and periodic or full extraction transcripts from conversation blocks.",
+      "invariants": "Keep tool details for extraction while excluding irrelevant internal material from focused queries.",
+      "public_api": [
+        "format_context_for_relevance",
+        "format_focused_query_for_relevance",
+        "focus_query_text",
+        "format_context_for_extraction",
+        "format_full_context_for_extraction"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_agent_tests.rs",
+        "crates/jcode-base/src/memory_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod prompt_support"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message, Role and ContentBlock variants in context formatting"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::to_string"}
+      ]
+    },
+    "crates/jcode-base/src/memory_rerank.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "sidecar reranking",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Run single or consensus relevance judgments and compose precision or recall results.",
+      "invariants": "Count usable ballots only, back off on transient failures and preserve omitted candidates only in recall mode.",
+      "public_api": [
+        "LLM_RERANK_SYSTEM",
+        "clear_failure_backoff",
+        "RerankMode",
+        "rerank_candidates",
+        "RerankOutcome",
+        "rerank_candidates_consensus",
+        "rerank_candidates_consensus_attributed",
+        "rerank_candidates_with_mode",
+        "rerank_candidates_with_mode_attributed",
+        "build_rerank_prompt",
+        "extract_ranking",
+        "parse_rerank_response"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_rerank/tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory_rerank"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging imports event_error, event_rate_limited, LogLevel"},
+        {"target": "crates/jcode-base/src/memory_rerank/ranking.rs", "kind": "static", "usage": "runtime", "evidence": "build_rerank_prompt_from_contents and extract_ranking"},
+        {"target": "crates/jcode-base/src/memory_rerank/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry candidates"},
+        {"target": "crates/jcode-base/src/sidecar.rs", "kind": "static", "usage": "runtime", "evidence": "Sidecar::complete, classify_error and SidecarErrorKind"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Error"},
+        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "futures::future::join_all"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::collections::HashSet, std::sync::{LazyLock, Mutex}, std::time::{Duration, Instant}"
+        }
+      ]
+    },
+    "crates/jcode-base/src/memory_rerank/ranking.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "ranking prompt and parser",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Format bounded one-based candidate lists and decode model rankings into unique indices.",
+      "invariants": "Keep the query tail and candidate heads and distinguish missing rankings from an explicit empty array.",
+      "public_api": [
+        "build_rerank_prompt",
+        "extract_ranking",
+        "parse_rerank_response"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory_rerank/tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_rerank.rs mod ranking"
+      ],
+      "outbound": [
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::HashSet"}
+      ]
+    },
+    "crates/jcode-base/src/memory_rerank/tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "sidecar ranking tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check prompt equivalence, ranking cleanup, vote agreement and transient backoff.",
+      "invariants": "Preserve borrowed prompt output after input drop and keep permanent failures from arming transient backoff.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory_rerank/tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory_rerank.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/memory_rerank.rs", "kind": "static", "usage": "test", "evidence": "compose_reranked, tally_consensus and failure_backoff_active"},
+        {"target": "crates/jcode-base/src/memory_rerank/ranking.rs", "kind": "static", "usage": "test", "evidence": "parse_rerank_response and build_rerank_prompt_from_contents"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "MemoryEntry and MemoryCategory for candidate fixtures"},
+        {"target": "crates/jcode-base/src/sidecar.rs", "kind": "static", "usage": "test", "evidence": "crate::sidecar imports classify_error"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "test", "evidence": "anyhow::anyhow!"}
+      ]
+    },
+    "crates/jcode-base/src/memory_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory integration tests",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Exercise storage identity, prompt cleanup, memory search and the Jev candidate cap.",
+      "invariants": "Preserve code spelling and scope while keeping genuine user text after context filtering.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/memory_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/memory.rs mod tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager, project directory and storage paths"},
+        {"target": "crates/jcode-base/src/memory/graph_store.rs", "kind": "static", "usage": "test", "evidence": "remember_project, remember_global and load_project_graph"},
+        {"target": "crates/jcode-base/src/memory/graph_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod graph_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/pending_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod pending_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/ranking.rs", "kind": "static", "usage": "test", "evidence": "prefilter_for_jev above and below the candidate cap"},
+        {"target": "crates/jcode-base/src/memory/ranking_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod ranking_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/memory/retrieval.rs", "kind": "static", "usage": "test", "evidence": "MemoryManager::list_all after repeated writes"},
+        {"target": "crates/jcode-base/src/memory_jev.rs", "kind": "static", "usage": "test", "evidence": "crate::memory_jev imports MAX_BATCH_ENTRIES"},
+        {"target": "crates/jcode-base/src/memory_prompt.rs", "kind": "static", "usage": "test", "evidence": "focus_query_text and extraction and relevance formatters"},
+        {"target": "crates/jcode-base/src/memory_types.rs", "kind": "static", "usage": "test", "evidence": "MemoryEntry, MemoryStore and MemoryCategory"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "crate::message imports ContentBlock, Message, Role"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::json, serde_json::json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs, std::path::Path, std::sync::Mutex"}
+      ]
+    },
+    "crates/jcode-base/src/memory_types.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "memory type exports",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Expose the shared memory package under the base crate memory_types path.",
+      "invariants": "Consumers share the same entry, store, ranking and graph types across crate boundaries.",
+      "public_api": [
+        "jcode_memory_types::*"
+      ],
+      "tests": [
+        "crates/jcode-base/src/memory/graph_tests.rs",
+        "crates/jcode-base/src/memory/ranking_tests.rs",
+        "crates/jcode-base/src/memory_jev/selection_tests.rs",
+        "crates/jcode-base/src/memory_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod memory_types"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-memory-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "pub use jcode_memory_types::* for shared memory definitions"}
+      ]
+    },
+    "crates/jcode-base/src/opencode_db.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "OpenCode read access",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Open external OpenCode databases read-only, list sessions and supply test fixture builders.",
+      "invariants": "Never silently ignore a committed WAL. Exclude child and archived sessions from the main listing.",
+      "public_api": [
+        "DB_FILE_NAME",
+        "OpenCodeDbSession",
+        "OpenCodeDbMessage",
+        "db_path",
+        "existing_db_path",
+        "is_db_path",
+        "open",
+        "list_sessions",
+        "session_ids_present",
+        "ImportMessages",
+        "path_with_session",
+        "load_session",
+        "fixture::SCHEMA",
+        "fixture::Fixture",
+        "fixture::Fixture::create",
+        "fixture::Fixture::session",
+        "fixture::Fixture::message",
+        "fixture::Fixture::part",
+        "fixture::Fixture::text",
+        "fixture::standard",
+        "load_messages",
+        "load_search_messages",
+        "sessions_matching_terms",
+        "visit_search_parts",
+        "load_import_messages",
+        "load_preview_messages",
+        "fixture::Fixture and fixture::standard under test or test-support"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import/sqlite_resume_tests.rs",
+        "crates/jcode-base/src/import_sqlite_budget_tests.rs",
+        "crates/jcode-base/src/opencode_db/search_tests.rs",
+        "crates/jcode-base/src/opencode_db/wal_tests.rs",
+        "crates/jcode-base/src/opencode_db_tests.rs"
+      ],
+      "registrations": [
+        "lib.rs pub mod opencode_db",
+        "fixture module under cfg(any(test, feature = \"test-support\"))"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/opencode_db/messages.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod messages", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/opencode_db/retention.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod retention", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/opencode_db_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage imports user_home_path"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var_os"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::bail!"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime and Utc from millisecond timestamps"},
+        {"target": "external: rusqlite", "kind": "static", "usage": "runtime", "evidence": "Connection::open_with_flags, OpenFlags and params! for session reads"},
+        {"target": "external: serde_json", "kind": "conditional", "usage": "test", "evidence": "json! and Value in the test-support fixture module"},
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "std::path::{Path, PathBuf}, std::time::Duration, std::fs::metadata"
+        }
+      ]
+    },
+    "crates/jcode-base/src/opencode_db/messages.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "OpenCode message search",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Decode conversation turns, stream borrowed search parts and prefilter sessions by search terms.",
+      "invariants": "Join parts to the owning session, ignore malformed synthetic data and honor cancellation while visiting rows.",
+      "public_api": [
+        "load_messages",
+        "visit_search_parts",
+        "load_search_messages",
+        "sessions_matching_terms"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import_sqlite_budget_tests.rs",
+        "crates/jcode-base/src/opencode_db/search_tests.rs",
+        "crates/jcode-base/src/opencode_db/wal_tests.rs",
+        "crates/jcode-base/src/opencode_db_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/opencode_db.rs mod messages"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "runtime", "evidence": "open, ms and OpenCodeDbMessage"},
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "extract_external_text_from_json for searchable tool input"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result for message and search readers"},
+        {"target": "external: rusqlite", "kind": "static", "usage": "runtime", "evidence": "prepared statements and params! for part scans"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str, serde_json::Value"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::HashSet, std::collections::HashSet::new"}
+      ]
+    },
+    "crates/jcode-base/src/opencode_db/retention.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "bounded SQLite retention",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Retain recent OpenCode preview and import messages while scanning borrowed part text.",
+      "invariants": "Apply budgets to usable history, count omitted turns and preserve oldest available model metadata for import.",
+      "public_api": [
+        "load_preview_messages",
+        "load_import_messages"
+      ],
+      "tests": [
+        "crates/jcode-base/src/import/sqlite_resume_tests.rs",
+        "crates/jcode-base/src/import_sqlite_budget_tests.rs",
+        "crates/jcode-base/src/opencode_db/wal_tests.rs",
+        "crates/jcode-base/src/opencode_db_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/opencode_db.rs mod retention"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "runtime", "evidence": "open, ms, ImportMessages and OpenCodeDbMessage"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow::ensure!"},
+        {"target": "external: rusqlite", "kind": "static", "usage": "runtime", "evidence": "Statement and ValueRef::Blob for borrowing SQLite text"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::str::from_utf8"}
+      ]
+    },
+    "crates/jcode-base/src/opencode_db/search_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "OpenCode search tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise streaming cancellation, Unicode prefiltering, escaped tool text and corrupt parts.",
+      "invariants": "Restrict streamed parts to the requested session and avoid excluding valid decoded text matches.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/opencode_db/search_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/opencode_db_tests.rs mod search_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "test", "evidence": "fixture::Fixture::create for session and part rows"},
+        {"target": "crates/jcode-base/src/opencode_db/messages.rs", "kind": "static", "usage": "test", "evidence": "visit_search_parts, load_search_messages and sessions_matching_terms"},
+        {"target": "crates/jcode-base/src/opencode_db/retention.rs", "kind": "static", "usage": "test", "evidence": "load_preview_messages for corrupt and valid rows"},
+        {"target": "crates/jcode-base/src/opencode_db_tests.rs", "kind": "static", "usage": "test", "evidence": "fixture_path for temporary database files"},
+        {"target": "external: rusqlite", "kind": "macro", "usage": "test", "evidence": "rusqlite::params!"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::cell::Cell::new, std::fs::read, std::collections::HashSet::from"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new, tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-base/src/opencode_db/wal_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "OpenCode WAL tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Exercise read-only database and import paths with missing shared memory or checkpointed journals.",
+      "invariants": "Refuse an unsafe snapshot without changing owner files or saving a partial imported session.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/opencode_db/wal_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/opencode_db_tests.rs mod wal_tests"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env imports set_var, remove_var"},
+        {"target": "crates/jcode-base/src/import.rs", "kind": "static", "usage": "test", "evidence": "import_external_resume_id"},
+        {"target": "crates/jcode-base/src/import/opencode.rs", "kind": "static", "usage": "test", "evidence": "import_opencode_session"},
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "test", "evidence": "fixture::standard, open and uri_escape"},
+        {"target": "crates/jcode-base/src/opencode_db/messages.rs", "kind": "static", "usage": "test", "evidence": "message and search readers on the WAL fixture"},
+        {"target": "crates/jcode-base/src/opencode_db_tests.rs", "kind": "static", "usage": "test", "evidence": "fixture_path"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "crate::session imports Session"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage imports lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: rusqlite", "kind": "static", "usage": "test", "evidence": "Connection and WAL pragmas for read-only snapshot checks"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::remove_file, std::fs::create_dir, std::fs::copy"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new, tempfile::TempDir"}
+      ]
+    },
+    "crates/jcode-base/src/opencode_db_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "OpenCode reader tests",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Verify metadata, retained history, row ownership and SQL work for large text parts.",
+      "invariants": "Filter invalid rows before applying retention and borrow the full part without per-chunk SQL work.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-base/src/opencode_db_tests.rs"
+      ],
+      "registrations": [
+        "crates/jcode-base/src/opencode_db.rs mod tests",
+        "Ignored opencode_db_live_snapshot reads an explicitly supplied copy"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/import.rs", "kind": "static", "usage": "test", "evidence": "crate::import imports import_opencode_db_session"},
+        {"target": "crates/jcode-base/src/import/opencode.rs", "kind": "static", "usage": "test", "evidence": "import_opencode_db_session"},
+        {"target": "crates/jcode-base/src/opencode_db.rs", "kind": "static", "usage": "test", "evidence": "fixture::standard, list_sessions and load_session"},
+        {"target": "crates/jcode-base/src/opencode_db/messages.rs", "kind": "static", "usage": "test", "evidence": "load_messages and load_search_messages"},
+        {"target": "crates/jcode-base/src/opencode_db/retention.rs", "kind": "static", "usage": "test", "evidence": "load_preview_messages, load_import_messages and scan_import_part"},
+        {"target": "crates/jcode-base/src/opencode_db/search_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod search_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/opencode_db/wal_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod wal_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: rusqlite", "kind": "static", "usage": "test", "evidence": "StatementStatus::VmStep for large-part work"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::read, std::time::Instant::now"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir, tempfile::tempdir, tempfile::TempDir::new"}
+      ]
+    }
+  }
+}

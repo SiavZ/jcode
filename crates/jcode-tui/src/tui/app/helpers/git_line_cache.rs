@@ -1,3 +1,15 @@
+// Purpose: Cache untracked text line counts by path and file metadata across status probes.
+// Invariants: Reject symlinks, binary and oversized inputs and prune paths absent from the completed scan.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/helpers/git_line_cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/helpers_environment.rs
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/helpers/git_line_cache.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// └── crates/jcode-tui/src/tui/app/helpers_environment.rs
 //! Preserve untracked line counts across git-widget refreshes. The status TTL
 //! must not make an idle client reread every untracked file every five seconds.
 use std::collections::HashMap;

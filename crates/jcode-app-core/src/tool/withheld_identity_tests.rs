@@ -1,3 +1,11 @@
+// Purpose: Compare repeat keys with the previous clone-and-filter algorithm.
+// Invariants: Retain differences in nested metadata while ignoring only the specified outer fields.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/withheld_identity_tests.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use serde_json::json;
 

@@ -176,10 +176,10 @@ impl Connection<'_> {
                 allow,
                 defer,
             } => {
-                if let Some(tx) = self.tool_approvals.lock().await.remove(&request_id) {
-                    if tx.send((!defer).then_some(allow)).is_err() {
-                        crate::logging::debug("Tool approval receiver disconnected");
-                    }
+                if let Some(tx) = self.tool_approvals.lock().await.remove(&request_id)
+                    && tx.send((!defer).then_some(allow)).is_err()
+                {
+                    crate::logging::debug("Tool approval receiver disconnected");
                 }
                 self.send_event(ServerEvent::Done { id });
             }

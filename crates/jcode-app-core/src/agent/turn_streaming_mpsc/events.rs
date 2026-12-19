@@ -1,0 +1,436 @@
+// Purpose: Apply each provider stream event in the client loop to the round state and forward reasoning, text, tool and usage events to clients.
+// Invariants: Reasoning is always streamed and captured for history, and observed token counters are published live without inventing missing values.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_streaming_mpsc/events.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// └── external: std [runtime]
+use super::*;
+
+impl Agent {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn apply_client_event(
+        &mut self,
+        round: &mut StreamRound,
+        live: &mut LiveStream,
+        usage_recorder: &mut StreamUsageRecorder,
+        event_tx: &BatchingSender,
+        api_start: Instant,
+        message_ended: &mut bool,
+        event: StreamEvent,
+    ) -> EventAction {
+        let input_tool_id = match &event {
+            StreamEvent::ToolInputDeltaFor { id, .. } | StreamEvent::ToolUseEndFor { id } => {
+                Some(id.clone())
+            }
+            _ => round.current_tool.clone(),
+        };
+        match event {
+            StreamEvent::ThinkingStart => {
+                // Reasoning tokens are counted in provider output usage even when
+                // `display.show_thinking` hides the text. Let remote clients start
+                // their TPS timer without forcing hidden reasoning into the transcript.
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::ConnectionPhase {
+                        phase: crate::message::ConnectionPhase::Streaming.to_string(),
+                    },
+                );
+            }
+            StreamEvent::ThinkingEnd => {}
+            StreamEvent::ThinkingSignatureDelta(signature) => {
+                if round.store_reasoning_content {
+                    round.reasoning_signature.push_str(&signature);
+                }
+            }
+            StreamEvent::ThinkingDelta(thinking_text) => {
+                // Always stream reasoning to clients. Whether to *render*
+                // it is a per-client presentation choice (the TUI keys off
+                // `display.reasoning_display`, the desktops off their own
+                // mode); gating it here would let one shared daemon config
+                // decide what every attached client is allowed to see.
+                if !thinking_text.is_empty() {
+                    live.reasoning_open = true;
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::ReasoningDelta {
+                            text: thinking_text.clone(),
+                        },
+                    );
+                } else if live.hidden_activity_last.elapsed() >= std::time::Duration::from_secs(5) {
+                    // An empty delta carries provider activity but no
+                    // event, so a long silent thinking phase would look
+                    // identical to a dead connection and the client stall
+                    // guard would cancel a healthy stream (issue #451).
+                    live.hidden_activity_last = Instant::now();
+                    send_stream_keepalive_mpsc(event_tx.raw());
+                }
+                // Always capture reasoning text so it can be persisted as a
+                // history-only trace, regardless of provider replay support.
+                round.reasoning_content.push_str(&thinking_text);
+            }
+            StreamEvent::ThinkingDone { duration_secs } => {
+                if live.reasoning_open {
+                    live.reasoning_open = false;
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::ReasoningDone {
+                            duration_secs: Some(duration_secs),
+                        },
+                    );
+                }
+            }
+            StreamEvent::TextDone => {
+                send_turn_event(event_tx, ServerEvent::TextDone);
+            }
+            StreamEvent::TextSuffixReplace { old_text, new_text } => {
+                if round.provider_native_items.replace_text_suffix(
+                    &mut round.text_content,
+                    &old_text,
+                    &new_text,
+                ) {
+                    if live.inline_output_tap {
+                        self.inline_tail.set_live(&round.text_content);
+                        self.publish_inline_tail();
+                    }
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::TextSuffixReplace { old_text, new_text },
+                    );
+                }
+            }
+            StreamEvent::ProviderNative { provider, item } => {
+                self.relay_native_item(round, live, event_tx, provider, item);
+            }
+            StreamEvent::TextDelta(text) => return self.relay_text(round, live, event_tx, text),
+            StreamEvent::ToolUseStart { id, name } => {
+                self.start_streamed_tool(round, live, event_tx, id, name)
+            }
+            StreamEvent::ToolInputDelta(delta) | StreamEvent::ToolInputDeltaFor { delta, .. } => {
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::ToolInput {
+                        id: input_tool_id.clone(),
+                        delta: delta.clone(),
+                    },
+                );
+                if let Some((_, input)) = input_tool_id
+                    .as_ref()
+                    .and_then(|id| round.streaming_tools.get_mut(id))
+                {
+                    input.push_str(&delta);
+                }
+            }
+            StreamEvent::ToolUseEnd | StreamEvent::ToolUseEndFor { .. } => {
+                if let Some((mut tool, current_tool_input)) = input_tool_id
+                    .as_ref()
+                    .and_then(|id| round.streaming_tools.remove(id))
+                {
+                    tool.input = ToolCall::parse_streamed_input_to_object(&current_tool_input);
+                    tool.refresh_intent_from_input();
+
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::ToolExec {
+                            id: tool.id.clone(),
+                            name: tool.name.clone(),
+                        },
+                    );
+
+                    round.tool_calls.push(tool);
+                    if round.current_tool == input_tool_id {
+                        round.current_tool = None;
+                    }
+                }
+            }
+            StreamEvent::ToolUseSignatureFor { id, signature } => {
+                if !signature.is_empty() {
+                    if let Some((tool, _)) = round.streaming_tools.get_mut(&id) {
+                        tool.thought_signature = Some(signature);
+                    } else if let Some(tool) =
+                        round.tool_calls.iter_mut().find(|tool| tool.id == id)
+                    {
+                        tool.thought_signature = Some(signature);
+                    }
+                }
+            }
+            StreamEvent::ToolUseSignature(signature) => {
+                // Attach Gemini 3 thought signature to the most recent
+                // tool call so it can be persisted and replayed.
+                if let Some(tool) = round.tool_calls.last_mut()
+                    && !signature.is_empty()
+                {
+                    tool.thought_signature = Some(signature);
+                }
+            }
+            StreamEvent::ToolResult {
+                tool_use_id,
+                content,
+                is_error,
+            } => {
+                round.executed_native_tool = true;
+                if !is_error {
+                    self.mirror_native_todo_write(&round.tool_calls, &tool_use_id);
+                }
+                let tool_name = live
+                    .tool_id_to_name
+                    .get(&tool_use_id)
+                    .cloned()
+                    .unwrap_or_else(String::new);
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::ToolDone {
+                        id: tool_use_id.clone(),
+                        name: tool_name,
+                        output: content.clone(),
+                        error: if is_error {
+                            Some("Tool error".to_string())
+                        } else {
+                            None
+                        },
+                    },
+                );
+                round
+                    .sdk_tool_results
+                    .insert(tool_use_id, (content, is_error));
+            }
+            StreamEvent::GeneratedImage {
+                id,
+                path,
+                metadata_path,
+                output_format,
+                revised_prompt,
+            } => {
+                self.relay_generated_image(
+                    round,
+                    event_tx,
+                    id,
+                    path,
+                    metadata_path,
+                    output_format,
+                    revised_prompt,
+                );
+            }
+            StreamEvent::TokenUsage {
+                input_tokens,
+                output_tokens,
+                cache_read_input_tokens,
+                cache_creation_input_tokens,
+            } => {
+                if let Some(input) = input_tokens {
+                    round.usage_input = Some(input);
+                }
+                if let Some(output) = output_tokens {
+                    round.usage_output = Some(output);
+                }
+                if cache_read_input_tokens.is_some() {
+                    round.usage_cache_read = cache_read_input_tokens;
+                }
+                if cache_creation_input_tokens.is_some() {
+                    round.usage_cache_creation = cache_creation_input_tokens;
+                }
+                // Publish observed counters immediately, not only when
+                // the response finishes. Do not manufacture a missing
+                // input or output count from context/session totals.
+                if let (Some(input), Some(output)) = (round.usage_input, round.usage_output) {
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::TokenUsage {
+                            input,
+                            output,
+                            cache_read_input: round.usage_cache_read,
+                            cache_creation_input: round.usage_cache_creation,
+                            effective_budget: Some(self.effective_context_budget().await),
+                        },
+                    );
+                }
+                usage_recorder.observe(
+                    self.provider.name(),
+                    &self.provider.model(),
+                    [
+                        round.usage_input,
+                        round.usage_output,
+                        round.usage_cache_read,
+                        round.usage_cache_creation,
+                    ],
+                );
+                if let Some(input) = round.usage_input {
+                    self.update_compaction_usage_from_stream(
+                        input,
+                        round.usage_cache_read,
+                        round.usage_cache_creation,
+                    );
+                }
+            }
+            StreamEvent::ConnectionType { connection } => {
+                crate::telemetry::record_connection_type(&connection);
+                self.last_connection_type = Some(connection.clone());
+                send_turn_event(event_tx, ServerEvent::ConnectionType { connection });
+            }
+            StreamEvent::SoftInterruptRelayed {
+                content,
+                client_ids,
+            } => {
+                let event = self.record_relayed_soft_interrupt(content, client_ids);
+                send_turn_event(event_tx, event);
+            }
+            StreamEvent::ConnectionPhase { phase } => {
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::ConnectionPhase {
+                        phase: phase.to_string(),
+                    },
+                );
+            }
+            StreamEvent::StatusDetail { detail } => {
+                self.last_status_detail = Some(detail.clone());
+                send_turn_event(event_tx, ServerEvent::StatusDetail { detail });
+            }
+            StreamEvent::ServiceTier { tier, requested } => {
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::ServiceTierReported { requested, tier },
+                );
+            }
+            StreamEvent::ResolvedModel { model } => {
+                usage_recorder.resolve_model(model);
+            }
+            StreamEvent::RetryRollback { attempt, max } => {
+                // Preserve reported usage from the failed attempt, but
+                // never let its model or counters bleed into the retry.
+                usage_recorder.finish();
+
+                self.rollback_client_output(round, live, event_tx, api_start, attempt, max);
+            }
+            StreamEvent::MessageEnd {
+                stop_reason: reason,
+            } => {
+                round.saw_message_end = true;
+                if live.inline_output_tap {
+                    // Fold the finished text into the rolling tail so
+                    // it survives the next turn/continuation.
+                    self.inline_tail.set_live(&round.text_content);
+                    self.inline_tail.commit_live();
+                }
+                // Close any still-open reasoning region (e.g. a reasoning-only
+                // step) so the client flushes its live partial line.
+                if live.reasoning_open {
+                    live.reasoning_open = false;
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::ReasoningDone {
+                            duration_secs: None,
+                        },
+                    );
+                }
+                if reason.is_some() {
+                    round.stop_reason = reason;
+                }
+                // Only a turn whose every response was a deliberate
+                // empty reply did no work; a quiet wake drained after
+                // a real reply must not hide that reply.
+                self.last_turn_no_reply = round.stop_reason.as_deref()
+                    == Some(jcode_message_types::NO_REPLY_STOP_REASON)
+                    && (!*message_ended || self.last_turn_no_reply);
+                *message_ended = true;
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::MessageEnd {
+                        stop_reason: round.stop_reason.clone(),
+                    },
+                );
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::StatusDetail {
+                        detail: crate::protocol::turn_step_detail(
+                            "waiting for provider to close stream",
+                        ),
+                    },
+                );
+            }
+            StreamEvent::SessionId(sid) => {
+                // This is the *provider's* session id (Gemini/Claude
+                // CLI/Grok resume handle). It must never be forwarded
+                // as `ServerEvent::SessionId`: the client treats that
+                // event as the jcode session id and rebinds
+                // `remote_session_id` to it, so the next reload or
+                // reconnect resumes a session that does not exist and
+                // the user lands in an empty new session while the
+                // real transcript sits untouched on disk.
+                self.provider_session_id = Some(sid.clone());
+                self.session.provider_session_id = Some(sid);
+            }
+            StreamEvent::OpenAIReasoning {
+                id,
+                summary,
+                encrypted_content,
+                status,
+            } => {
+                if round.store_reasoning_content {
+                    round
+                        .openai_reasoning_items
+                        .push(ContentBlock::OpenAIReasoning {
+                            id,
+                            summary,
+                            encrypted_content,
+                            status,
+                        });
+                }
+            }
+            StreamEvent::Compaction {
+                trigger,
+                pre_tokens,
+                openai_encrypted_content,
+            } => {
+                if let Some(encrypted_content) = openai_encrypted_content {
+                    round.openai_native_compaction.get_or_insert((
+                        encrypted_content,
+                        self.session.messages.len(),
+                        pre_tokens,
+                        trigger,
+                    ));
+                } else {
+                    // A provider that compacts its own transcript (Claude Code) has
+                    // nothing for jcode to apply; tell clients it happened.
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::Compaction {
+                            trigger,
+                            pre_tokens,
+                            post_tokens: None,
+                            tokens_saved: None,
+                            duration_ms: None,
+                            messages_dropped: None,
+                            messages_compacted: None,
+                            summary_chars: None,
+                            active_messages: None,
+                        },
+                    );
+                }
+            }
+            StreamEvent::NativeToolCall {
+                request_id,
+                tool_name,
+                input,
+            } => {
+                round.executed_native_tool = true;
+
+                self.execute_native_bridge_call(request_id, tool_name, input)
+                    .await;
+            }
+            StreamEvent::UpstreamProvider { provider } => {
+                self.last_upstream_provider = Some(provider.clone());
+                send_turn_event(event_tx, ServerEvent::UpstreamProvider { provider });
+            }
+
+            StreamEvent::Error {
+                message,
+                retry_after_secs,
+            } => return EventAction::Error(message, retry_after_secs),
+        }
+        EventAction::Next
+    }
+}

@@ -5,7 +5,8 @@
 //! └── crates/jcode-protocol/src/command/native.rs
 //! Inbound consuming file tree:
 //! crates/jcode-protocol/src/command/native/entries.rs
-//! └── crates/jcode-protocol/src/command/native.rs
+//! ├── crates/jcode-protocol/src/command/native.rs
+//! └── docs/audits/slashcommands/jcode-evidence/inventory.py
 use super::{EFFORT_HELP, NativeCommandDescriptor as D};
 
 pub const NATIVE_COMMANDS: &[D] = &[

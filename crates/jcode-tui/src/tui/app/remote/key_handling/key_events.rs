@@ -1,4 +1,76 @@
+// Purpose: Normalize terminal key events and choose modal, shortcut, navigation or composer handling.
+// Invariants: Consume terminal replies before shortcuts and retain the prior empty Escape only for the rewind chord.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/dictation.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/hotkey_feedback.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/keys.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/session_load.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/followups.rs
+// ├── crates/jcode-tui/src/tui/app/input/newline.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/chat.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/panel_controls.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/split.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/update.rs
+// ├── crates/jcode-tui/src/tui/app/remote/workspace.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance_merge.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation/actions.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── external: anyhow [runtime]
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/debug.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/ssh_slash_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/app/remote/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes_additional_tests.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/panel_shortcuts.rs
 use super::*;
+
+mod overlays;
+mod shortcuts;
+pub(in crate::tui::app) async fn handle_remote_key(
+    app: &mut App,
+    code: KeyCode,
+    modifiers: KeyModifiers,
+    remote: &mut RemoteConnection,
+) -> Result<()> {
+    handle_remote_key_internal(app, code, modifiers, remote, None).await
+}
 
 pub(in crate::tui::app) async fn handle_remote_key_event(
     app: &mut App,
@@ -18,7 +90,7 @@ pub(in crate::tui::app) async fn handle_remote_key_event(
     .await
 }
 
-pub(super) async fn handle_remote_key_internal(
+async fn handle_remote_key_internal(
     app: &mut App,
     code: KeyCode,
     modifiers: KeyModifiers,
@@ -35,236 +107,9 @@ pub(super) async fn handle_remote_key_internal(
     // Modal Esc and intervening keys cannot arm the composer rewind chord.
     let previous_empty_escape = app.rewind_ui.last_empty_escape.take();
 
-    if app.handle_key_during_provider_failover(code) {
+    if overlays::handle(app, code, modifiers, remote, text_input.as_deref()).await? {
         return Ok(());
     }
-
-    if app.handle_ssh_login_key(code, modifiers, text_input.as_deref()) {
-        return Ok(());
-    }
-    // A local login picker preview must not capture native SSH /login.
-    if code == KeyCode::Enter && crate::tui::is_ssh_remote() {
-        let input = app.input.clone();
-        if app.handle_ssh_login_command(input.trim()) {
-            app.input.clear();
-            app.cursor_pos = 0;
-            return Ok(());
-        }
-    }
-
-    // Alt+5 always resets the simulator before modal routing, including in the
-    // remote/client mode used by self-dev sessions.
-    if app.handle_onboarding_sim_reset_shortcut(code, modifiers) {
-        return Ok(());
-    }
-    if app.handle_update_sim_shortcut(code, modifiers) {
-        return Ok(());
-    }
-    if app.handle_update_rehearsal_shortcut(code, modifiers) {
-        return Ok(());
-    }
-
-    // Cmd+5 toggles the onboarding rehearsal. Every other key goes to the real
-    // onboarding handlers, exactly as on a first run.
-    if app.handle_onboarding_sim_toggle_shortcut(code, modifiers) {
-        return Ok(());
-    }
-
-    if app.handle_onboarding_continue_prompt_key(code) {
-        return Ok(());
-    }
-
-    if app.prompt_history_search.is_some() {
-        app.handle_prompt_history_search_key(code, modifiers);
-        return Ok(());
-    }
-
-    if app.dialog.is_some() {
-        match app.handle_dialog_key(code, modifiers) {
-            Some(crate::tui::dialog::DialogKey::Mcp(args)) => {
-                app_mod::dialog_actions::send_mcp_command(app, remote, args).await;
-            }
-            Some(crate::tui::dialog::DialogKey::Rewind {
-                checkpoint_id,
-                mode,
-            }) => {
-                app_mod::rewind::restore_remote(app, remote, checkpoint_id, mode).await;
-            }
-            Some(crate::tui::dialog::DialogKey::AskUser {
-                request_id,
-                answers,
-            }) => {
-                if let Err(error) = remote.send_ask_user_response(request_id, answers).await {
-                    app.push_display_message(DisplayMessage::error(format!(
-                        "Failed to send your answers: {error}"
-                    )));
-                }
-            }
-            Some(crate::tui::dialog::DialogKey::StopTask(target)) => {
-                app_mod::tasks_dialog_stop::stop_task_remote(app, remote, target).await;
-            }
-            _ => {}
-        }
-        return Ok(());
-    }
-
-    if input::handle_scroll_overlay_key(app, code)? {
-        return Ok(());
-    }
-
-    if app.session_picker_overlay.is_some() {
-        return app.handle_session_picker_key(code, modifiers);
-    }
-
-    if app.login_picker_overlay.is_some() {
-        return app.handle_login_picker_key(code, modifiers);
-    }
-
-    if app.account_picker_overlay.is_some() {
-        if let Some(command) = app.next_account_picker_action(code, modifiers)? {
-            app.handle_account_picker_command_remote(remote, command)
-                .await?;
-        }
-        return Ok(());
-    }
-
-    // Copy-selection mode owns the keyboard, mirroring the local path in
-    // `input::handle_modal_key`. Without this, Enter/Y fell through to the
-    // composer in client mode: Enter submitted the draft and letters were
-    // typed into it, so nothing was ever copied.
-    if app.copy_selection_mode {
-        let ctrl_copy_or_quit = modifiers.contains(KeyModifiers::CONTROL)
-            && matches!(code, KeyCode::Char('c') | KeyCode::Char('d'));
-        if !ctrl_copy_or_quit {
-            let _ = app.handle_copy_selection_key(code, modifiers)
-                || input::handle_navigation_shortcuts(app, code, modifiers);
-            return Ok(());
-        }
-        if code == KeyCode::Char('c')
-            && app
-                .current_copy_selection_text()
-                .is_some_and(|text| !text.is_empty())
-        {
-            app.copy_current_selection_to_clipboard();
-            return Ok(());
-        }
-    }
-
-    if app.showing_agent_profile_sources() {
-        return app
-            .handle_agent_profile_sources_key(code, modifiers, remote)
-            .await;
-    }
-
-    if let Some(ref picker) = app.inline_interactive_state
-        && !picker.preview
-    {
-        if code == KeyCode::Enter {
-            if app.agent_profile_picker_request_id.is_some() && app.showing_agent_profiles() {
-                return Ok(());
-            }
-            let action = picker
-                .filtered
-                .get(picker.selected)
-                .and_then(|index| picker.entries.get(*index))
-                .filter(|entry| entry.active_option().is_some_and(|option| option.available))
-                .map(|entry| entry.action.clone());
-            match action {
-                Some(crate::tui::PickerAction::AgentProfiles) => {
-                    app_mod::agent_profiles::open_agent_profiles(app, remote).await;
-                    return Ok(());
-                }
-                Some(crate::tui::PickerAction::AgentProfileChoice(name)) => {
-                    app.agent_profile_picker_request_id = None;
-                    if let Some(name) = name {
-                        app.open_agent_profile_sources(name);
-                        return Ok(());
-                    }
-                    app.inline_interactive_state = None;
-                    app_mod::agent_profiles::send_agent_profile_command(
-                        app,
-                        remote,
-                        vec!["off".into()],
-                    )
-                    .await;
-                    return Ok(());
-                }
-                _ => {}
-            }
-            let subagent_model = picker
-                .filtered
-                .get(picker.selected)
-                .and_then(|index| picker.entries.get(*index))
-                .and_then(|entry| match entry.action {
-                    crate::tui::PickerAction::SubagentModelChoice { inherit: true } => Some(None),
-                    crate::tui::PickerAction::SubagentModelChoice { inherit: false } => Some(Some(
-                        crate::tui::app::inline_interactive::subagent_picker_model_spec(entry),
-                    )),
-                    _ => None,
-                });
-            if let Some(model) = subagent_model {
-                remote.set_subagent_model(model).await?;
-            }
-            if let Some((target, model)) = picker
-                .filtered
-                .get(picker.selected)
-                .and_then(|index| picker.entries.get(*index))
-                .and_then(|entry| match entry.action {
-                    crate::tui::PickerAction::AgentModelChoice {
-                        target,
-                        clear_override,
-                    } => Some((
-                        match target {
-                            crate::tui::AgentModelTarget::Swarm => "swarm",
-                            crate::tui::AgentModelTarget::Review => "review",
-                            crate::tui::AgentModelTarget::Judge => "judge",
-                            crate::tui::AgentModelTarget::Memory => "memory",
-                            crate::tui::AgentModelTarget::Ambient => "ambient",
-                        }
-                        .to_string(),
-                        (!clear_override).then(|| {
-                            crate::tui::app::inline_interactive::subagent_picker_model_spec(entry)
-                        }),
-                    )),
-                    _ => None,
-                })
-            {
-                let global = app.agent_models_global_scope;
-                app.pending_agent_model_request_id =
-                    Some(remote.set_agent_model(target, model, global).await?);
-            }
-        }
-        let result = app.handle_inline_interactive_key(code, modifiers);
-        if !app.showing_agent_profiles() {
-            app.agent_profile_picker_request_id = None;
-        }
-        return result;
-    }
-
-    if app.handle_inline_interactive_preview_key(&code, modifiers)? {
-        return Ok(());
-    }
-
-    // While the runtime model picker preview is visible, route its
-    // favorite/default hotkeys (Ctrl+O set default, Ctrl+N toggle favorite) to
-    // the focused picker handler before the remote global Ctrl-key handling
-    // can claim them. This mirrors the local path in `input.rs`
-    // `handle_key_core`.
-    if app.model_picker_preview_hotkey(code, modifiers)? {
-        return Ok(());
-    }
-
-    if app.handle_task_pill_key(code, modifiers) {
-        return Ok(());
-    }
-
-    // Composer text selection (copy/cut/delete/extend) takes priority over
-    // the whole-line Ctrl+X, the Ctrl+C interrupt/quit, and plain arrow moves.
-    // Mirrors the local path in `input.rs` `handle_key_core`.
-    if crate::tui::app::input_selection::handle_input_selection_key(app, code, modifiers) {
-        return Ok(());
-    }
-
     // Inline hotkey feedback: when a known-but-rarely-used chord is pressed,
     // show "you just pressed X → does Y". Placed after the overlay handlers so
     // overlay-local keys stay silent. Unknown chords are reported at the
@@ -408,356 +253,10 @@ pub(super) async fn handle_remote_key_internal(
             return Ok(());
         }
     }
-    let macos_option_shortcut =
-        crate::tui::keybind::shortcut_char_for_macos_option_key(code, modifiers);
-    if app.toggle_keys.diagram_pane.matches(code, modifiers) {
-        app.toggle_diagram_pane_position();
-        return Ok(());
-    }
-    if let Some(direction) = app.model_switch_keys.direction_for(code, modifiers) {
-        app.record_keybinding_fast(crate::tui::app::shortcut_hints::LearnableAction::ModelSwitch);
-        remote.cycle_model(direction).await?;
-        return Ok(());
-    }
-    if let Some(direction) = app.effort_switch_keys.direction_for(code, modifiers) {
-        app.record_keybinding_fast(crate::tui::app::shortcut_hints::LearnableAction::EffortCycle);
-        apply_remote_effort_direction(app, remote, direction).await?;
-        return Ok(());
-    }
-    if let Some(direction) = app.speed_switch_keys.direction_for(code, modifiers) {
-        apply_remote_speed_direction(app, remote, direction).await?;
-        return Ok(());
-    }
-    if cfg!(target_os = "macos")
-        && !matches!(app.status, ProcessingStatus::RunningTool(_))
-        && let Some(direction) = app
-            .effort_switch_keys
-            .macos_option_arrow_escape_direction_for(code, modifiers)
-    {
-        apply_remote_effort_direction(app, remote, direction).await?;
-        return Ok(());
-    }
-    if app.toggle_keys.typing_scroll_lock.matches(code, modifiers) {
-        app.toggle_typing_scroll_lock();
-        return Ok(());
-    }
-    if app.toggle_keys.todo_card.matches(code, modifiers) {
-        app.toggle_todo_card();
-        if crate::tui::is_ssh_remote() {
-            remote.request_todos().await?;
-        }
-        return Ok(());
-    }
-    if app.centered_toggle_keys.matches(code, modifiers) {
-        app.record_keybinding_fast(crate::tui::app::shortcut_hints::LearnableAction::Alignment);
-        app.toggle_centered_mode();
-        return Ok(());
-    }
-    app.normalize_diagram_state();
-    let diagram_available = app.diagram_available();
-    if app.handle_diagram_focus_key(code, modifiers, diagram_available) {
-        return Ok(());
-    }
-    if app.handle_diff_pane_focus_key(code, modifiers) {
-        return Ok(());
-    }
 
-    if input::handle_ctrl_alt_word_navigation(app, code, modifiers) {
+    if shortcuts::handle(app, code, modifiers, remote).await? {
         return Ok(());
     }
-
-    if modifiers.contains(KeyModifiers::ALT) || macos_option_shortcut.is_some() {
-        let alt_code = macos_option_shortcut.map(KeyCode::Char).unwrap_or(code);
-        match alt_code {
-            KeyCode::Char('b') => {
-                // Cloud/reconnected clients can display a connection phase while
-                // the server is still executing a tool. The server is authoritative.
-                if app.is_processing || matches!(app.status, ProcessingStatus::RunningTool(_)) {
-                    remote.background_tool().await?;
-                    app.set_status_notice("Moving tool to background...");
-                    return Ok(());
-                }
-                app.cursor_pos = app.find_word_boundary_back();
-                return Ok(());
-            }
-            // Alt/Option+Left/Right move by word, matching Alt+B / Alt+F.
-            KeyCode::Left => {
-                app.cursor_pos = app.find_word_boundary_back();
-                return Ok(());
-            }
-            KeyCode::Char('f') | KeyCode::Right => {
-                app.cursor_pos = app.find_word_boundary_forward();
-                return Ok(());
-            }
-            KeyCode::Char('d') => {
-                let end = app.find_word_boundary_forward();
-                if app.cursor_pos < end {
-                    app.remember_input_undo_state();
-                }
-                app.remove_input_range(app.cursor_pos, end);
-                return Ok(());
-            }
-            KeyCode::Backspace | KeyCode::Delete | KeyCode::Char('\u{7f}') => {
-                input::delete_input_word_back(app);
-                return Ok(());
-            }
-            KeyCode::Char('v') => {
-                app.paste_from_clipboard();
-                return Ok(());
-            }
-            KeyCode::Char('e') => {
-                input::handle_alt_key(app, KeyCode::Char('e'));
-                return Ok(());
-            }
-            _ => {}
-        }
-    }
-
-    if modifiers.contains(KeyModifiers::SUPER) {
-        match code {
-            KeyCode::Backspace | KeyCode::Delete | KeyCode::Char('\u{7f}') => {
-                input::delete_input_word_back(app);
-                return Ok(());
-            }
-            KeyCode::Left | KeyCode::Home | KeyCode::Char('a') => {
-                app.cursor_pos = 0;
-                return Ok(());
-            }
-            KeyCode::Right | KeyCode::End | KeyCode::Char('e') => {
-                app.cursor_pos = app.input.len();
-                return Ok(());
-            }
-            KeyCode::Char('z') => {
-                app.undo_input_change();
-                return Ok(());
-            }
-            KeyCode::Char('x') => {
-                input::cut_input_line_to_clipboard(app);
-                return Ok(());
-            }
-            KeyCode::Char('v') => {
-                app.paste_from_clipboard();
-                return Ok(());
-            }
-            // Cmd+L mirrors Ctrl+L: terminal-style clear (blank spacer
-            // pushes the transcript up into scrollback).
-            KeyCode::Char('l') => {
-                app.clear_view_terminal_style();
-                return Ok(());
-            }
-            _ => {}
-        }
-    }
-
-    if app.handle_command_suggestion_key(code, modifiers) {
-        return Ok(());
-    }
-
-    if input::handle_account_shortcut(app, code, modifiers) {
-        return Ok(());
-    }
-
-    if handle_ctrl_kill_to_end(app, code, modifiers) {
-        return Ok(());
-    }
-
-    if let Some(amount) = app.scroll_keys.scroll_amount(code, modifiers) {
-        if amount < 0 {
-            app.scroll_up((-amount) as usize);
-        } else {
-            app.scroll_down(amount as usize);
-        }
-        return Ok(());
-    }
-
-    if let Some(dir) = app.scroll_keys.prompt_jump(code, modifiers) {
-        if dir < 0 {
-            app.scroll_to_prev_prompt();
-        } else {
-            app.scroll_to_next_prompt();
-        }
-        return Ok(());
-    }
-
-    if let Some(ratio) = App::ctrl_side_panel_ratio_preset(&code, modifiers) {
-        app.set_side_panel_ratio_preset(ratio);
-        return Ok(());
-    }
-
-    if let Some(rank) = App::ctrl_prompt_rank(&code, modifiers) {
-        app.scroll_to_recent_prompt_rank(rank);
-        return Ok(());
-    }
-
-    if app.centered_toggle_keys.matches(code, modifiers) {
-        app.record_keybinding_fast(crate::tui::app::shortcut_hints::LearnableAction::Alignment);
-        app.toggle_centered_mode();
-        return Ok(());
-    }
-
-    if app.scroll_keys.is_to_bottom(code, modifiers) {
-        app.jump_to_chat_bottom();
-        return Ok(());
-    }
-
-    if app.scroll_keys.is_bookmark(code, modifiers) {
-        app.toggle_scroll_bookmark();
-        return Ok(());
-    }
-
-    if code == KeyCode::BackTab {
-        app.cycle_model_favorite_hotkey();
-        return Ok(());
-    }
-
-    if app.toggle_keys.commit_log.matches(code, modifiers) {
-        app.toggle_commit_log_overlay();
-        return Ok(());
-    }
-
-    if app.toggle_keys.diff_mode_cycle.matches(code, modifiers) {
-        app.diff_mode = app.diff_mode.cycle();
-        if !app.diff_pane_visible() {
-            app.diff_pane_focus = false;
-        }
-        let status = format!("Diffs: {}", app.diff_mode.label());
-        app.set_status_notice(&status);
-        return Ok(());
-    }
-
-    if modifiers == KeyModifiers::CONTROL && code == KeyCode::Down {
-        input::handle_prompt_history_navigation(app, code, modifiers);
-        return Ok(());
-    }
-
-    if modifiers.contains(KeyModifiers::CONTROL) {
-        if app.handle_diagram_ctrl_key(code, diagram_available) {
-            return Ok(());
-        }
-        match code {
-            KeyCode::Char('b') => {
-                if app.is_processing || matches!(app.status, ProcessingStatus::RunningTool(_)) {
-                    remote.background_tool().await?;
-                    app.set_status_notice("Moving tool to background...");
-                    return Ok(());
-                }
-                if app.cursor_pos > 0 {
-                    app.cursor_pos = app.find_word_boundary_back();
-                }
-                return Ok(());
-            }
-            KeyCode::Char('d') if input::try_ctrl_d_forward_delete(app) => {
-                return Ok(());
-            }
-            KeyCode::Char('c') | KeyCode::Char('d') => {
-                if app.is_processing {
-                    remote.cancel_with_reason("keyboard_ctrl_c_or_d").await?;
-                    app.set_status_notice("Interrupting...");
-                } else {
-                    input::clear_draft_or_request_quit(app);
-                }
-                return Ok(());
-            }
-            KeyCode::Char('r') => {
-                app.open_prompt_history_search();
-                return Ok(());
-            }
-            KeyCode::Char('l') => {
-                // Terminal-style clear: a viewport-height blank spacer pushes
-                // the transcript up into scrollback, leaving a clean prompt.
-                // Nothing is deleted; /cls does the actual view wipe. The
-                // diagram/diff focus handler above wins while a pane is
-                // available.
-                app.clear_view_terminal_style();
-                return Ok(());
-            }
-            KeyCode::Char('u') => {
-                input::delete_input_to_start(app);
-                return Ok(());
-            }
-            KeyCode::Char('k') => {
-                input::delete_input_to_end(app);
-                return Ok(());
-            }
-            KeyCode::Char('z') => {
-                app.undo_input_change();
-                return Ok(());
-            }
-            KeyCode::Char('x') => {
-                input::cut_input_line_to_clipboard(app);
-                return Ok(());
-            }
-            KeyCode::Char('a') => {
-                app.cursor_pos = 0;
-                return Ok(());
-            }
-            KeyCode::Char('e') => {
-                app.cursor_pos = app.input.len();
-                return Ok(());
-            }
-            KeyCode::Char('f') => {
-                if app.cursor_pos < app.input.len() {
-                    app.cursor_pos = app.find_word_boundary_forward();
-                }
-                return Ok(());
-            }
-            KeyCode::Left => {
-                if app.cursor_pos > 0 {
-                    app.cursor_pos = app.find_word_boundary_back();
-                }
-                return Ok(());
-            }
-            KeyCode::Right => {
-                if app.cursor_pos < app.input.len() {
-                    app.cursor_pos = app.find_word_boundary_forward();
-                }
-                return Ok(());
-            }
-            KeyCode::Char('w') | KeyCode::Char('\u{8}') | KeyCode::Backspace => {
-                input::delete_input_word_back(app);
-                return Ok(());
-            }
-            KeyCode::Char('s') => {
-                app.toggle_input_stash();
-                return Ok(());
-            }
-            KeyCode::Char('v') => {
-                app.paste_from_clipboard();
-                return Ok(());
-            }
-            KeyCode::Tab | KeyCode::Char('t') => {
-                app.queue_mode = !app.queue_mode;
-                let mode_str = if app.queue_mode {
-                    "Queue mode: messages wait until response completes"
-                } else {
-                    "Immediate mode: messages send next (no interrupt)"
-                };
-                app.set_status_notice(mode_str);
-                return Ok(());
-            }
-            KeyCode::Up => {
-                let had_server_interrupts = !app.pending_soft_interrupts.is_empty();
-                let had_pending = app.retrieve_pending_message_for_edit();
-                if had_pending && had_server_interrupts {
-                    if let Err(error) = remote.cancel_soft_interrupts().await {
-                        app.push_display_message(DisplayMessage::error(format!(
-                            "Recalled draft retained, but server interrupt cancellation failed: {error}"
-                        )));
-                        app.set_status_notice("Draft recalled locally; server cancellation failed");
-                    }
-                } else if !had_pending {
-                    input::handle_prompt_history_navigation(app, code, modifiers);
-                }
-                return Ok(());
-            }
-            KeyCode::Down => {
-                input::handle_prompt_history_navigation(app, code, modifiers);
-                return Ok(());
-            }
-            _ => {}
-        }
-    }
-
     if input::is_alternate_enter(code, modifiers) && app.pending_account_input.is_some() {
         return submit_remote_enter_input(app, remote).await;
     }

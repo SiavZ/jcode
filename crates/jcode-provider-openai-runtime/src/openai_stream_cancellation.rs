@@ -8,7 +8,11 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_stream_cancellation.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
 
 //! Consumer cancellation at transport boundaries, outside credential rotation.
 use anyhow::Result;

@@ -1,3 +1,8 @@
+// Purpose: Advertise the pinned renderer size API to rustc and track environment changes.
+// Invariants: Honor the disable override and keep both legacy and current environment triggers.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/build.rs
+// └── external: std::env [build]
 // Build scripts read cargo-provided env directly; the jcode_env overlay is
 // a runtime concept and is not a dependency here.
 #![allow(clippy::disallowed_methods)]

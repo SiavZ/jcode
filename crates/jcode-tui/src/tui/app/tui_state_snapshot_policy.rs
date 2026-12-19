@@ -1,3 +1,17 @@
+// Purpose: Decide context cache validity and whether the startup usage slot must remain pending.
+// Invariants: Require matching session, revisions and compaction state and expire only local snapshots by age.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_state_snapshot_policy.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// └── crates/jcode-tui/src/tui/status_rows.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/tui_state_snapshot_policy.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_context.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_context_cache_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_widget.rs
 // Purpose: Decide when a cached context snapshot can be reused for remote and local state.
 use super::*;
 

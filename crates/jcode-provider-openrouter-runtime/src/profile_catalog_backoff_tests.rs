@@ -1,3 +1,9 @@
+// Purpose: Verify initial and repeated failure delays for profile discovery.
+// Invariants: Backoff doubles from the base interval and stops at one hour.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/profile_catalog_backoff_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_retry.rs
+// └── crates/jcode-provider-openrouter-runtime/src/lib.rs
 use super::{MODEL_CATALOG_REFRESH_RETRY_SECS, profile_catalog_retry_delay_secs};
 
 #[test]

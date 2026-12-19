@@ -1,3 +1,16 @@
+// Purpose: Compare flattened configuration values and label changes as live or requiring restart.
+// Invariants: Ignore formatting edits and classify gateway, ACP and launch hotkey settings by their startup lifetime.
+// Outbound module/file tree:
+// crates/jcode-base/src/config/change_report.rs
+// ├── crates/jcode-base/src/config/change_report_tests.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: toml [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/config/change_report.rs
+// ├── crates/jcode-app-core/src/tool/config_edit_notice.rs
+// ├── crates/jcode-base/src/config.rs
+// └── crates/jcode-base/src/config/change_report_tests.rs
 //! Reporting for config file changes: what changed, and whether it is live.
 //!
 //! Editing `~/.jcode/config.toml` (by hand, via `/config`, or by an agent

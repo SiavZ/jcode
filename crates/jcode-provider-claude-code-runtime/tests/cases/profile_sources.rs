@@ -1,3 +1,13 @@
+// Purpose: Change profile instructions and inspect the next child’s seeded conversation.
+// Invariants: Start a new native session and retain only the requested history.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 fn session_id(events: &[StreamEvent]) -> &str {

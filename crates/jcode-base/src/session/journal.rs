@@ -1,3 +1,28 @@
+// Purpose: Define metadata, append vectors and checkpoint criteria shared by session persistence and replay.
+// Invariants: Keep legacy routes distinct from explicit clears and distinguish omitted unchanged compaction from removal.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/journal.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/journal.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/metadata.rs
+// ├── crates/jcode-base/src/session/persist_state.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/session_tests/cases/snapshots.rs
+// └── crates/jcode-base/src/session_tests/shared_compaction.rs
 //! Session journal metadata and append records shared by save and replay.
 //!
 //! Inbound tree: persistence save/checkpoint and replay -> metadata records.

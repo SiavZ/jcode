@@ -1,4 +1,11 @@
-// Purpose: Preserve account usage event wire compatibility checks outside the event definitions.
+// Purpose: Round-trip account usage requests, extra quota windows, banked resets and recovery cursors.
+// Invariants: Keep usage reads lightweight and accept legacy responses without recovery or CLI account lists.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/wire/account_usage_tests.rs
+// ├── crates/jcode-protocol/src/transport.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

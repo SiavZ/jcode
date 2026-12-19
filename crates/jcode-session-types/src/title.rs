@@ -1,3 +1,11 @@
+// Purpose: Derive a compact one-line title from a user prompt after removing reminders and transcription wrappers.
+// Invariants: Ignore empty prompts, slash commands and scheduled tasks. Retain transcription text and truncate by Unicode character count.
+// Outbound module/file tree:
+// crates/jcode-session-types/src/title.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-session-types/src/title.rs
+// └── crates/jcode-session-types/src/lib.rs
 //! Fallback session titles derived from the first real user prompt.
 //!
 //! Sessions without a rename, bookmark label, or todo goal would otherwise

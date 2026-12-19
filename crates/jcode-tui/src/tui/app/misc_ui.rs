@@ -1,5 +1,6 @@
 use super::*;
-
+mod overlays;
+mod throughput;
 /// Resolved per-million-token pricing for the active model, used to turn a
 /// single API call's token usage into a dollar cost. Shared by the local
 /// (`update_cost_impl`) and remote (`accrue_remote_call_cost`) billing paths so
@@ -74,80 +75,6 @@ fn remote_provider_is_inherently_billed(provider_name: &str) -> bool {
 
 /// Update cost calculation based on token usage (for API-key providers)
 impl App {
-    pub(super) fn current_streaming_tps_elapsed(&self) -> Duration {
-        let mut elapsed = self.streaming.streaming_tps_elapsed;
-        if let Some(start) = self.streaming.streaming_tps_start {
-            elapsed += start.elapsed();
-        }
-        elapsed
-    }
-
-    pub(super) fn snapshot_streaming_tps(&mut self) {
-        self.streaming.streaming_tps_observed_output_tokens =
-            self.streaming.streaming_total_output_tokens;
-        self.streaming.streaming_tps_observed_elapsed = self.current_streaming_tps_elapsed();
-    }
-
-    pub(super) fn resume_streaming_tps(&mut self) {
-        self.streaming.streaming_tps_collect_output = true;
-        if self.streaming.streaming_tps_start.is_none() {
-            self.streaming.streaming_tps_start = Some(Instant::now());
-        }
-    }
-
-    pub(super) fn pause_streaming_tps(&mut self, keep_collecting_output: bool) {
-        if let Some(start) = self.streaming.streaming_tps_start.take() {
-            self.streaming.streaming_tps_elapsed += start.elapsed();
-        }
-        self.streaming.streaming_tps_collect_output = keep_collecting_output;
-    }
-
-    pub(super) fn reset_streaming_tps(&mut self) {
-        self.streaming.response_output.reset();
-        self.streaming.streaming_tps_start = None;
-        self.streaming.streaming_tps_elapsed = Duration::ZERO;
-        self.streaming.streaming_tps_collect_output = false;
-        self.streaming.streaming_total_output_tokens = 0;
-        self.streaming.streaming_tps_observed_output_tokens = 0;
-        self.streaming.streaming_tps_observed_elapsed = Duration::ZERO;
-    }
-
-    pub(super) fn open_usage_inline_loading(&mut self) {
-        self.push_usage_loading_card();
-        self.inline_interactive_state = None;
-        self.inline_view_state = None;
-        self.input.clear();
-        self.cursor_pos = 0;
-        self.set_status_notice("Usage → refreshing");
-    }
-
-    pub(super) fn request_usage_report(&mut self) {
-        use crate::bus::{Bus, BusEvent};
-
-        if self.usage_report_refreshing {
-            return;
-        }
-        self.usage_report_refreshing = true;
-
-        let publish = || async move {
-            let results = crate::usage::fetch_all_provider_usage_progressive(|progress| {
-                Bus::global().publish(BusEvent::UsageReportProgress(progress));
-            })
-            .await;
-            Bus::global().publish(BusEvent::UsageReport(results));
-        };
-
-        if tokio::runtime::Handle::try_current().is_ok() {
-            tokio::spawn(publish());
-        } else {
-            std::thread::spawn(move || {
-                if let Ok(runtime) = tokio::runtime::Runtime::new() {
-                    runtime.block_on(publish());
-                }
-            });
-        }
-    }
-
     pub(super) fn update_cost_impl(&mut self) {
         if self.streaming.streaming_usage_call_reset_pending {
             return;
@@ -449,113 +376,6 @@ impl App {
         } else {
             self.provider.service_tier()
         }
-    }
-
-    pub(super) fn compute_streaming_tps(&self) -> Option<f32> {
-        let elapsed_secs = self.streaming.streaming_tps_observed_elapsed.as_secs_f32();
-        let total_tokens = self.streaming.streaming_tps_observed_output_tokens;
-        if elapsed_secs > 0.1 && total_tokens > 0 {
-            Some(total_tokens as f32 / elapsed_secs)
-        } else {
-            None
-        }
-    }
-
-    pub(super) fn handle_changelog_key(&mut self, code: KeyCode) -> Result<()> {
-        let scroll = self.changelog_scroll.unwrap_or(0);
-        match code {
-            KeyCode::Esc | KeyCode::Char('q') => {
-                self.changelog_scroll = None;
-            }
-            KeyCode::Down | KeyCode::Char('j') => {
-                self.changelog_scroll = Some(scroll.saturating_add(1));
-            }
-            KeyCode::Up | KeyCode::Char('k') => {
-                self.changelog_scroll = Some(scroll.saturating_sub(1));
-            }
-            KeyCode::PageDown | KeyCode::Char(' ') => {
-                self.changelog_scroll = Some(scroll.saturating_add(20));
-            }
-            KeyCode::PageUp => {
-                self.changelog_scroll = Some(scroll.saturating_sub(20));
-            }
-            KeyCode::Home | KeyCode::Char('g') => {
-                self.changelog_scroll = Some(0);
-            }
-            KeyCode::End | KeyCode::Char('G') => {
-                self.changelog_scroll = Some(usize::MAX);
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    pub(super) fn handle_help_key(&mut self, code: KeyCode) -> Result<()> {
-        let scroll = self.help_scroll.unwrap_or(0);
-        match code {
-            KeyCode::Esc | KeyCode::Char('q') => {
-                self.help_scroll = None;
-            }
-            KeyCode::Down | KeyCode::Char('j') => {
-                self.help_scroll = Some(scroll.saturating_add(1));
-            }
-            KeyCode::Up | KeyCode::Char('k') => {
-                self.help_scroll = Some(scroll.saturating_sub(1));
-            }
-            KeyCode::PageDown | KeyCode::Char(' ') => {
-                self.help_scroll = Some(scroll.saturating_add(20));
-            }
-            KeyCode::PageUp => {
-                self.help_scroll = Some(scroll.saturating_sub(20));
-            }
-            KeyCode::Home | KeyCode::Char('g') => {
-                self.help_scroll = Some(0);
-            }
-            KeyCode::End | KeyCode::Char('G') => {
-                self.help_scroll = Some(usize::MAX);
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    pub(super) fn handle_model_status_key(&mut self, code: KeyCode) -> Result<()> {
-        let scroll = self.model_status_scroll.unwrap_or(0);
-        match code {
-            KeyCode::Esc | KeyCode::Char('q') => {
-                self.model_status_scroll = None;
-            }
-            KeyCode::Down | KeyCode::Char('j') => {
-                self.model_status_scroll = Some(scroll.saturating_add(1));
-            }
-            KeyCode::Up | KeyCode::Char('k') => {
-                self.model_status_scroll = Some(scroll.saturating_sub(1));
-            }
-            KeyCode::PageDown | KeyCode::Char(' ') => {
-                self.model_status_scroll = Some(scroll.saturating_add(20));
-            }
-            KeyCode::PageUp => {
-                self.model_status_scroll = Some(scroll.saturating_sub(20));
-            }
-            KeyCode::Home | KeyCode::Char('g') => {
-                self.model_status_scroll = Some(0);
-            }
-            KeyCode::End | KeyCode::Char('G') => {
-                self.model_status_scroll = Some(usize::MAX);
-            }
-            KeyCode::Char('c') => {
-                let success = super::helpers::copy_to_clipboard(&self.model_status_content);
-                if success {
-                    self.set_status_notice("Copied provider test coverage report".to_string());
-                } else {
-                    self.set_status_notice(
-                        "Failed to copy provider test coverage report".to_string(),
-                    );
-                }
-            }
-            _ => {}
-        }
-        Ok(())
     }
 }
 

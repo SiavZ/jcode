@@ -11,7 +11,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
 // └── crates/jcode-provider-openai-runtime/src/tenant.rs
 

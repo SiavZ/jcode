@@ -1,3 +1,22 @@
+// Purpose: Compare model sets and route snapshots before and after a provider refresh.
+// Invariants: Routes are keyed by model, provider and API method. Age-only detail changes do not count, but price and availability changes do.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/catalog_refresh.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/route_labels.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/catalog_refresh.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-provider-gemini-runtime/src/lib_provider_impl.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_commands.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/catalog_failures.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01/provider_fixtures.rs
 use crate::ModelRoute;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

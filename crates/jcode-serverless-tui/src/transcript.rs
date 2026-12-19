@@ -1,4 +1,21 @@
-//! Purpose: Enter on a session row: fetch the gateway's saved transcript and open it in
+// Purpose: Fetch saved turns, merge live deltas and enrich a redacted session for replay in the terminal.
+// Invariants: Merge chunks before masking pasted credentials, use private temporary storage and clean up after the replay process.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/transcript.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/sources.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: jcode [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/transcript.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// └── crates/jcode-serverless-tui/src/runtime.rs
+//! Enter on a session row: fetch the gateway's saved transcript and open it in
 //! `jcode replay`, the full read-only jcode TUI.
 
 use anyhow::{Context, Result};

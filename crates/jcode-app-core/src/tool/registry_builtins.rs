@@ -30,6 +30,7 @@
 //! ├── crates/jcode-app-core/src/tool/panel.rs
 //! ├── crates/jcode-app-core/src/tool/read.rs
 //! ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+//! ├── crates/jcode-app-core/src/tool/registry_handles.rs
 //! ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 //! ├── crates/jcode-app-core/src/tool/session_search.rs
 //! ├── crates/jcode-app-core/src/tool/side_panel.rs

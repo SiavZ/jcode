@@ -1,3 +1,9 @@
+// Purpose: Exercise the order and combined result of native and OSC 52 writes.
+// Invariants: SSH attempts both writers while local success skips the terminal fallback.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/copy_chain_tests.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// └── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
 // Purpose: Verify copy chain tests behavior for Jcode.
 use super::run_copy_chain;
 use std::cell::RefCell;

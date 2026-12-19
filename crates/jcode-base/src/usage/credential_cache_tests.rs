@@ -1,3 +1,23 @@
+// Purpose: Exercise login replacement and selection changes during quota publication.
+// Invariants: Restore the test home and prevent stale probes from publishing under a reused label.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/credential_cache_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/active.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/tasks.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Purpose: Regress credential-scoped quota publication and refresh ownership.
 use super::*;
 

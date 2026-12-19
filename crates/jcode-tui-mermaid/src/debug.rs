@@ -1,46 +1,28 @@
+// Purpose: Clear derived render state and exercise resize and scroll scenarios in terminal buffers.
+// Invariants: Invalidate pending work with the cache and report render failures through diagnostic results.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/debug.rs
+// ├── crates/jcode-tui-mermaid/src/deferred.rs
+// ├── crates/jcode-tui-mermaid/src/image_state.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_state.rs
+// ├── crates/jcode-tui-mermaid/src/layout_cache.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_active.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_cache_render.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_widget.rs
+// ├── crates/jcode-tui-mermaid/src/metrics.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// ├── crates/jcode-tui-mermaid/src/source_cache.rs
+// ├── crates/jcode-tui-mermaid/src/widget_draw.rs
+// ├── external: ratatui [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-mermaid/src/debug.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// └── crates/jcode-tui-mermaid/tests/layout_cache_cross_width_parity.rs
 use super::*;
-
-pub fn debug_stats() -> MermaidDebugStats {
-    debug_support::debug_stats()
-}
-
-pub fn reset_debug_stats() {
-    debug_support::reset_debug_stats()
-}
-
-pub fn debug_stats_json() -> Option<serde_json::Value> {
-    debug_support::debug_stats_json()
-}
-
-pub fn debug_cache() -> Vec<MermaidCacheEntry> {
-    debug_support::debug_cache()
-}
-
-pub fn debug_memory_profile() -> MermaidMemoryProfile {
-    debug_support::debug_memory_profile()
-}
-
-pub fn debug_memory_benchmark(iterations: usize) -> MermaidMemoryBenchmark {
-    debug_support::debug_memory_benchmark(iterations)
-}
-
-pub fn debug_flicker_benchmark(steps: usize) -> MermaidFlickerBenchmark {
-    debug_support::debug_flicker_benchmark(steps)
-}
-
-pub fn debug_image_scroll_benchmark(
-    images: usize,
-    frames: usize,
-    visible_per_frame: usize,
-) -> ImageScrollBenchmark {
-    debug_support::debug_image_scroll_benchmark(images, frames, visible_per_frame)
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-fn parse_proc_status_value_bytes(status: &str, key: &str) -> Option<u64> {
-    debug_support::parse_proc_status_value_bytes(status, key)
-}
 
 pub fn clear_cache() -> Result<(), String> {
     let cache_dir = if let Ok(cache) = RENDER_CACHE.lock() {

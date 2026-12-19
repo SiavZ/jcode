@@ -1,3 +1,22 @@
+// Purpose: Receive authorization codes through blocking and asynchronous loopback callbacks.
+// Invariants: Bound socket reads and reject missing codes or wrong state before returning a successful callback.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/oauth_callback_io.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/oauth_callback_io.rs
+// ├── crates/jcode-base/src/auth/antigravity/login.rs
+// ├── crates/jcode-base/src/auth/gemini/login.rs
+// ├── crates/jcode-base/src/auth/google/login.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_login.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_login_helpers.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/basic/callbacks.rs
+// └── crates/jcode-base/src/mcp/oauth/login.rs
 use super::*;
 
 pub(super) fn bad_request_response(message: &str) -> String {

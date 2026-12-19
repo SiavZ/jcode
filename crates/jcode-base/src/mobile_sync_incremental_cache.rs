@@ -1,3 +1,18 @@
+// Purpose: Validate stored message prefixes and continue wire hashing from matching cached state.
+// Invariants: Require matching version, length and fingerprints. Recompute mutable image references and avoid holding the cache lock during conversion.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_incremental_cache.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync_incremental_cache.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// └── crates/jcode-base/src/mobile_sync_incremental_cache_tests.rs
 //! Reuse the exact wire hasher state of an uploaded prefix, without retaining
 //! transcript payloads. Source validation hashes borrowed fields directly, so
 //! it does not allocate JSON, truncate old tool results, or decode old images.

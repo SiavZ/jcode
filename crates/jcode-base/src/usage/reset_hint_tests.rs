@@ -1,3 +1,12 @@
+// Purpose: Check reset credit parsing and display eligibility at quota boundaries.
+// Invariants: Trust explicit allowed flags and suppress hints for expired or mismatched credits.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/reset_hint_tests.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/openai_helpers.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use jcode_usage_types::OpenAiResetCredits;
 use serde_json::json;

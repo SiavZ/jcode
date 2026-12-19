@@ -179,6 +179,24 @@ pub(super) async fn send_request_with_timeout(
     }
 }
 
+pub(super) const REQUEST_ID: u64 = 1;
+
+pub(super) fn check_error(response: &ServerEvent) -> Option<&str> {
+    if let ServerEvent::Error { message, .. } = response {
+        Some(message)
+    } else {
+        None
+    }
+}
+
+pub(super) fn ensure_success(response: &ServerEvent) -> Result<()> {
+    if let Some(message) = check_error(response) {
+        Err(anyhow::anyhow!(message.to_string()))
+    } else {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{SERVER_NOT_RUNNING, connect_swarm_socket};

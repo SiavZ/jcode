@@ -1,32 +1,32 @@
+// Purpose: Track remote session switches, child requests and follow-up prompts on the attached daemon.
+// Invariants: Match navigation replies by request and wait for the intended history before sending a child prompt.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/ssh_sessions.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/ssh_sessions/state.rs
+// ├── crates/jcode-tui/src/tui/app/remote/ssh_sessions_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/ssh_sessions.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/ssh_sessions_tests.rs
+// └── crates/jcode-tui/src/tui/app/remote/tick.rs
 //! SSH session commands use the attached daemon exclusively.
 use super::*;
 
-#[derive(Default)]
-pub(in crate::tui::app) struct State {
-    back: Vec<String>,
-    navigation: Option<Navigation>,
-    child: Option<Child>,
-    ready_prompt: Option<String>,
-}
-
-impl State {
-    pub(in crate::tui::app) fn is_switch_pending(&self) -> bool {
-        self.navigation.is_some() || self.child.is_some()
-    }
-}
-
-struct Navigation {
-    request_id: u64,
-    target: String,
-    previous: Option<String>,
-    returning: bool,
-    prompt: Option<String>,
-}
-
-struct Child {
-    request_id: u64,
-    prompt: Option<String>,
-}
+mod state;
+pub(in crate::tui::app) use state::State;
+use state::{Child, Navigation};
 
 fn token(input: &str) -> Option<(&str, &str)> {
     let input = input.trim();

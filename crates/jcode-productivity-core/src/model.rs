@@ -1,3 +1,18 @@
+// Purpose: Represent cached per-session counts, named tallies and the serializable all-session report.
+// Invariants: Keep local hours and Monday-first weekdays in fixed arrays and sum tool counts as u64.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/src/model.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-productivity-core/src/model.rs
+// ├── crates/jcode-productivity-core/src/aggregate.rs
+// ├── crates/jcode-productivity-core/src/dashboard.rs
+// ├── crates/jcode-productivity-core/src/lib.rs
+// ├── crates/jcode-productivity-core/src/markdown.rs
+// ├── crates/jcode-productivity-core/src/png.rs
+// ├── crates/jcode-productivity-core/src/scan.rs
+// └── crates/jcode-productivity-core/src/tests.rs
 //! Core data model for the productivity report.
 //!
 //! `SessionSummary` is the compact, cache-friendly per-session aggregate that we

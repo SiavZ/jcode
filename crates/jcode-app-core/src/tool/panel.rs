@@ -1,3 +1,16 @@
+// Purpose: Translate spawn, update, focus, close and list operations into session page actions.
+// Invariants: Generate identifiers only for spawn, validate update ownership and require exactly one content source on writes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/panel.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/panel_tests.rs
+// ├── crates/jcode-app-core/src/tool/side_panel.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: uuid [runtime]
 //! First-class desktop panel lifecycle, backed by the legacy shared panel state.
 use super::{Tool, ToolContext, ToolOutput};
 use anyhow::{Result, ensure};

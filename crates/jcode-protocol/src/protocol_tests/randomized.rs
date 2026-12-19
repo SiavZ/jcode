@@ -1,3 +1,12 @@
+// Purpose: Exercise sampled request text, attachment flags and resume synchronization options.
+// Invariants: Keep randomized samples reproducible and preserve per-request identifiers and synchronization flags.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_tests/randomized.rs
+// ├── crates/jcode-protocol/src/protocol_tests.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── external: anyhow [test]
+// ├── external: rand [test]
+// └── external: serde_json [test]
 #[test]
 fn test_protocol_request_roundtrip_randomized_samples() -> Result<()> {
     use rand::{Rng, SeedableRng};

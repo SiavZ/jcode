@@ -1,3 +1,15 @@
+// Purpose: Check the reload overflow preflight and that a long reloaded transcript prepares once and keeps its frame.
+// Invariants: transcript_definitely_overflows reports overflow only when the rendered body overflows.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/basic/reload_render.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui/overflow.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 #[test]
 fn reload_overflow_preflight_is_conservative() {
     let empty = DisplayMessage::assistant("");

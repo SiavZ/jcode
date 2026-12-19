@@ -1,4 +1,35 @@
-//! Purpose: protect retained draft, navigation, and command ownership contracts.
+// Purpose: Exercise complete draft recovery, request ownership and remote account and model changes.
+// Invariants: Preserve newer composer edits and reject stale session replies and changed skill expansions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/retained_contract_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/catalog_refresh.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/route_load.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/prepared_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Protect retained draft, navigation, and command ownership contracts.
 use super::*;
 use crate::protocol::ServerEvent;
 use crate::tui::backend;

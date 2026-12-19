@@ -1,3 +1,21 @@
+// Purpose: Carry Jarvis modes through re-exec and add the configured speech and optional screen tools.
+// Invariants: Respect explicit speech endpoints and replace duplicate tool definitions before advertising capabilities.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/jarvis.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-voice/src/speech.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/jarvis.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
+// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/backend_cloud.rs
+// ├── crates/jcode-tui/src/tui/backend_screen.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Process-local opt-in for experimental voice replies. Never inherited by daemons.
 use crate::protocol::{SessionToolConfig, SessionToolDefinition};
 use serde_json::json;

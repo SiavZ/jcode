@@ -12,8 +12,8 @@
 // ├── crates/jcode-provider-openai-runtime/src/account_binding_tests/catalog_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/http_recovery.rs
 // ├── external: chrono [test]
 // ├── external: reqwest [test]
 // ├── external: serde_json [test]
@@ -22,7 +22,8 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
-// └── crates/jcode-provider-openai-runtime/src/account_binding_tests/catalog_binding.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests/catalog_binding.rs
+// └── crates/jcode-provider-openai-runtime/src/lib.rs
 
 use super::*;
 

@@ -1,3 +1,20 @@
+// Purpose: Launch input shell commands and publish bounded combined output to the session.
+// Invariants: Retain exit and truncation information and report execution errors through the completion event.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/shell_commands.rs
+// ├── crates/jcode-app-core/src/message_notifications.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── external: bash [runtime]
+// └── external: cmd.exe [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/shell_commands.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// └── crates/jcode-tui/src/tui/app/input/submission.rs
 use super::*;
 
 pub(super) fn build_input_shell_command(command: &str) -> std::process::Command {

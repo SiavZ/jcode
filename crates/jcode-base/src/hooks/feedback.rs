@@ -1,14 +1,18 @@
-//! Purpose: Run ordered post-tool feedback hooks with bounded output.
-//! Invariants: Each command keeps native execution context; failures add no feedback and stdout is capped per hook.
-//! Outbound module/file tree:
-//! crates/jcode-base/src/hooks/feedback.rs
-//! ├── crates/jcode-base/src/config.rs
-//! ├── crates/jcode-base/src/hooks.rs
-//! ├── crates/jcode-base/src/hooks/context.rs
-//! ├── crates/jcode-base/src/hooks/process.rs
-//! ├── crates/jcode-base/src/hooks/types.rs
-//! ├── crates/jcode-base/src/logging.rs
-//! └── external: std [runtime]
+// Purpose: Collect bounded output from configured feedback commands in declaration order.
+// Invariants: Capture client context once and omit failures or empty output without losing other feedback.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/feedback.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/hooks/process.rs
+// ├── crates/jcode-base/src/hooks/types.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/hooks/feedback.rs
+// ├── crates/jcode-base/src/hooks.rs
+// └── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs
 
 use super::{
     FEEDBACK_LIMIT, HookEvent, build_hook_process, hook_commands, process, truncate_bytes,

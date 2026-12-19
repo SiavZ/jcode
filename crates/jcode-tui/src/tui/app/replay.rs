@@ -1,9 +1,47 @@
+// Purpose: Drive single-session and tiled swarm replay from timed events and terminal input.
+// Invariants: Advance each pane on the shared simulated clock and preserve per-pane image offsets.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/replay.rs
+// ├── crates/jcode-app-core/src/replay.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-style/src/theme_mode.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/chat.rs
+// ├── crates/jcode-tui/src/tui/app/replay/events.rs
+// ├── crates/jcode-tui/src/tui/app/replay/facts.rs
+// ├── crates/jcode-tui/src/tui/app/replay/tests.rs
+// ├── crates/jcode-tui/src/tui/app/replay_live.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_panels.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/color_support.rs
+// ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// ├── crates/jcode-tui/src/tui/terminal_events.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: futures [runtime]
+// ├── external: ratatui [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/replay.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/replay/tests.rs
+// └── crates/jcode-tui/src/tui/app/run_shell/execution.rs
+mod events;
+mod facts;
 use super::{App, DisplayMessage, ProcessingStatus, RunResult};
 use crate::replay::{PaneReplayInput, ReplayEvent, TimelineEvent};
 use crate::tui::backend::{RemoteEventState, ReplayRemoteState};
 use crate::tui::terminal_events::EventStream;
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+pub(super) use events::{apply_replay_event, update_replay_elapsed_override};
+pub use facts::ReplayFacts;
 use futures::StreamExt;
 use ratatui::{
     DefaultTerminal, Frame, Terminal, backend::TestBackend, buffer::Buffer, layout::Rect,
@@ -13,35 +51,6 @@ use tokio::time::interval;
 
 #[path = "replay_live.rs"]
 mod live;
-
-/// Facts about a saved session that its transcript does not carry, recorded by
-/// whoever exported it (e.g. the serverless dashboard). Optional and display only.
-#[derive(Debug, Clone, Default, serde::Deserialize)]
-pub struct ReplayFacts {
-    /// Where the session ran, shown as the machine badge (e.g. "serverless").
-    #[serde(default)]
-    pub machine: Option<String>,
-    /// Cumulative API-equivalent cost of the session in USD.
-    #[serde(default)]
-    pub cost_usd: Option<f64>,
-    #[serde(default)]
-    pub input_tokens: Option<u64>,
-    #[serde(default)]
-    pub output_tokens: Option<u64>,
-    pub live_progress: Option<crate::serverless::gateway::LiveTurnProgress>,
-    pub turn_started_at: Option<u64>,
-}
-
-impl App {
-    /// Attach exporter-supplied facts to an offline replay.
-    pub fn set_replay_facts(&mut self, facts: ReplayFacts) {
-        self.replay_facts = Some(facts);
-    }
-
-    pub(super) fn replay_facts(&self) -> Option<&ReplayFacts> {
-        self.replay_facts.as_ref()
-    }
-}
 
 pub(super) async fn run_replay(
     mut app: App,
@@ -456,345 +465,5 @@ fn blit_buffer(dst: &mut Buffer, area: Rect, src: &Buffer) {
     }
 }
 
-pub(super) fn apply_replay_event(
-    app: &mut App,
-    remote: &mut impl RemoteEventState,
-    replay_event: &ReplayEvent,
-    replay_turn_id: &mut u64,
-    replay_processing_started_ms: Option<f64>,
-) {
-    match replay_event {
-        ReplayEvent::UserMessage { text } => {
-            app.push_display_message(DisplayMessage {
-                role: "user".to_string(),
-                content: text.clone(),
-                tool_calls: vec![],
-                duration_secs: None,
-                title: None,
-                tool_data: None,
-            });
-        }
-        ReplayEvent::StartProcessing => {
-            *replay_turn_id += 1;
-            app.current_message_id = Some(*replay_turn_id);
-            app.is_processing = true;
-            app.processing_started = Some(Instant::now());
-            app.status = ProcessingStatus::Thinking(Instant::now());
-            app.streaming.streaming_tps_start = None;
-            app.streaming.streaming_tps_elapsed = Duration::ZERO;
-            app.streaming.streaming_tps_collect_output = false;
-            app.streaming.streaming_total_output_tokens = 0;
-            app.streaming.streaming_tps_observed_output_tokens = 0;
-            app.streaming.streaming_tps_observed_elapsed = Duration::ZERO;
-            app.replay_processing_started_ms = replay_processing_started_ms;
-        }
-        ReplayEvent::MemoryInjection {
-            summary,
-            content,
-            count: _,
-        } => {
-            let display = DisplayMessage::memory(summary.clone(), content.clone());
-            app.push_display_message(display);
-        }
-        ReplayEvent::DisplayMessage {
-            role,
-            title,
-            content,
-        } => {
-            if role == "todos" {
-                app.restore_replay_todos_json(content);
-            }
-            if role == "swarm" {
-                app.swarm_enabled = true;
-            }
-            app.push_display_message(DisplayMessage {
-                role: role.clone(),
-                content: content.clone(),
-                tool_calls: vec![],
-                duration_secs: None,
-                title: title.clone(),
-                tool_data: None,
-            });
-        }
-        ReplayEvent::SwarmStatus { members } => {
-            app.swarm_enabled = true;
-            app.remote_swarm_members = members.clone();
-        }
-        ReplayEvent::SwarmPlan {
-            swarm_id,
-            version,
-            items,
-        } => {
-            app.swarm_enabled = true;
-            app.swarm_plan_swarm_id = Some(swarm_id.clone());
-            app.swarm_plan_version = Some(*version);
-            app.swarm_plan_items = items.clone();
-        }
-        ReplayEvent::Server(server_event) => {
-            if let crate::protocol::ServerEvent::ToolDone {
-                name,
-                output,
-                error,
-                ..
-            } = server_event
-                && name == "todo"
-                && error.is_none()
-            {
-                app.restore_replay_todos_json(output);
-            }
-            if let crate::protocol::ServerEvent::TextDelta { text } = server_event {
-                if !text.is_empty() {
-                    app.append_streaming_text(text);
-                    if matches!(app.status, ProcessingStatus::Thinking(_)) {
-                        app.status = ProcessingStatus::Streaming;
-                    }
-                    app.last_stream_activity = Some(Instant::now());
-                }
-            } else if let crate::protocol::ServerEvent::Done { .. } = server_event {
-                // The timeline numbers Done per finished reply, while
-                // StartProcessing advances per assistant message (tool rounds
-                // included). Settle the turn replay actually started, or the
-                // terminal is ignored as unrelated and the final reply is lost.
-                let done = crate::protocol::ServerEvent::Done {
-                    id: app.current_message_id.unwrap_or(*replay_turn_id),
-                };
-                app.handle_server_event(done, remote);
-            } else {
-                app.handle_server_event(server_event.clone(), remote);
-            }
-        }
-    }
-}
-
-pub(super) fn update_replay_elapsed_override(app: &mut App, sim_time_ms: f64) {
-    if let Some(start_ms) = app.replay_processing_started_ms {
-        let elapsed_ms = (sim_time_ms - start_ms).max(0.0);
-        app.replay_elapsed_override = Some(Duration::from_millis(elapsed_ms as u64));
-    } else {
-        app.replay_elapsed_override = None;
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::schedule_replay_events;
-    use crate::replay::{ReplayEvent, TimelineEvent, TimelineEventKind};
-
-    #[test]
-    fn swarm_replay_composes_classic_images_into_distinct_panes() {
-        const CHILD: &str = "JCODE_TEST_SWARM_REPLAY_CLASSIC_CHILD";
-        if jcode_env::var_os(CHILD).is_none() {
-            // The renderer dependency is not cfg(test), so exercise its actual
-            // Zellij detection in a child process rather than changing this
-            // test runner's process-wide environment or global picker.
-            let home = tempfile::tempdir().unwrap();
-            let test_name = std::thread::current()
-                .name()
-                .expect("named test thread")
-                .to_owned();
-            let output = jcode_env::command(std::env::current_exe().unwrap())
-                .args(["--exact", &test_name, "--nocapture"])
-                .env(CHILD, "1")
-                .env("JCODE_HOME", home.path())
-                .env("ZELLIJ", "1")
-                .env("TERM", "xterm-kitty")
-                .env("JCODE_ZELLIJ_KITTY_IMAGES", "1")
-                .env_remove("HERDR_ENV")
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "isolated swarm replay regression failed:\n{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            assert!(
-                String::from_utf8_lossy(&output.stdout).contains("SWARM_CLASSIC_REPLAY_VERIFIED"),
-                "isolated test did not execute the replay assertions"
-            );
-            return;
-        }
-
-        use super::{
-            Buffer, DisplayMessage, PaneReplayInput, SwarmReplayPane, draw_swarm_replay_frame,
-        };
-        use ratatui::{
-            Terminal,
-            backend::{Backend, CrosstermBackend, TestBackend},
-            layout::Rect,
-        };
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let _entered = runtime.enter();
-        jcode_tui_mermaid::force_test_kitty_picker();
-        let temporary = tempfile::tempdir().unwrap();
-        let image_path = temporary.path().join("synthetic.png");
-        image::RgbaImage::from_pixel(80, 80, image::Rgba([20, 120, 220, 255]))
-            .save(&image_path)
-            .unwrap();
-        let hash = jcode_tui_mermaid::register_external_image(&image_path, 80, 80);
-        let mut panes: Vec<_> = (0..2)
-            .map(|index| {
-                let session = crate::session::Session::create_with_id(
-                    format!("synthetic_replay_image_{index}"),
-                    None,
-                    None,
-                );
-                let mut pane = SwarmReplayPane::new(
-                    PaneReplayInput {
-                        session,
-                        timeline: vec![],
-                    },
-                    Some(false),
-                );
-                pane.app.diagram_mode = crate::config::DiagramDisplayMode::None;
-                pane.app.push_display_message(DisplayMessage {
-                    role: "assistant".to_string(),
-                    content: jcode_tui_mermaid::image_widget_placeholder_markdown(hash),
-                    tool_calls: vec![],
-                    duration_secs: None,
-                    title: None,
-                    tool_data: None,
-                });
-                pane
-            })
-            .collect();
-        let mut terminal = Terminal::new(TestBackend::new(160, 50)).unwrap();
-        let mut previous = Buffer::empty(Rect::new(0, 0, 160, 50));
-        let placement = regex::Regex::new("\x1b\\[(\\d+);(\\d+)H\x1b_Ga=p,").unwrap();
-        for frame_index in 0..2 {
-            let composed = terminal
-                .draw(|frame| draw_swarm_replay_frame(frame, &mut panes, 0.0))
-                .unwrap()
-                .buffer
-                .clone();
-            let mut wire = Vec::new();
-            CrosstermBackend::new(&mut wire)
-                .draw(previous.diff(&composed).into_iter())
-                .unwrap();
-            let wire = String::from_utf8(wire).unwrap();
-            let positions: Vec<_> = placement
-                .captures_iter(&wire)
-                .map(|capture| {
-                    (
-                        capture[1].parse::<u16>().unwrap(),
-                        capture[2].parse::<u16>().unwrap(),
-                    )
-                })
-                .collect();
-            assert_eq!(
-                positions.len(),
-                2,
-                "both replay panes must retain their image placement"
-            );
-            assert!(
-                positions[0].1 <= 80,
-                "first placement must stay in the left pane"
-            );
-            assert!(
-                positions[1].1 > 80,
-                "second placement must translate into the right pane"
-            );
-            assert_eq!(positions[0].0, positions[1].0);
-            assert!(!wire.contains("jcode-image="));
-            assert!(!wire.contains("U=1"));
-            if frame_index != 0 {
-                assert!(
-                    !wire.contains("a=t,"),
-                    "unchanged replay panes must reuse uploaded pixels"
-                );
-                assert_eq!(wire.matches("a=d,d=i,").count(), 2);
-                assert!(wire.rfind("a=d,d=i,").unwrap() < wire.find("a=p,").unwrap());
-            }
-            previous = composed;
-        }
-        drop(panes);
-        jcode_tui_mermaid::clear_image_state();
-        let _ = jcode_tui_mermaid::take_terminal_image_cleanup_payload();
-        println!("SWARM_CLASSIC_REPLAY_VERIFIED");
-    }
-
-    #[test]
-    fn schedule_replay_events_accumulates_relative_delays() {
-        let timeline = vec![
-            TimelineEvent {
-                t: 0,
-                kind: TimelineEventKind::UserMessage {
-                    text: "hi".to_string(),
-                },
-            },
-            TimelineEvent {
-                t: 250,
-                kind: TimelineEventKind::Thinking { duration: 250 },
-            },
-            TimelineEvent {
-                t: 500,
-                kind: TimelineEventKind::StreamText {
-                    text: "there".to_string(),
-                    speed: 80,
-                },
-            },
-        ];
-
-        let scheduled = schedule_replay_events(&timeline);
-        assert_eq!(scheduled.len(), 4);
-        assert_eq!(scheduled[0].0, 0.0);
-        assert_eq!(scheduled[1].0, 250.0);
-        assert_eq!(scheduled[2].0, 500.0);
-        assert!(scheduled[3].0 > scheduled[2].0);
-        assert!(matches!(scheduled[0].1, ReplayEvent::UserMessage { .. }));
-        assert!(matches!(scheduled[1].1, ReplayEvent::StartProcessing));
-        assert!(matches!(scheduled[2].1, ReplayEvent::Server(_)));
-        assert!(matches!(scheduled[3].1, ReplayEvent::Server(_)));
-    }
-
-    #[test]
-    fn final_reply_after_tool_rounds_is_committed() {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let _guard = rt.enter();
-        let t = |t, kind| TimelineEvent { t, kind };
-        let timeline = vec![
-            t(0, TimelineEventKind::UserMessage { text: "go".into() }),
-            t(10, TimelineEventKind::Thinking { duration: 1 }),
-            t(
-                20,
-                TimelineEventKind::ToolStart {
-                    name: "bash".into(),
-                    input: serde_json::json!({}),
-                },
-            ),
-            t(
-                30,
-                TimelineEventKind::ToolDone {
-                    name: "bash".into(),
-                    output: "ok".into(),
-                    is_error: false,
-                },
-            ),
-            t(40, TimelineEventKind::Thinking { duration: 1 }),
-            t(
-                50,
-                TimelineEventKind::StreamText {
-                    text: "FINAL REPLY".into(),
-                    speed: 80,
-                },
-            ),
-            t(60, TimelineEventKind::Done),
-        ];
-        let mut app =
-            super::App::new_for_replay_silent(crate::session::Session::create(None, None));
-        let mut remote = super::ReplayRemoteState::default();
-        let mut turn = 0;
-        for (_, event) in crate::replay::timeline_to_replay_events(&timeline) {
-            super::apply_replay_event(&mut app, &mut remote, &event, &mut turn, None);
-        }
-        assert!(
-            app.display_messages()
-                .iter()
-                .any(|m| m.content.contains("FINAL REPLY")),
-            "final reply missing from replay transcript"
-        );
-    }
-}
+mod tests;

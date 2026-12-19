@@ -8,7 +8,10 @@
 // └── crates/jcode-provider-openrouter/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/direct_profile_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/openrouter.rs
 // ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/tests.rs
 // └── crates/jcode-base/src/provider/tests/catalog_discovery.rs
 
 use super::*;

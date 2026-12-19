@@ -1,5 +1,17 @@
-// Purpose: Preserve existing jcode-terminal-launch regression cases in a bounded source part.
+// Purpose: Verify client environment replacement, detection priority and multiplexer commands.
+// Invariants: Serialize environment mutations and check that pane arguments and metadata use the requesting client.
+// Outbound module/file tree:
+// crates/jcode-terminal-launch/src/lib_tests/part_01.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/candidates.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
+// ├── crates/jcode-terminal-launch/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/lib_client_env_vars.rs
+// ├── crates/jcode-terminal-launch/src/lib_spawn_command.rs
+// ├── crates/jcode-terminal-launch/src/lib_tests.rs
+// └── external: std [test]
 use super::*;
+use crate::command::spawn_metadata_env;
 use std::sync::Mutex;
 
 /// The server drops these at startup; a client's own value must still
@@ -241,15 +253,14 @@ fn missing_tmux_binary_falls_back_to_detected_emulator() {
     let _guard = ENV_LOCK.lock().unwrap();
     let previous_terminal = jcode_env::var_os("JCODE_TERMINAL");
     jcode_env::remove_var("JCODE_TERMINAL");
-    let command =
-        TerminalCommand::new("/usr/local/bin/jcode", vec![]).client_terminal_env(vec![
-            (
-                "TMUX".to_string(),
-                "/tmp/tmux-1000/default,123,0".to_string(),
-            ),
-            ("TMUX_PANE".to_string(), "%42".to_string()),
-            ("KITTY_PID".to_string(), "1234".to_string()),
-        ]);
+    let command = TerminalCommand::new("/usr/local/bin/jcode", vec![]).client_terminal_env(vec![
+        (
+            "TMUX".to_string(),
+            "/tmp/tmux-1000/default,123,0".to_string(),
+        ),
+        ("TMUX_PANE".to_string(), "%42".to_string()),
+        ("KITTY_PID".to_string(), "1234".to_string()),
+    ]);
     let mut attempts = Vec::new();
 
     let result =

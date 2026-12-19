@@ -10,6 +10,7 @@
 // └── sdk/typescript/src/instance-process.ts
 // Inbound consuming file tree:
 // sdk/typescript/src/launch.ts
+// ├── crates/jcode-harness-api/src/harness_api_tests/credential_paths.rs
 // ├── sdk/typescript/src/client.ts
 // ├── sdk/typescript/src/index.ts
 // ├── sdk/typescript/test/error-docs.test.ts

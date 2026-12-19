@@ -1,3 +1,10 @@
+// Purpose: Exercise HTTP upload success and bounded response draining on loopback sockets.
+// Invariants: Preserve accepted status even for stalled or truncated bodies and check timeout and byte boundaries.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_http_tests.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── external: reqwest [test]
+// └── external: tokio [test]
 use super::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

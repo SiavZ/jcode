@@ -1,4 +1,16 @@
-//! Purpose: Verify a handed-off call shows shell output that starts after adoption, and cleanup keeps every running source.
+// Purpose: Exercise shell output registration after a call has already moved to the background.
+// Invariants: Show the first late source and retain all active sources across cleanup.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/live_output_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/adoption.rs
+// ├── crates/jcode-base/src/background/cleanup.rs
+// ├── crates/jcode-base/src/background/handoff.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

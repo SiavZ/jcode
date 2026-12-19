@@ -1,3 +1,12 @@
+// Purpose: Observe the stall log from a deliberately unresponsive unit of work.
+// Invariants: Hold the guard until the bounded probe sees the expected phase and thread states in its own process log.
+// Outbound module/file tree:
+// crates/jcode-logging/tests/watchdog_stall_probe.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-logging/src/watchdog.rs
+// └── external: std [test]
 //! End-to-end probe: a real stalled thread must produce a `watchdog.stall`
 //! log line naming the last phase, so silent hangs stop being invisible.
 //!

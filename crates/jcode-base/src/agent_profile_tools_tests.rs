@@ -1,5 +1,13 @@
-//! Purpose: Check the mapping of profile tool lists onto jcode tools and the worker-session shaping.
-
+// Purpose: Exercise canonical mappings, YAML restrictions and worker persona injection.
+// Invariants: Check that restricted allowances cannot widen access and that oversized personas are rejected.
+// Outbound module/file tree:
+// crates/jcode-base/src/agent_profile_tools_tests.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/agent_profile/worker.rs
+// ├── crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/session.rs
+// └── external: serde_yaml [test]
+use super::super::{MAX_WORKER_PERSONA_BYTES, apply_to_worker_session};
 use super::*;
 
 fn entries(items: &[&str]) -> Vec<String> {

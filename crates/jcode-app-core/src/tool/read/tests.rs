@@ -1,3 +1,14 @@
+// Purpose: Check range precedence, continuation offsets, advertised fields and image conversion.
+// Invariants: Read known lines from temporary files and reject undecodable image bytes without attaching a block.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/read/tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/read.rs
+// ├── external: base64 [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::tool::{ToolContext, ToolExecutionMode};
 use serde_json::json;

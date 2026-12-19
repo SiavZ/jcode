@@ -1,3 +1,10 @@
+// Purpose: Stream an explicitly supplied raw PCM file to Nari and report acceptance metrics.
+// Invariants: Require live opt-in and omit audio, transcript content and credentials from output.
+// Outbound module/file tree:
+// crates/jcode-voice/examples/nari_pcm.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/nari.rs
+// └── external: tokio [runtime]
 //! Explicit, microphone-free acceptance runner for caller-provided mono 16 kHz
 //! signed little-endian PCM16. May incur Nari usage charges. No audio, transcript,
 //! or credential content is printed or persisted by this example.

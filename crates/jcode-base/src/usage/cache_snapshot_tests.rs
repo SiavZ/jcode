@@ -1,3 +1,22 @@
+// Purpose: Check stale provenance, credential replacement and model window retention.
+// Invariants: Never use expired or unproven stale limits to exhaust an account.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/cache_snapshot_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/account_probes.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/openai_helpers.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

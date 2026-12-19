@@ -1,3 +1,21 @@
+// Purpose: Build the provider-filtered add-account menu with a return action.
+// Invariants: Do not change existing credentials or initiate local management in an SSH session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_add_replace.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/credentials.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// └── crates/jcode-tui/src/tui/connection.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_account_add_replace.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/actions.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_overview.rs
 use super::*;
 
 impl App {

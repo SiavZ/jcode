@@ -1,3 +1,19 @@
+// Purpose: Build user envelopes, appended system context and transcript seeds for the CLI.
+// Invariants: Keep working directory separate from the prompt and preserve content order when seeding history.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/prompt.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/prompt.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/history_tests.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
+// └── crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs
 //! Building the stream-json `user` line for one turn from jcode history.
 //!
 //! Claude Code keeps its own transcript. Normal continuation sends only new

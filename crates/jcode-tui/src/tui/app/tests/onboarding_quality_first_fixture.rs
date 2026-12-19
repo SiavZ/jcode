@@ -11,7 +11,8 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/onboarding_quality_first_fixture.rs
-// └── none
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs
+// └── crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs
 fn quality_first_openai_test_app() -> App {
     let provider: Arc<dyn Provider> = Arc::new(QualityFirstOpenAiProvider {
         model: std::sync::Arc::new(std::sync::RwLock::new("gpt-5.1".to_string())),

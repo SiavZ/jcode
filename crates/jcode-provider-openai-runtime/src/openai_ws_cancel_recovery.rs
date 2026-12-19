@@ -14,6 +14,9 @@
 // └── external: tokio-tungstenite [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_ws_cancel_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
 
 //! Recover transport affinity, never the response chain, after an interrupted turn.

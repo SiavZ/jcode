@@ -1,3 +1,18 @@
+// Purpose: Select the freshest registered Jarvis process and manage wake files and dictation suppression.
+// Invariants: Check the live command line and session registration and open control files without following symlinks.
+// Outbound module/file tree:
+// crates/jcode-companion/src/jarvis_target.rs
+// ├── crates/jcode-base/src/client_focus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: procfs [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-companion/src/jarvis_target.rs
+// ├── crates/jcode-companion/src/lib.rs
+// ├── crates/jcode-companion/src/voice.rs
+// └── crates/jcode-companion/src/voice/capture.rs
 //! Find the session of the running always-on Jarvis client (Linux).
 //!
 //! An always-on Jarvis TUI (`jcode --jarvis-always-on`) owns the microphone

@@ -1,3 +1,10 @@
+// Purpose: Check fingerprint and byte count fallbacks when serialization fails.
+// Invariants: The error path yields the empty string hash and zero bytes without panicking.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/cache_fingerprints_tests.rs
+// ├── crates/jcode-tui/src/tui/app/cache_fingerprints.rs
+// ├── external: serde [test]
+// └── external: serde_json [test]
 use super::*;
 
 struct Unserializable;

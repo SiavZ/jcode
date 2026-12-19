@@ -1,4 +1,15 @@
 #!/usr/bin/env node
+// Purpose: Run explicit catalog and turn diagnostics against a private profile copy with the shared browser scripts.
+// Invariants: Require a profile setting and keep captured output private. Compare decoded replies with the transcript.
+// Outbound module/file tree:
+// scripts/chatgpt_web_debug.mjs
+// ├── crates/jcode-base/src/provider/chatgpt_web_stream.js
+// ├── crates/jcode-base/src/provider/chatgpt_web_ui.js
+// ├── external: node:fs [runtime]
+// ├── external: node:module [runtime]
+// ├── external: node:path [runtime]
+// ├── external: node:url [runtime]
+// └── external: playwright [runtime]
 // ChatGPT web debugging harness for jcode's [web] routes.
 //
 // Runs against a COPY of jcode's private ChatGPT profile, never the live one:
@@ -24,7 +35,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const UI = readFileSync(path.join(here, '../crates/jcode-base/src/provider/chatgpt_web_ui.js'), 'utf8');
+const UI = ['chatgpt_web_stream.js', 'chatgpt_web_ui.js']
+  .map(file => readFileSync(path.join(here, '../crates/jcode-base/src/provider', file), 'utf8'))
+  .join('\n');
 const require = createRequire(path.join(process.env.PLAYWRIGHT || process.cwd(), 'package.json'));
 const { chromium } = require('playwright');
 

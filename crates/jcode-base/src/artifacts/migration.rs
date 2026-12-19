@@ -12,7 +12,9 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/artifacts/migration.rs
-//! └── crates/jcode-base/src/artifacts/mod.rs
+//! ├── crates/jcode-base/src/applets.rs
+//! ├── crates/jcode-base/src/artifacts/mod.rs
+//! └── crates/jcode-base/src/side_panel.rs
 use super::{LocalPrincipal, Repository, blobs, schema::*};
 use anyhow::{Result, bail};
 use jcode_side_panel_types::{PersistedSidePanelPage, SidePanelPageFormat, SidePanelPageSource};

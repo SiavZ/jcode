@@ -1,3 +1,32 @@
+// Purpose: Publish live or cached tools with provider-safe names and convert remote content into Jcode output.
+// Invariants: Resolve naming collisions deterministically, strip the large-output control and apply the result budget unless explicitly waived.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/tool.rs
+// ├── crates/jcode-base/src/applets.rs
+// ├── crates/jcode-base/src/mcp/budget.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: jcode_tool_core [runtime]
+// ├── external: jcode_tool_types [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/tool.rs
+// ├── crates/jcode-app-core/src/tool/mcp/connections.rs
+// ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/protocol_tests.rs
+// ├── crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
 //! MCP Tool - wraps MCP server tools for jcode's tool system
 
 use super::manager::McpManager;

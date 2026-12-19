@@ -1,3 +1,19 @@
+// Purpose: Read local JSON transcripts in parallel and cache per-session summaries by filename, length and modification time.
+// Invariants: Discard incompatible caches, count parsing failures and rebuild entries from the current successful scan.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/src/scan.rs
+// ├── crates/jcode-productivity-core/src/model.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: rayon [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-productivity-core/src/scan.rs
+// ├── crates/jcode-productivity-core/src/aggregate.rs
+// └── crates/jcode-productivity-core/src/lib.rs
 //! Transcript scanning with an on-disk incremental cache.
 //!
 //! Scanning is the expensive part: there can be ~100k JSON transcripts totaling

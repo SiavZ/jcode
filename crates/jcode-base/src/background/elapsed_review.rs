@@ -1,3 +1,25 @@
+// Purpose: Periodically report long-running shell work with a bounded output tail.
+// Invariants: Recheck running and notification state under serialization and stop reviewing dead detached owners.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/elapsed_review.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/cancellation.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/registration.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/background/elapsed_review.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/adoption.rs
+// └── crates/jcode-base/src/background/registration.rs
 use super::*;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};

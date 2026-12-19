@@ -6,7 +6,16 @@
 //! Inbound consuming file tree:
 //! crates/jcode-tui-workspace/src/workspace_map.rs
 //! ├── crates/jcode-tui-workspace/src/lib.rs
-//! └── crates/jcode-tui-workspace/src/workspace_map_widget.rs
+//! ├── crates/jcode-tui-workspace/src/workspace_map_widget.rs
+//! ├── crates/jcode-tui/src/tui/app/tui_state.rs
+//! ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_data.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_footer_tests.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_placement_tests.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_render.rs
+//! ├── crates/jcode-tui/src/tui/mod.rs
+//! ├── crates/jcode-tui/src/tui/panel_state.rs
+//! └── crates/jcode-tui/src/tui/workspace_client.rs
 use std::collections::BTreeMap;
 
 /// Visual state for a session rectangle in the workspace map.

@@ -1,4 +1,21 @@
-//! Purpose: Dispatch plugin observers with bounded workers, queue capacity, and retained payloads.
+// Purpose: Run detached plugin observers on two workers with a bounded queue and captured terminal context.
+// Invariants: Measure retained data before cloning, drop oversized or excess jobs and skip failed post-tool events.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/plugin_hooks/observers.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/observer_tests.rs
+// ├── crates/jcode-base/src/hooks/types.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: regex [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/hooks/plugin_hooks/observers.rs
+// ├── crates/jcode-base/src/hooks/dispatch.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks.rs
+// └── crates/jcode-base/src/hooks/plugin_hooks/observer_tests.rs
 //! Detached observers have fixed workers and bounded retained work. Gates stay synchronous.
 use super::*;
 use std::sync::{Arc, Mutex, OnceLock, mpsc};

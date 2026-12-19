@@ -1,3 +1,11 @@
+// Purpose: Check multiline error rows, visible cloud failure reasons and the account router label on marked turn errors.
+// Invariants: Headline, error and cause rows stay separate, and the router label appears only on a marked error.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/prepare_error_tests.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── crates/jcode-tui/src/tui/ui_transitions.rs
 //! Focused error rows regression tests.
 use super::*;
 

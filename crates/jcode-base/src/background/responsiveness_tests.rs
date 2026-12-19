@@ -1,4 +1,24 @@
-//! Purpose: keep background reconciliation I/O and cancellation grace from blocking other sessions.
+// Purpose: Check that slow output reads and termination grace periods leave unrelated sessions responsive.
+// Invariants: Keep the reaped exit code through concurrent reads and check for real completion again after grace.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/responsiveness_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/cancellation.rs
+// ├── crates/jcode-base/src/background/delivery.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/registration.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use anyhow::Result;
 use tempfile::tempdir;

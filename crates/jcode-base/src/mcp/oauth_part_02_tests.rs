@@ -1,4 +1,26 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Serve OAuth endpoints, simulate the browser callback and test client options and legacy fallback.
+// Invariants: Respect segment boundaries in resource grants and select server-specific credentials before the shared URL key.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/mcp/oauth/login.rs
+// ├── crates/jcode-base/src/mcp/oauth/token.rs
+// ├── crates/jcode-base/src/mcp/oauth_discovery.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_01_tests.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── external: anyhow [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: url [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_login_race_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_01_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_03_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_04_tests.rs
+// └── crates/jcode-base/src/mcp/oauth_tests.rs
 
 fn route(
     origin: &str,

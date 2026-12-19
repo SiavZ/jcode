@@ -1,4 +1,12 @@
-// Purpose: Verify gemini tests behavior for Jcode.
+// Purpose: Check account rejection guidance, response usage and attribution, model discovery and schema compatibility.
+// Invariants: Keep absent counters unknown, accept omitted candidate fields and exclude the current model from fallbacks.
+// Outbound module/file tree:
+// crates/jcode-provider-gemini/src/gemini_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-gemini/src/contents.rs
+// ├── crates/jcode-provider-gemini/src/lib.rs
+// ├── crates/jcode-provider-gemini/src/onboarding.rs
+// └── external: serde_json [test]
 #[test]
 fn unsupported_client_individual_tier_points_to_antigravity() {
     // Shape observed live from cloudcode-pa on 2026-11-21.

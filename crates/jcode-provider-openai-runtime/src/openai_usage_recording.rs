@@ -18,7 +18,12 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs
 
 //! Observe terminal usage at the transport, never at the TUI consumer.
 use super::*;

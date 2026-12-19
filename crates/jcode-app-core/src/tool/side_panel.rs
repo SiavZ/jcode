@@ -1,3 +1,17 @@
+// Purpose: Manage markdown and file-backed side pages and publish snapshots for the active session.
+// Invariants: Resolve file paths through the tool context, omit PDF bytes from tool history and publish only on mutations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/side_panel.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/side_panel_tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 use super::{Tool, ToolContext, ToolOutput};

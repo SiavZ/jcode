@@ -1,3 +1,17 @@
+// Purpose: Compare bounded text and wire conversion with the prior join-and-truncate algorithm.
+// Invariants: Cover Unicode boundaries, hidden roles and replay of shortened or rewritten prefixes.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_tests/bounded_wire_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/mobile_sync_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: chrono [test]
+// └── external: serde_json [test]
 use super::*;
 
 // Deliberately retain the original full-copy conversion as an independent

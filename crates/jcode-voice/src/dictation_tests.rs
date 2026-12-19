@@ -1,3 +1,17 @@
+// Purpose: Exercise command timeout, focus matching, candidate selection and socket delivery.
+// Invariants: Isolate environment overrides and use fixture processes and sockets for routing assertions.
+// Outbound module/file tree:
+// crates/jcode-voice/src/dictation_tests.rs
+// ├── crates/jcode-base/src/client_focus.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-voice/src/dictation.rs
+// ├── crates/jcode-voice/src/dictation/clients.rs
+// ├── crates/jcode-voice/src/dictation/window.rs
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #[cfg(target_os = "linux")]
 use super::focused_jcode_session;
 use super::{

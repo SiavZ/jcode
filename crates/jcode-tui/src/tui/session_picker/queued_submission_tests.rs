@@ -1,3 +1,20 @@
+// Purpose: Drive search submission with controlled rank updates, deadlines and user navigation.
+// Invariants: Prevent stale or repeated submission after a timeout, edit, manual move or empty result.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/queued_submission_tests.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter/search_selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/navigation.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── external: chrono [test]
+// └── external: crossterm [test]
 //! Deterministic queued-Enter tests. The channel holds the search open without
 //! filesystem delays or sleeping for the one-second query window.
 use super::super::{OverlayAction, PickerResult, SessionPicker, SessionSource, SessionStatus};

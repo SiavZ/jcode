@@ -8,7 +8,8 @@
 // └── external: futures [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/stream_peek.rs
-// └── crates/jcode-base/src/provider/credit_failover.rs
+// ├── crates/jcode-base/src/provider/credit_failover.rs
+// └── crates/jcode-base/src/provider/mod.rs
 
 //! Peek at the start of a completion stream before anything reaches the
 //! consumer.

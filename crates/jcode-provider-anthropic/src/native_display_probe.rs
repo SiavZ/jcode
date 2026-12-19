@@ -1,3 +1,21 @@
+// Purpose: Compare native conversion and downgrade results with frozen implementations and measure optional Linux costs.
+// Invariants: Require exact serialized parity before measuring thread CPU and allocations on repeated inputs.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/native_display_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/content.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/native_display_accepted.rs
+// ├── crates/jcode-provider-anthropic/src/native_display_legacy.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic/src/native_display_probe.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/repair_cow_probe.rs
+// └── crates/jcode-provider-anthropic/src/repair_cpu_probe.rs
 //! Exact-output legacy comparison and opt-in real thread CPU/allocation probe.
 use super::native_display_legacy::*;
 use super::*;

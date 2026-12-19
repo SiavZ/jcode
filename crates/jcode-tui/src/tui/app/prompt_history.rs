@@ -1,3 +1,43 @@
+// Purpose: Bind prompt journals to sessions, reconcile cached recall and backfill visible user rows.
+// Invariants: Exclude credential entry and command text and keep pending writes associated with their original session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/state.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_cache_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_order_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_saved_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_writer.rs
+// └── external: crossterm [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/history.rs
+// ├── crates/jcode-tui/src/tui/app/input/queue.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_cache_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_failed_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_order_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_saved_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_clear.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_cross_session.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_lifecycle.rs
+// └── crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs
 //! Session-local prompt recall and the Ctrl+R reverse search overlay.
 //!
 //! Every submitted prompt is recorded to a session-specific JSONL journal
@@ -9,6 +49,7 @@
 //! exposes another session's prompts. The legacy global history is not loaded.
 
 use super::App;
+#[cfg(test)]
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::path::PathBuf;
 
@@ -16,52 +57,13 @@ use std::path::PathBuf;
 #[path = "prompt_history_cache_tests.rs"]
 mod cache_tests;
 
-/// Hard cap on persisted history entries (after dedupe, newest kept).
-pub(crate) const MAX_PERSISTED_PROMPTS: usize = 1000;
-/// Bound journal reads and retained recall while keeping full submitted prompts.
-const MAX_PERSISTED_BYTES: usize = 32 * 1024 * 1024;
+use storage::MAX_PERSISTED_BYTES;
+pub(crate) use storage::MAX_PERSISTED_PROMPTS;
+mod search;
+mod state;
+pub(super) use state::PromptHistoryScope;
+pub(crate) use state::PromptHistorySearchState;
 const MAX_CACHED_SESSIONS: usize = 8;
-/// Cap on search matches kept in the overlay state.
-const MAX_SEARCH_MATCHES: usize = 50;
-
-/// State for the Ctrl+R reverse history search overlay.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct PromptHistorySearchState {
-    /// Current filter text typed into the overlay.
-    pub(crate) query: String,
-    /// Selected index into `matches` (0 = newest match).
-    pub(crate) selected: usize,
-    /// Matching prompts, newest first, refreshed on every query change.
-    /// Empty until the user types a query (readline-style: no results are
-    /// shown for an empty query).
-    pub(crate) matches: Vec<String>,
-    /// Input-line draft captured when the search opened, restored on cancel
-    /// (Esc) or when the query stops matching anything.
-    pub(super) original_draft: super::input_images::InputUndoSnapshot,
-}
-
-/// Ownership is separate from the transcript because SessionId can arrive
-/// before History replaces the previous session's displayed messages.
-#[derive(Default)]
-pub(super) struct PromptHistoryScope {
-    session_id: Option<String>,
-    display_session_id: Option<String>,
-    display_is_backfill: bool,
-    sessions: std::collections::HashMap<String, (Vec<String>, u64)>,
-    loaded_revision: u64,
-    pub(super) switch_pending: bool,
-    pub(super) switch_request: Option<u64>,
-    pub(super) switch_target: Option<String>,
-    pub(super) switch_had_history: bool,
-    pub(super) history_identity_after: Option<u64>,
-    pending_submissions: Vec<String>,
-    pub(super) pending_peer_messages: Vec<(String, String)>,
-    writer: PromptHistoryWriter,
-    #[cfg(test)]
-    pub(super) persistence_test_path: Option<PathBuf>,
-    #[cfg(test)]
-    pub(super) persistence_test_enabled: bool,
-}
 
 #[path = "prompt_history_peer.rs"]
 mod peer;
@@ -71,7 +73,7 @@ mod switch;
 
 #[path = "prompt_history_writer.rs"]
 mod writer;
-use writer::{PromptHistoryWrite, PromptHistoryWriter};
+use writer::PromptHistoryWrite;
 
 #[path = "prompt_history_storage.rs"]
 mod storage;
@@ -84,6 +86,35 @@ pub(super) use storage::{append_snapshot_to_path, append_to_path};
 pub(crate) use storage::{history_file_path, load_from_path};
 
 impl App {
+    pub(in crate::tui::app) fn cache_prompt_history(
+        &mut self,
+        session_id: String,
+        history: Vec<String>,
+        revision: u64,
+    ) {
+        let bytes = |history: &Vec<String>| {
+            history.capacity() * std::mem::size_of::<String>()
+                + history.iter().map(String::capacity).sum::<usize>()
+        };
+        let retained = bytes(&history);
+        if self.prompt_history_scope.sessions.len() >= MAX_CACHED_SESSIONS
+            || self
+                .prompt_history_scope
+                .sessions
+                .values()
+                .map(|(history, _)| bytes(history))
+                .sum::<usize>()
+                > MAX_PERSISTED_BYTES.saturating_sub(retained)
+        {
+            self.prompt_history_scope.sessions.clear();
+        }
+        if retained <= MAX_PERSISTED_BYTES {
+            self.prompt_history_scope
+                .sessions
+                .insert(session_id, (history, revision));
+        }
+    }
+
     fn recordable_prompt<'a>(&self, text: &'a str) -> Option<&'a str> {
         if self.pending_login.is_some()
             || self.pending_account_input.is_some()
@@ -329,151 +360,12 @@ impl App {
         }
     }
 
-    /// Open the Ctrl+R reverse history search overlay. No matches are shown
-    /// until the user types a query; the current input-line draft is saved so
-    /// Esc can restore it after the live preview overwrites the input.
-    pub(super) fn open_prompt_history_search(&mut self) {
-        self.capture_visible_prompt_history();
-        let original_draft = self.take_input_draft();
-        self.prompt_history_search = Some(PromptHistorySearchState {
-            original_draft,
-            ..PromptHistorySearchState::default()
-        });
-    }
-
-    fn refresh_prompt_history_search_matches(&mut self) {
-        let history = self.merged_prompt_history();
-        let Some(state) = self.prompt_history_search.as_mut() else {
-            return;
-        };
-        let query = state.query.trim().to_string();
-        // Readline-style: an empty query matches nothing (the overlay only
-        // shows results once the user starts typing).
-        let mut matches: Vec<String> = if query.is_empty() {
-            Vec::new()
-        } else {
-            let mut scored: Vec<(i32, usize, String)> = history
-                .into_iter()
-                .enumerate()
-                .filter_map(|(recency, prompt)| {
-                    // Free-form matcher: the query may match anywhere in the
-                    // prompt (the slash-command scorer requires an anchored
-                    // start and misses mid-prompt words).
-                    jcode_fuzzy::fuzzy_score(&query, &prompt).map(|score| (score, recency, prompt))
-                })
-                .collect();
-            // Best fuzzy score first; ties broken by recency (newest first).
-            scored.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
-            scored.into_iter().map(|(_, _, prompt)| prompt).collect()
-        };
-        matches.truncate(MAX_SEARCH_MATCHES);
-        state.selected = state.selected.min(matches.len().saturating_sub(1));
-        state.matches = matches;
-        self.apply_prompt_history_search_preview();
-    }
-
-    /// Live-preview the selected match in the input line (readline-style).
-    /// Falls back to the saved draft when nothing matches.
-    fn apply_prompt_history_search_preview(&mut self) {
-        let Some(state) = self.prompt_history_search.as_ref() else {
-            return;
-        };
-        match state.matches.get(state.selected) {
-            Some(prompt) => {
-                self.input = prompt.clone();
-                self.cursor_pos = self.input.len();
-            }
-            None => {
-                self.input = state.original_draft.0.clone();
-                self.cursor_pos = state.original_draft.1;
-            }
-        }
-    }
-
     /// Close the search overlay and restore the input-line draft that was
     /// active when it opened.
     pub(super) fn cancel_prompt_history_search(&mut self) {
         if let Some(state) = self.prompt_history_search.take() {
             self.restore_input_draft(state.original_draft);
         }
-    }
-
-    /// Handle a key event while the history search overlay is open.
-    /// Consumes every key until the overlay closes (Enter/Esc).
-    pub(super) fn handle_prompt_history_search_key(
-        &mut self,
-        code: KeyCode,
-        modifiers: KeyModifiers,
-    ) {
-        let ctrl = modifiers.contains(KeyModifiers::CONTROL);
-        match code {
-            KeyCode::Esc => {
-                self.cancel_prompt_history_search();
-            }
-            KeyCode::Char('g') | KeyCode::Char('c') | KeyCode::Char('d') if ctrl => {
-                self.cancel_prompt_history_search();
-            }
-            KeyCode::Enter => {
-                let selected = self
-                    .prompt_history_search
-                    .as_ref()
-                    .and_then(|state| state.matches.get(state.selected).cloned());
-                if let Some(prompt) = selected {
-                    self.prompt_history_search = None;
-                    self.input = prompt;
-                    self.cursor_pos = self.input.len();
-                    self.reset_tab_completion();
-                    self.sync_model_picker_preview_from_input();
-                } else {
-                    self.cancel_prompt_history_search();
-                }
-            }
-            // Up (or Ctrl+R again, readline-style) steps to an older match.
-            KeyCode::Up => self.step_prompt_history_search(1),
-            KeyCode::Char('r') if ctrl => self.step_prompt_history_search(1),
-            KeyCode::Down => self.step_prompt_history_search(-1),
-            KeyCode::Backspace => {
-                if let Some(state) = self.prompt_history_search.as_mut() {
-                    state.query.pop();
-                }
-                self.refresh_prompt_history_search_matches();
-            }
-            _ => {
-                if let Some(text) = super::input::text_input_for_key(code, modifiers) {
-                    if let Some(state) = self.prompt_history_search.as_mut() {
-                        state.query.push_str(&text);
-                        state.selected = 0;
-                    }
-                    self.refresh_prompt_history_search_matches();
-                }
-            }
-        }
-    }
-
-    fn step_prompt_history_search(&mut self, delta: i64) {
-        let Some(state) = self.prompt_history_search.as_mut() else {
-            return;
-        };
-        if state.matches.is_empty() {
-            return;
-        }
-        let max = state.matches.len() as i64 - 1;
-        state.selected = (state.selected as i64 + delta).clamp(0, max) as usize;
-        self.apply_prompt_history_search_preview();
-    }
-
-    /// Render-friendly snapshot of the search overlay for the UI layer.
-    pub(crate) fn prompt_history_search_view(&self) -> Option<crate::tui::PromptHistorySearchView> {
-        let state = self.prompt_history_search.as_ref()?;
-        Some(crate::tui::PromptHistorySearchView {
-            query: state.query.clone(),
-            matches: state
-                .matches
-                .iter()
-                .map(|prompt| single_line_preview(prompt))
-                .collect(),
-            selected: state.selected,
-        })
     }
 }
 

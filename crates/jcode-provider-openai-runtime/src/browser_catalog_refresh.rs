@@ -11,6 +11,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/browser_catalog_refresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_notification.rs
 
 use anyhow::Result;

@@ -1,3 +1,19 @@
+// Purpose: Detect Kitty, iTerm2 or Sixel and emit the selected protocol to terminal stdout.
+// Invariants: Check terminal support before reading the image, require iTerm2 opt-in and propagate file and output errors.
+// Outbound module/file tree:
+// crates/jcode-terminal-image/src/display.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-terminal-image/src/display/dimensions.rs
+// ├── crates/jcode-terminal-image/src/display/tests.rs
+// ├── external: ImageMagick convert [runtime]
+// ├── external: base64 [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: std::fs [runtime]
+// └── external: std::io [runtime]
+// Inbound consuming file tree:
+// crates/jcode-terminal-image/src/display.rs
+// ├── crates/jcode-terminal-image/src/display/tests.rs
+// └── crates/jcode-terminal-image/src/lib.rs
 //! Terminal image display support
 //!
 //! Supports Kitty graphics protocol (Kitty, Ghostty, Handterm), iTerm2 inline images,
@@ -224,102 +240,8 @@ fn can_display_to_stdout(protocol: ImageProtocol, stdout_is_terminal: bool) -> b
     stdout_is_terminal && protocol.is_supported()
 }
 
-/// Get image dimensions from raw data
-fn get_image_dimensions(data: &[u8]) -> Option<(u32, u32)> {
-    // PNG: check signature and parse IHDR chunk
-    if data.len() > 24 && &data[0..8] == b"\x89PNG\r\n\x1a\n" {
-        let width = u32::from_be_bytes([data[16], data[17], data[18], data[19]]);
-        let height = u32::from_be_bytes([data[20], data[21], data[22], data[23]]);
-        return Some((width, height));
-    }
-
-    // JPEG: look for SOF0/SOF2 markers
-    if data.len() > 2 && data[0] == 0xFF && data[1] == 0xD8 {
-        let mut i = 2;
-        while i + 9 < data.len() {
-            if data[i] != 0xFF {
-                i += 1;
-                continue;
-            }
-            let marker = data[i + 1];
-            // SOF0 (baseline) or SOF2 (progressive)
-            if marker == 0xC0 || marker == 0xC2 {
-                let height = u16::from_be_bytes([data[i + 5], data[i + 6]]) as u32;
-                let width = u16::from_be_bytes([data[i + 7], data[i + 8]]) as u32;
-                return Some((width, height));
-            }
-            // Skip to next marker
-            if i + 3 < data.len() {
-                let len = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
-                i += 2 + len;
-            } else {
-                break;
-            }
-        }
-    }
-
-    // GIF: parse header
-    if data.len() > 10 && (&data[0..6] == b"GIF87a" || &data[0..6] == b"GIF89a") {
-        let width = u16::from_le_bytes([data[6], data[7]]) as u32;
-        let height = u16::from_le_bytes([data[8], data[9]]) as u32;
-        return Some((width, height));
-    }
-
-    // WebP: parse RIFF header
-    if data.len() > 30 && &data[0..4] == b"RIFF" && &data[8..12] == b"WEBP" {
-        // VP8 chunk
-        if &data[12..16] == b"VP8 " && data.len() > 30 {
-            // VP8 bitstream starts at offset 23, dimensions at offset 26
-            if data[23] == 0x9D && data[24] == 0x01 && data[25] == 0x2A {
-                let width = (u16::from_le_bytes([data[26], data[27]]) & 0x3FFF) as u32;
-                let height = (u16::from_le_bytes([data[28], data[29]]) & 0x3FFF) as u32;
-                return Some((width, height));
-            }
-        }
-        // VP8L (lossless)
-        if &data[12..16] == b"VP8L" && data.len() > 25 {
-            let bits = u32::from_le_bytes([data[21], data[22], data[23], data[24]]);
-            let width = (bits & 0x3FFF) + 1;
-            let height = ((bits >> 14) & 0x3FFF) + 1;
-            return Some((width, height));
-        }
-    }
-
-    None
-}
-
-/// Calculate display size maintaining aspect ratio
-fn calculate_display_size(
-    img_width: u32,
-    img_height: u32,
-    max_cols: u16,
-    max_rows: u16,
-) -> (u16, u16) {
-    if img_width == 0 || img_height == 0 {
-        return (max_cols.min(40), max_rows.min(20));
-    }
-
-    // Terminal cells are typically ~2:1 aspect ratio (taller than wide)
-    // So we need to account for that when calculating display size
-    let cell_aspect = 2.0; // height/width ratio of a terminal cell
-
-    let img_aspect = img_width as f64 / img_height as f64;
-    let max_width = max_cols as f64;
-    let max_height = max_rows as f64 * cell_aspect; // Convert rows to "width units"
-
-    let (display_width, display_height) = if img_aspect > max_width / max_height {
-        // Image is wider than available space
-        (max_width, max_width / img_aspect)
-    } else {
-        // Image is taller than available space
-        (max_height * img_aspect, max_height)
-    };
-
-    (
-        (display_width as u16).max(10),
-        (display_height / cell_aspect) as u16, // Convert back to rows
-    )
-}
+mod dimensions;
+use dimensions::{calculate_display_size, get_image_dimensions};
 
 /// Display image using Kitty graphics protocol
 fn display_kitty(
@@ -484,122 +406,4 @@ fn display_sixel(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_protocol_detection() {
-        // This test just verifies the detection doesn't panic
-        let protocol = ImageProtocol::detect();
-        println!("Detected protocol: {:?}", protocol);
-    }
-
-    #[test]
-    fn redirected_stdout_disables_every_image_protocol() {
-        for protocol in [
-            ImageProtocol::Kitty,
-            ImageProtocol::ITerm2,
-            ImageProtocol::Sixel,
-            ImageProtocol::None,
-        ] {
-            assert!(!can_display_to_stdout(protocol, false));
-        }
-    }
-
-    #[test]
-    fn terminal_stdout_still_allows_supported_image_protocols() {
-        assert!(can_display_to_stdout(ImageProtocol::Kitty, true));
-        assert!(can_display_to_stdout(ImageProtocol::ITerm2, true));
-        assert!(can_display_to_stdout(ImageProtocol::Sixel, true));
-        assert!(!can_display_to_stdout(ImageProtocol::None, true));
-    }
-
-    #[test]
-    fn iterm2_payload_sets_both_cell_dimensions() {
-        let payload = iterm2_payload("bmFtZQ==", 1234, 40, 12, "QUJD", false);
-        assert!(payload.starts_with("\x1b]1337;File="), "{payload}");
-        assert!(payload.contains("size=1234"), "{payload}");
-        // Height in cells must be explicit so iTerm2 does not reflow rows.
-        assert!(payload.contains("width=40;height=12"), "{payload}");
-        assert!(payload.contains("preserveAspectRatio=1"), "{payload}");
-        assert!(payload.ends_with("QUJD\x07"), "{payload}");
-    }
-
-    #[test]
-    fn iterm2_payload_uses_tmux_passthrough_inside_tmux() {
-        let payload = iterm2_payload("bmFtZQ==", 1, 4, 2, "QQ==", true);
-        assert!(payload.starts_with("\x1bPtmux;\x1b\x1b]1337;"), "{payload}");
-        assert!(payload.ends_with("\x07\x1b\\"), "{payload}");
-    }
-
-    #[test]
-    fn iterm2_images_are_disabled_unless_opted_in() {
-        // Default (no opt-in env var in test process): iTerm2 is treated as
-        // having no usable image protocol.
-        assert_eq!(iterm2_protocol(), ImageProtocol::None);
-        assert!(!iterm2_images_enabled());
-    }
-
-    #[test]
-    fn handterm_uses_kitty_graphics_protocol() {
-        assert!(is_kitty_terminal_name("handterm"));
-        assert!(is_kitty_terminal_name("HandTerm"));
-    }
-
-    #[test]
-    fn jcode_desktop_uses_kitty_graphics_protocol() {
-        assert!(is_kitty_terminal_name("jcode-desktop"));
-        assert!(is_kitty_terminal_name("Jcode-Desktop"));
-        assert!(!is_kitty_terminal_name("jcode"));
-        assert!(!is_kitty_terminal_name("xterm-256color"));
-    }
-
-    #[test]
-    fn jcode_desktop_environment_uses_kitty_graphics() {
-        // Isolate environment-dependent detection from the parallel test suite.
-        const CHILD: &str = "JCODE_TEST_DESKTOP_IMAGE_CHILD";
-        if jcode_env::var_os(CHILD).is_some() {
-            assert_eq!(ImageProtocol::detect(), ImageProtocol::Kitty);
-            return;
-        }
-        let output = jcode_env::command(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "display::tests::jcode_desktop_environment_uses_kitty_graphics",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("TERM", "xterm-256color")
-            .env("TERM_PROGRAM", "jcode-desktop")
-            .env("COLORTERM", "truecolor")
-            .env_remove("KITTY_WINDOW_ID")
-            .env_remove("LC_TERMINAL")
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "Desktop protocol detection failed: {}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr),
-        );
-        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-    }
-
-    #[test]
-    fn test_calculate_display_size() {
-        // Wide image
-        let (w, h) = calculate_display_size(1920, 1080, 80, 24);
-        assert!(w <= 80);
-        assert!(h <= 24);
-
-        // Tall image
-        let (w, h) = calculate_display_size(1080, 1920, 80, 24);
-        assert!(w <= 80);
-        assert!(h <= 24);
-
-        // Square image
-        let (w, h) = calculate_display_size(500, 500, 80, 24);
-        assert!(w <= 80);
-        assert!(h <= 24);
-    }
-}
+mod tests;

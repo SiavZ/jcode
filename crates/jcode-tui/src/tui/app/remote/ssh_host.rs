@@ -1,3 +1,12 @@
+// Purpose: Map host-owned SSH commands onto runtime command names and arguments.
+// Invariants: Keep client reload and session speed shortcuts out of host configuration handling.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/ssh_host.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/ssh_host.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling_runtime_commands.rs
 //! SSH host command routes. This module deliberately contains no local file/editor calls.
 pub(super) fn command(input: &str) -> Option<(&'static str, Vec<String>)> {
     let mut words = input.split_whitespace();

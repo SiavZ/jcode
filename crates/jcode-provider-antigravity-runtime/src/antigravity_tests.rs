@@ -1,3 +1,26 @@
+// Purpose: Exercise model discovery, cancellation, permissions and mixed media through a synthetic ACP agent.
+// Invariants: Keep the executable outside user state and assert that prompts carry only the latest user task.
+// Outbound module/file tree:
+// crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/lib.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/rpc.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/transport.rs
+// ├── crates/jcode-provider-antigravity/src/catalog.rs
+// ├── crates/jcode-provider-antigravity/src/lib.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: cp [test]
+// ├── external: python3 [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: tokio-stream [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/lib.rs
+// └── crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs
 use super::*;
 use tokio_stream::StreamExt;
 
@@ -48,108 +71,6 @@ async fn cached_prefetch_does_not_launch_agent_and_fork_is_isolated() {
     assert_ne!(provider.model(), fork.model());
     assert!(provider.agent.lock().await.is_none());
     assert!(provider.handles_tools_internally());
-}
-#[tokio::test]
-async fn rpc_streams_only_agent_text_and_retains_transport_across_turns() {
-    let (client, server) = tokio::io::duplex(8192);
-    let (cr, cw) = tokio::io::split(client);
-    let (sr, mut sw) = tokio::io::split(server);
-    let server = tokio::spawn(async move {
-        let mut reader = BufReader::new(sr);
-        for id in 1..=2 {
-            let mut line = String::new();
-            reader.read_line(&mut line).await.unwrap();
-            let req: Value = serde_json::from_str(&line).unwrap();
-            assert_eq!(req["method"], "session/prompt");
-            assert_eq!(req["params"]["sessionId"], "own-session");
-            assert_eq!(
-                req["params"]["prompt"],
-                json!([{"type":"text","text":format!("task {id}")}])
-            );
-            for (session, kind, text) in [
-                ("other", "agent_message_chunk", "wrong"),
-                ("own-session", "agent_thought_chunk", "private"),
-                ("own-session", "tool_call", "tool"),
-                ("own-session", "tool_call_update", "done"),
-                ("own-session", "agent_message_chunk", "hello"),
-            ] {
-                let event = json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":session,"update":{"sessionUpdate":kind,"toolCallId":"42","title":(kind == "tool_call").then_some("Read file"),"content":{"type":"text","text":text}}}});
-                sw.write_all(format!("{event}\n").as_bytes()).await.unwrap();
-            }
-            for (session, used) in [
-                ("other", json!(800)),
-                ("own-session", json!("malformed")),
-                ("own-session", json!(123)),
-            ] {
-                let event = json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":session,"update":{"sessionUpdate":"usage_update","used":used,"size":1000}}});
-                sw.write_all(format!("{event}\n").as_bytes()).await.unwrap();
-            }
-            let response = json!({"jsonrpc":"2.0","id":id,"result":{"stopReason":"end_turn"}});
-            sw.write_all(format!("{response}\n").as_bytes())
-                .await
-                .unwrap();
-        }
-    });
-    let mut rpc = transport::Rpc::new(cr, cw);
-    let (tx, mut rx) = mpsc::channel(8);
-    for id in 1..=2 {
-        let response = rpc.request("session/prompt", json!({"sessionId":"own-session","prompt":[{"type":"text","text":format!("task {id}")}]}), Some("own-session"), Some(&tx)).await.unwrap();
-        assert_eq!(response["stopReason"], "end_turn");
-        assert!(matches!(
-            rx.recv().await.unwrap().unwrap(),
-            StreamEvent::StatusDetail { detail } if detail.contains("Read file")
-        ));
-        assert!(
-            matches!(rx.recv().await.unwrap().unwrap(), StreamEvent::StatusDetail { detail } if detail.contains("Read file"))
-        );
-        assert!(
-            matches!(rx.recv().await.unwrap().unwrap(), StreamEvent::TextDelta(s) if s == "hello")
-        );
-        assert!(
-            matches!(rx.recv().await.unwrap().unwrap(), StreamEvent::StatusDetail { detail } if detail == "Antigravity context: 123/1000 tokens")
-        );
-        assert!(rx.try_recv().is_err());
-    }
-    server.await.unwrap();
-}
-#[tokio::test]
-async fn malformed_rpc_errors_do_not_echo_secrets() {
-    for bytes in [
-        "",
-        "not-json\n",
-        "{}\n",
-        "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-1,\"data\":\"secret\"}}\n",
-    ] {
-        let mut rpc = transport::Rpc::new(bytes.as_bytes(), tokio::io::sink());
-        let error = rpc
-            .request("initialize", json!({}), None, None)
-            .await
-            .unwrap_err();
-        assert!(!error.to_string().contains("secret"));
-    }
-}
-#[tokio::test]
-async fn rejects_oversized_line_and_stalled_request_is_cancellable() {
-    let bytes = vec![b'x'; 1024 * 1024 + 1];
-    let mut rpc = transport::Rpc::new(bytes.as_slice(), tokio::io::sink());
-    assert!(
-        rpc.request("initialize", json!({}), None, None)
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("size limit")
-    );
-    let (client, _server) = tokio::io::duplex(8192);
-    let (r, w) = tokio::io::split(client);
-    let mut rpc = transport::Rpc::new(r, w);
-    assert!(
-        tokio::time::timeout(
-            Duration::from_millis(10),
-            rpc.request("initialize", json!({}), None, None)
-        )
-        .await
-        .is_err()
-    );
 }
 #[tokio::test]
 async fn complete_rejects_empty_history_without_launching_agent() {
@@ -395,7 +316,7 @@ async fn native_permission_denial_is_visible_without_jcode_tool_events() {
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"stopReason\":\"end_turn\"}}\n"
     );
     let mut output = Vec::new();
-    let mut rpc = transport::Rpc::new(bytes.as_bytes(), &mut output);
+    let mut rpc = rpc::Rpc::new(bytes.as_bytes(), &mut output);
     let (tx, mut rx) = mpsc::channel(8);
     rpc.request("session/prompt", json!({}), Some("own"), Some(&tx))
         .await
@@ -494,7 +415,7 @@ async fn native_image_payload_larger_than_old_text_limit_is_sent_without_loss() 
     let prompt = latest_task(&[message]).unwrap();
     let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"stopReason\":\"end_turn\"}}\n";
     let mut output = Vec::new();
-    let mut rpc = transport::Rpc::new(&reply[..], &mut output);
+    let mut rpc = rpc::Rpc::new(&reply[..], &mut output);
     rpc.request(
         "session/prompt",
         json!({"sessionId":"synthetic-image","prompt":prompt}),

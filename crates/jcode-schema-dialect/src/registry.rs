@@ -1,3 +1,27 @@
+// Purpose: Declare supported schema keywords, formats and transform flags for six provider dialects and look them up by ID.
+// Invariants: Keep identifiers unique, include each dialect in ALL and validate every specification against required schema keywords.
+// Outbound module/file tree:
+// crates/jcode-schema-dialect/src/registry.rs
+// └── crates/jcode-schema-dialect/src/dialect.rs
+// Inbound consuming file tree:
+// crates/jcode-schema-dialect/src/registry.rs
+// ├── crates/jcode-app-core/src/tool/mcp_tests/discovery.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/schema.rs
+// ├── crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// ├── crates/jcode-provider-antigravity/src/lib.rs
+// ├── crates/jcode-provider-copilot/src/lib.rs
+// ├── crates/jcode-provider-core/src/openai_schema.rs
+// ├── crates/jcode-provider-gemini-runtime/src/generate.rs
+// ├── crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs
+// ├── crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs
+// ├── crates/jcode-provider-gemini/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openrouter/src/request.rs
+// ├── crates/jcode-schema-dialect/src/conformance.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/tests.rs
+// ├── crates/jcode-schema-dialect/tests/recovery_coverage.rs
+// └── crates/jcode-schema-dialect/tests/type_unions.rs
 //! The dialect table: what each provider is known to accept.
 //!
 //! Every entry is evidence-based. A keyword is listed as supported because

@@ -1,3 +1,12 @@
+// Purpose: Profile microphone startup and Nari latency during a timed press.
+// Invariants: Require voice-capture and report transcript length without printing transcript text or audio.
+// Outbound module/file tree:
+// crates/jcode-voice/examples/voice_startup_profile.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/nari.rs
+// ├── crates/jcode-voice/src/streaming_capture.rs
+// └── crates/jcode-voice/src/timing.rs
 //! Profiles push-to-talk startup with the real microphone and Nari. Uses credits.
 //!
 //! JCODE_VOICE_TIMING=1 cargo run -p jcode-base --features voice-capture \

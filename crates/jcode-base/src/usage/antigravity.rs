@@ -1,4 +1,24 @@
-//! Purpose: ACP does not expose a subscription quota. Report measured local turns instead.
+// Purpose: Report locally measured Antigravity turns when its CLI is available.
+// Invariants: Avoid network requests, credential imports and fabricated ACP limits.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/antigravity.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/model_usage.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/local_activity.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/antigravity.rs
+// ├── crates/jcode-base/src/usage.rs
+// └── crates/jcode-base/src/usage/tasks.rs
+//! ACP does not expose a subscription quota. Report measured local turns instead.
 use super::{ProviderUsage, attach_activity, auth};
 use tokio::task::JoinSet;
 

@@ -1,3 +1,28 @@
+// Purpose: Queue per-session context updates and schedule optional periodic and final transcript extraction.
+// Invariants: Drop aged updates, reset state on project changes and suppress repeated or recently failed checks.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/activity.rs
+// ├── crates/jcode-base/src/memory/extraction.rs
+// ├── crates/jcode-base/src/memory/pending.rs
+// ├── crates/jcode-base/src/memory/pending/delivery.rs
+// ├── crates/jcode-base/src/memory/retrieval.rs
+// ├── crates/jcode-base/src/memory_agent_tests.rs
+// ├── crates/jcode-base/src/memory_log.rs
+// ├── crates/jcode-base/src/memory_prompt.rs
+// ├── crates/jcode-base/src/memory_types.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/memory_agent_tests.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
+// └── crates/jcode-tui/src/tui/app/turn_memory.rs
 //! Nonblocking Jev recall coordinator.
 //!
 //! Recall sends scoped local memories directly to Jev's typed Decisions API.

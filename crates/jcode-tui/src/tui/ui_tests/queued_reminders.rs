@@ -1,3 +1,12 @@
+// Purpose: Check that auto-poke reminders stay out of the visible prompt queue and that queued previews render directly above the input row.
+// Invariants: Hiding a reminder never removes it from the pending queue.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/queued_reminders.rs
+// ├── crates/jcode-todo-policy/src/messages.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 use super::*;
 
 #[test]

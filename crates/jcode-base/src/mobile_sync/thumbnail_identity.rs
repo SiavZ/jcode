@@ -1,3 +1,13 @@
+// Purpose: Skip resizing only when conversion to RGB preserves the reference thumbnail pixels.
+// Invariants: Require an exact 1024-pixel longest side and supported storage. Preserve reference upscaling for smaller images.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/thumbnail_identity.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail_identity_tests.rs
+// └── external: image [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync/thumbnail_identity.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// └── crates/jcode-base/src/mobile_sync/thumbnail_identity_tests.rs
 //! Narrow byte-exact shortcut for thumbnails whose resize is an identity.
 
 /// Preserve `image.thumbnail(1024, 1024).into_rgb8()` including upscaling.

@@ -1,4 +1,15 @@
-//! Purpose: keep native todo writes visible without auto-completing ordinary sessions.
+// Purpose: Verify a native full-list rewrite updates persisted todos and connected session subscribers.
+// Invariants: Leave ordinary session tasks open when unmirrored worker completion runs.
+// Outbound module/file tree:
+// crates/jcode-base/src/todo_native_tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-base/src/todo/snapshot.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 use super::*;
 use serde_json::json;
 

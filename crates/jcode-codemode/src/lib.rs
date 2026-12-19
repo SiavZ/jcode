@@ -9,6 +9,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-codemode/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/codemode.rs
+// ├── crates/jcode-app-core/src/tool/codemode_tests.rs
 // └── crates/jcode-codemode/src/tests.rs
 //! Embedded QuickJS sandbox for Jcode's opt-in Codemode.
 //!

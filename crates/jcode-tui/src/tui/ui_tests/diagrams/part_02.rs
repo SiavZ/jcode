@@ -1,3 +1,12 @@
+// Purpose: Check side panel diagram fitting, aspect ratio, HiDPI sizing and pinned diagram probe utilization across terminal sizes.
+// Invariants: Fitted images keep the source aspect ratio and fall back safely on a zero font dimension.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/diagrams/part_02.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
+// ├── crates/jcode-tui/src/tui/ui_diagram_pane.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/part_01.rs
+// └── external: ratatui [test]
 #[test]
 fn test_side_panel_various_terminal_sizes() {
     // Test the pipeline at various realistic terminal sizes

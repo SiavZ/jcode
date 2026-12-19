@@ -20,7 +20,13 @@
 // └── external: tokio-tungstenite [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
@@ -32,7 +38,9 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/socket_identity.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/terminal_recovery.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm/tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm/tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
+// └── crates/jcode-provider-openai-runtime/src/ws_keepalive.rs
 
 //! Best-effort v2 request prewarming. Only static instructions/tools are sent.
 //! A foreground request never waits for warmup: it takes a ready, compatible

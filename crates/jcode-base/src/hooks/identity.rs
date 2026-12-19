@@ -1,4 +1,15 @@
-//! Purpose: Retain captured worker swarm identity through hook lifecycle events.
+// Purpose: Track each worker session and expose swarm fields for hook events.
+// Invariants: Parent changes affect one worker and coordinator changes affect only members of that swarm. Forgetting a session clears its entry.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/identity.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
+// └── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs
 //! Swarm identity for hooks that fire inside a worker session.
 //!
 //! The server registers a worker's identity when it is spawned. Every hook

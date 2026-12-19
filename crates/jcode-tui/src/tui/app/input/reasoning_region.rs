@@ -1,3 +1,64 @@
+// Purpose: Apply paced answer and reasoning operations and retain or collapse traces at message boundaries.
+// Invariants: Keep partial byte lengths tied to the live suffix and close reasoning before real answer text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui-core/src/stream_buffer.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_transcript.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/input/word_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/split_view.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/core.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
+// └── crates/jcode-tui/src/tui/ui.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/cache_misses.rs
+// ├── crates/jcode-tui/src/tui/app/commands/display.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/injections.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/remote/turn_identity_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/submission.rs
+// ├── crates/jcode-tui/src/tui/app/replay.rs
+// ├── crates/jcode-tui/src/tui/app/replay/events.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_anchors.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/external_turns.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/local_submission.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03/reasoning_scroll.rs
+// ├── crates/jcode-tui/src/tui/app/tests/streaming_hash.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn/events.rs
+// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
+// ├── crates/jcode-tui/src/tui/app/turn/network.rs
+// ├── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
 //! Streaming reasoning region: the live "thinking" block rendered as dim,
 //! italic text in the streaming buffer.
 //!
@@ -290,5 +351,118 @@ impl App {
                 }
             }
         }
+    }
+}
+
+impl App {
+    pub(in crate::tui::app) fn append_streaming_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        // Invariant: answer text is never appended *into* an open reasoning
+        // region. If a region is still open when real (non-whitespace) answer
+        // text arrives, close it first so the next `open_reasoning_region` still
+        // inserts its blank-line separator. Without this, a stale
+        // `reasoning_streaming` flag makes `open_reasoning_region` early-return
+        // and the answer tail gets glued directly onto the next reasoning run
+        // (e.g. `...patch + build.Ah, I see...`). Whitespace-only appends (the
+        // separators emitted by the reasoning helpers themselves) never trip
+        // this. `open_reasoning_region` only appends its separator *before*
+        // setting the flag, so this cannot recurse.
+        if self.reasoning_streaming && !text.trim().is_empty() {
+            self.close_reasoning_region(None);
+        }
+        // A whitespace-only append skips the close above, so it pushes text
+        // *past* the live reasoning tail while `reasoning_partial_len` still
+        // claims the tail sits at the end of the buffer. That offset then no
+        // longer describes the buffer, which is the same desync class as
+        // #632/#633/#635. The tail is only rebuildable while it is still the
+        // suffix, so drop it here rather than leave a stale length behind.
+        if self.reasoning_partial_len > 0 {
+            self.reasoning_partial_len = 0;
+        }
+        self.streaming.streaming_text_mut().push_str(text);
+        self.refresh_split_view_if_needed();
+    }
+
+    /// Apply a batch of paced [`StreamOp`]s from the segment-aware
+    /// [`StreamBuffer`](crate::tui::stream_buffer::StreamBuffer) to the live
+    /// streaming view, preserving arrival order across answer text, reasoning
+    /// text, and reasoning-region boundaries. Returns true when anything
+    /// visible changed.
+    pub(in crate::tui::app) fn apply_stream_ops(
+        &mut self,
+        ops: Vec<crate::tui::stream_buffer::StreamOp>,
+    ) -> bool {
+        use crate::tui::stream_buffer::StreamOp;
+        let mut changed = false;
+        for op in ops {
+            match op {
+                StreamOp::Text(text) => {
+                    if !text.is_empty() {
+                        // `append_streaming_text` enforces the invariant that real
+                        // answer text closes any still-open reasoning region first
+                        // (so the region's blank-line separator is preserved). The
+                        // buffer also queues an explicit CloseReasoning before
+                        // non-whitespace text, so this is normally already closed.
+                        self.append_streaming_text(&text);
+                        changed = true;
+                    }
+                }
+                StreamOp::Reasoning(text) => {
+                    if !text.is_empty() {
+                        self.append_reasoning_text(&text);
+                        changed = true;
+                    }
+                }
+                StreamOp::CloseReasoning => {
+                    if self.reasoning_streaming {
+                        self.close_reasoning_region(None);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
+    pub(in crate::tui::app) fn commit_pending_streaming_assistant_message(&mut self) -> bool {
+        let ops = self.stream_buffer.flush();
+        self.apply_stream_ops(ops);
+        // A commit is a hard message boundary: end any still-open reasoning
+        // region so `current` mode retains/discards the trace correctly.
+        if self.reasoning_streaming {
+            self.close_reasoning_region(None);
+        }
+
+        if self.streaming.streaming_text.is_empty() {
+            self.stream_buffer.clear();
+            // Tool-only boundary (no answer text): keep the retained trace on
+            // screen so the thought stays readable while the tool runs. It
+            // folds when superseded by the next trace or at end of turn.
+            //
+            // The ephemeral mermaid preview slot mirrors the (now empty) live
+            // buffer, so any surviving entry here is stale by definition. The
+            // buffer can only become empty without the slot being cleared via
+            // `replace_streaming_text` (remote TextReplace, debug snapshot
+            // restore); `take_streaming_text` and `clear_streaming_render_state`
+            // both clear it themselves.
+            crate::tui::mermaid::clear_streaming_preview_diagram();
+            return false;
+        }
+
+        // `take_streaming_text` also clears the streaming mermaid preview
+        // slot, so the whitespace-only early return below cannot leak it.
+        let content = self.take_streaming_text();
+        let content = self.collapse_reasoning_for_commit(content);
+        if content.trim().is_empty() {
+            // Nothing left after collapsing reasoning-only content; same
+            // tool-only situation as above, keep the trace readable.
+            self.stream_buffer.clear();
+            return false;
+        }
+        self.push_display_message(DisplayMessage::assistant(content));
+        self.stream_buffer.clear();
+        true
     }
 }

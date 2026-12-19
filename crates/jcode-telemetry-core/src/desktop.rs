@@ -1,3 +1,19 @@
+// Purpose: Record UTC active days, version upgrades and sanitized updater outcomes.
+// Invariants: Suppress activity duplicates for the same day and version and never include raw update errors or paths.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/desktop.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-telemetry-core/src/delivery.rs
+// ├── crates/jcode-telemetry-core/src/provenance.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/desktop.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/tests.rs
+// └── crates/jcode-telemetry-core/src/tests/desktop_events.rs
 //! Jcode Desktop fleet telemetry.
 //!
 //! Desktop links this crate via `jcode_base::telemetry` and calls these entry

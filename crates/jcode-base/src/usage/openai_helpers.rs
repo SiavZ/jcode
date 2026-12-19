@@ -1,3 +1,23 @@
+// Purpose: Normalize WHAM and nested usage payloads into ordinary and additional windows.
+// Invariants: Keep low percentages intact and distinguish a hard denial from unrelated flags.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/openai_helpers.rs
+// ├── crates/jcode-base/src/usage/display.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/reset_hint_tests.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/openai_helpers.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/cache_snapshot_tests.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage/reset_hint_tests.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// └── crates/jcode-base/src/usage/tests/windows.rs
 use super::display::humanize_key;
 use super::{OpenAIUsageData, OpenAIUsageWindow, UsageLimit};
 

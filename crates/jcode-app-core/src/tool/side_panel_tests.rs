@@ -1,3 +1,17 @@
+// Purpose: Check direct page writes and file loading with a derived ID.
+// Invariants: Read persisted snapshots under an isolated home and restore environment settings on drop.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/side_panel_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/side_panel.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 struct EnvVarGuard {

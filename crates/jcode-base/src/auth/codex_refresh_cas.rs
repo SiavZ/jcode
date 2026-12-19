@@ -1,9 +1,21 @@
+// Purpose: Capture the initiating record and apply a rotated grant to compatible OpenAI aliases.
+// Invariants: Confirm one surviving UUID and validate returned workspace claims before modifying any record.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/codex_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/codex_refresh_cas_tests.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── external: anyhow [runtime]
+// └── external: jcode_provider_core [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/codex_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/codex_refresh_cas_tests.rs
+// └── crates/jcode-base/src/auth/openai_refresh_pin.rs
 //! Refresh commits share a stable sidecar lock with every Codex store writer.
 //! Never lock the JSON inode: atomic replacement changes that inode.
 use super::*;
-pub(super) fn lock_auth_file() -> Result<crate::auth::account_store::StoreLockGuard> {
-    crate::auth::account_store::lock_home_store("openai-auth.json")
-}
 
 // Deliberately not Debug: this snapshot contains the original refresh secret.
 pub(in crate::auth) struct RefreshAccount {

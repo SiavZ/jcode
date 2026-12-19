@@ -1,3 +1,22 @@
+// Purpose: Build provider-specific wire examples and send Claude exchange and refresh requests to mock endpoints.
+// Invariants: Keep Claude JSON and OpenAI form encoding distinct and use injected URLs for fixture HTTP requests.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/oauth_tests/request_helpers.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: urlencoding [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/oauth_tests/request_helpers.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/flow.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/flow/exchange.rs
+// └── crates/jcode-base/src/auth/oauth_tests/flow/refresh.rs
 use super::*;
 
 /// Build a Claude token exchange request (extracted for testability).

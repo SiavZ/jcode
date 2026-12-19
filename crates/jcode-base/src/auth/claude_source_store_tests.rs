@@ -1,4 +1,30 @@
-//! Purpose: Regress saved Claude source authority and refresh continuity.
+// Purpose: Exercise local writes, malformed proofs, router transfers and cloud updates with private grant state.
+// Invariants: Generic input cannot import proof fields or choose a local record UUID, and revoked grants stay retired.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_source_store_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/auth/codex/accounts.rs
+// ├── crates/jcode-base/src/auth/codex/credentials.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/auth/transfer.rs
+// ├── crates/jcode-base/src/auth/transfer/cloud.rs
+// ├── crates/jcode-base/src/auth/transfer/cloud/import.rs
+// ├── crates/jcode-base/src/auth/transfer/local.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_provider_core [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: uuid [test]
 use super::*;
 use crate::auth::{account_pins, claude};
 
@@ -289,11 +315,7 @@ fn cloud_rows_never_transfer_record_uuid_and_existing_window_pins_survive_update
         assert_ne!(Some(fresh), pin.record_id.as_deref());
         assert_eq!(created[rows][0][access], "cloud-updated-access");
         if provider == TransferProvider::Claude {
-            assert!(
-                super::super::saved_grants::read(&created, &target_home)
-                    .unwrap()
-                    .is_some()
-            );
+            assert!(super::read(&created, &target_home).unwrap().is_some());
         }
     }
 }

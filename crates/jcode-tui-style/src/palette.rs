@@ -1,3 +1,35 @@
+// Purpose: Define role keys and defaults, parse overrides and resolve colors against the active palette.
+// Invariants: Keep native role colors stable and match explicit overrides in RGB or indexed space before theme adaptation.
+// Outbound module/file tree:
+// crates/jcode-tui-style/src/palette.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui-style/src/harmony/oklab.rs
+// ├── crates/jcode-tui-style/src/palette/buffer_tests.rs
+// ├── crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs
+// ├── crates/jcode-tui-style/src/palette/light_theme_interaction.rs
+// ├── crates/jcode-tui-style/src/palette/named_colors.rs
+// ├── crates/jcode-tui-style/src/palette/tests.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-style/src/palette.rs
+// ├── crates/jcode-tui-style/examples/light_bench.rs
+// ├── crates/jcode-tui-style/src/harmony.rs
+// ├── crates/jcode-tui-style/src/harmony/calibration.rs
+// ├── crates/jcode-tui-style/src/harmony/criteria.rs
+// ├── crates/jcode-tui-style/src/harmony/generate.rs
+// ├── crates/jcode-tui-style/src/harmony/generate/generation.rs
+// ├── crates/jcode-tui-style/src/harmony/graph.rs
+// ├── crates/jcode-tui-style/src/harmony/measured.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui-style/src/palette/buffer_tests.rs
+// ├── crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs
+// ├── crates/jcode-tui-style/src/palette/light_theme_interaction.rs
+// ├── crates/jcode-tui-style/src/palette/named_colors.rs
+// ├── crates/jcode-tui-style/src/palette/tests.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui-style/src/theme_mode.rs
+// ├── crates/jcode-tui-style/src/theme_mode/tests.rs
+// └── crates/jcode-tui/src/tui/ui_tests/palette_topology.rs
 //! Fully user-configurable TUI colors.
 //!
 //! The TUI's colors come from two places:
@@ -434,10 +466,10 @@ pub fn role_for_rendered(color: Color) -> Option<Role> {
         Color::Indexed(index) => crate::color::indexed_to_rgb(index),
         _ => return None,
     };
-    let source = crate::harmony::Oklab::from_rgb(rgb);
+    let source = crate::harmony::oklab::Oklab::from_rgb(rgb);
     let mut best: Option<(f32, Role)> = None;
     for role in ALL_ROLES.iter().copied() {
-        let distance = source.distance(crate::harmony::Oklab::from_rgb(role.default_rgb()));
+        let distance = source.distance(crate::harmony::oklab::Oklab::from_rgb(role.default_rgb()));
         if distance <= FAMILY_RADIUS && best.is_none_or(|(previous, _)| distance < previous) {
             best = Some((distance, role));
         }
@@ -446,455 +478,16 @@ pub fn role_for_rendered(color: Color) -> Option<Role> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_role_has_a_unique_key_and_roundtrips() {
-        let mut keys = std::collections::HashSet::new();
-        for role in ALL_ROLES.iter().copied() {
-            assert!(keys.insert(role.key()), "duplicate key {}", role.key());
-            assert_eq!(Role::from_key(role.key()), Some(role));
-            // Accept the friendlier dashed/uppercase spellings too.
-            assert_eq!(Role::from_key(&role.key().replace('_', "-")), Some(role));
-        }
-    }
-
-    /// `index_of` falls back instead of panicking on the render path, so the
-    /// invariant it relies on is enforced here.
-    #[test]
-    fn every_role_is_indexable() {
-        for (expected, role) in ALL_ROLES.iter().copied().enumerate() {
-            assert_eq!(
-                index_of(role),
-                expected,
-                "{} must be listed in ALL_ROLES at its own index",
-                role.key()
-            );
-        }
-    }
-
-    #[test]
-    fn parses_hex_in_common_spellings() {
-        assert_eq!(parse_hex("#8ab4f8"), Some((138, 180, 248)));
-        assert_eq!(parse_hex("8AB4F8"), Some((138, 180, 248)));
-        assert_eq!(parse_hex("#fff"), Some((255, 255, 255)));
-        assert_eq!(parse_hex("#12345"), None);
-        assert_eq!(parse_hex("nope"), None);
-    }
-
-    #[test]
-    fn default_palette_matches_historical_values() {
-        let palette = Palette::default();
-        assert_eq!(palette.rgb(Role::User), (138, 180, 248));
-        assert!(!palette.has_overrides());
-    }
-
-    /// The contract, in one place: only a color that *is* a role's default is
-    /// attributed to that role. Ad hoc shades carry no role and are left alone,
-    /// which is the trade this design makes: configurable means role-tagged.
-    #[test]
-    fn only_exact_role_defaults_follow_an_override() {
-        let mut palette = Palette::default();
-        palette.set(Role::Warning, (80, 220, 120));
-        let (r, g, b) = Role::Warning.default_rgb();
-        assert_eq!(
-            configured_native_color(&palette, Color::Rgb(r, g, b)),
-            Some(crate::color::rgb(80, 220, 120))
-        );
-        // An amber shade near the warning default is a plain literal, not the role.
-        assert_eq!(
-            configured_native_color(&palette, Color::Rgb(200, 150, 70)),
-            None
-        );
-        // An unconfigured palette attributes nothing, so the default frame is
-        // untouched.
-        assert_eq!(
-            configured_native_color(&Palette::default(), Color::Rgb(r, g, b)),
-            None
-        );
-    }
-
-    /// On a 256-color terminal a role default reaches the buffer as the
-    /// quantized xterm index, which rarely dequantizes back to the default.
-    /// The override must still be applied (#1663).
-    #[test]
-    fn quantized_role_defaults_follow_an_override() {
-        let mut overridden = 0;
-        for role in ALL_ROLES.iter().copied() {
-            let mut palette = Palette::default();
-            palette.set(role, (1, 2, 3));
-            let (r, g, b) = role.default_rgb();
-            let quantized = Color::Indexed(crate::color::rgb_to_xterm256(r, g, b));
-            assert_eq!(
-                configured_native_color(&palette, quantized),
-                Some(crate::color::rgb(1, 2, 3)),
-                "{} override dropped for its quantized default",
-                role.key()
-            );
-            overridden += 1;
-        }
-        assert_eq!(overridden, ALL_ROLES.len());
-        // Unconfigured palettes still attribute nothing.
-        let (r, g, b) = Role::Warning.default_rgb();
-        assert_eq!(
-            configured_native_color(
-                &Palette::default(),
-                Color::Indexed(crate::color::rgb_to_xterm256(r, g, b))
-            ),
-            None
-        );
-    }
-
-    #[test]
-    fn from_pairs_reports_errors_without_dropping_valid_entries() {
-        let (palette, errors) = Palette::from_pairs([
-            ("accent", "#ff0000"),
-            ("bogus", "#00ff00"),
-            ("ai", "not-a-color"),
-        ]);
-        assert_eq!(palette.rgb(Role::Accent), (255, 0, 0));
-        assert_eq!(palette.rgb(Role::Ai), Role::Ai.default_rgb());
-        assert_eq!(errors.len(), 2);
-    }
-}
+mod tests;
 
 #[cfg(test)]
-mod buffer_tests {
-    use super::*;
-    use crate::theme_mode::{ThemeMode, adapt_buffer_for_display};
-    use ratatui::buffer::Buffer;
-    use ratatui::layout::Rect;
-
-    // The active palette and theme mode are process-global; the crate-level
-    // lock serializes every test that touches them.
-    use crate::STYLE_TEST_LOCK as TEST_LOCK;
-
-    /// Install `palette` for the duration of `body`, always restoring the
-    /// default so a failure cannot leak state into another test.
-    fn with_palette(palette: Palette, body: impl FnOnce()) {
-        struct Restore;
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                set_palette(Palette::default());
-            }
-        }
-        let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _restore = Restore;
-        // The assertions compare exact truecolor output; never depend on the runner's COLORTERM.
-        crate::color::pin_truecolor_for_tests();
-        set_palette(palette);
-        body();
-    }
-
-    fn buffer_with(colors: &[Color]) -> Buffer {
-        let mut buf = Buffer::empty(Rect::new(0, 0, colors.len() as u16, 1));
-        for (cell, color) in buf.content.iter_mut().zip(colors) {
-            cell.fg = *color;
-        }
-        buf
-    }
-
-    // The default palette must render byte-identically to the historical
-    // hard-coded look. This is the regression that would silently recolor
-    // every existing user's terminal.
-    #[test]
-    fn default_palette_leaves_the_frame_untouched() {
-        with_palette(Palette::default(), || {
-            crate::theme_mode::set_theme_mode(ThemeMode::Dark);
-            let original = buffer_with(&[
-                Color::Rgb(255, 200, 100),
-                Color::White,
-                Color::Indexed(42),
-                Color::Reset,
-            ]);
-            let mut adapted = original.clone();
-            adapt_buffer_for_display(&mut adapted);
-            assert_eq!(adapted, original);
-        });
-    }
-
-    #[test]
-    fn configured_role_recolors_role_cells_and_named_colors_only() {
-        let mut palette = Palette::default();
-        palette.set(Role::Error, (10, 80, 240));
-        with_palette(palette, || {
-            crate::theme_mode::set_theme_mode(ThemeMode::Dark);
-            let mut buf = buffer_with(&[
-                role_color(Role::Error), // the role's own output
-                Color::Red,              // the named stand-in for error
-                Color::Rgb(40, 200, 90), // unrelated green, no role
-                Color::Reset,
-            ]);
-            adapt_buffer_for_display(&mut buf);
-
-            assert_eq!(buf.content[0].fg, crate::color::rgb(10, 80, 240));
-            assert_eq!(buf.content[1].fg, crate::color::rgb(10, 80, 240));
-            assert_eq!(
-                buf.content[2].fg,
-                crate::color::rgb(40, 200, 90),
-                "an untagged literal must not follow any role"
-            );
-            assert_eq!(buf.content[3].fg, Color::Reset, "Reset must be preserved");
-        });
-    }
-
-    // Applying the pass twice must be a no-op beyond the first, otherwise a
-    // double-render path would compound shifts.
-    #[test]
-    fn palette_substitution_is_idempotent() {
-        let mut palette = Palette::default();
-        palette.set(Role::Warning, (90, 220, 130));
-        with_palette(palette, || {
-            crate::theme_mode::set_theme_mode(ThemeMode::Dark);
-            let mut once = buffer_with(&[role_color(Role::Warning)]);
-            adapt_buffer_for_display(&mut once);
-            let mut twice = once.clone();
-            adapt_buffer_for_display(&mut twice);
-            assert_eq!(
-                once, twice,
-                "a second palette pass must not shift colors again"
-            );
-        });
-    }
-}
+mod buffer_tests;
 
 #[cfg(test)]
-mod light_theme_interaction {
-    use super::*;
-    use crate::theme_mode::{ThemeMode, adapt_buffer_for_display};
-    use ratatui::buffer::Buffer;
-    use ratatui::layout::Rect;
-
-    /// A user on a light terminal who configures a dark, readable color must get
-    /// that color, not its inverse.
-    ///
-    /// The light adapter exists because jcode's *built-in* palette is designed
-    /// for dark backgrounds, so it flips luminance to make that palette work on
-    /// light terminals. A color the user chose explicitly is already the color
-    /// they want, so flipping it turns a readable dark red into an unreadable
-    /// pale one. This is the ordering bug that pipeline is prone to, so pin the
-    /// behavior.
-    #[test]
-    fn configured_colors_survive_the_light_theme_pass() {
-        let _lock = crate::STYLE_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        struct Restore;
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                set_palette(Palette::default());
-                crate::theme_mode::set_theme_mode(ThemeMode::Dark);
-            }
-        }
-        let _restore = Restore;
-        // The buffer pass reads the global theme mode, so set it to the mode
-        // being exercised.
-        crate::theme_mode::set_theme_mode(ThemeMode::Light);
-
-        // A dark red: exactly what a user would pick for errors on white.
-        let chosen = (171, 60, 58);
-        let mut palette = Palette::default();
-        palette.set(Role::Error, chosen);
-        set_palette(palette);
-
-        let mut buf = Buffer::empty(Rect::new(0, 0, 1, 1));
-        buf.content[0].fg = Color::Rgb(255, 100, 100); // the error default
-        // The actual display pipeline attributes overrides before contrast repair.
-        adapt_buffer_for_display(&mut buf);
-
-        let rendered = match buf.content[0].fg {
-            Color::Rgb(r, g, b) => (r, g, b),
-            Color::Indexed(index) => crate::color::indexed_to_rgb(index),
-            other => panic!("expected a concrete color, got {other:?}"),
-        };
-        assert_eq!(
-            rendered, chosen,
-            "the user's configured color must reach the terminal unmodified"
-        );
-
-        // These three native grays all need contrast repair. Matching after
-        // clamping loses their identities and sends all three to Tool's color.
-        let roles = [
-            (Role::Tool, (171, 60, 58)),
-            (Role::Dim, (20, 80, 100)),
-            (Role::Pending, (125, 64, 110)),
-        ];
-        let mut palette = Palette::default();
-        for (role, chosen) in roles {
-            palette.set(role, chosen);
-        }
-        palette.set(Role::UserBg, (232, 235, 238));
-        set_palette(palette);
-        for background in [Color::Reset, role_color(Role::UserBg)] {
-            let mut buf = Buffer::empty(Rect::new(0, 0, 3, 1));
-            for (cell, (role, _)) in buf.content.iter_mut().zip(roles) {
-                cell.fg = role_color(role);
-                cell.bg = background;
-            }
-            adapt_buffer_for_display(&mut buf);
-            for (cell, (_, (r, g, b))) in buf.content.iter().zip(roles) {
-                assert_eq!(cell.fg, crate::color::rgb(r, g, b));
-                if background != Color::Reset {
-                    assert_eq!(cell.bg, crate::color::rgb(232, 235, 238));
-                }
-            }
-        }
-    }
-}
+mod light_theme_interaction;
 
 #[cfg(test)]
-mod named_colors {
-    use super::*;
-
-    /// Every ratatui named color the TUI actually uses must map to a role,
-    /// except `Reset`.
-    ///
-    /// Named colors carry no RGB for literal matching to work with, so an
-    /// unmapped one is a color the user simply cannot change. `Color::Black`
-    /// was exactly that until this test existed.
-    #[test]
-    fn every_named_color_used_by_the_tui_is_configurable() {
-        let used = [
-            Color::White,
-            Color::Black,
-            Color::Gray,
-            Color::DarkGray,
-            Color::Red,
-            Color::Green,
-            Color::Yellow,
-            Color::Blue,
-            Color::Magenta,
-            Color::Cyan,
-            Color::LightRed,
-            Color::LightGreen,
-            Color::LightYellow,
-            Color::LightBlue,
-            Color::LightMagenta,
-            Color::LightCyan,
-        ];
-
-        // Override every role so the only reason a color stays put is that it
-        // has no mapping at all.
-        let mut palette = Palette::default();
-        for role in ALL_ROLES.iter().copied() {
-            let (r, g, b) = role.default_rgb();
-            palette.set(role, (r.wrapping_add(40), g, b));
-        }
-
-        for color in used {
-            assert_ne!(
-                remap_named_with(&palette, color),
-                color,
-                "{color:?} is used by the TUI but maps to no role, so a user cannot change it"
-            );
-        }
-    }
-
-    /// `Reset` must survive: it is how the terminal's own background shows
-    /// through, on both light and dark themes.
-    #[test]
-    fn reset_is_never_substituted() {
-        let mut palette = Palette::default();
-        for role in ALL_ROLES.iter().copied() {
-            palette.set(role, (1, 2, 3));
-        }
-        assert_eq!(remap_named_with(&palette, Color::Reset), Color::Reset);
-    }
-}
+mod named_colors;
 
 #[cfg(test)]
-mod default_palette_is_frozen {
-    use super::*;
-
-    /// The exact hand-tuned palette jcode has always shipped.
-    ///
-    /// This is a deliberate, redundant copy of [`Role::default_rgb`]. It exists
-    /// so the shipped look cannot drift: the generator, the harmony scorer, and
-    /// the repair pass all consume these values, and it would be easy to "improve"
-    /// a default while tuning one of them. Any change here is a change to what
-    /// every existing user sees on launch, so it must be a deliberate edit to
-    /// this table rather than a side effect of tooling work.
-    ///
-    /// Values were chosen by hand and are not derived from any metric. A low
-    /// harmony score on this table is not a reason to change it.
-    const HAND_TUNED: &[(Role, (u8, u8, u8))] = &[
-        (Role::User, (138, 180, 248)),
-        (Role::Ai, (129, 199, 132)),
-        (Role::Tool, (120, 120, 120)),
-        (Role::FileLink, (180, 200, 255)),
-        (Role::Dim, (80, 80, 80)),
-        (Role::Accent, (186, 139, 255)),
-        (Role::System, (255, 170, 220)),
-        (Role::Queued, (255, 193, 7)),
-        (Role::Asap, (110, 210, 255)),
-        (Role::Pending, (140, 140, 140)),
-        (Role::UserText, (245, 245, 255)),
-        (Role::UserBg, (35, 40, 50)),
-        (Role::AiText, (220, 220, 215)),
-        (Role::HeaderIcon, (120, 210, 230)),
-        (Role::HeaderName, (190, 210, 235)),
-        (Role::HeaderSession, (255, 255, 255)),
-        (Role::Success, (100, 200, 100)),
-        (Role::Warning, (255, 200, 100)),
-        (Role::Error, (255, 100, 100)),
-        (Role::Info, (140, 180, 255)),
-        (Role::Border, (100, 100, 110)),
-        (Role::SelectionBg, (60, 60, 80)),
-    ];
-
-    #[test]
-    fn every_role_keeps_its_hand_tuned_default() {
-        for (role, expected) in HAND_TUNED.iter().copied() {
-            assert_eq!(
-                role.default_rgb(),
-                expected,
-                "{} changed from its hand-tuned default {expected:?}. If this is intentional, \
-                 update HAND_TUNED too and understand that every existing user's colors change.",
-                role.key()
-            );
-        }
-        assert_eq!(
-            HAND_TUNED.len(),
-            ALL_ROLES.len(),
-            "a role was added or removed without recording its hand-tuned default"
-        );
-    }
-
-    /// An unconfigured palette must resolve to exactly that table, so the
-    /// default *experience* is the hand-tuned one and not merely the constants.
-    #[test]
-    fn unconfigured_palette_resolves_to_the_hand_tuned_table() {
-        let palette = Palette::default();
-        for (role, expected) in HAND_TUNED.iter().copied() {
-            assert_eq!(palette.rgb(role), expected, "{}", role.key());
-            assert!(
-                !palette.is_overridden(role),
-                "{} must not be marked as user-configured by default",
-                role.key()
-            );
-        }
-        assert!(
-            !palette.has_overrides(),
-            "the default palette must claim no overrides, or literal remapping would engage"
-        );
-    }
-
-    /// Generation and scoring must never mutate the shipped default. They take
-    /// `&Palette` and return new values, but a future refactor could plausibly
-    /// reach for the global, so assert the global is untouched by both.
-    #[test]
-    fn generating_and_scoring_do_not_disturb_the_default() {
-        let before = Palette::default();
-        let _generated = crate::harmony::generate_from_seed((138, 180, 248), (18, 18, 18));
-        let _report = crate::harmony::analyze(&before, (18, 18, 18));
-        assert_eq!(
-            Palette::default(),
-            before,
-            "the default palette must be immutable"
-        );
-        for (role, expected) in HAND_TUNED.iter().copied() {
-            assert_eq!(role.default_rgb(), expected, "{}", role.key());
-        }
-    }
-}
+mod default_palette_is_frozen;

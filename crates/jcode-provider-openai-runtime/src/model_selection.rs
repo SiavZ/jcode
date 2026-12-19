@@ -7,13 +7,19 @@
 // ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
+// ├── crates/jcode-provider-openai-runtime/src/ws_keepalive.rs
 // ├── external: anyhow [runtime]
 // ├── external: std [runtime]
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/model_selection.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/models_state.rs
 
 //! OpenAI model selection and associated runtime state reset.

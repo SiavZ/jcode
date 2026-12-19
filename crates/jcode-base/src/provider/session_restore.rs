@@ -4,13 +4,16 @@
 // crates/jcode-base/src/provider/session_restore.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/mod.rs
-// ├── crates/jcode-base/src/provider/selection.rs
+// ├── crates/jcode-base/src/provider/selection/session.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/session_restore.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/tests/auth_refresh.rs
 // ├── crates/jcode-base/src/provider/tests/route_identity.rs
-// └── crates/jcode-base/src/provider/tests/saved_account_selection.rs
+// ├── crates/jcode-base/src/provider/tests/saved_account_selection.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
 
 use super::*;
 

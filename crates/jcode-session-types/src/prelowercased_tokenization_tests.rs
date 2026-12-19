@@ -1,3 +1,9 @@
+// Purpose: Compare prelowercased index tokens with the historical query tokenizer over Unicode scalars and contextual text.
+// Invariants: Lowercase the whole string for the index reference and independently check the ordinary query splitting order.
+// Outbound module/file tree:
+// crates/jcode-session-types/src/prelowercased_tokenization_tests.rs
+// ├── crates/jcode-session-types/src/prelowercased_tokenization_probe.rs
+// └── crates/jcode-session-types/src/search.rs
 use super::*;
 
 #[path = "prelowercased_tokenization_probe.rs"]

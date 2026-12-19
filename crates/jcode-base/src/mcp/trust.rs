@@ -1,4 +1,26 @@
-//! Purpose: Review exact executable project MCP snapshots within the independent MCP trust scope.
+// Purpose: Build and review the exact expanded project command snapshot and its individual server fingerprints.
+// Invariants: Filter scoped trust to stdio commands, keep the MCP scope independent and redact secrets in terminal review.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/trust.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/plugin_source.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/sources.rs
+// ├── crates/jcode-base/src/mcp/trust_compat_tests.rs
+// ├── crates/jcode-base/src/mcp/trust_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/trust.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// └── crates/jcode-base/src/mcp/trust_tests.rs
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -138,13 +160,8 @@ pub fn trust_project_mcp(review: &ProjectMcpReview) -> Result<()> {
     .map(drop)
 }
 
-pub fn revoke_project_mcp(project_root: &Path) -> Result<bool> {
-    let removed =
-        crate::project_trust::revoke(project_root, Some(crate::project_trust::Scope::Mcp))?;
-    // Existing explicit per-server grants are another MCP-only authority.
-    let legacy = McpConfig::revoke_project_approvals(project_root)?;
-    Ok(removed || legacy)
-}
+#[cfg(test)]
+use super::revoke_project_mcp;
 
 fn key_looks_secret(key: &str) -> bool {
     let key = key.to_ascii_uppercase();

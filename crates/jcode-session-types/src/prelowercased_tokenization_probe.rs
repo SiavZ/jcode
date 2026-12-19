@@ -1,3 +1,12 @@
+// Purpose: Measure CPU time and allocations for legacy and prelowercased tokenization over synthetic workloads.
+// Invariants: Require optimized Linux execution for timing and compare output tokens before collecting measurements.
+// Outbound module/file tree:
+// crates/jcode-session-types/src/prelowercased_tokenization_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-session-types/src/prelowercased_tokenization_tests.rs
+// ├── crates/jcode-session-types/src/search.rs
+// ├── crates/jcode-sys/src/unix_io.rs
+// └── external: std [test]
 //! Ignored optimized CPU/allocation probe. Run with:
 //! justrust test -p jcode-session-types --release tokenization_probe -- --ignored --nocapture
 #[cfg(target_os = "linux")]

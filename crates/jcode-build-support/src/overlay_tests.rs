@@ -1,4 +1,16 @@
-// Purpose: Verify logical environment controls at build publication boundaries.
+// Purpose: Verify retention and auth gate behavior under logical environment overrides.
+// Invariants: Isolate the inherited skip flag in a child test and check that the gate sees the configured search path.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/overlay_tests.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-build-support/src/prune.rs
+// ├── crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// ├── crates/jcode-build-support/src/version_gc.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use jcode_env::EnvVarGuard;
 

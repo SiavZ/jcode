@@ -8,11 +8,19 @@
 // Inbound consuming file tree:
 // crates/jcode-transport/src/lib.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+// ├── crates/jcode-base/src/companion_client.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-companion/src/server.rs
+// ├── crates/jcode-companion/src/server/tests.rs
+// ├── crates/jcode-harness-api-server/src/connection.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// ├── crates/jcode-harness-api-server/src/probes.rs
 // ├── crates/jcode-sdk/src/auth.rs
 // ├── crates/jcode-sdk/src/client.rs
 // ├── crates/jcode-sdk/src/launch/shared.rs
 // ├── crates/jcode-transport/tests/windows_sync_duplex.rs
-// └── crates/jcode-transport/tests/windows_sync_recovery.rs
+// ├── crates/jcode-transport/tests/windows_sync_recovery.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_debug_socket.rs
 #![deny(unsafe_code)]
 //! Local IPC transport, one API across platforms.
 //!

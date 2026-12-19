@@ -1,3 +1,9 @@
+// Purpose: Check that the native scrollbar thumb draws over right-docked widget borders and keeps border junctions intact.
+// Invariants: Without overflow the overlay leaves widget corners unchanged.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/scrollbar_overlay.rs
+// ├── crates/jcode-tui/src/tui/ui/native_scrollbar.rs
+// └── external: ratatui [test]
 // The chat scrollbar shares the rightmost column with info widgets that dock
 // against the right edge. Widgets render after the transcript, so without a
 // second pass their border would paint over the thumb.

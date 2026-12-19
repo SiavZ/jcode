@@ -1,4 +1,27 @@
-use super::*;
+// Purpose: Choose configured keyboard tips and present them as occasional status hints or a framed card.
+// Invariants: Keep the index valid when the set changes. Suppress narrow status hints and limit them to their cycle window.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_tips.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui-core/src/keybind.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/info_widget_frame.rs
+// ├── crates/jcode-tui/src/tui/info_widget_text.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_tips.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// └── crates/jcode-tui/src/tui/info_widget_tests.rs
+// ---------------------------------------------------------------------------
+// Tips widget - rotating helpful tips and keyboard shortcuts
+// ---------------------------------------------------------------------------
+use super::text::clip;
+use crate::tui::color_support::rgb;
+use ratatui::prelude::*;
+use std::{sync::Mutex, time::Instant};
 
 const TIP_CYCLE_SECONDS: u64 = 15;
 const STATUS_TIP_PERIOD_SECONDS: u64 = 90;

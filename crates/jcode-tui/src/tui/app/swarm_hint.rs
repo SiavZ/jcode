@@ -1,3 +1,23 @@
+// Purpose: Track experimental tool use and explain where to configure swarm routing.
+// Invariants: Show at most once per session and stop after three persisted displays.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/swarm_hint.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
+// ├── external: local filesystem [runtime]
+// ├── external: serde [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/swarm_hint.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
+// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 //! One-time TUI nudge teaching that the swarm config is a prompt file.
 //!
 //! Swarms are complicated, dynamic systems, so their routing policy (which

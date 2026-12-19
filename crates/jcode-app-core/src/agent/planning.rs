@@ -78,3 +78,14 @@ impl Agent {
         }
     }
 }
+
+impl Agent {
+    pub(super) fn ensure_turn_policy_supported(&self) -> Result<()> {
+        anyhow::ensure!(
+            self.session.tool_allowlist.is_none()
+                || !(self.provider.owns_agent_loop() || self.provider.handles_tools_internally()),
+            "Restricted sessions require a provider that executes tools through Jcode"
+        );
+        self.ensure_execution_policy_supported()
+    }
+}

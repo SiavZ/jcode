@@ -70,13 +70,14 @@ fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, 
     if pid == 0 {
         // Child: adopt the PTY as the controlling terminal, then let crossterm
         // read and decode. Report `code_tag,modifier_bits` over the pipe.
-        // Safety: single-threaded child; fds are valid.
-        unsafe {
-            libc::close(controller);
-            libc::close(result_pipe[0]);
-            if libc::login_tty(device) != 0 {
-                libc::_exit(2);
-            }
+        // Safety: single-threaded child; the controller fd is valid.
+        unsafe { libc::close(controller) };
+        // Safety: single-threaded child; the pipe read end is valid.
+        unsafe { libc::close(result_pipe[0]) };
+        // Safety: single-threaded child; device is the valid PTY follower fd.
+        if unsafe { libc::login_tty(device) } != 0 {
+            // Safety: leave the forked child without running the parent's destructors.
+            unsafe { libc::_exit(2) };
         }
         let payload = match crossterm::terminal::enable_raw_mode() {
             Ok(()) => match crossterm::event::read() {
@@ -91,21 +92,19 @@ fn decode_key_event_via_pty(bytes: &[u8]) -> Option<(crossterm::event::KeyCode, 
             },
             Err(_) => "0,0".to_string(),
         };
-        // Safety: writing to a valid pipe fd, then exiting immediately.
-        unsafe {
-            let mut out = std::fs::File::from_raw_fd(result_pipe[1]);
-            let _ = out.write_all(payload.as_bytes());
-            let _ = out.flush();
-            libc::_exit(0);
-        }
+        // Safety: the pipe write end is a valid fd owned by the child.
+        let mut out = unsafe { std::fs::File::from_raw_fd(result_pipe[1]) };
+        let _ = out.write_all(payload.as_bytes());
+        let _ = out.flush();
+        // Safety: exit immediately without running the parent's destructors.
+        unsafe { libc::_exit(0) };
     }
 
     // Parent: feed the bytes, then collect the child's verdict.
-    // Safety: fds are valid and owned here.
-    unsafe {
-        libc::close(device);
-        libc::close(result_pipe[1]);
-    }
+    // Safety: the device fd is valid and owned here.
+    unsafe { libc::close(device) };
+    // Safety: the pipe write end is valid and owned here.
+    unsafe { libc::close(result_pipe[1]) };
     // Safety: controller is a valid fd owned by this scope.
     let mut write_end = unsafe { std::fs::File::from_raw_fd(controller) };
     write_end.write_all(bytes).expect("write pty bytes");

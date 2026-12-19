@@ -12,24 +12,13 @@
 //! ├── external: jcode_tool_types [runtime]
 //! └── external: std [runtime]
 
+use super::name_policy::is_fixed_mcp_tool;
 use super::*;
 
 /// The unified schema may be exposed for a restricted MCP allowlist. That
 /// must not grant management privileges or bypass a disabled legacy surface.
 pub(super) fn ensure_mcp_action_allowed(session_id: &str, surface: &str) -> Result<()> {
     session_tool_policy(session_id).map_or(Ok(()), |policy| policy.admit_mcp_surface(surface))
-}
-
-pub(crate) fn tool_name_is_disabled(disabled: &HashSet<String>, name: &str) -> bool {
-    disabled.contains(name) || (disabled.contains("mcp") && is_mcp_tool_name(name))
-}
-
-pub(super) fn is_fixed_mcp_tool(name: &str) -> bool {
-    matches!(name, "mcp_search" | "mcp_call")
-}
-
-pub(super) fn is_mcp_tool_name(name: &str) -> bool {
-    name == "mcp" || name.starts_with("mcp__") || is_fixed_mcp_tool(name)
 }
 
 /// Apply the current session policy to an MCP server tool invoked through a

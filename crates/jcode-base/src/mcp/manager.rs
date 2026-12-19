@@ -1,3 +1,51 @@
+// Purpose: Keep the session configuration, connected handles and approval state aligned across rebinds and reconciliation.
+// Invariants: Preserve the project directory and session overrides. Release shared references and shut down owned clients on disconnect.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/client/handle.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/manager/guidance.rs
+// ├── crates/jcode-base/src/mcp/manager/plugin_reload.rs
+// ├── crates/jcode-base/src/mcp/manager/scope_tests.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/manager_channel_tests.rs
+// ├── crates/jcode-base/src/mcp/manager_tests.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/pool/sessions.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-app-core/src/tool/codemode_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp/connections.rs
+// ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_session.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+// ├── crates/jcode-app-core/src/tool/tests/sdk.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/manager/guidance.rs
+// ├── crates/jcode-base/src/mcp/manager/plugin_reload.rs
+// ├── crates/jcode-base/src/mcp/manager/scope_tests.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/manager_channel_tests.rs
+// ├── crates/jcode-base/src/mcp/manager_part_01_tests.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/plugin_config_tests.rs
+// ├── crates/jcode-base/src/mcp/plugin_source_tests.rs
+// ├── crates/jcode-base/src/mcp/protocol/precedence_tests.rs
+// ├── crates/jcode-base/src/mcp/remote/reconnect_tests.rs
+// ├── crates/jcode-base/src/mcp/tool.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs
 //! MCP Manager - manages MCP server connections for a single session.
 //!
 //! In daemon mode with a shared pool, servers marked `shared: true` (the default)
@@ -17,6 +65,9 @@ use tokio::sync::{Mutex, RwLock, watch};
 mod guidance;
 #[path = "manager/plugin_reload.rs"]
 mod plugin_reload;
+
+mod connect;
+mod tools;
 
 /// Bound on how long a tool call will wait for a not-yet-connected MCP server
 /// to come up before failing with a clean tool error. Keeps a slow/hanging
@@ -247,46 +298,6 @@ impl McpManager {
         self.pool.is_some()
     }
 
-    /// Connect to all configured servers.
-    /// Shared servers go to the pool, non-shared are spawned per-session.
-    pub async fn connect_all(&self) -> Result<(usize, Vec<(String, String)>)> {
-        let attempts = self
-            .config
-            .servers
-            .iter()
-            .filter(|(_, config)| config.is_enabled())
-            .map(|(name, config)| async move { (name, self.connect(name, config).await) });
-        let mut successes = 0;
-        let mut failures = Vec::new();
-        for (name, result) in futures::future::join_all(attempts).await {
-            match result {
-                Ok(()) => successes += 1,
-                Err(error) => {
-                    let message = format!("{error:#}");
-                    crate::logging::error(&format!(
-                        "Failed to connect to MCP server '{name}': {message}"
-                    ));
-                    failures.push((name.clone(), message));
-                }
-            }
-        }
-        Ok((successes, failures))
-    }
-
-    /// Connect to a specific server
-    pub async fn connect(&self, name: &str, config: &McpServerConfig) -> Result<()> {
-        let result = self.connect_inner(name, config).await;
-        let mut errors = self
-            .last_errors
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match &result {
-            Ok(()) => errors.remove(name),
-            Err(error) => errors.insert(name.to_string(), format!("{error:#}")),
-        };
-        result
-    }
-
     /// Project directory project-local config is resolved against.
     pub fn project_dir(&self) -> Option<&std::path::Path> {
         self.project_dir.as_deref()
@@ -298,178 +309,6 @@ impl McpManager {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
-    }
-
-    #[expect(
-        clippy::collapsible_if,
-        reason = "MCP connect flow keeps shared-pool and owned-server paths explicit"
-    )]
-    async fn connect_inner(&self, name: &str, config: &McpServerConfig) -> Result<()> {
-        if self
-            .config
-            .sources
-            .get(name)
-            .is_some_and(|source| super::is_plugin_mcp_source(source))
-        {
-            anyhow::ensure!(
-                !config.shared,
-                "Plugin MCP servers must use owned execution"
-            );
-            if let Some(reason) = self.connect_refusal(name) {
-                anyhow::bail!("{reason}");
-            }
-        }
-        if config.shared && !super::pool::is_per_session_server(name) {
-            if let Some(pool) = &self.pool
-                && pool
-                    .matches_session_server(name, config, self.project_dir.as_deref())
-                    .await
-            {
-                match pool.connect_server(name, config).await {
-                    Ok(()) => {
-                        if let Some(handle) = pool.get_handle(name).await {
-                            self.pool_handles
-                                .write()
-                                .await
-                                .insert(name.to_string(), handle);
-                        }
-                        return Ok(());
-                    }
-                    // The pool found a channel server: fall through to owned.
-                    Err(_) if super::pool::is_per_session_server(name) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-        }
-
-        // Owned (non-shared or no pool available). Coordinate concurrent
-        // callers so background startup and a manual connect share one
-        // handshake instead of spawning duplicate child processes.
-        self.connect_owned(name, config).await
-    }
-
-    #[allow(clippy::await_holding_lock)]
-    async fn connect_owned(&self, name: &str, config: &McpServerConfig) -> Result<()> {
-        if self
-            .owned_clients
-            .read()
-            .await
-            .get(name)
-            .is_some_and(|client| !client.handle().is_closed())
-        {
-            return Ok(());
-        }
-
-        let (mut waiter, leader, sender) = {
-            let mut connecting = self.connecting.lock().await;
-            if let Some(sender) = connecting.get(name) {
-                (Some(sender.subscribe()), false, None)
-            } else {
-                if self
-                    .owned_clients
-                    .read()
-                    .await
-                    .get(name)
-                    .is_some_and(|client| !client.handle().is_closed())
-                {
-                    return Ok(());
-                }
-                let (sender, _receiver) = watch::channel(None);
-                connecting.insert(name.to_string(), sender.clone());
-                (None, true, Some(sender))
-            }
-        };
-
-        if !leader {
-            let receiver = waiter
-                .as_mut()
-                .expect("owned MCP connection waiter must have a receiver");
-            receiver.changed().await.with_context(|| {
-                format!("MCP server '{}' connection attempt was cancelled", name)
-            })?;
-            return receiver
-                .borrow()
-                .clone()
-                .unwrap_or_else(|| Err(format!("MCP server '{}' connection did not finish", name)))
-                .map_err(anyhow::Error::msg);
-        }
-
-        let sender = sender.expect("owned MCP connection leader must have a sender");
-        let mut attempt_guard =
-            OwnedConnectionAttemptGuard::new(Arc::clone(&self.connecting), name, sender.clone());
-        let connection = async {
-            if self
-                .config
-                .sources
-                .get(name)
-                .is_some_and(|source| super::is_plugin_mcp_source(source))
-            {
-                if let Some(reason) = self.connect_refusal(name) {
-                    anyhow::bail!("{reason}");
-                }
-                super::plugin_source::prepare_for_execution(
-                    name,
-                    config,
-                    self.project_dir.as_deref(),
-                )?;
-            }
-            let mut config = config.clone();
-            if self.pool.is_some() {
-                // Session children descend from the daemon, whose environment
-                // may name the yaran pane that started it. Give them the yaran
-                // agent of the client this session serves (empty when none),
-                // so yaran matches this session's claude-peers registration by
-                // identity, and mark them so it knows this build delivers
-                // channel pushes.
-                let client_agent = crate::hooks::current_client_terminal_var("YARAN_SESSION_ID")
-                    .unwrap_or_default();
-                config
-                    .env
-                    .insert("YARAN_SESSION_ID".to_string(), client_agent);
-                config
-                    .env
-                    .insert("JCODE_MCP_CHANNEL_SESSION".to_string(), self.session_id());
-            }
-            McpClient::connect_in_dir(name.to_string(), &config, self.project_dir.as_deref()).await
-        }
-        .await;
-
-        let mut connecting = self.connecting.lock().await;
-        let mut clients = self.owned_clients.write().await;
-        let result = match connection {
-            Ok(client) => {
-                if self
-                    .config
-                    .sources
-                    .get(name)
-                    .is_some_and(|source| super::is_project_mcp_source(source))
-                {
-                    let root = self
-                        .project_dir
-                        .clone()
-                        .map(Ok)
-                        .unwrap_or_else(std::env::current_dir)?;
-                    client.handle().bind_channel_project(root, config.clone());
-                }
-                if self.pool.is_some() {
-                    client.handle().set_channel_owner(&self.session_id());
-                }
-                clients.insert(name.to_string(), client);
-                Ok(())
-            }
-            Err(error) => Err(format!("{:#}", error)),
-        };
-
-        if connecting
-            .get(name)
-            .is_some_and(|current| current.same_channel(&sender))
-        {
-            connecting.remove(name);
-            let _ = sender.send(Some(result.clone()));
-        }
-        attempt_guard.disarm();
-
-        result.map_err(anyhow::Error::msg)
     }
 
     /// The session this manager serves.
@@ -559,173 +398,6 @@ impl McpManager {
         names
     }
 
-    /// Tool definitions for one connected server, or `None` when it is not
-    /// connected. Cheaper than [`Self::all_tools`] when reacting to a single
-    /// server's connection.
-    pub async fn server_tools(&self, server_name: &str) -> Option<Vec<McpToolDef>> {
-        if let Some(handle) = self.pool_handles.read().await.get(server_name)
-            && !handle.is_closed()
-        {
-            return Some(handle.tools());
-        }
-        if let Some(client) = self.owned_clients.read().await.get(server_name)
-            && !client.handle().is_closed()
-        {
-            return Some(client.tools());
-        }
-        None
-    }
-
-    /// Get all available tools from all connected servers
-    pub async fn all_tools(&self) -> Vec<(String, McpToolDef)> {
-        let mut tools = Vec::new();
-
-        // Pool handles
-        for (server_name, handle) in self.pool_handles.read().await.iter() {
-            if handle.is_closed() {
-                continue;
-            }
-            for tool in handle.tools() {
-                tools.push((server_name.clone(), tool));
-            }
-        }
-
-        // Owned clients
-        for (server_name, client) in self.owned_clients.read().await.iter() {
-            if client.handle().is_closed() {
-                continue;
-            }
-            for tool in client.tools() {
-                tools.push((server_name.clone(), tool));
-            }
-        }
-
-        tools
-    }
-
-    /// Get the best available MCP tool catalog for deferred discovery.
-    ///
-    /// Live definitions win, while the schema cache fills in enabled servers
-    /// that are still connecting. This preserves advertise-early behavior for
-    /// the fixed `mcp_search` surface without changing `all_tools()`, whose
-    /// callers intentionally operate on connected servers only.
-    pub async fn searchable_tools(&self) -> Vec<(String, McpToolDef)> {
-        let mut tools: BTreeMap<(String, String), McpToolDef> = BTreeMap::new();
-        let schema_cache = super::McpSchemaCache::load();
-
-        for (server, config) in &self.config.servers {
-            // Nothing the user turned off or has not approved is offered.
-            if !config.is_enabled() || self.connect_refusal(server).is_some() {
-                continue;
-            }
-            if let Some(cached) = schema_cache.tools_for(server, config) {
-                for tool in cached {
-                    tools.insert((server.clone(), tool.name.clone()), tool.clone());
-                }
-            }
-        }
-
-        // Insert live definitions last so schema changes discovered during this
-        // session replace stale cache entries immediately.
-        for (server, tool) in self.all_tools().await {
-            tools.insert((server.clone(), tool.name.clone()), tool);
-        }
-
-        tools
-            .into_iter()
-            .map(|((server, _), tool)| (server, tool))
-            .collect()
-    }
-
-    /// Call a tool on a specific server.
-    ///
-    /// Connect-on-first-call: if the server is configured but not yet connected
-    /// (e.g. because we advertised its tools early from the on-disk schema cache
-    /// while the background connection was still settling), this connects it
-    /// first, bounded by `CONNECT_ON_CALL_TIMEOUT`. This is the latency we
-    /// deliberately deferred from spawn — paid only when a tool is actually
-    /// used, never blocking startup.
-    pub async fn call_tool(
-        &self,
-        server: &str,
-        tool: &str,
-        arguments: serde_json::Value,
-    ) -> Result<ToolCallResult> {
-        // Re-read policy before either live-connection path: a different session
-        // may have disabled the server or withdrawn project approval since this
-        // manager acquired its handle.
-        if let Some(reason) = self.connect_refusal(server) {
-            anyhow::bail!(reason);
-        }
-
-        // Fast path: already connected via pool handle.
-        {
-            let handles = self.pool_handles.read().await;
-            if let Some(handle) = handles.get(server)
-                && !handle.is_closed()
-            {
-                return handle.call_tool(tool, arguments).await;
-            }
-        }
-        // Fast path: already connected via owned client.
-        {
-            let clients = self.owned_clients.read().await;
-            if let Some(client) = clients.get(server)
-                && !client.handle().is_closed()
-            {
-                return client.call_tool(tool, arguments).await;
-            }
-        }
-
-        // Not connected yet. If the server is configured, connect-on-first-call,
-        // unless it may not run (unapproved project server, disabled in /mcp).
-        if let Some(reason) = self.connect_refusal(server) {
-            anyhow::bail!(reason);
-        }
-        if let Some(config) = self.config.servers.get(server).cloned() {
-            crate::logging::info(&format!(
-                "MCP: connecting to '{server}' on first tool call (connect-on-first-call)"
-            ));
-            let connect = self.connect(server, &config);
-            match tokio::time::timeout(CONNECT_ON_CALL_TIMEOUT, connect).await {
-                Ok(Ok(())) => {
-                    // Retry once now that we should be connected.
-                    {
-                        let handles = self.pool_handles.read().await;
-                        if let Some(handle) = handles.get(server)
-                            && !handle.is_closed()
-                        {
-                            return handle.call_tool(tool, arguments).await;
-                        }
-                    }
-                    let clients = self.owned_clients.read().await;
-                    if let Some(client) = clients.get(server)
-                        && !client.handle().is_closed()
-                    {
-                        return client.call_tool(tool, arguments).await;
-                    }
-                    anyhow::bail!(
-                        "MCP server '{server}' connected but exposed no handle for tool '{tool}'"
-                    );
-                }
-                Ok(Err(err)) => {
-                    anyhow::bail!("MCP server '{server}' failed to connect: {err:#}");
-                }
-                Err(_) => {
-                    anyhow::bail!(
-                        "MCP server '{server}' did not connect within {}s; tool '{tool}' is \
-                         unavailable right now",
-                        CONNECT_ON_CALL_TIMEOUT.as_secs()
-                    );
-                }
-            }
-        }
-
-        anyhow::bail!("MCP server '{}' not connected", server)
-    }
-
-    /// Ensure a configured server is connected, bounded by `timeout`. No-op if
-    /// already connected or not configured. Used to warm a server proactively.
     /// Why `server` may not be started now: a project-file server that is not
     /// approved, or one the user disabled in `/mcp`. Read fresh from disk, so
     /// `/mcp` approve/enable (which record the choice first) can then connect.
@@ -766,46 +438,6 @@ impl McpManager {
         })
     }
 
-    pub async fn ensure_server_connected(
-        &self,
-        server: &str,
-        timeout: std::time::Duration,
-    ) -> Result<()> {
-        if self.connected_servers().await.iter().any(|s| s == server) {
-            return Ok(());
-        }
-        if let Some(reason) = self.connect_refusal(server) {
-            anyhow::bail!(reason);
-        }
-        let Some(config) = self.config.servers.get(server).cloned() else {
-            anyhow::bail!("MCP server '{server}' is not configured");
-        };
-        match tokio::time::timeout(timeout, self.connect(server, &config)).await {
-            Ok(result) => result,
-            Err(_) => anyhow::bail!(
-                "MCP server '{server}' did not connect within {}s",
-                timeout.as_secs()
-            ),
-        }
-    }
-
-    /// Reload config and reconnect to servers
-    pub async fn reload(&mut self) -> Result<(usize, Vec<(String, String)>)> {
-        // Disconnect all (releases pool handles, shuts down owned)
-        self.disconnect_all().await;
-
-        // Reload config
-        self.config = self.load_fresh_config();
-
-        // If we have a pool, reload it too (reconnects shared servers)
-        if let Some(pool) = &self.pool {
-            pool.reload().await;
-        }
-
-        // Reconnect everything
-        self.connect_all().await
-    }
-
     /// Get config
     pub fn config(&self) -> &McpConfig {
         &self.config
@@ -819,51 +451,6 @@ impl McpManager {
         config
     }
 
-    pub fn debug_memory_profile(&self) -> McpManagerMemoryProfile {
-        let pooled_handles = self
-            .pool_handles
-            .try_read()
-            .map(|handles| handles.len())
-            .unwrap_or(0);
-        let owned_clients = self
-            .owned_clients
-            .try_read()
-            .map(|clients| clients.len())
-            .unwrap_or(0);
-
-        let mut available_tools = 0usize;
-        let mut tool_schema_estimate_bytes = 0usize;
-
-        if let Ok(handles) = self.pool_handles.try_read() {
-            for handle in handles.values() {
-                for tool in handle.tools() {
-                    available_tools += 1;
-                    tool_schema_estimate_bytes += estimate_tool_bytes(&tool);
-                }
-            }
-        }
-
-        if let Ok(clients) = self.owned_clients.try_read() {
-            for client in clients.values() {
-                for tool in client.tools() {
-                    available_tools += 1;
-                    tool_schema_estimate_bytes += estimate_tool_bytes(&tool);
-                }
-            }
-        }
-
-        McpManagerMemoryProfile {
-            shared_pool_enabled: self.pool.is_some(),
-            configured_servers: self.config.servers.len(),
-            connected_servers: pooled_handles + owned_clients,
-            pooled_handles,
-            owned_clients,
-            available_tools,
-            configured_json_bytes: crate::process_memory::estimate_json_bytes(&self.config),
-            tool_schema_estimate_bytes,
-        }
-    }
-
     /// Check if any servers are connected
     pub async fn has_connections(&self) -> bool {
         !self.pool_handles.read().await.is_empty() || !self.owned_clients.read().await.is_empty()
@@ -874,16 +461,6 @@ impl Default for McpManager {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn estimate_tool_bytes(tool: &McpToolDef) -> usize {
-    tool.name.len()
-        + tool
-            .description
-            .as_ref()
-            .map(|value| value.len())
-            .unwrap_or(0)
-        + crate::process_memory::estimate_json_bytes(&tool.input_schema)
 }
 
 #[cfg(test)]

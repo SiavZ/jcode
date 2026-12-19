@@ -1,3 +1,22 @@
+// Purpose: Exercise injected and restored peer, file, memory and system deliveries.
+// Invariants: Preserve distinct deliveries while keeping internal routing tags out of the transcript.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-protocol/src/history.rs
+// ├── crates/jcode-protocol/src/notifications.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/remote/latency.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// └── external: tokio [test]
 fn swarm_dm_notification(sender: &str, body: &str, tldr: Option<&str>) -> ServerEvent {
     ServerEvent::Notification {
         from_session: format!("session_{sender}_123"),

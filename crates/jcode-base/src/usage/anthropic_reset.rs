@@ -1,3 +1,38 @@
+// Purpose: Prepare a Claude session reset offer and claim it for the pinned organization.
+// Invariants: Preparation stays read-only and claims invalidate cached status for the selected login.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-base/src/auth/account_store/display.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset_tests.rs
+// ├── crates/jcode-base/src/usage/banked.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/disk_cache.rs
+// ├── crates/jcode-base/src/usage/display.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: Claude OAuth API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/anthropic_fable_reset.rs
+// ├── crates/jcode-base/src/usage/anthropic_fable_reset/tests.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset_tests.rs
+// ├── crates/jcode-base/src/usage/flight_tests.rs
+// ├── crates/jcode-base/src/usage/tests.rs
+// ├── crates/jcode-base/src/usage/tests/accounts.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset/state.rs
 //! Claude session-limit resets, using the same contract as Claude Code's
 //! `/limit-reset` command. The offer is read from the usage endpoint and
 //! claimed against the account's organization at the five-hour wall. Reading is

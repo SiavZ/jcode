@@ -1,3 +1,17 @@
+// Purpose: Enumerate native search histories and compare them with the frozen repair algorithm.
+// Invariants: Preserve final pauses and verify storage sharing for unchanged nonempty messages.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/repair_efficiency_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-provider-anthropic/src/history_repair.rs
+// ├── crates/jcode-provider-anthropic/src/repair_cpu_probe.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic/src/repair_efficiency_tests.rs
+// ├── crates/jcode-provider-anthropic/src/history_repair.rs
+// └── crates/jcode-provider-anthropic/src/repair_cpu_probe.rs
 //! Frozen pre-optimization oracle and repair efficiency coverage.
 use super::*;
 

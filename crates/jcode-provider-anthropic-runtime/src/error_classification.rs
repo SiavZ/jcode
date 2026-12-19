@@ -1,6 +1,41 @@
+// Purpose: Distinguish unsupported reasoning, retired models, usage exhaustion and recoverable transport errors.
+// Invariants: Do not retry arbitrary client failures or reselect tried or retired models.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/error_classification.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/effort.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/error_classification.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/models.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/catalog.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// └── crates/jcode-provider-anthropic-runtime/src/transport.rs
 //! Classify Anthropic failures and choose safe model fallbacks.
 
 use super::*;
+
+/// Maximum number of retries for transient errors
+pub(super) const MAX_RETRIES: u32 = 3;
+
+/// Attempt budget for pure transport faults (connection reset, DNS failure,
+/// HTTP/2 stream error). A Wi-Fi roam or DHCP renewal takes several seconds to
+/// settle, so the ~3s that [`MAX_RETRIES`] covers can fall entirely inside one
+/// blip. Six attempts back off ~1s, 2s, 4s, 8s, 16s (~31s of waiting).
+pub(super) const TRANSPORT_MAX_RETRIES: u32 = 6;
+
+/// Extended transport retries stop once this much time has passed since the
+/// first failure, so slow per-attempt timeouts cannot stall a turn for minutes.
+pub(super) const TRANSPORT_RETRY_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Base delay for exponential backoff (in milliseconds)
+pub(super) const RETRY_BASE_DELAY_MS: u64 = 1000;
 
 /// Account-local limits can be escaped by selecting another OAuth pool member.
 /// Do not classify model/transport overload or arbitrary server failures here.
@@ -294,9 +329,36 @@ pub(super) fn is_oauth_catalog_auth_error(error_str: &str) -> bool {
         || is_oauth_auth_error(&lower)
 }
 
+pub(super) fn terminal_error(
+    e: anyhow::Error,
+    host_oauth_error: bool,
+    is_transport_fault: bool,
+    attempt: u32,
+    since_first_failure: std::time::Duration,
+) -> anyhow::Error {
+    if host_oauth_error {
+        anyhow::anyhow!(
+            "{}\n\nClaude OAuth authentication failed. Run `jcode login --provider claude` (preferred) or `claude`, then retry.",
+            e
+        )
+    } else if is_transport_fault && attempt > 0 {
+        // Say that retries already happened and why they failed,
+        // so the raw transport error is not mistaken for a
+        // provider or model problem.
+        e.context(format!(
+            "Network unstable: {} attempts over {}s all failed at the transport level",
+            attempt + 1,
+            since_first_failure.as_secs().max(1)
+        ))
+    } else {
+        e
+    }
+}
+
 #[cfg(test)]
 mod transport_retry_tests {
     use super::*;
+
     use std::time::Duration;
 
     /// The exact failure a Wi-Fi roam produced in the wild (lowercased chain).

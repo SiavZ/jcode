@@ -1,3 +1,16 @@
+// Purpose: Describe request timing, prefix agreement and missing cache reads for a completed call.
+// Invariants: Measure idle time at request start and report absent evidence separately from zero.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/cache_diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/accounting.rs
+// ├── crates/jcode-tui/src/tui/app/cache_baseline.rs
+// └── crates/jcode-tui/src/tui/app/cache_fingerprints.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/cache_diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/tests/cache_diagnostics.rs
+// └── crates/jcode-tui/src/tui/app_kv_cache_summary.rs
 //! Evidence for cache-loss investigations. These are observations, not a claim
 //! that we can inspect or distinguish eviction and routing inside a provider.
 use super::*;

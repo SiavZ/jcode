@@ -1,3 +1,23 @@
+// Purpose: Describe pane-specific copy endpoints, ranges and status for chat, side pane and input.
+// Invariants: Retain the pane alongside absolute line and column and keep the three labels distinct.
+// Outbound module/file tree:
+// crates/jcode-tui-core/src/copy_selection.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui-core/src/copy_selection.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection/keys.rs
+// ├── crates/jcode-tui/src/tui/app/copy_selection/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_drag.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_01/drag_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_01/selection_text.rs
+// ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopySelectionPane {
     Chat,

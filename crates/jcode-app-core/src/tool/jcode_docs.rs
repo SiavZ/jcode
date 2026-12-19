@@ -1,3 +1,19 @@
+// Purpose: List, read and rank sections from the documentation supplied by the executable.
+// Invariants: Keep the first registered corpus, report missing startup registration and limit searches to bundled documents.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/jcode_docs.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-docs-data/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/jcode_docs.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 use super::{Tool, ToolContext, ToolOutput};
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;

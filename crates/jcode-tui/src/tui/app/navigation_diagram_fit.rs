@@ -1,3 +1,21 @@
+// Purpose: Track the visible diagram hash and reset fitting after geometry changes.
+// Invariants: Clear stale zoom and pan when the visible diagram changes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/navigation_diagram_fit.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// └── crates/jcode-tui/src/tui/mod_helpers_01.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/navigation_diagram_fit.rs
+// ├── crates/jcode-tui/src/tui/app/input/redraw.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_panels_apply.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline.rs
+// ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_registry.rs
+// └── crates/jcode-tui/src/tui/app/tests/swarm_plan_reset_tests.rs
 use super::*;
 
 impl App {

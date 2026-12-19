@@ -10,7 +10,24 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-selfdev-types/src/lib.rs
-// └── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-base/src/prompt/sections.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/linux_prerelease.rs
+// ├── crates/jcode-build-support/src/manifest.rs
+// ├── crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-build-support/src/paths/tests.rs
+// ├── crates/jcode-build-support/src/prune/tests.rs
+// ├── crates/jcode-build-support/src/source_state.rs
+// ├── crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// ├── crates/jcode-build-support/src/tests/activation.rs
+// ├── crates/jcode-build-support/src/validation.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/herdr.rs
+// └── crates/jcode-tui/src/tui/herdr/tests.rs
 #![deny(unsafe_code)]
 use anyhow::Result;
 use chrono::{DateTime, Utc};

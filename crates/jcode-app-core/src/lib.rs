@@ -46,6 +46,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-tui/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
 // └── scripts/bench_selfdev_build.sh
 #![allow(
     unknown_lints,

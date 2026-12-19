@@ -1,3 +1,15 @@
+// Purpose: Pipe text to a clipboard helper and check for early failure without blocking on selection ownership.
+// Invariants: Close stdin after writing, reject failed helpers and reap a long-lived owner in the background.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/helpers/clipboard_helper.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: clipboard selection owner [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/helpers/clipboard_helper.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// └── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
 //! Spawning external clipboard helpers (`wl-copy`, `xclip`, `xsel`).
 //!
 //! Kept out of `helpers.rs` so the clipboard-ownership contract has one home

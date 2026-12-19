@@ -10,9 +10,10 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-core/src/account_pin.rs
 // ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs
@@ -41,6 +42,7 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/websocket_prewarm.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_input.rs
 // ├── external: anyhow [test]
 // ├── external: futures [test]
@@ -52,6 +54,7 @@
 // └── tests/fixtures/openai/bright_pearl_wrapped_tool_call.txt
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cache_affinity.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/cancelled_replay.rs

@@ -1,3 +1,18 @@
+// Purpose: Fill absent ownership, label and lifecycle fields from locally persisted swarm snapshots.
+// Invariants: Choose the newest whole member record, preserve API values and ignore fork parents and malformed records.
+// Outbound module/file tree:
+// crates/jcode-harness-api/src/swarm_metadata.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-harness-api/src/events/payloads.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/swarm_metadata.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api/src/swarm_metadata.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/swarm_metadata.rs
+// └── crates/jcode-harness-api/src/lib.rs
 //! Shared, best-effort sidebar metadata for the bridge and older local daemons.
 
 use crate::SessionInfo;

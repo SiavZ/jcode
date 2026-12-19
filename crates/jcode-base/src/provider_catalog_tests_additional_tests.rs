@@ -1,3 +1,11 @@
+// Purpose: Compare offline Conifer entries and context windows to the published fixture.
+// Invariants: Exclude the unverified alias while preserving supported model IDs.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider_catalog_tests_additional_tests.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/provider_catalog/static_models.rs
+// ├── crates/jcode-provider-core/src/models.rs
+// └── crates/jcode-provider-metadata/src/catalog.rs
 use super::*;
 
 #[test]

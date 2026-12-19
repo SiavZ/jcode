@@ -1,3 +1,19 @@
+// Purpose: Collect allocated directory sizes off the status request path.
+// Invariants: Reuse recent samples and distinguish missing paths from measured zero.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/disk.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── external: anyhow [runtime]
+// ├── external: du [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/disk.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// └── crates/jcode-serverless/src/gateway/metrics/host.rs
 //! Purpose: Directory usage is slower than `df`. Keep scans off the status request path.
 use anyhow::{Context, Result};
 use std::path::Path;

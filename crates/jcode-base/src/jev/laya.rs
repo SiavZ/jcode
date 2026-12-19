@@ -1,3 +1,18 @@
+// Purpose: Resolve the Laya base and optional provider credential and choose direct connections.
+// Invariants: Validate the endpoint and bearer value and bypass ambient proxies for private or plaintext routes.
+// Outbound module/file tree:
+// crates/jcode-base/src/jev/laya.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-provider-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/jev/laya.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/jev/route_resolution.rs
+// └── crates/jcode-base/src/jev/transport_tests.rs
 use super::{JevProvider, LAYA_BASE_URL_ENV, LAYA_DEFAULT_BASE};
 use anyhow::{Result, anyhow, ensure};
 use reqwest::Url;

@@ -1,3 +1,9 @@
+// Purpose: Measure cold and warm status reads and check cache generation changes on invalidation.
+// Invariants: Keep timing opt-in and test generation changes in an isolated integration binary.
+// Outbound module/file tree:
+// crates/jcode-base/tests/header_cost_probe.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// └── crates/jcode-base/src/auth/status_cache.rs
 // Measurement harness for the disk-backed work the TUI header performs on
 // every rebuild. Run explicitly:
 //

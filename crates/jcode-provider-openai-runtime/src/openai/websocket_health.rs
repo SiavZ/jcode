@@ -5,7 +5,12 @@
 // └── crates/jcode-provider-openai/src/websocket_health.rs
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai/websocket_health.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/transport_activity.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/transport_runtime.rs
 

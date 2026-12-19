@@ -1,4 +1,31 @@
-// Purpose: Publish user image previews and maintain display message statistics.
+// Purpose: Publish prompt image previews and maintain transcript statistics and image signatures.
+// Invariants: Deduplicate previews, invalidate image changes and keep incremental edits consistent with full scans.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-base/src/session/render/tools.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-tool-display/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// └── crates/jcode-tui/src/tui/app/terminal_title.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/collaboration.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/injections.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_draw.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
+// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 use super::*;
 
 impl App {
@@ -99,5 +126,36 @@ impl App {
             self.display_edit_tool_message_count =
                 (self.display_edit_tool_message_count as isize + delta).max(0) as usize;
         }
+    }
+}
+
+impl App {
+    pub(in crate::tui::app) fn append_live_inline_images(
+        &mut self,
+        images: Vec<crate::session::RenderedImage>,
+    ) -> bool {
+        if images.is_empty() {
+            return false;
+        }
+        self.remote_side_pane_images.extend(images);
+        self.invalidate_side_pane_images_signature();
+        self.update_pinned_images_auto_hide();
+        true
+    }
+
+    /// Drop the cached inline-image signature so the next prepared frame
+    /// recomputes it. Needed when the image set changes without a
+    /// display-messages mutation (e.g. a live SidePaneImages event).
+    pub(in crate::tui::app) fn invalidate_side_pane_images_signature(&mut self) {
+        self.side_pane_images_signature_cache.set(None);
+    }
+
+    /// Drop rendered inline images and every cache keyed by their contents.
+    /// Use this when the entire transcript is discarded.
+    pub(crate) fn clear_inline_image_state(&mut self) {
+        self.remote_side_pane_images.clear();
+        self.invalidate_side_pane_images_signature();
+        self.expanded_images.clear();
+        self.expanded_images_version = self.expanded_images_version.wrapping_add(1);
     }
 }

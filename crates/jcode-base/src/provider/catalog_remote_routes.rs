@@ -19,7 +19,12 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/catalog_remote_routes.rs
-// └── crates/jcode-base/src/provider/model_picker_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/profile_tests.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_tests.rs
+// ├── crates/jcode-base/src/provider/model_picker_routes.rs
+// ├── crates/jcode-base/src/provider/tests/subscription_policy.rs
+// └── crates/jcode-provider-gemini-runtime/src/catalog_tests.rs
 
 use super::*;
 

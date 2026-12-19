@@ -1,5 +1,12 @@
-// Purpose: Preserve the dashboard tests implementation in bounded source parts.
-
+// Purpose: Verify colored prompt ordinals, legacy previews and onboarding timeline markers.
+// Invariants: Keep the prompt text color independent of its ordinal and mark only gateway-confirmed sessions.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/onboarding.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
+// └── crates/jcode-serverless-tui/src/widgets.rs
 #[test]
 fn prompt_ordinal_has_its_own_color_and_legacy_previews_remain_unmodified() {
     let mut snap = demo_snapshot();

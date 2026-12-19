@@ -1,3 +1,13 @@
+// Purpose: Measure which palette roles cover screen area and touch each other in rendered frames, and print the topology on request.
+// Invariants: Render in pinned truecolor and require at least five roles, five adjacency edges and real painted area.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/palette_topology.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui-style/src/palette.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 //! Measure the palette topology from real rendered frames.
 //!
 //! The graph model in `jcode-tui-style::harmony::graph` needs to know which

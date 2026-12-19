@@ -1,3 +1,23 @@
+// Purpose: Build display rows for peer messages, task assignments and file activity stacks.
+// Invariants: Keep peer metadata out of visible content and retain per-edit detail behind expansion.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_notifications_presentation.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-protocol/src/notifications.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications/content.rs
+// └── crates/jcode-tui/src/tui/ui.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote_notifications_presentation.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/injections.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/notifications.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications/file_activity_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications/tests.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 //! Swarm notification presentation.
 
 use super::*;

@@ -1,4 +1,26 @@
-//! Purpose: Bind project approvals to independent, exact configuration digests.
+// Purpose: Bind independent project approvals to exact configuration digests and canonical checkout roots.
+// Invariants: Fail closed on unreadable approval state and serialize changes without restoring revoked approvals from backups.
+// Outbound module/file tree:
+// crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/project_trust_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: hex [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: sha2 [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/trust.rs
+// ├── crates/jcode-base/src/mcp/trust_compat_tests.rs
+// ├── crates/jcode-base/src/mcp/trust_tests.rs
+// └── crates/jcode-base/src/project_trust_tests.rs
 //! Project trust: one store, one digest per scope.
 //!
 //! Some files inside a repository make jcode run programs without the user

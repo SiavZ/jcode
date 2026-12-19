@@ -1,3 +1,14 @@
+// Purpose: Replace annotated source markers with links at Unicode character offsets.
+// Invariants: Preserve ordinary prose, validate actual destinations and avoid duplicating existing Markdown links.
+// Outbound module/file tree:
+// crates/jcode-provider-openai/src/citations.rs
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openai/src/citations.rs
+// ├── crates/jcode-provider-openai/src/lib.rs
+// └── crates/jcode-provider-openai/src/stream/output.rs
 //! Render Responses URL annotations without guessing a URL from a search ID.
 //!
 //! The completed output item is authoritative: annotation events may arrive

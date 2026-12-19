@@ -1,4 +1,48 @@
-// Purpose: Shared tenant, store and credential-transport primitives for local and multi-tenant serverless Jcode.
+// Purpose: Define local and hosted tenant contexts, scoped paths and credential transports.
+// Invariants: Reject unsafe remote keys and relative traversal, redact secret formatting and zeroize secrets on drop.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/lib.rs
+// ├── crates/jcode-serverless/src/alloc_meter.rs
+// ├── crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: zeroize [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/lib.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+// ├── crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/auth_proxy/grants.rs
+// ├── crates/jcode-serverless/src/auth_proxy/oauth.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence_tests.rs
+// ├── crates/jcode-serverless/src/auth_proxy/routing.rs
+// ├── crates/jcode-serverless/src/auth_proxy/vault.rs
+// ├── crates/jcode-serverless/src/bin/jcode-auth-proxy.rs
+// ├── crates/jcode-serverless/src/bin/jcode-serverless-gateway.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/admin_reads.rs
+// ├── crates/jcode-serverless/src/gateway/cancellation/routes.rs
+// ├── crates/jcode-serverless/src/gateway/exchange.rs
+// ├── crates/jcode-serverless/src/gateway/handoff.rs
+// ├── crates/jcode-serverless/src/gateway/hardware.rs
+// ├── crates/jcode-serverless/src/gateway/idle.rs
+// ├── crates/jcode-serverless/src/gateway/onboarding_helpers_01.rs
+// ├── crates/jcode-serverless/src/gateway/request.rs
+// ├── crates/jcode-serverless/src/gateway/sessions.rs
+// ├── crates/jcode-serverless/src/gateway/startup.rs
+// ├── crates/jcode-serverless/src/gateway/tests.rs
+// ├── crates/jcode-serverless/src/gateway/tests/tenants.rs
+// ├── crates/jcode-serverless/src/gateway/turns.rs
+// ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
+// ├── crates/jcode-serverless/src/gateway/turns_tests.rs
+// ├── crates/jcode-serverless/src/gateway/usage.rs
+// ├── crates/jcode-serverless/src/gateway/usage_snapshot.rs
+// └── crates/jcode-serverless/src/gateway/usage_tests.rs
 #![deny(unsafe_code)]
 //! Unified local-first and multi-tenant serverless primitives for Jcode.
 //!

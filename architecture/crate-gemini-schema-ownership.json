@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-schema-dialect/src/conformance.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Schema conformance checks",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Report untyped properties, unsupported provider constructs and lost tool meaning with schema paths.",
+      "invariants": "Validate a plain object root and traverse subschemas by keyword role without interpreting literal data as schema declarations.",
+      "public_api": ["ConformanceError", "untyped_properties", "must_not_contain_unsupported_constructs", "must_preserve_meaning"],
+      "tests": ["crates/jcode-schema-dialect/src/conformance.rs", "crates/jcode-schema-dialect/src/tests.rs", "crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs", "crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/lib.rs mod conformance", "inline tests for hostile inputs and meaning preservation"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/dialect.rs", "kind": "static", "usage": "runtime", "evidence": "DialectSpec support predicates, transform flags and apply in inline checks"},
+        {"target": "crates/jcode-schema-dialect/src/keyword.rs", "kind": "static", "usage": "runtime", "evidence": "keyword_role, KeywordRole and LOAD_BEARING_KEYWORDS for traversal and comparison"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "test", "evidence": "registry::ALL and GEMINI for normalization and rejection examples"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and Map for recursive validation and comparison"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Display renders each conformance path and diagnostic"}
+      ]
+    },
+    "crates/jcode-schema-dialect/src/dialect.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Provider dialect normalization",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Apply provider keyword and format rules, learned rejections, scalar union rewrites and structural transforms.",
+      "invariants": "Rename before checking support, retain load-bearing keys and keep property names and literal values outside keyword filtering.",
+      "public_api": ["DialectTransforms", "DialectSpec", "supports", "supports_format", "validate", "LearnedQuirks", "is_empty", "apply", "apply_with_quirks"],
+      "tests": ["crates/jcode-schema-dialect/src/tests.rs", "crates/jcode-schema-dialect/src/conformance.rs", "crates/jcode-schema-dialect/src/registry.rs", "crates/jcode-schema-dialect/tests/type_unions.rs", "crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/lib.rs mod dialect"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/keyword.rs", "kind": "static", "usage": "runtime", "evidence": "keyword_role, is_droppable and LOAD_BEARING_KEYWORDS"},
+        {"target": "crates/jcode-schema-dialect/src/dialect/combiners.rs", "kind": "static", "usage": "runtime", "evidence": "mod combiners and flatten_all_combiners, flatten_top_level_combiners, merge_all_of_branches and prune_dangling_required"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value for schema rewrites and json! empty object fallback"}
+      ]
+    },
+    "crates/jcode-schema-dialect/src/dialect/combiners.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Object schema combiners",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Flatten provider-incompatible alternatives, merge object intersections and prune dangling required names.",
+      "invariants": "Preserve parent properties and descriptions, promote requirements only from allOf in root unions and remove undeclared names after merging.",
+      "public_api": [],
+      "tests": ["crates/jcode-schema-dialect/src/tests.rs", "crates/jcode-schema-dialect/src/conformance.rs", "crates/jcode-schema-dialect/tests/type_unions.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/dialect.rs mod combiners"],
+      "outbound": [
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value manipulations for branches, properties and required arrays"}
+      ]
+    },
+    "crates/jcode-schema-dialect/src/keyword.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "JSON Schema keyword roles",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Classify schema-bearing keywords and decide which constraints providers may drop.",
+      "invariants": "Treat unknown values as data and protect the keywords that describe tool meaning.",
+      "public_api": ["KeywordRole", "keyword_role", "LOAD_BEARING_KEYWORDS", "is_droppable"],
+      "tests": ["crates/jcode-schema-dialect/src/keyword.rs", "crates/jcode-schema-dialect/src/conformance.rs", "crates/jcode-schema-dialect/src/tests.rs", "crates/jcode-schema-dialect/src/registry.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/lib.rs mod keyword", "inline classification and non-droppable keyword tests"],
+      "outbound": []
+    },
+    "crates/jcode-schema-dialect/src/lib.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Schema compatibility facade",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Normalize tool parameters with learned dialect quirks and turn provider failures into retry or diagnostic decisions.",
+      "invariants": "Retry only on newly learned droppable constructs, refuse destructive stripping and pass unrelated failures through.",
+      "public_api": ["conformance", "dialect", "keyword", "quirks", "registry", "rejection", "normalize", "RecoveryAction", "recover_from_error", "learn_from_error", "conformance::{ ConformanceError, must_not_contain_unsupported_constructs, must_preserve_meaning, untyped_properties, }", "dialect::{DialectSpec, DialectTransforms, LearnedQuirks}", "keyword::{KeywordRole, keyword_role}", "rejection::{SchemaRejection, classify, is_schema_error}"],
+      "tests": ["crates/jcode-schema-dialect/src/lib.rs", "crates/jcode-schema-dialect/src/tests.rs", "crates/jcode-schema-dialect/tests/recovery_coverage.rs", "crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs", "crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs"],
+      "registrations": ["jcode-schema-dialect library root", "inline learn_tests exercise OpenAI learning without a retry"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/conformance.rs", "kind": "static", "usage": "runtime", "evidence": "mod conformance and Re-export ConformanceError, shape, meaning and untyped-property checks"},
+        {"target": "crates/jcode-schema-dialect/src/dialect.rs", "kind": "static", "usage": "runtime", "evidence": "mod dialect and apply or apply_with_quirks based on learned state"},
+        {"target": "crates/jcode-schema-dialect/src/keyword.rs", "kind": "static", "usage": "runtime", "evidence": "mod keyword and is_droppable protects essential keywords during recovery"},
+        {"target": "crates/jcode-schema-dialect/src/quirks.rs", "kind": "static", "usage": "runtime", "evidence": "mod quirks and learned_for, record_keyword and record_format by dialect"},
+        {"target": "crates/jcode-schema-dialect/src/rejection.rs", "kind": "static", "usage": "runtime", "evidence": "mod rejection and classify and is_schema_error for failure dispatch"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value at the normalization boundary"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "learn_tests isolate each quirk file in a temporary directory"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "declaration", "usage": "runtime", "evidence": "lib.rs mod registry", "relation": "module-declaration"},
+        {"target": "crates/jcode-schema-dialect/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-schema-dialect/src/quirks.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Learned schema quirk store",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Cache rejected keywords and formats by file path and dialect and persist changes on a best-effort basis.",
+      "invariants": "Report only new entries, tolerate unreadable stores and require a thread-local override for test persistence.",
+      "public_api": ["use_test_path", "learned_for", "record_keyword", "record_format", "forget", "reset_cache_for_tests"],
+      "tests": ["crates/jcode-schema-dialect/src/quirks.rs", "crates/jcode-schema-dialect/src/lib.rs", "crates/jcode-schema-dialect/src/tests.rs", "crates/jcode-schema-dialect/tests/recovery_coverage.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/lib.rs mod quirks", "cfg(any(test, feature = \"test-support\")) thread-local use_test_path", "inline persistence and unwritable-store tests"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/dialect.rs", "kind": "static", "usage": "runtime", "evidence": "LearnedQuirks returned for each dialect"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "conditional", "usage": "runtime", "evidence": "JCODE_SCHEMA_QUIRKS_PATH outside test and test-support builds"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "conditional", "usage": "runtime", "evidence": "jcode_dir supplies the production schema-quirks.json location"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize quirk records with missing-field defaults"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str and to_string_pretty for the advisory store"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "Private file for learn, reload and forget checks"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OnceLock and Mutex guard path-keyed BTreeMap entries, fs persists changes"}
+      ]
+    },
+    "crates/jcode-schema-dialect/src/registry.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Provider dialect registry",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Declare supported schema keywords, formats and transform flags for six provider dialects and look them up by ID.",
+      "invariants": "Keep identifiers unique, include each dialect in ALL and validate every specification against required schema keywords.",
+      "public_api": ["OPENAI", "GEMINI", "ANTHROPIC", "OPENROUTER", "ANTIGRAVITY_CLAUDE", "ANTIGRAVITY_BRIDGE", "ALL", "by_id"],
+      "tests": ["crates/jcode-schema-dialect/src/registry.rs", "crates/jcode-schema-dialect/src/conformance.rs", "crates/jcode-schema-dialect/tests/recovery_coverage.rs", "crates/jcode-schema-dialect/tests/type_unions.rs", "crates/jcode-schema-dialect/src/tests.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/lib.rs mod registry", "ALL registers OPENAI, GEMINI, ANTHROPIC, OPENROUTER, ANTIGRAVITY_CLAUDE and ANTIGRAVITY_BRIDGE", "inline coherence, uniqueness and lookup tests"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/dialect.rs", "kind": "static", "usage": "runtime", "evidence": "DialectSpec and DialectTransforms constants and validation"}
+      ]
+    },
+    "crates/jcode-schema-dialect/src/rejection.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Schema rejection classifier",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": true,
+      "purpose": "Extract offending keywords, formats and tool names from Gemini, OpenAI and Anthropic error messages.",
+      "invariants": "Collect multiple named violations and distinguish structural errors from actionable rejections and unrelated operational failures.",
+      "public_api": ["SchemaRejection", "keyword", "is_actionable", "classify", "is_schema_error", "schema_contains_keyword"],
+      "tests": ["crates/jcode-schema-dialect/src/rejection.rs", "crates/jcode-schema-dialect/src/lib.rs", "crates/jcode-schema-dialect/src/tests.rs", "crates/jcode-schema-dialect/tests/recovery_coverage.rs", "crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/lib.rs mod rejection", "inline captured rejection, negative and multiple-violation tests"],
+      "outbound": [
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value traversal in schema_contains_keyword and json! test fixtures"}
+      ]
+    },
+    "crates/jcode-schema-dialect/src/tests.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Schema regression suite",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": false,
+      "purpose": "Replay historical provider schema failures and verify that learned constraints change later normalization.",
+      "invariants": "Isolate quirk stores per case, preserve keyword-like properties and enum data and reject repeated or destructive retries.",
+      "public_api": [],
+      "tests": ["crates/jcode-schema-dialect/src/tests.rs"],
+      "registrations": ["crates/jcode-schema-dialect/src/lib.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/lib.rs", "kind": "static", "usage": "test", "evidence": "normalize, recover_from_error and RecoveryAction"},
+        {"target": "crates/jcode-schema-dialect/src/conformance.rs", "kind": "static", "usage": "test", "evidence": "must_not_contain_unsupported_constructs checks nested required repair"},
+        {"target": "crates/jcode-schema-dialect/src/dialect.rs", "kind": "static", "usage": "test", "evidence": "dialect::apply for transformations and idempotence"},
+        {"target": "crates/jcode-schema-dialect/src/quirks.rs", "kind": "static", "usage": "test", "evidence": "use_test_path and record_keyword isolate learned rejections"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "test", "evidence": "Provider specifications for OpenAI, Gemini, OpenRouter and Antigravity"},
+        {"target": "crates/jcode-schema-dialect/src/rejection.rs", "kind": "static", "usage": "test", "evidence": "schema_contains_keyword verifies recursive stripping"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! issue reproductions and expected payloads"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for per-case quirk state"}
+      ]
+    },
+    "crates/jcode-schema-dialect/tests/recovery_coverage.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Provider recovery coverage",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": false,
+      "purpose": "Check dialect recovery decisions and inspect the runtime sources that own schema learning or retry.",
+      "invariants": "Account for every registered dialect, isolate learned state and count recovery calls only on non-comment lines.",
+      "public_api": [],
+      "tests": ["crates/jcode-schema-dialect/tests/recovery_coverage.rs"],
+      "registrations": ["integration test recovery_coverage"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/lib.rs", "kind": "static", "usage": "test", "evidence": "recover_from_error and RecoveryAction assertions"},
+        {"target": "crates/jcode-schema-dialect/src/quirks.rs", "kind": "static", "usage": "test", "evidence": "use_test_path and learned_for on isolated dialect stores"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "test", "evidence": "registry::ALL and by_id enumerate recovery cases"},
+        {"target": "crates/jcode-provider-gemini-runtime/src/generate.rs", "kind": "dynamic", "usage": "test", "evidence": "Read the native Gemini schema recovery call in generate.rs"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/lib.rs", "kind": "dynamic", "usage": "test", "evidence": "Check the ACP provider does not perform schema retries"},
+        {"target": "crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs", "kind": "dynamic", "usage": "test", "evidence": "Inspect learn_from_error on the OpenAI runtime path"},
+        {"target": "crates/jcode-provider-openrouter-runtime/src/lib.rs", "kind": "dynamic", "usage": "test", "evidence": "Inspect OpenRouter source for unclaimed recovery"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/lib.rs", "kind": "dynamic", "usage": "test", "evidence": "Inspect Anthropic source for unclaimed recovery"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "Temporary per-dialect quirk files"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Read each runtime source relative to CARGO_MANIFEST_DIR"}
+      ]
+    },
+    "crates/jcode-schema-dialect/tests/type_unions.rs": {
+      "owner": "phase00-crate-jcode-schema-dialect",
+      "kind": "first-party",
+      "role": "Schema union regression tests",
+      "build_identity": "jcode-schema-dialect",
+      "reusable": false,
+      "purpose": "Compare nullable and multi-type array normalization across Gemini, Antigravity bridges and Anthropic.",
+      "invariants": "Keep data literals intact, preserve Gemini alternatives and require a stable primary type on flattened bridges.",
+      "public_api": [],
+      "tests": ["crates/jcode-schema-dialect/tests/type_unions.rs"],
+      "registrations": ["integration test type_unions"],
+      "outbound": [
+        {"target": "crates/jcode-schema-dialect/src/dialect.rs", "kind": "static", "usage": "test", "evidence": "dialect::apply and repeat normalization checks"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "test", "evidence": "GEMINI, ANTIGRAVITY_CLAUDE, ANTIGRAVITY_BRIDGE and ANTHROPIC"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! nested nullable and multi-branch schemas"}
+      ]
+    }
+  }
+}

@@ -1,462 +1,78 @@
-use crate::message::ToolCall;
-use crate::side_panel::SidePanelSnapshot;
-use crate::todo::TodoItem;
-pub use jcode_background_types::{
-    BackgroundTaskCompleted, BackgroundTaskProgress, BackgroundTaskProgressEvent,
-    BackgroundTaskProgressKind, BackgroundTaskProgressSource, BackgroundTaskStalled,
-    BackgroundTaskStatus,
-};
-pub use jcode_batch_types::{BatchProgress, BatchSubcallProgress, BatchSubcallState};
-use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+// Purpose: Route application events to broadcast listeners and reserved runtime deliveries.
+// Invariants: Hold activity until delivery drops, fence publication against idle checks and coalesce model updates.
+// Outbound module/file tree:
+// crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/bus/tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/catalog_generation.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/bus.rs
+// ├── ./crates/jcode-app-core/src/agent/turn_execution/{session_options.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle.rs, client_lifecycle_events.rs, client_lifecycle_runtime.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_session.rs, client_lifecycle_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_command_exec/{diagnostics.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{auth_change.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{broadcast.rs, provider_hints.rs, refresh_order.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{route_selection.rs}
+// ├── ./crates/jcode-app-core/src/tool/apply_patch/{report.rs} ./crates/jcode-app-core/src/tool/{batch.rs, edit.rs}
+// ├── ./crates/jcode-app-core/src/tool/{panel_tests.rs, read.rs, side_panel.rs, write.rs}
+// ├── ./crates/jcode-app-core/src/tool/bridge_reload/{tests.rs} ./crates/jcode-base/src/{applets.rs, background.rs, lib.rs}
+// ├── ./crates/jcode-base/src/{todo.rs, todo_native_tests.rs} ./crates/jcode-base/src/background/{adopted_output_tests.rs}
+// ├── ./crates/jcode-base/src/background/{adoption.rs, cancellation.rs, claim_tests.rs, cleanup.rs, delivery.rs}
+// ├── ./crates/jcode-base/src/background/{elapsed_review.rs, handoff_exit_tests.rs, model.rs, reconciliation.rs}
+// ├── ./crates/jcode-base/src/background/{registration.rs, reload.rs, responsiveness_tests.rs, snapshots.rs}
+// ├── ./crates/jcode-base/src/background/{stall_watchdog.rs, status.rs, tests.rs, transaction_tests.rs}
+// ├── ./crates/jcode-base/src/background/reload/{tests.rs} ./crates/jcode-base/src/background/tests/{cancellation.rs}
+// ├── ./crates/jcode-base/src/background/tests/{progress.rs, recovery.rs} ./crates/jcode-base/src/bus/{tests.rs}
+// ├── ./crates/jcode-base/src/compaction/{strategy.rs, summary_generation.rs}
+// ├── ./crates/jcode-base/src/mcp/{channel_project_tests.rs, client.rs, manager_channel_tests.rs}
+// ├── ./crates/jcode-base/src/message/tests/{notifications.rs} ./crates/jcode-base/src/provider/{chatgpt_web_instance.rs}
+// ├── ./crates/jcode-base/src/provider/models/{catalog_updates.rs} ./crates/jcode-base/src/provider/startup/{refresh.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{anthropic_scopes.rs} ./crates/jcode-base/src/todo/{persistence.rs}
+// ├── ./crates/jcode-provider-antigravity-runtime/src/{lib.rs} ./crates/jcode-provider-copilot-runtime/src/{lifecycle.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{browser_catalog_refresh.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{web_catalog_notification.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{background_refresh.rs, profile_refresh.rs}
+// ├── ./crates/jcode-tui/src/tui/{app.rs, cloud_git.rs, cloud_status.rs, mermaid.rs, render_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{activation.rs, auth_copilot.rs, auth_muse.rs, azure.rs, compatible_activation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{completion.rs, external_import.rs, google_oauth.rs, grok_build.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{jcode_account.rs, key_detection.rs, login_input.rs, muse_stale_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{muse_tests.rs, openai_oauth.rs, profile_input.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_account_management.rs, auth_antigravity_cli.rs, auth_claude_cli.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_control.rs, auth_subscription_status.rs, input.rs, local.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{model_context_commands.rs, remote.rs, run_shell_remote_execution.rs, state_ui_panels.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{turn.rs, turn_fields.rs} ./crates/jcode-tui/src/tui/app/commands/{navigation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/helpers/{git_cache.rs} ./crates/jcode-tui/src/tui/app/input/{clipboard.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{shell_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/local/{background_delivery_tests.rs, events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/misc_ui/{throughput.rs}
+// ├── ./crates/jcode-tui/src/tui/app/onboarding_flow_control/{imports.rs, readiness.rs, validation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{dispatch.rs} ./crates/jcode-tui/src/tui/app/run_shell/{execution.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/{command_dispatch.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{input_image_selection.rs, oauth_login_progress.rs, remote_startup_input_04.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{state_model_poke_03.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/onboarding_flow/{import_recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{part_01.rs, part_01_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{part_01.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/{startup_update_progress.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{catalog_failures.rs, cerebras_login.rs, login_activation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
+// └── ./crates/jcode-tui/src/tui/app/tests/voice_input/{voice_history.rs} ./crates/jcode-tui/src/tui/app/turn/{execute.rs}
+mod payloads;
+pub use payloads::*;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub enum ToolStatus {
-    Running,
-    Completed,
-    Error,
-}
-
-impl ToolStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            ToolStatus::Running => "running",
-            ToolStatus::Completed => "completed",
-            ToolStatus::Error => "error",
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ToolEvent {
-    pub session_id: String,
-    pub message_id: String,
-    pub tool_call_id: String,
-    pub tool_name: String,
-    pub status: ToolStatus,
-    /// Agent-provided human-readable intent for this tool call.
-    pub intent: Option<String>,
-    pub title: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TodoEvent {
-    pub session_id: String,
-    pub todos: Vec<TodoItem>,
-}
-
-#[derive(Clone, Debug)]
-pub struct LaneEdited {
-    pub coordinator: String,
-    pub worker: String,
-    pub lane: String,
-    pub summary: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ToolSummaryState {
-    pub status: String,
-    pub title: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ToolSummary {
-    pub id: String,
-    pub tool: String,
-    pub state: ToolSummaryState,
-}
-
-/// Status update from a subagent (used by Task tool)
-#[derive(Clone, Debug)]
-pub struct SubagentStatus {
-    pub session_id: String,
-    pub status: String, // e.g., "calling API", "running grep", "streaming"
-    pub model: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-pub struct ManualToolCompleted {
-    pub session_id: String,
-    pub tool_call: ToolCall,
-    pub output: String,
-    pub is_error: bool,
-    pub title: Option<String>,
-    pub duration_ms: u64,
-}
-
-/// Type of file operation for swarm awareness
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub enum FileOp {
-    Read,
-    Write,
-    Edit,
-}
-
-impl FileOp {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            FileOp::Read => "read",
-            FileOp::Write => "wrote",
-            FileOp::Edit => "edited",
-        }
-    }
-
-    pub fn is_modification(&self) -> bool {
-        matches!(self, FileOp::Write | FileOp::Edit)
-    }
-}
-
-/// File touch event for swarm coordination
-#[derive(Clone, Debug)]
-pub struct FileTouch {
-    pub session_id: String,
-    pub path: PathBuf,
-    pub op: FileOp,
-    /// Agent-provided intent for the tool call that touched this file.
-    pub intent: Option<String>,
-    /// Human-readable summary like "edited lines 45-60" or "read 200 lines"
-    pub summary: Option<String>,
-    /// Optional compact preview of what changed. Keep this short and already truncated.
-    pub detail: Option<String>,
-    /// Lines added by this touch (0 for reads).
-    pub added: u64,
-    /// Lines removed by this touch (0 for reads).
-    pub removed: u64,
-}
-
-/// Streaming output tail for a swarm worker session, used to render the inline
-/// swarm gallery's live viewports. The text is a short, already-truncated tail
-/// of the worker's in-progress assistant output (not the full transcript).
-#[derive(Clone, Debug)]
-pub struct SwarmOutputTail {
-    /// Session id of the worker producing output.
-    pub session_id: String,
-    /// Recent output tail (capped to a handful of lines by the producer).
-    pub tail: String,
-}
-
-#[derive(Clone, Debug)]
-pub struct LoginCompleted {
-    pub provider: String,
-    pub success: bool,
-    pub message: String,
-}
-
-/// A saved-login replacement belongs to one window and one OAuth attempt.
-#[derive(Clone, Debug)]
-pub struct SavedAccountLoginCompleted {
-    pub origin_session_id: String,
-    pub request_id: String,
-    pub label: String,
-    pub old_identity: Option<String>,
-    pub new_identity: Option<String>,
-    pub replace: bool,
-    pub commit_claimed: bool,
-    pub exchange_claimed: bool,
-    /// 0 = waiting, 1 = persistence claimed, 2 = cancelled, 3 = failed,
-    /// 4 = token exchange in progress. Shared by both
-    /// completion paths so manual paste and loopback can never both commit.
-    pub attempt: std::sync::Arc<std::sync::atomic::AtomicU8>,
-    pub login: LoginCompleted,
-}
-
-/// Result of the first-run onboarding default-model validation ping. Published
-/// after the new-session screen runs a lightweight live check of the
-/// auto-selected default model so the UI can show a single "ready"/"failed"
-/// validation line instead of the usual login/import chatter.
-#[derive(Clone, Debug)]
-pub struct OnboardingModelValidated {
-    /// Session the validation was started for; the UI ignores stale results.
-    pub session_id: String,
-    /// Friendly model label shown to the user (e.g. "GPT-5.5 (low)").
-    pub model_label: String,
-    /// Provider key backing the default model (e.g. "anthropic", "openai") so
-    /// the readiness summary can avoid listing the default provider twice.
-    pub provider_key: Option<String>,
-    /// Whether the live validation ping succeeded.
-    pub ok: bool,
-    /// Optional short detail (failure reason) shown after a failed check.
-    pub detail: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-pub struct InputShellCompleted {
-    pub session_id: String,
-    pub result: crate::message::InputShellResult,
-}
-
-#[derive(Clone, Debug)]
-pub enum ClipboardPasteKind {
-    Smart,
-    ImageOnly,
-    ImageUrl { fallback_text: Option<String> },
-}
-
-#[derive(Clone, Debug)]
-pub enum ClipboardPasteContent {
-    Text(String),
-    Image {
-        media_type: String,
-        base64_data: String,
-    },
-    Empty,
-    Error(String),
-}
-
-#[derive(Clone, Debug)]
-pub struct ClipboardPasteCompleted {
-    pub session_id: String,
-    pub kind: ClipboardPasteKind,
-    pub content: ClipboardPasteContent,
-}
-
-#[derive(Clone, Debug)]
-pub struct ModelRefreshCompleted {
-    pub session_id: String,
-    pub result: std::result::Result<jcode_provider_core::ModelCatalogRefreshSummary, String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UiActivityKind {
-    Auth,
-    Catalog,
-    Background,
-}
-
-impl UiActivityKind {
-    pub fn scope(&self) -> &'static str {
-        match self {
-            Self::Auth => "auth_activity",
-            Self::Catalog => "catalog_activity",
-            Self::Background => "background_activity",
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct UiActivity {
-    pub session_id: Option<String>,
-    pub kind: UiActivityKind,
-    pub message: String,
-    pub status_notice: Option<String>,
-}
-
-impl UiActivity {
-    pub fn new(
-        session_id: Option<String>,
-        kind: UiActivityKind,
-        message: impl Into<String>,
-        status_notice: Option<impl Into<String>>,
-    ) -> Self {
-        Self {
-            session_id,
-            kind,
-            message: message.into(),
-            status_notice: status_notice.map(Into::into),
-        }
-    }
-
-    pub fn auth(
-        session_id: Option<String>,
-        message: impl Into<String>,
-        status_notice: Option<impl Into<String>>,
-    ) -> Self {
-        Self::new(session_id, UiActivityKind::Auth, message, status_notice)
-    }
-
-    pub fn catalog(
-        session_id: Option<String>,
-        message: impl Into<String>,
-        status_notice: Option<impl Into<String>>,
-    ) -> Self {
-        Self::new(session_id, UiActivityKind::Catalog, message, status_notice)
-    }
-
-    pub fn background(
-        session_id: Option<String>,
-        message: impl Into<String>,
-        status_notice: Option<impl Into<String>>,
-    ) -> Self {
-        Self::new(
-            session_id,
-            UiActivityKind::Background,
-            message,
-            status_notice,
-        )
-    }
-
-    pub fn is_visible_to_session(&self, session_id: &str) -> bool {
-        match self.session_id.as_deref() {
-            Some(target) => target == session_id,
-            None => true,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct GitStatusCompleted {
-    pub session_id: String,
-    pub result: std::result::Result<String, String>,
-}
-
-/// A backgrounded `swarm await_members` watcher reached a terminal result
-/// (members satisfied the target status, or the wait timed out).
-///
-/// Carries the already-rendered notification/wake payloads so the server's bus
-/// monitor can deliver completion through the same notify/wake path as
-/// background tasks, without re-coupling `jcode-base` to swarm internals.
-#[derive(Clone, Debug)]
-pub struct SwarmAwaitCompleted {
-    /// Session that requested the await (delivery target).
-    pub session_id: String,
-    /// Whether the await completed successfully (false = timed out).
-    pub completed: bool,
-    /// Human-readable summary line (e.g. "All 2 members are done: fox, wolf").
-    pub summary: String,
-    /// Rich, already-formatted notification body (member statuses + reports).
-    pub notification: String,
-    /// Surface a notification card to attached clients.
-    pub notify: bool,
-    /// Wake an idle requesting agent (or soft-interrupt it when busy).
-    pub wake: bool,
-}
-
-/// A worker report that must reach its owner's model, not just its UI.
-#[derive(Clone, Debug)]
-pub struct SwarmWorkerReported {
-    pub session_id: String,
-    pub worker_session_id: String,
-    pub notification: String,
-}
-
-/// A message pushed by an MCP channel server (`notifications/claude/channel`,
-/// e.g. claude-peers) to the session that owns that server.
-#[derive(Clone, Debug)]
-pub struct PeerMessageReceived {
-    pub session_id: String,
-    pub notification: String,
-}
-
-/// A provider that runs its own agent loop (Claude Code) started a turn by
-/// itself while no jcode turn was listening, e.g. after one of its background
-/// tasks finished. The session needs a turn to show and serve that work.
-#[derive(Clone, Debug)]
-pub struct ProviderTurnStarted {
-    pub session_id: String,
-    pub message: String,
-}
-
-/// Result of a `/productivity` report generation run.
-///
-/// Carries already-rendered outputs (markdown + PNG bytes) so the TUI layer can
-/// display/copy them without depending on the productivity crate's types here in
-/// `jcode-base`.
-#[derive(Clone, Debug)]
-pub struct ProductivityReportReady {
-    pub session_id: String,
-    pub result: std::result::Result<ProductivityReportPayload, String>,
-}
-
-#[derive(Clone, Debug)]
-pub struct ProductivityReportPayload {
-    /// Rendered Markdown report for the transcript.
-    pub markdown: String,
-    /// PNG dashboard bytes.
-    pub png: Vec<u8>,
-    /// Filesystem path the PNG was saved to.
-    pub png_path: std::path::PathBuf,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct SidePanelUpdated {
-    pub session_id: String,
-    pub snapshot: SidePanelSnapshot,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct AppletsUpdated {
-    pub session_id: String,
-    pub snapshot: jcode_applet_types::AgentApplets,
-}
-
-#[derive(Clone, Debug)]
-pub enum UpdateStatus {
-    Checking,
-    Available {
-        current: String,
-        latest: String,
-    },
-    Downloading {
-        version: String,
-        /// Bytes downloaded so far (0 before the transfer starts).
-        downloaded: u64,
-        /// Total asset size when known, for progress-bar rendering.
-        total: Option<u64>,
-    },
-    Installing {
-        version: String,
-    },
-    Installed {
-        version: String,
-    },
-    UpToDate,
-    /// Automatic checks are not applicable, e.g. a local untracked checkout.
-    Skipped {
-        reason: String,
-    },
-    Error(String),
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ClientMaintenanceAction {
-    Update,
-    Rebuild,
-}
-
-impl ClientMaintenanceAction {
-    pub fn noun(&self) -> &'static str {
-        match self {
-            Self::Update => "update",
-            Self::Rebuild => "rebuild",
-        }
-    }
-
-    pub fn title(&self) -> &'static str {
-        match self {
-            Self::Update => "Update",
-            Self::Rebuild => "Rebuild",
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub enum SessionUpdateStatus {
-    Status {
-        session_id: String,
-        action: ClientMaintenanceAction,
-        message: String,
-    },
-    NoUpdate {
-        session_id: String,
-        current: String,
-    },
-    ReadyToReload {
-        session_id: String,
-        action: ClientMaintenanceAction,
-        version: String,
-    },
-    Error {
-        session_id: String,
-        action: ClientMaintenanceAction,
-        message: String,
-    },
-}
-
 #[derive(Clone, Debug)]
 pub enum BusEvent {
     ToolUpdated(ToolEvent),
@@ -772,7 +388,7 @@ impl Bus {
         // A models-updated publish means some provider catalog changed
         // out-of-band. Invalidate memoized route catalogs so the next render
         // rebuilds from the new cache instead of serving a stale memo.
-        crate::provider::catalog_scheduler::bump_catalog_generation();
+        crate::provider::catalog_generation::bump_catalog_generation();
 
         let delay = {
             let now = Instant::now();
@@ -838,131 +454,4 @@ impl Bus {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Bus, BusEvent};
-    use tokio::time::{Duration, timeout};
-
-    fn completion() -> BusEvent {
-        BusEvent::SwarmAwaitCompleted(super::SwarmAwaitCompleted {
-            session_id: "idle-session".into(),
-            completed: true,
-            summary: "finished".into(),
-            notification: "accepted continuation".into(),
-            notify: true,
-            wake: true,
-        })
-    }
-
-    #[tokio::test]
-    async fn worker_report_uses_reliable_owner_scoped_runtime_delivery() {
-        let bus = Bus::new_isolated_for_tests();
-        let mut receiver = bus.subscribe_runtime();
-        bus.publish(BusEvent::SwarmWorkerReported(super::SwarmWorkerReported {
-            session_id: "root".into(),
-            worker_session_id: "worker".into(),
-            notification: "ready for next chunk".into(),
-        }));
-        assert!(bus.runtime_delivery_checkpoint().is_none());
-        let delivery = receiver.recv().await.unwrap();
-        assert_eq!(delivery.event.runtime_session_id(), Some("root"));
-        assert!(
-            matches!(&delivery.event, BusEvent::SwarmWorkerReported(report) if report.notification == "ready for next chunk")
-        );
-        drop(delivery);
-        assert!(bus.runtime_delivery_checkpoint().is_some());
-    }
-
-    #[tokio::test]
-    async fn runtime_delivery_fences_queued_and_delayed_continuations() {
-        let bus = Bus::new_isolated_for_tests();
-        let mut receiver = bus.subscribe_runtime();
-        bus.publish(completion());
-        assert!(
-            bus.runtime_delivery_checkpoint().is_none(),
-            "published but not received"
-        );
-        let delivery = receiver.recv().await.unwrap();
-        tokio::task::yield_now().await;
-        assert!(
-            bus.runtime_delivery_checkpoint().is_none(),
-            "received but queue delivery delayed"
-        );
-        let mut pending_input = Vec::new();
-        if let BusEvent::SwarmAwaitCompleted(event) = &delivery.event {
-            pending_input.push(event.notification.clone());
-        }
-        drop(delivery);
-        let checkpoint = bus
-            .runtime_delivery_checkpoint()
-            .expect("dispatch finished");
-        let snapshot = pending_input.clone();
-        let fence = bus.try_runtime_delivery_idle(checkpoint).unwrap();
-        assert_eq!(snapshot, ["accepted continuation"]);
-        drop(fence);
-    }
-
-    #[tokio::test]
-    async fn runtime_delivery_after_checkpoint_invalidates_even_if_fully_dispatched() {
-        let bus = Bus::new_isolated_for_tests();
-        let mut receiver = bus.subscribe_runtime();
-        let old_checkpoint = bus.runtime_delivery_checkpoint().unwrap();
-        bus.publish(completion());
-        drop(receiver.recv().await.unwrap());
-        assert!(
-            bus.try_runtime_delivery_idle(old_checkpoint).is_none(),
-            "the saved queue predates this delivered completion"
-        );
-        let fresh_checkpoint = bus.runtime_delivery_checkpoint().unwrap();
-        assert!(bus.try_runtime_delivery_idle(fresh_checkpoint).is_some());
-    }
-
-    #[test]
-    fn runtime_delivery_publication_is_atomic_with_final_exec_fence() {
-        let bus = Bus::new_isolated_for_tests();
-        let mut receiver = bus.subscribe_runtime();
-        let checkpoint = bus.runtime_delivery_checkpoint().unwrap();
-        let fence = bus.try_runtime_delivery_idle(checkpoint).unwrap();
-        let (published, wait) = std::sync::mpsc::channel();
-        let publisher = bus.clone();
-        let task = std::thread::spawn(move || {
-            publisher.publish(completion());
-            published.send(()).unwrap();
-        });
-        assert!(wait.recv_timeout(Duration::from_millis(20)).is_err());
-        drop(fence);
-        wait.recv_timeout(Duration::from_secs(1)).unwrap();
-        task.join().unwrap();
-        assert!(bus.runtime_delivery_checkpoint().is_none());
-        drop(receiver.try_recv().unwrap());
-        assert!(bus.runtime_delivery_checkpoint().is_some());
-    }
-
-    #[tokio::test]
-    async fn models_updated_publishes_are_coalesced() {
-        // An isolated bus: subscribing to Bus::global() here used to race
-        // other tests that publish ModelsUpdated (or any event) to the global
-        // bus, making the "exactly two events" assertions flaky.
-        let bus = Bus::new_isolated_for_tests();
-        let mut rx = bus.subscribe();
-
-        bus.publish_models_updated();
-        bus.publish_models_updated();
-        bus.publish_models_updated();
-
-        match timeout(Duration::from_secs(1), rx.recv()).await {
-            Ok(Ok(BusEvent::ModelsUpdated)) => {}
-            other => panic!("expected immediate ModelsUpdated event, got {other:?}"),
-        }
-
-        match timeout(Duration::from_secs(2), rx.recv()).await {
-            Ok(Ok(BusEvent::ModelsUpdated)) => {}
-            other => panic!("expected coalesced delayed ModelsUpdated event, got {other:?}"),
-        }
-
-        assert!(
-            timeout(Duration::from_millis(300), rx.recv())
-                .await
-                .is_err()
-        );
-    }
-}
+mod tests;

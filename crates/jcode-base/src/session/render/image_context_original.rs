@@ -1,3 +1,18 @@
+// Purpose: Supply the frozen tool and image context path for transcript parity checks.
+// Invariants: Preserve historical tool resolution and image anchor behavior independently of optimized rendering.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/render/image_context_original.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/message_helpers.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session/render/history.rs
+// ├── crates/jcode-base/src/session/render/response_stats.rs
+// ├── crates/jcode-base/src/session/render/tools.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 // Frozen original render loop from 7e8ca3a2f, session/render.rs:365-724.
 // Intentionally independent of the optimized renderer, sharing only unchanged helpers.
 use super::*;

@@ -1,4 +1,15 @@
-// Purpose: Standalone jcode-auth-proxy binary configured from environment variables.
+// Purpose: Read bind and upstream settings and run the standalone proxy until interruption.
+// Invariants: Require a signing key and propagate failure opening a configured durable vault.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/bin/jcode-auth-proxy.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/auth_proxy/grants.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 //! Standalone deployable Auth Proxy binary (`jcode-auth-proxy`).
 //!
 //! Environment variables:

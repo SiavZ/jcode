@@ -1,4 +1,32 @@
-// Purpose: Persist transient handoff snapshots of unsaved live sessions across in-place server reloads.
+// Purpose: Save, read and retire transient copies of unsaved sessions during daemon reload.
+// Invariants: Expire transient files and only use handoffs when the authoritative snapshot is missing.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/reload_handoff.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/initial_context.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persist_state.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/resume_cache.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/reload_handoff.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// └── crates/jcode-base/src/session/resume_cache.rs
 //! Transient handoff for live unpersisted sessions across in-place server reloads.
 //!
 //! Fresh empty sessions live only in daemon memory so empty windows do not

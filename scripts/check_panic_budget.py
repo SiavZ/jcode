@@ -6,6 +6,12 @@ Counts production Rust occurrences of:
 - `.expect(`
 - `panic!`, `todo!`, `unimplemented!`
 
+Comments and string/char literals are masked by `rust_safety_scan.code_only`,
+and `#[cfg(test)]` items plus test-only modules by `production_lines`, so the
+word `panic` in prose is not a finding and a `//` inside a string literal does
+not truncate the rest of the line. Counting is per line, so two `.unwrap(` calls
+on one line count once.
+
 Policy:
 - Existing files may not increase their count.
 - New production files may not introduce panic-prone usage.

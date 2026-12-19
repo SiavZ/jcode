@@ -13,6 +13,7 @@
 //! Inbound consuming file tree:
 //! crates/jcode-serverless/src/gateway/admin.rs
 //! ├── crates/jcode-serverless/src/gateway.rs
+//! ├── crates/jcode-serverless/src/gateway/admin_reads.rs
 //! ├── crates/jcode-serverless/src/gateway/request.rs
 //! └── crates/jcode-serverless/src/gateway/tests.rs
 use super::*;

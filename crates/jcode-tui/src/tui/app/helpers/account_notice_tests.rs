@@ -1,3 +1,8 @@
+// Purpose: Check masked account suffixes and the scope described after a switch.
+// Invariants: Keep the existing suffix when email is absent and identify unaffected running sessions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/helpers/account_notice_tests.rs
+// └── crates/jcode-tui/src/tui/app/helpers.rs
 use super::*;
 
 #[cfg(test)]

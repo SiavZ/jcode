@@ -1,3 +1,13 @@
+// Purpose: Project catalog login descriptors onto runtime identities and supported client surfaces.
+// Invariants: Preserve catalog order and canonical aliases and keep Google outside model runtime selection.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/integration.rs
+// ├── crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/integration.rs
+// └── crates/jcode-base/src/auth/mod.rs
 use crate::provider::activation::RuntimeProviderId;
 use crate::provider_catalog::{
     LoginProviderDescriptor, LoginProviderSurface, LoginProviderTarget, login_providers,

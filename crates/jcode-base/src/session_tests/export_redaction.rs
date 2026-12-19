@@ -1,4 +1,18 @@
-// Purpose: Test that session export redaction covers tool results, tool inputs, provider-native items and replay events.
+// Purpose: Check redaction of tool output, nested inputs, provider-native payloads and replay notices.
+// Invariants: Sanitize exported values without altering the source provider payload.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/export_redaction.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session_redaction.rs
+// ├── external: anyhow [test]
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

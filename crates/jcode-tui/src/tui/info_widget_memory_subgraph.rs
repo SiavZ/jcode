@@ -1,5 +1,12 @@
-// Purpose: Keep test-only contextual graph selection helpers outside the widget renderer.
-use super::*;
+// Purpose: Select a bounded neighborhood around a scored memory hub for graph selection tests.
+// Invariants: Remap retained node indices, deduplicate directed edges and respect both node and edge budgets.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_memory_subgraph.rs
+// ├── crates/jcode-tui-core/src/graph_topology.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// └── external: std [test]
+use super::{GraphEdge, GraphNode, MemoryInfo, graph_node_score};
+use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
 #[derive(Debug, Clone)]
@@ -7,6 +14,7 @@ pub(super) struct MemorySubgraph {
     pub(super) nodes: Vec<GraphNode>,
     _edges: Vec<GraphEdge>,
 }
+
 #[cfg(test)]
 pub(super) fn select_contextual_subgraph(
     info: &MemoryInfo,

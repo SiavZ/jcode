@@ -1,3 +1,15 @@
+// Purpose: Describe the selected rewind boundary, restoration scope and editor content returned to a client.
+// Invariants: Default legacy checkpoints to user prompts, preserve assistant boundaries and omit empty image lists in serialized results.
+// Outbound module/file tree:
+// crates/jcode-session-types/src/rewind.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-session-types/src/rewind.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/rewind/local.rs
+// └── crates/jcode-tui/src/tui/app/rewind/state.rs
 use serde::{Deserialize, Serialize};
 
 /// Which parts of a session should return to the selected rewind boundary.

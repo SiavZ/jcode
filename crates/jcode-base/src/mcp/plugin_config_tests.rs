@@ -1,3 +1,24 @@
+// Purpose: Check plugin expansion, approval, explicit overrides and live manager reconciliation.
+// Invariants: A plugin cannot enable its own project server or displace an unrelated dynamic connection.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/plugin_config_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/manager/plugin_reload.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin/activation.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use serde_json::json;
 use std::path::{Path, PathBuf};

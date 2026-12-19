@@ -1,3 +1,25 @@
+// Purpose: Notify the attached server after local login or saved-account replacement.
+// Invariants: Skip SSH sessions and verify replacement ownership before moving a session pin and refreshing auth.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/login_completion.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui/src/tui/app/auth/activation.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_events.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/catalog_refresh.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── crates/jcode-tui/src/tui/mod.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/login_completion.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// └── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 use super::*;
 
 pub(super) async fn handle_saved_account_login_completed_event(

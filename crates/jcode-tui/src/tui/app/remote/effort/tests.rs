@@ -1,4 +1,23 @@
-//! Purpose: check reasoning request rejection and stale acknowledgements.
+// Purpose: Exercise rapid effort changes, rejected sends and authoritative model updates.
+// Invariants: A stale response must leave newer requests intact and a session switch must discard old requests.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/effort/tests.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
+//! Check reasoning request rejection and stale acknowledgements.
 use super::super::*;
 use tokio::io::AsyncBufReadExt;
 

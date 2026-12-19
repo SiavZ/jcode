@@ -1,3 +1,20 @@
+# Purpose: Read session metadata, leases and liveness markers into per-directory total and busy counts.
+# Invariants: Bound scans and metadata reads, exclude debug, canary and away sessions, and fail on incomplete live registries.
+# Outbound module/file tree:
+# crates/jcode-tui/src/tui/cloud_directories_probe.py
+# ├── external: Linux [runtime]
+# ├── external: json [runtime]
+# ├── external: mmap [runtime]
+# ├── external: os [runtime]
+# ├── external: pathlib [runtime]
+# ├── external: re [runtime]
+# ├── external: sys [runtime]
+# └── external: time [runtime]
+# Inbound consuming file tree:
+# crates/jcode-tui/src/tui/cloud_directories_probe.py
+# ├── crates/jcode-tui/src/tui/cloud_directories_probe_test.py
+# ├── crates/jcode-tui/src/tui/cloud_directories_probe_tests.rs
+# └── crates/jcode-tui/src/tui/cloud_status.rs
 """Read-only VM workspace inventory. Invoked by the bounded SSH telemetry worker.
 
 Presence markers cover whole turns (including tools) in both agent turn loops.

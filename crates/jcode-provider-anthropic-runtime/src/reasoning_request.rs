@@ -1,6 +1,27 @@
+// Purpose: Map effort to adaptive or budgeted thinking and rebuild compatible fields during recovery.
+// Invariants: Reserve output capacity and remove incompatible reasoning fields together.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/effort.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/account_failover_tests/wire.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/endpoint.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/models.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/reasoning_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/thinking.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/messages.rs
+// └── crates/jcode-provider-anthropic-runtime/src/transport.rs
 //! Request details shared by models with mandatory, conversation-bound thinking.
 use super::AnthropicProvider;
-use jcode_provider_anthropic::{ApiRequest, ApiThinking, ApiThinkingBlockBinding};
+use jcode_provider_anthropic::{ApiOutputConfig, ApiRequest, ApiThinking, ApiThinkingBlockBinding};
 use jcode_provider_core::anthropic::anthropic_thinking_always_on;
 
 const BINDING_BETA: &str = "thinking-binding-controls-2026-08-01";
@@ -113,6 +134,104 @@ pub(super) fn recover_rejected_reasoning(
         request.temperature = fallback_temperature(model, is_oauth);
     }
     true
+}
+
+impl AnthropicProvider {
+    pub(super) fn build_reasoning_request_parts(
+        &self,
+        model: &str,
+        is_oauth: bool,
+    ) -> (Option<ApiThinking>, Option<ApiOutputConfig>, Option<f32>) {
+        // `display.show_thinking` is a request to *see* the model's reasoning.
+        // Anthropic only streams thinking summaries when a thinking request is
+        // present, so opting into the display must also opt into generating it.
+        let show_thinking =
+            self.tenant.is_none() && jcode_base::config::config().display.show_thinking;
+        self.build_reasoning_request_parts_inner(model, is_oauth, show_thinking)
+    }
+
+    pub(super) fn build_reasoning_request_parts_inner(
+        &self,
+        model: &str,
+        is_oauth: bool,
+        show_thinking: bool,
+    ) -> (Option<ApiThinking>, Option<ApiOutputConfig>, Option<f32>) {
+        let effort = self
+            .stored_reasoning_effort()
+            .or_else(|| Self::default_reasoning_effort_for_model(model));
+        let resolved = effort.as_deref().map(|effort| {
+            jcode_base::prompt::swarm_root_reasoning_effort(effort).unwrap_or(effort)
+        });
+        self.build_reasoning_request_parts_with_effort(model, is_oauth, show_thinking, resolved)
+    }
+
+    pub(super) fn build_reasoning_request_parts_with_effort(
+        &self,
+        model: &str,
+        is_oauth: bool,
+        show_thinking: bool,
+        resolved_effort: Option<&str>,
+    ) -> (Option<ApiThinking>, Option<ApiOutputConfig>, Option<f32>) {
+        Self::build_reasoning_request_parts_for_budget(
+            model,
+            is_oauth,
+            show_thinking,
+            resolved_effort,
+            self.max_tokens_for(model),
+        )
+    }
+
+    fn build_reasoning_request_parts_for_budget(
+        model: &str,
+        is_oauth: bool,
+        show_thinking: bool,
+        resolved_effort: Option<&str>,
+        max_tokens: u32,
+    ) -> (Option<ApiThinking>, Option<ApiOutputConfig>, Option<f32>) {
+        let always_on = jcode_provider_core::anthropic::anthropic_thinking_always_on(model);
+        // On always-on models `none` means the lowest supported effort, never
+        // disabled thinking. Keep progress summaries available even at low effort.
+        let resolved_effort = match resolved_effort {
+            Some("none") if always_on => Some("low"),
+            other => other,
+        };
+        let show_thinking = show_thinking && resolved_effort != Some("none");
+        let effort = resolved_effort
+            .filter(|effort| *effort != "none" && Self::model_supports_reasoning_effort(model));
+
+        let output_config = effort
+            .filter(|_| Self::model_supports_output_effort(model))
+            .map(|effort| ApiOutputConfig {
+                effort: Self::resolved_effort_for_model(model, effort),
+            });
+
+        // When only the display toggle is on (no explicit effort), request
+        // thinking without forcing `output_config`, so the model keeps its
+        // default reasoning strength and only the thinking *display* is enabled.
+        let thinking = if Self::model_supports_adaptive_thinking(model) {
+            (always_on || effort.is_some() || show_thinking).then(|| adaptive_thinking(model))
+        } else if Self::model_supports_manual_thinking(model) {
+            // Manual-thinking models need a concrete budget. Use the configured
+            // effort, or fall back to a minimal budget when only the display
+            // toggle is on.
+            effort
+                .or(show_thinking.then_some("low"))
+                .and_then(|effort| Self::manual_thinking_budget(effort, max_tokens))
+                .map(|budget_tokens| ApiThinking::Enabled { budget_tokens })
+        } else {
+            None
+        };
+
+        // Extended/adaptive thinking is incompatible with temperature. OAuth path
+        // normally mirrors Claude Code's temperature=1.0, so omit it when thinking is active.
+        let temperature = if is_oauth && thinking.is_none() {
+            Some(1.0)
+        } else {
+            None
+        };
+
+        (thinking, output_config, temperature)
+    }
 }
 
 #[cfg(test)]

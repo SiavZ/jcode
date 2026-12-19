@@ -1,3 +1,14 @@
+// Purpose: Fold session summaries into totals, rankings, activity streaks, badges and a power score.
+// Invariants: Deduplicate active dates and break equal top-list counts by ascending name.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/src/aggregate.rs
+// ├── crates/jcode-productivity-core/src/model.rs
+// ├── crates/jcode-productivity-core/src/scan.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-productivity-core/src/aggregate.rs
+// └── crates/jcode-productivity-core/src/lib.rs
 //! Fold per-session summaries into the global [`ProductivityReport`], including
 //! the shareable "flavor" fields (archetype, badges, power score).
 

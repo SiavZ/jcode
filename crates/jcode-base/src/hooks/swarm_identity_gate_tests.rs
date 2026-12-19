@@ -1,4 +1,23 @@
-//! Purpose: Regress captured worker metadata, observer stdin, and complete structured hook verdicts.
+// Purpose: Exercise identity capture across asynchronous phases and complete structured hook verdicts.
+// Invariants: Distinguish absent worker data from a later registration and block oversized verdicts without accepting partial rewrites.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/hooks/dispatch.rs
+// ├── crates/jcode-base/src/hooks/feedback.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/hooks/types.rs
+// ├── crates/jcode-base/src/hooks_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

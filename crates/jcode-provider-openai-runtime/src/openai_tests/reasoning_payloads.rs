@@ -9,7 +9,9 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/request_modes.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
 // ├── external: chrono [test]
 // ├── external: serde_json [test]

@@ -1,4 +1,26 @@
-// Purpose: Cell-accurate text clipping and bar widgets for the serverless dashboard.
+// Purpose: Provide dashboard spans, colors, bars, clipping and shared version and age labels.
+// Invariants: Count terminal cells, sanitize controls and reserve space for the ellipsis. Reject invalid semantic versions.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-provider-metadata/src/catalog.rs
+// ├── external: ratatui [runtime]
+// ├── external: semver [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless-tui/src/billing.rs
+// ├── crates/jcode-serverless-tui/src/cost.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+// ├── crates/jcode-serverless-tui/src/history.rs
+// ├── crates/jcode-serverless-tui/src/idle.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/onboarding.rs
+// ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/session_columns.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_01.rs
+// └── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 //! Cell-accurate text and bar helpers matching `jr-ops-tui`,
 //! `jcode-telemetry-dashboard`, and `jcode-tui-style`.
 //!
@@ -179,4 +201,26 @@ pub fn fmt_uptime(secs: u64) -> String {
     } else {
         format!("{}h {}m", secs / 3600, (secs % 3600) / 60)
     }
+}
+
+pub(super) fn account_age(now: u64, created: Option<u64>) -> String {
+    match created
+        .filter(|&t| t > 0)
+        .and_then(|t| now.checked_sub(t))
+        .map(|s| s / 86400)
+    {
+        None => "-".into(),
+        Some(0) => "<1d".into(),
+        Some(days) if days >= 1000 => format!("{}y", days / 365),
+        Some(days) => format!("{days}d"),
+    }
+}
+
+pub(super) fn semver_label(raw: &str) -> Option<&str> {
+    let raw = raw.trim();
+    let value = raw.strip_prefix('v').unwrap_or(raw);
+    if semver::Version::parse(value).is_err() {
+        return None;
+    }
+    Some(value.split_once('+').map_or(value, |(core, _)| core))
 }

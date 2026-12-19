@@ -1,3 +1,11 @@
+// Purpose: Check Jarvis listening limits and speech endpoint serialization.
+// Invariants: Defaults leave the endpoint unset and changes to its environment key must participate in reloads.
+// Outbound module/file tree:
+// crates/jcode-base/src/config/jarvis_config_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/environment.rs
+// ├── crates/jcode-base/src/config/voice.rs
+// └── external: toml [test]
 use super::*;
 
 #[test]
@@ -33,5 +41,5 @@ fn jarvis_endpoint_is_optional_and_serializes() {
         roundtrip.jarvis.speech.endpoint,
         config.jarvis.speech.endpoint
     );
-    assert!(CONFIG_ENV_KEYS.contains(&"JCODE_JARVIS_SPEECH_ENDPOINT"));
+    assert!(environment::CONFIG_ENV_KEYS.contains(&"JCODE_JARVIS_SPEECH_ENDPOINT"));
 }

@@ -1,3 +1,9 @@
+// Purpose: Rank available names for a failed lookup using case, containment and edit distance.
+// Invariants: Ignore empty input and return at most three candidates ordered by score then spelling.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/name_suggestions.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── external: std [runtime]
 use super::Registry;
 
 impl Registry {

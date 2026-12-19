@@ -1,3 +1,17 @@
+// Purpose: Verify opt-in, endpoint binding, login status and native Muse defaults.
+// Invariants: Keep native subscription credentials separate from paid and named profiles.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider_catalog_muse_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider_catalog/model_ranking.rs
+// ├── crates/jcode-base/src/provider_catalog/profile_credentials.rs
+// ├── crates/jcode-base/src/provider_catalog/static_models.rs
+// ├── crates/jcode-provider-env/src/lib.rs
+// ├── crates/jcode-provider-metadata/src/catalog.rs
+// └── external: chrono [test]
 use super::*;
 use crate::auth::test_sandbox::AuthTestSandbox;
 use crate::auth::{AuthCredentialSource, AuthExpiryConfidence, AuthStatus, muse};

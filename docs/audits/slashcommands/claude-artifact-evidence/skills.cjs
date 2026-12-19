@@ -1,3 +1,9 @@
+// Purpose: Identify calls to imported bundled skill factories in embedded source chunks.
+// Invariants: Match the known import and its local aliases without invoking any factory.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/skills.cjs
+// ├── external: @babel/parser [runtime]
+// └── external: node:fs [runtime]
 const fs=require('node:fs'),parser=require(process.env.REA_AUDIT_BABEL_PARSER || '@babel/parser');
 const b=fs.readFileSync(process.argv[2]),rows=[];let at=-1;
 while((at=b.indexOf('// @bun @bytecode',at+1))>=0){let end=b.indexOf(0,at);if(end<0)continue;let s=b.subarray(at,end).toString(),ast;try{ast=parser.parse(s,{sourceType:'module'})}catch{continue}let names=new Set;

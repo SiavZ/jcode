@@ -15,11 +15,13 @@
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/gateway/registry.rs
 //! ├── crates/jcode-base/src/gateway.rs
+//! ├── crates/jcode-base/src/gateway/auth.rs
 //! ├── crates/jcode-base/src/gateway/authority.rs
 //! ├── crates/jcode-base/src/gateway/control.rs
 //! ├── crates/jcode-base/src/gateway/control_tests.rs
 //! ├── crates/jcode-base/src/gateway/http.rs
-//! └── crates/jcode-base/src/gateway/lifecycle_tests.rs
+//! ├── crates/jcode-base/src/gateway/lifecycle_tests.rs
+//! └── crates/jcode-base/src/gateway_tests.rs
 use anyhow::Result;
 use sha2::{Digest, Sha256};
 

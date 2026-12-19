@@ -1,3 +1,10 @@
+// Purpose: Measure warmed MiniLM inference separately from model loading across ten synthetic sentences.
+// Invariants: Skip missing models, load only from the installed directory and check both output width and mean latency.
+// Outbound module/file tree:
+// crates/jcode-embedding/tests/embed_latency_probe.rs
+// ├── crates/jcode-embedding/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [test]
 //! Ignored embed-latency probe for the tract inference stack.
 //!
 //! Motivation: at opt-level 0 (plain dev/selfdev profiles before the

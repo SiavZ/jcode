@@ -1,3 +1,14 @@
+// Purpose: Parse credentials and resolve the paired device before accepting a gateway WebSocket upgrade.
+// Invariants: Reject conflicting sources, malformed tokens and revoked devices at handshake time with HTTP 401.
+// Outbound module/file tree:
+// crates/jcode-base/src/gateway/auth.rs
+// ├── crates/jcode-base/src/gateway/registry.rs
+// └── external: tokio-tungstenite [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/gateway/auth.rs
+// ├── crates/jcode-base/src/gateway.rs
+// ├── crates/jcode-base/src/gateway/relay.rs
+// └── crates/jcode-base/src/gateway_tests.rs
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct WsAuth {
     pub(super) token: String,

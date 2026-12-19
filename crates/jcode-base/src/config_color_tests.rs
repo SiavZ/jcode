@@ -1,3 +1,17 @@
+// Purpose: Save and reload display and color overrides through isolated real configuration files.
+// Invariants: Preserve selected colors and omit empty color tables when no overrides remain.
+// Outbound module/file tree:
+// crates/jcode-base/src/config_color_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/config/config_file.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: toml [test]
 //! Config tests for user-configurable colors.
 //!
 //! Split out of `config_tests.rs` to keep that file under the test-size

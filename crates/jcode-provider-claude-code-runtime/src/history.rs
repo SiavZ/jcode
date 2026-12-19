@@ -1,3 +1,18 @@
+// Purpose: Fingerprint previously delivered messages and compare native assistant history with subsequent requests.
+// Invariants: Detect changed prefixes and unseen exchanges without storing entire conversations.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/history.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/history_tests.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/history.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/history_tests.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/turn.rs
+// └── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
 //! Bounded checkpoints for the history owned by a retained Claude child.
 //!
 //! Request prefixes and native output are fingerprinted, never retained as a

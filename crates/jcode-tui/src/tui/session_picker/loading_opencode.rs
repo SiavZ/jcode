@@ -1,3 +1,24 @@
+// Purpose: Reconcile legacy session JSON with SQLite IDs and read message parts for classified previews.
+// Invariants: Bound reconciliation batches and retain separate search evidence for non-display tool parts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/loading_opencode.rs
+// ├── crates/jcode-base/src/opencode_db.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/external.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_search_text.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/loading_opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// └── crates/jcode-tui/src/tui/session_picker/loading/opencode_db.rs
 //! OpenCode session metadata loading.
 
 use super::*;
@@ -210,4 +231,147 @@ pub(super) fn load_legacy_opencode_sessions(scan_limit: usize) -> Vec<SessionInf
         sessions.truncate(scan_limit);
     }
     sessions
+}
+
+/// Classifies every OpenCode part, including tool and reasoning parts the
+/// preview omits, at the weight of its own block type.
+fn classify_opencode_parts(
+    search: &mut SourceBuckets,
+    parts_base: &Path,
+    message_id: &str,
+    role: Source,
+) {
+    let message_parts = parts_base.join(message_id);
+    if !message_parts.exists() {
+        return;
+    }
+    for part_path in collect_files_recursive(&message_parts, "json") {
+        let Ok(file) = std::fs::File::open(&part_path) else {
+            continue;
+        };
+        let Ok(part) = serde_json::from_reader::<_, serde_json::Value>(file) else {
+            continue;
+        };
+        let source = match part.get("type").and_then(|v| v.as_str()) {
+            Some("text") => role,
+            Some("tool") => Source::ToolInput,
+            _ => Source::Other,
+        };
+        classify_json_into(search, &part, source);
+    }
+}
+
+/// Extract message body text from OpenCode part files for the session-picker
+/// preview. Modern OpenCode (Go storage) stores message bodies in
+/// `storage/part/<messageID>/*.json`; only plain `text` parts are used for the
+/// lightweight preview.
+fn extract_opencode_part_preview(parts_base: &Path, message_id: &str) -> String {
+    let message_parts = parts_base.join(message_id);
+    if !message_parts.exists() {
+        return String::new();
+    }
+    let mut out: Vec<String> = Vec::new();
+    for part_path in collect_files_recursive(&message_parts, "json") {
+        let Ok(file) = std::fs::File::open(&part_path) else {
+            continue;
+        };
+        let Ok(part) = serde_json::from_reader::<_, serde_json::Value>(file) else {
+            continue;
+        };
+        if part.get("type").and_then(|v| v.as_str()) == Some("text")
+            && let Some(text) = part.get("text").and_then(|v| v.as_str())
+            && !text.trim().is_empty()
+        {
+            out.push(text.trim().to_string());
+        }
+    }
+    out.join(" ")
+}
+
+fn load_opencode_session_stub(path: &Path) -> Result<Option<SessionInfo>> {
+    let value: serde_json::Value = serde_json::from_reader(File::open(path)?)?;
+    let session_id = value
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    if session_id.is_empty() {
+        return Ok(None);
+    }
+
+    let created_at = value
+        .get("time")
+        .and_then(|time| time.get("created"))
+        .and_then(|v| v.as_i64())
+        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis)
+        .unwrap_or_else(chrono::Utc::now);
+    let last_message_time = value
+        .get("time")
+        .and_then(|time| time.get("updated"))
+        .and_then(|v| v.as_i64())
+        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis)
+        .unwrap_or(created_at);
+    let working_dir = value
+        .get("directory")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let short_name = format!(
+        "opencode {}",
+        jcode_core::util::truncate_str(&session_id, 8)
+    );
+    let title = value
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(|s| truncate_title_text(s, 72))
+        .unwrap_or_else(|| {
+            format!(
+                "OpenCode session {}",
+                jcode_core::util::truncate_str(&session_id, 8)
+            )
+        });
+    let search_index = build_search_index(
+        &format!("opencode:{session_id}"),
+        &short_name,
+        &title,
+        working_dir.as_deref(),
+        None,
+        &[],
+    );
+
+    Ok(Some(SessionInfo {
+        id: format!("opencode:{session_id}"),
+        parent_id: None,
+        short_name,
+        icon: "◌".to_string(),
+        title,
+        message_count: 0,
+        user_message_count: 0,
+        assistant_message_count: 0,
+        created_at,
+        last_message_time,
+        last_active_at: Some(last_message_time),
+        working_dir,
+        model: None,
+        provider_key: Some("opencode".to_string()),
+        is_canary: false,
+        is_debug: false,
+        saved: false,
+        save_label: None,
+        status: SessionStatus::Closed,
+        needs_catchup: false,
+        estimated_tokens: 0,
+        first_user_prompt: None,
+        messages_preview: Vec::new(),
+        search_index,
+        server_name: None,
+        server_icon: None,
+        source: SessionSource::OpenCode,
+        resume_target: ResumeTarget::OpenCodeSession {
+            session_id,
+            session_path: path.to_string_lossy().to_string(),
+        },
+        external_path: Some(path.to_string_lossy().to_string()),
+        user_intention: None,
+        todo_statuses: Vec::new(),
+    }))
 }

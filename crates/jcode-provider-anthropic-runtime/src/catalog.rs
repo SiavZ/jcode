@@ -1,3 +1,22 @@
+// Purpose: Fetch and publish official Anthropic models for doctor, prefetch and forced refresh.
+// Invariants: Avoid gateway probes and keep each route’s last valid catalog when discovery fails.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/catalog.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/error_classification.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/catalog.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// └── crates/jcode-provider-anthropic-runtime/src/provider.rs
 //! Purpose: discover native Anthropic models and preserve scoped last-good catalogs.
 //! Inbound: runtime prefetch, explicit refresh, and doctor discovery.
 //! Outbound: official Anthropic catalog HTTP only for official credentials/routes.

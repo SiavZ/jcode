@@ -1,3 +1,17 @@
+// Purpose: Represent a requested preview and match it to an open picker.
+// Invariants: Require preview mode and compatible account provider scope before reusing a view.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/preview_request.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/credentials.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/openers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs
+// └── crates/jcode-tui/src/tui/inline_picker.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/preview_request.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
 use crate::tui::app::App;
 use crate::tui::{AccountPickerAction, InlineInteractiveState, PickerAction, PickerKind};
 

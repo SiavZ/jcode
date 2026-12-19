@@ -1,3 +1,21 @@
+// Purpose: Check quota carryover after a standalone external Claude grant rotates.
+// Invariants: A failed or unverified publication cannot transfer cached usage to the successor.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_standalone_usage_tests.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/external/sources.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── external: chrono [test]
+// ├── external: hex [test]
+// ├── external: serde_json [test]
+// ├── external: sha2 [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
 //! Purpose: Carry cached standalone external-Claude usage only after verified refresh publication.
 use super::*;
 use crate::auth::external::ExternalAuthSource;

@@ -1,4 +1,15 @@
-//! Purpose: keep reload context available until reconnect commits the handoff.
+// Purpose: Reproduce consumption of reload context between the initial peek and final attach.
+// Invariants: The validated peek must still supply the single pending continuation after the file disappears.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/reconnect_context_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// └── external: chrono [test]
+//! Keep reload context available until reconnect commits the handoff.
 
 use super::*;
 use crate::tui::app::tests::create_test_app;

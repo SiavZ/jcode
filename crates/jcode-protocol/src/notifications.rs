@@ -1,3 +1,23 @@
+// Purpose: Represent file conflicts, shared context, messages and per-session feature toggles.
+// Invariants: Use kind tags for notifications and lowercase feature names. Omit missing message scope and file statistics.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/notifications.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-protocol/src/notifications.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-protocol/src/protocol_tests/misc_events.rs
+// ├── crates/jcode-protocol/src/wire/events/control_events.rs
+// ├── crates/jcode-protocol/src/wire/settings_requests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/review_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/notifications.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications/content.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications/file_activity_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications/tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote_notifications_presentation.rs
+// └── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
 use serde::{Deserialize, Serialize};
 
 /// Type of notification from another agent

@@ -1,3 +1,17 @@
+// Purpose: Recover original LaTeX from rendered display blocks and styled inline spans.
+// Invariants: Ignore display padding, retain column offsets and bound the rendered-source registries.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_math_copy.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/markdown_math_copy.rs
+// ├── crates/jcode-tui-markdown/src/latex_fallback.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// └── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
 //! Registries that map text-rendered math (Unicode fallback) back to the LaTeX
 //! source it came from, so copying rendered math yields LaTeX instead of the
 //! terminal-friendly approximation that is displayed.

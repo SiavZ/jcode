@@ -1,4 +1,27 @@
-// Purpose: Verify compaction budget tests behavior for Jcode.
+// Purpose: Exercise live cap changes, proactive floors and partial coverage of a long text prompt.
+// Invariants: A zero cap leaves the model budget intact and unrepresented messages stay active.
+// Outbound module/file tree:
+// crates/jcode-base/src/compaction_budget_tests.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/accounting.rs
+// ├── crates/jcode-base/src/compaction/background.rs
+// ├── crates/jcode-base/src/compaction/strategy.rs
+// ├── crates/jcode-base/src/compaction/summary_generation.rs
+// ├── crates/jcode-base/src/compaction_tests.rs
+// ├── crates/jcode-base/src/compaction_transfer.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/compaction_budget_tests.rs
+// ├── crates/jcode-base/src/compaction_native_usage_tests.rs
+// └── crates/jcode-base/src/compaction_tests.rs
 use super::*;
 
 #[test]

@@ -25,12 +25,22 @@
 //! └── external: windows_sys [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/hooks.rs
+//! ├── crates/jcode-app-core/src/agent/lifecycle.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+//! ├── crates/jcode-app-core/src/tool/bash/execution.rs
+//! ├── crates/jcode-app-core/src/tool/bash/foreground.rs
 //! ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+//! ├── crates/jcode-base/src/hooks/dispatch.rs
+//! ├── crates/jcode-base/src/hooks/feedback.rs
 //! ├── crates/jcode-base/src/hooks/native_process_tests.rs
+//! ├── crates/jcode-base/src/hooks/observer_dispatch_tests.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks/tests.rs
-//! └── crates/jcode-base/src/lib.rs
+//! ├── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs
+//! ├── crates/jcode-base/src/hooks_json_prefix_tests.rs
+//! ├── crates/jcode-base/src/hooks_tests.rs
+//! ├── crates/jcode-base/src/lib.rs
+//! └── crates/jcode-base/src/runtime_activity.rs
 
 mod dispatch;
 mod feedback;

@@ -1,3 +1,21 @@
+// Purpose: Memoize decoded attachment thumbnails and invalid input by digest with frequency-based admission.
+// Invariants: Limit entries and retained bytes, reject ties before eviction and decode outside the mutex.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_thumbnail_cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync_thumbnail_cache_clone_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: base64 [runtime]
+// ├── external: image [test]
+// └── external: sha2 [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync_thumbnail_cache.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// └── crates/jcode-base/src/mobile_sync_thumbnail_cache_clone_tests.rs
 //! Bounded, process-local memoization of attachment thumbnails. Incremental sync
 //! checks the complete visible prefix, so unchanged attachments recur on every
 //! save. Retain only thumbnails and SHA-256 keys, never original image data.

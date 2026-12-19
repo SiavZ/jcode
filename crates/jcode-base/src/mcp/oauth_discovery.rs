@@ -1,4 +1,23 @@
-//! Purpose: Validate MCP protected-resource and authorization-server discovery without changing credential routing.
+// Purpose: Resolve protected resource and issuer metadata with bounded HTTP reads and origin fallback.
+// Invariants: Validate advertised metadata and resource coverage before use, refuse redirects and bypass proxies for loopback.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/oauth_discovery.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/mcp/oauth/resource.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/oauth_discovery.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/mcp/oauth/login.rs
+// ├── crates/jcode-base/src/mcp/oauth/token.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_03_tests.rs
+// └── crates/jcode-base/src/mcp/oauth_part_04_tests.rs
 use super::*;
 // Discovery -----------------------------------------------------------------
 
@@ -327,4 +346,58 @@ pub(super) async fn discover(mcp_url: &str) -> Result<Discovery> {
         local,
         legacy: false,
     })
+}
+
+pub(super) async fn response_bytes(mut response: reqwest::Response) -> Result<Vec<u8>> {
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_JSON_BYTES as u64)
+    {
+        bail!("OAuth response is too large");
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| anyhow::anyhow!("could not read OAuth response"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_JSON_BYTES {
+            bail!("OAuth response is too large");
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+pub(super) fn http_for(endpoint: &url::Url) -> Result<reqwest::Client> {
+    if is_loopback(endpoint) {
+        return http();
+    }
+    static REMOTE_HTTP: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = REMOTE_HTTP.get() {
+        return Ok(client.clone());
+    }
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(DISCOVERY_TIMEOUT)
+        .build()
+        .context("could not configure OAuth HTTP client")?;
+    Ok(REMOTE_HTTP.get_or_init(|| client).clone())
+}
+
+pub(super) fn http() -> Result<reqwest::Client> {
+    static HTTP: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = HTTP.get() {
+        return Ok(client.clone());
+    }
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        // Never proxy plaintext loopback credentials via environment proxies.
+        .no_proxy()
+        // Pin localhost rather than trusting a DNS lookup for this exception.
+        .resolve("localhost", std::net::SocketAddr::from(([127, 0, 0, 1], 0)))
+        .timeout(DISCOVERY_TIMEOUT)
+        .build()
+        .context("could not configure loopback OAuth HTTP client")?;
+    Ok(HTTP.get_or_init(|| client).clone())
 }

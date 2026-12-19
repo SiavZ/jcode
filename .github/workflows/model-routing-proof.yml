@@ -6,16 +6,14 @@ on:
     paths:
       - 'verification/model_routing/**'
       - 'crates/jcode-base/src/auth/**'
-      - 'crates/jcode-provider-core/src/models.rs'
-      - 'crates/jcode-provider-core/src/model_id.rs'
+      - 'crates/jcode-provider-core/src/**'
       - '.github/workflows/model-routing-proof.yml'
   push:
     branches: [main, master]
     paths:
       - 'verification/model_routing/**'
       - 'crates/jcode-base/src/auth/**'
-      - 'crates/jcode-provider-core/src/models.rs'
-      - 'crates/jcode-provider-core/src/model_id.rs'
+      - 'crates/jcode-provider-core/src/**'
       - '.github/workflows/model-routing-proof.yml'
 
 permissions:

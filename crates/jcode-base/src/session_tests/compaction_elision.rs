@@ -1,3 +1,17 @@
+// Purpose: Verify a metadata save from a stripped client preserves server compaction.
+// Invariants: Reload the authoritative transcript and summary after the metadata update.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/compaction_elision.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session_tests/mod.rs
+// ├── external: anyhow [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

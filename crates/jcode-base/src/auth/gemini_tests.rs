@@ -1,3 +1,16 @@
+// Purpose: Check command parsing, redirect parameters, manual code handling and approved CLI import.
+// Invariants: Restore environment overrides and preserve the permissions of foreign CLI credentials.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/gemini_tests.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/auth/gemini/cli.rs
+// ├── crates/jcode-base/src/auth/gemini/login.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use crate::storage::lock_test_env;
 

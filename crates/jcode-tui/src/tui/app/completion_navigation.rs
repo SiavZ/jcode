@@ -6,8 +6,11 @@
 //! └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 //! Inbound consuming file tree:
 //! crates/jcode-tui/src/tui/app/completion_navigation.rs
+//! ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+//! ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/shortcuts.rs
 //! ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
-//! └── crates/jcode-tui/src/tui/app/tests/completion_contract_boundaries.rs
+//! ├── crates/jcode-tui/src/tui/app/tests/completion_contract_boundaries.rs
+//! └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
 use super::*;
 
 impl App {

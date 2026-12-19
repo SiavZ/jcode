@@ -13,14 +13,27 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
 // ├── crates/jcode-base/src/provider/model_catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/availability.rs
 // ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
 // ├── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
 // ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
 // ├── crates/jcode-base/src/provider/routing.rs
+// ├── crates/jcode-base/src/provider/startup/refresh.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
+// ├── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_subscription.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
+// └── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 
 use super::*;
 use sha2::{Digest, Sha256};

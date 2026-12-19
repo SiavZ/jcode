@@ -7,8 +7,24 @@
 // └── crates/jcode-env/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-base/src/live_tests/event.rs
+// ├── crates/jcode-base/src/prompt/session.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage/backfill.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage/tests.rs
 // ├── crates/jcode-serverless/src/gateway/tests.rs
-// └── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
+// ├── crates/jcode-setup-hints/src/macos_launcher.rs
+// ├── crates/jcode-setup-hints/src/macos_launcher_tests.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
+// ├── crates/jcode-tui/src/tui/app/debug_script/assertions.rs
+// ├── crates/jcode-tui/src/tui/app/remote/debug.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/runtime_identity.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+// ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
 //! Build and runtime version metadata for jcode.
 //!
 //! The build script (`build.rs`) computes git- and version-derived values and

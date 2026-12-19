@@ -1,3 +1,20 @@
+// Purpose: Record picked bookmark timestamps and determine temporary placement above the normal list.
+// Invariants: Use legacy message time when no pick exists. Expiry removes promotion while preserving the bookmark.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/saved_placement.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/saved_placement.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// └── crates/jcode-tui/src/tui/session_picker/selection.rs
 //! Saved bookmarks outlive their temporary placement above the All list.
 use super::SessionInfo;
 use chrono::{DateTime, Utc};

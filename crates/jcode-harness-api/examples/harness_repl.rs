@@ -1,3 +1,15 @@
+// Purpose: Send one prompt over a Unix socket or exercise the same client with a scripted socket pair.
+// Invariants: Wait for the attached session and finish on its own turn completion or a reported error.
+// Outbound module/file tree:
+// crates/jcode-harness-api/examples/harness_repl.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-harness-api/src/client.rs
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── crates/jcode-harness-api/src/events/payloads.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-harness-api/src/requests.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Reference harness API client.
 //!
 //! Connects to a harness API endpoint over a Unix socket, performs the

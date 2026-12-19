@@ -1,3 +1,13 @@
+// Purpose: Format bounded cache ratios, grouped counts and compact token values.
+// Invariants: Handle zero denominators and keep missing values distinguishable from measured zero.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_count_format.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_count_format.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_cache_details.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_cache_stats.rs
 pub(super) fn cache_ratio_pct(numerator: u64, denominator: u64) -> u8 {
     if denominator == 0 {
         0

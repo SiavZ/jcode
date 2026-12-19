@@ -1,3 +1,22 @@
+// Purpose: Send a numbered debug request to the server socket and render its reply as tool output.
+// Invariants: Limit connect and reply waits separately and report unexpected responses as errors.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/debug_socket.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/debug_socket.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 //! Debug socket tool - send commands to the jcode debug socket
 //!
 //! This tool provides direct access to the debug socket API, allowing the agent

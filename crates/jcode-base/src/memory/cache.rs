@@ -1,3 +1,13 @@
+// Purpose: Cache cloned memory graphs by path and modification time.
+// Invariants: Return a cached graph only while the observed modification time matches the stored value.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory/cache.rs
+// ├── crates/jcode-base/src/memory_graph.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory/cache.rs
+// ├── crates/jcode-base/src/memory.rs
+// └── crates/jcode-base/src/memory/graph_store.rs
 use crate::memory_graph::MemoryGraph;
 use std::collections::HashMap;
 use std::path::PathBuf;

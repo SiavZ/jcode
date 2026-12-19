@@ -1,3 +1,17 @@
+// Purpose: Bound the cold pricing lookup when a disk listing omits the requested model.
+// Invariants: A cache miss must release its read guard before attempting to hydrate or fetch the catalog.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_pricing_deadlock_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_cache.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/model_catalog.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Regression test for issue #649: `model_pricing` must not hold a read guard
 //! on `models_cache` across `fetch_models()`, which awaits a write guard on the
 //! same lock. With `tokio::sync::RwLock` a pending writer blocks, so the task

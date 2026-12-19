@@ -14,6 +14,7 @@
 # └── scripts/lib/configure_path.sh
 # Inbound consuming file tree:
 # scripts/install_release.sh
+# ├── crates/jcode-build-support/src/publication/tests/processes.rs
 # └── scripts/test_install_release_metadata.sh
 # Install the current release binary into the immutable version store,
 # update the stable + current channel symlinks, and point the launcher at current.

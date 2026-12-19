@@ -1,5 +1,19 @@
-// Purpose: Implement route pricing behavior for Jcode.
-use super::*;
+// Purpose: Represent metered, subscription and included-quota prices and compute a reference request cost.
+// Invariants: Reference prices use integer microdollars and fixed input and output token counts. A missing subscription allowance yields no per-request estimate.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/route_pricing.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/route_pricing.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib_tests.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/pricing.rs
+// └── crates/jcode-provider-core/src/pricing/tests.rs
+use serde::{Deserialize, Serialize};
+
+pub const CHEAPNESS_REFERENCE_INPUT_TOKENS: u64 = 25_000;
+pub const CHEAPNESS_REFERENCE_OUTPUT_TOKENS: u64 = 5_000;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

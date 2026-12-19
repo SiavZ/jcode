@@ -1,3 +1,25 @@
+// Purpose: Track live root and child agents with file leases and emit versioned concurrency start and end samples.
+// Invariants: Serialize joins, retain independent peaks, release ownership once and omit counts after registry failures.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/concurrency.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/concurrency/tests.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-telemetry-core/src/delivery.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/private_file.rs
+// ├── crates/jcode-telemetry-core/src/provenance.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/concurrency.rs
+// ├── crates/jcode-telemetry-core/examples/concurrency_probe.rs
+// ├── crates/jcode-telemetry-core/src/concurrency/tests.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/tests.rs
+// └── crates/jcode-telemetry-core/src/tests/ownership.rs
 //! Concurrency belongs to live runtime Agent owners, not the process-global
 //! activity accumulator. A server can own many Agents and a TUI owns none.
 //!
@@ -19,11 +41,11 @@
 //! cannot notify peers: this is participating-owner telemetry, not an inventory
 //! of opted-out Agents or owners inaccessible through this filesystem.
 use super::*;
+use crate::private_file::{FileLock, atomic_private_write, lock_path, private_file};
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
-const TRACKING_VERSION: u32 = 2;
 const TRACKING_SCOPE: &str = "runtime_agent_sessions";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -104,74 +126,11 @@ fn write_snapshot(dir: &Path, records: &serde_json::Map<String, Value>) -> io::R
     atomic_private_write(&dir.join("registry.json"), &serde_json::to_vec(records)?)
 }
 
-pub(super) fn atomic_private_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let temporary = path.with_extension("pending");
-    let mut file = private_file(&temporary, false)?;
-    file.set_len(0)?;
-    file.write_all(bytes)?;
-    drop(file);
-    std::fs::rename(temporary, path)
-}
-
-fn private_file(path: &Path, create_new: bool) -> io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.read(true).write(true);
-    if create_new {
-        options.create_new(true);
-    } else {
-        options.create(true).truncate(false);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(path)
-}
-
 /// Never delete the registry lock file: replacing its inode would create two
 /// independent locks. A bounded wait keeps telemetry from hanging startup.
 fn lock_registry(dir: &Path) -> io::Result<FileLock> {
     std::fs::create_dir_all(dir)?;
     lock_path(&dir.join("registry.lock"))
-}
-
-pub(super) struct FileLock(File);
-
-impl Drop for FileLock {
-    fn drop(&mut self) {
-        let _ = self.0.unlock();
-    }
-}
-
-/// Waits in the kernel for the lock instead of polling. Only for background
-/// threads that may wait as long as the current holder needs: `lock_path`
-/// retries every 2ms, which costs hundreds of wakeups per second in every
-/// process that queues behind one slow holder.
-pub(super) fn lock_path_blocking(path: &Path) -> io::Result<FileLock> {
-    let file = private_file(path, false)?;
-    file.lock()?;
-    Ok(FileLock(file))
-}
-
-pub(super) fn lock_path(path: &Path) -> io::Result<FileLock> {
-    let file = private_file(path, false)?;
-    let started = Instant::now();
-    loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(FileLock(file)),
-            Err(TryLockError::WouldBlock) if started.elapsed() < Duration::from_secs(2) => {
-                std::thread::sleep(Duration::from_millis(2));
-            }
-            Err(TryLockError::WouldBlock) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "concurrency registry busy",
-                ));
-            }
-            Err(TryLockError::Error(error)) => return Err(error),
-        }
-    }
 }
 
 /// Only call while holding registry.lock. Successfully acquiring a lease proves
@@ -534,31 +493,6 @@ impl ConcurrencySession {
 impl Drop for ConcurrencySession {
     fn drop(&mut self) {
         self.finish_with_mode(DeliveryMode::Background);
-    }
-}
-
-/// Legacy lifecycle events cannot attribute logical Agent ownership because
-/// their accumulator is a process singleton. Preserve the event, not the old
-/// mtime-derived numbers. Dedicated guard events are the v2 source of truth.
-pub(super) fn mark_legacy_concurrency_unavailable(payload: &mut Value) {
-    if !matches!(
-        payload["event"].as_str(),
-        Some("session_start" | "session_end" | "session_crash")
-    ) {
-        return;
-    }
-    payload["concurrency_tracking_version"] = TRACKING_VERSION.into();
-    payload["concurrency_tracking_scope"] = "legacy_process_global".into();
-    payload["concurrency_tracking_available"] = false.into();
-    if let Some(object) = payload.as_object_mut() {
-        for key in [
-            "active_sessions_at_start",
-            "other_active_sessions_at_start",
-            "max_concurrent_sessions",
-            "multi_sessioned",
-        ] {
-            object.remove(key);
-        }
     }
 }
 

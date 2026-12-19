@@ -1,3 +1,23 @@
+// Purpose: Compare fork and summary handoff children against populated source sessions and reloaded state.
+// Invariants: Retain selected configuration and latest worker overrides while resetting runtime identity, ownership and replay state.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/clone_policy_tests.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/session/clone_policy.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! State-based child-policy regressions, called by session::clone_policy tests.
 //! Outbound tree: populated Session -> child constructors -> save/load -> field assertions.
 //! Inbound reuse: the same constructors serve local fork and daemon snapshot consumers.

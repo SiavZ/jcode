@@ -1,3 +1,12 @@
+// Purpose: Build searchable text for provider, account, model, usage and agent target rows.
+// Invariants: Include the active route and human-readable model family while preserving agent-specific field meaning.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/tui_text_filter.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/model_names.rs
+// └── crates/jcode-tui/src/tui/inline_picker.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/tui_text_filter.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Terminal text filtering.
 
 use super::*;
@@ -58,6 +67,28 @@ impl PickerKind {
                     entry.name, pretty, provider, method, detail
                 )
             }
+        }
+    }
+}
+
+impl InlineInteractiveState {
+    pub fn filter_text(&self, entry: &PickerEntry) -> String {
+        if self.is_agent_target_picker() {
+            let model = entry
+                .active_option()
+                .map(|option| option.provider.as_str())
+                .unwrap_or("");
+            let config = entry
+                .active_option()
+                .map(|option| option.api_method.as_str())
+                .unwrap_or("");
+            let detail = entry
+                .active_option()
+                .map(|option| option.detail.as_str())
+                .unwrap_or("");
+            format!("{} {} {} {}", entry.name, model, config, detail)
+        } else {
+            self.kind.filter_text(entry)
         }
     }
 }

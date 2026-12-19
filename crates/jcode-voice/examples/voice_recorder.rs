@@ -1,3 +1,12 @@
+// Purpose: Exercise push-to-talk transcription through automatic or configured recorder selection.
+// Invariants: Stop after the requested interval and report the final transcript and timing marks.
+// Outbound module/file tree:
+// crates/jcode-voice/examples/voice_recorder.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/nari.rs
+// ├── crates/jcode-voice/src/streaming_capture.rs
+// └── crates/jcode-voice/src/timing.rs
 //! Push-to-talk through an external recorder, the path terminal builds use.
 //! Streams to Nari, so it uses credits.
 //!

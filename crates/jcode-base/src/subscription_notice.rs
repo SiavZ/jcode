@@ -1,3 +1,22 @@
+// Purpose: Capture gateway quota failures and publish the latest upgrade card to a session.
+// Invariants: Consume each recorded notice once and render only structured quota information.
+// Outbound module/file tree:
+// crates/jcode-base/src/subscription_notice.rs
+// ├── crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/src/placement.rs
+// ├── crates/jcode-applet-types/src/validate.rs
+// ├── crates/jcode-base/src/applets.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/subscription_notice.rs
+// ├── crates/jcode-base/src/jev/transport.rs
+// ├── crates/jcode-base/src/jev/transport_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── crates/jcode-voice/src/continuous/gate.rs
 //! Plan-limit notices from the Jcode subscription gateway.
 //!
 //! When an included feature (memory recall, browser handoff) exhausts its

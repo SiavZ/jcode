@@ -1,3 +1,16 @@
+// Purpose: Deserialize stored message arrays using bounded parallel parsing for large histories.
+// Invariants: Keep small arrays sequential, preserve chunk order and propagate parse failures and worker panics.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/parallel_messages.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/parallel_messages.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/record.rs
+// └── crates/jcode-base/src/session/remote_startup_snapshot.rs
 //! Parallel deserialization of a session's `messages` array.
 //!
 //! Resume parses the whole snapshot on the reconnect critical path, and the

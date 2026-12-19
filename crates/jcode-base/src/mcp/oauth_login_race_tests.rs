@@ -1,4 +1,16 @@
-// Purpose: Preserve the selected login and shared grant during overlapping refreshes.
+// Purpose: Pause a legacy refresh during a server-specific login and check both accounts.
+// Invariants: Use the newly selected account while retaining the rotated shared grant for its remaining consumers.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/oauth_login_race_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/mcp/oauth/login.rs
+// ├── crates/jcode-base/src/mcp/oauth/resource.rs
+// ├── crates/jcode-base/src/mcp/oauth/token.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_01_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── external: futures [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test(flavor = "current_thread")]
 async fn server_login_supersedes_legacy_refresh_waiting_for_lock() {
     let _sandbox = Sandbox::new();

@@ -1,3 +1,17 @@
+// Purpose: Resolve and answer live credential refresh requests on the existing control channel.
+// Invariants: Require the original account record and keep bearer values out of failure replies.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/control.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process.rs
+// ├── external: chrono [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/process/launch.rs
+// └── crates/jcode-provider-claude-code-runtime/tests/cases/account_refresh.rs
 //! Purpose: Answer Claude Code's OAuth refresh requests without restarting its session.
 
 use anyhow::{Context, Result, ensure};

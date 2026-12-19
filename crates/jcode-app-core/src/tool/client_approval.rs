@@ -1,5 +1,23 @@
-//! Purpose: Ask the attached client (an ACP host) to approve gated tool calls before they run.
-//! Invariants: Off unless a connection routed the session's approvals to itself; an
+// Purpose: Resolve a session client for gated agent calls and provider approval callbacks.
+// Invariants: Unroute only the matching sender, resolve the current client on each request and reject an explicit negative answer.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/client_approval.rs
+// ├── crates/jcode-app-core/src/tool/client_approval_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/client_approval.rs
+// ├── crates/jcode-app-core/src/tool/client_approval_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_dispatch.rs
+//! Ask the attached client (an ACP host) to approve gated tool calls before they run.
+//! Off unless a connection routed the session's approvals to itself; an
 //! unanswerable request falls back to the session's own policy, never to a reject.
 use super::{ClientInputRequest, ToolApprovalInputRequest, ToolContext, ToolExecutionMode};
 use anyhow::Result;

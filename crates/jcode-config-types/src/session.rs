@@ -1,3 +1,12 @@
+// Purpose: Configure idle hibernation delay and the amount of terminal state to release.
+// Invariants: Default to caches after 1800 seconds, permit zero to disable and retain parser aliases.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/session.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/session.rs
+// └── crates/jcode-config-types/src/lib.rs
 //! Idle session memory policy shared by the daemon and terminal clients.
 
 use serde::{Deserialize, Serialize};

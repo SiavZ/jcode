@@ -1,5 +1,5 @@
-// Purpose: Expose authentication modules and status APIs, select browser behavior and resolve login targets to provider states.
-// Invariants: OAuth and API key login targets report their own availability. Browser suppression honors explicit settings, test isolation and environment probes.
+// Purpose: Expose provider authentication, status and account APIs and decide whether login may launch a browser.
+// Invariants: Explicit suppression and test isolation take precedence over cached environment probes. Only definite device or noninteractive choices suppress a browser automatically.
 // Outbound module/file tree:
 // crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-base/src/auth/account_control.rs
@@ -39,7 +39,10 @@
 // ├── crates/jcode-base/src/auth/router_transfer.rs
 // ├── crates/jcode-base/src/auth/status_assessment.rs
 // ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/status_cache/generation.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
 // ├── crates/jcode-base/src/auth/status_detail.rs
+// ├── crates/jcode-base/src/auth/status_lookup.rs
 // ├── crates/jcode-base/src/auth/status_probes.rs
 // ├── crates/jcode-base/src/auth/status_types.rs
 // ├── crates/jcode-base/src/auth/test_harness.rs
@@ -47,39 +50,95 @@
 // ├── crates/jcode-base/src/auth/tests.rs
 // ├── crates/jcode-base/src/auth/transfer.rs
 // ├── crates/jcode-base/src/auth/validation.rs
-// ├── crates/jcode-base/src/logging.rs
-// ├── crates/jcode-base/src/provider/bedrock.rs
-// ├── crates/jcode-base/src/provider_catalog.rs
-// ├── crates/jcode-base/src/storage.rs
-// ├── crates/jcode-base/src/subscription_catalog.rs
 // ├── external: jcode_env [runtime]
 // ├── external: jcode_provider_core [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/debug_model_choice/tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
 // ├── crates/jcode-base/src/auth/account_control.rs
+// ├── crates/jcode-base/src/auth/account_pin_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_pool_rename_tests.rs
+// ├── crates/jcode-base/src/auth/account_store/tests.rs
+// ├── crates/jcode-base/src/auth/antigravity/login.rs
+// ├── crates/jcode-base/src/auth/gemini/login.rs
+// ├── crates/jcode-base/src/auth/google/login.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_login.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_login_helpers.rs
+// ├── crates/jcode-base/src/auth/oauth_source_refresh.rs
 // ├── crates/jcode-base/src/auth/status_assessment.rs
 // ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/tests.rs
+// ├── crates/jcode-base/src/browser_gx_tests.rs
+// ├── crates/jcode-base/src/companion_client.rs
 // ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/memory/extraction_tests.rs
+// ├── crates/jcode-base/src/provider/auth_change.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/full.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_tests.rs
+// ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/model_picker_routes.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/multi_provider/pool.rs
 // ├── crates/jcode-base/src/provider/routing.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
 // ├── crates/jcode-base/src/provider/startup_account_pins.rs
 // ├── crates/jcode-base/src/provider/state.rs
+// ├── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
+// ├── crates/jcode-base/src/provider/tests/auth_refresh.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/external_auth_refresh.rs
+// ├── crates/jcode-base/src/provider/tests/model_resolution.rs
+// ├── crates/jcode-base/src/provider/tests/openai_credentials.rs
+// ├── crates/jcode-base/src/provider_catalog_muse_tests.rs
+// ├── crates/jcode-base/src/sidecar/client.rs
+// ├── crates/jcode-base/src/sidecar/response_helpers.rs
+// ├── crates/jcode-base/src/sidecar/transport.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/tests/header_cost_probe.rs
+// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/cerebras.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/muse_native_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/openers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
 // ├── crates/jcode-tui/src/tui/app/tests/local_account_route_pins.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/login_and_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/token_cost.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_route_priority.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/provider_route_picker_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/subscription_routes.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/model_completion.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/out_of_credit_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01/test_environment.rs
+// ├── crates/jcode-tui/src/tui/login_picker.rs
+// ├── crates/jcode-tui/src/tui/login_picker/tests.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
 // └── src/cli/dispatch/server_lifecycle.rs
 pub mod account_control;
 pub mod account_pins;
@@ -117,6 +176,7 @@ pub mod router_transfer;
 mod status_assessment;
 mod status_cache;
 mod status_detail;
+mod status_lookup;
 mod status_probes;
 mod status_types;
 #[cfg(any(test, feature = "test-support"))]
@@ -131,11 +191,12 @@ pub(crate) use commands::{
     is_wsl2_windows_path,
 };
 
+pub use status_cache::generation::{auth_status_generation, bump_auth_status_generation_for_tests};
 #[cfg(test)]
-use status_cache::{
-    AUTH_STATUS_CACHE, AUTH_STATUS_CACHE_TTL_SECS, AUTH_STATUS_FAST_CACHE, auth_cache_home_key,
-};
-pub use status_cache::{auth_status_generation, bump_auth_status_generation_for_tests};
+use status_cache::invalidation::{AUTH_STATUS_CACHE, AUTH_STATUS_FAST_CACHE};
+#[cfg(test)]
+use status_cache::{AUTH_STATUS_CACHE_TTL_SECS, auth_cache_home_key};
+
 #[cfg(test)]
 use status_probes::{
     AuthProbeMode, apply_hidden_providers, build_auth_status_uncached,
@@ -148,18 +209,6 @@ pub use status_types::{
 
 pub use active_method::{ActiveCredential, ResolvedProviderAuth, resolve_dual_credential_auth};
 pub use jcode_provider_core::{AccountPin, AccountProviderKind, AccountScope};
-
-use crate::provider_catalog::LoginProviderAuthStateKey;
-use crate::provider_catalog::LoginProviderDescriptor;
-use std::collections::HashMap;
-use std::path::Path;
-use std::sync::Mutex;
-
-/// Per-process cache for command existence lookups.
-/// CLI tools don't get installed/uninstalled while jcode is running, so caching
-/// indefinitely per process is correct and avoids repeated PATH scans.
-static COMMAND_EXISTS_CACHE: std::sync::LazyLock<Mutex<HashMap<String, bool>>> =
-    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn browser_suppressed(cli_no_browser: bool) -> bool {
     cli_no_browser
@@ -226,172 +275,6 @@ fn env_truthy(key: &str) -> bool {
         .unwrap_or(false)
 }
 
-impl AuthStatus {
-    /// Returns true if at least one provider has usable credentials.
-    pub fn has_any_available(&self) -> bool {
-        self.anthropic.state == AuthState::Available
-            || self.jcode == AuthState::Available
-            || self.openai == AuthState::Available
-            || self.openrouter == AuthState::Available
-            || self.azure == AuthState::Available
-            || self.bedrock == AuthState::Available
-            || self.copilot == AuthState::Available
-            || self.antigravity == AuthState::Available
-            || self.gemini == AuthState::Available
-            || self.cursor == AuthState::Available
-            || self.grok_build == AuthState::Available
-            || self.claude_code == AuthState::Available
-            || self.openai_compatible_any == AuthState::Available
-    }
-
-    /// Emit a structured, non-secret snapshot of which providers currently have
-    /// credentials configured. This is the single best line to ask a user to
-    /// share when debugging "my model picker is empty / only OpenAI+Anthropic
-    /// show / login silently failed" reports: it records, per provider, whether
-    /// jcode believes credentials are available/expired/missing without leaking
-    /// any token or key material.
-    ///
-    /// `surface` describes where the snapshot was taken from (for example
-    /// `model_picker`, `auth_changed`, `catalog_refresh`) so logs can be
-    /// correlated with the user action that triggered them.
-    pub fn log_snapshot(&self, surface: &str) {
-        crate::logging::event_info(
-            "auth_status_snapshot",
-            vec![
-                ("surface", surface.to_string()),
-                ("any_available", self.has_any_available().to_string()),
-                ("jcode", self.jcode.label().to_string()),
-                ("anthropic", self.anthropic.state.label().to_string()),
-                ("anthropic_oauth", self.anthropic.has_oauth.to_string()),
-                ("anthropic_api", self.anthropic.has_api_key.to_string()),
-                ("openai", self.openai.label().to_string()),
-                ("openai_oauth", self.openai_has_oauth.to_string()),
-                ("openai_api", self.openai_has_api_key.to_string()),
-                ("openrouter", self.openrouter.label().to_string()),
-                ("azure", self.azure.label().to_string()),
-                ("azure_api", self.azure_has_api_key.to_string()),
-                ("azure_entra", self.azure_uses_entra.to_string()),
-                ("bedrock", self.bedrock.label().to_string()),
-                ("copilot", self.copilot.label().to_string()),
-                ("copilot_cred", self.copilot_has_api_token.to_string()),
-                ("antigravity", self.antigravity.label().to_string()),
-                ("gemini", self.gemini.label().to_string()),
-                ("cursor", self.cursor.label().to_string()),
-                ("grok_build", self.grok_build.label().to_string()),
-                ("claude_code", self.claude_code.label().to_string()),
-            ],
-        );
-    }
-
-    pub fn has_any_untrusted_external_auth() -> bool {
-        crate::auth::codex::has_unconsented_legacy_credentials()
-            || crate::auth::claude::has_unconsented_external_auth().is_some()
-            || crate::auth::claude::has_unconsented_native_auth()
-            || crate::auth::external::has_any_unconsented_external_auth()
-            || crate::auth::gemini::has_unconsented_cli_auth()
-            || crate::auth::copilot::has_unconsented_external_auth().is_some()
-            || crate::auth::cursor::has_unconsented_external_auth().is_some()
-    }
-
-    pub fn state_for_key(&self, key: LoginProviderAuthStateKey) -> AuthState {
-        match key {
-            LoginProviderAuthStateKey::ExternalImport => {
-                if Self::has_any_untrusted_external_auth() {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            LoginProviderAuthStateKey::Jcode => self.jcode,
-            LoginProviderAuthStateKey::Anthropic => self.anthropic.state,
-            LoginProviderAuthStateKey::OpenAi => self.openai,
-            LoginProviderAuthStateKey::Azure => self.azure,
-            LoginProviderAuthStateKey::Bedrock => self.bedrock,
-            LoginProviderAuthStateKey::OpenRouterLike => self.openrouter,
-            LoginProviderAuthStateKey::Copilot => self.copilot,
-            LoginProviderAuthStateKey::Antigravity => self.antigravity,
-            LoginProviderAuthStateKey::Gemini => self.gemini,
-            LoginProviderAuthStateKey::Cursor => self.cursor,
-            LoginProviderAuthStateKey::GrokBuild => self.grok_build,
-            LoginProviderAuthStateKey::ClaudeCode => self.claude_code,
-            LoginProviderAuthStateKey::Google => self.google,
-        }
-    }
-
-    pub fn state_for_provider(&self, provider: LoginProviderDescriptor) -> AuthState {
-        match provider.target {
-            crate::provider_catalog::LoginProviderTarget::AutoImport => {
-                if Self::has_any_untrusted_external_auth() {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            crate::provider_catalog::LoginProviderTarget::Jcode => {
-                if crate::subscription_catalog::has_credentials() {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            crate::provider_catalog::LoginProviderTarget::OpenRouter => {
-                if api_key_available("OPENROUTER_API_KEY", "openrouter.env") {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            crate::provider_catalog::LoginProviderTarget::OpenAiApiKey => {
-                if api_key_available("OPENAI_API_KEY", "openai.env") {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            // The `anthropic-api` login provider is the *API-key* path. It must
-            // report on the presence of an Anthropic API key alone, never borrow
-            // the OAuth/subscription credential's availability (that is the
-            // separate `claude` provider). Sharing `auth_state_key::Anthropic`
-            // previously made this provider claim "available / OAuth + API key"
-            // even with zero API key configured, which then failed at request
-            // time because API-key mode never falls back to OAuth.
-            crate::provider_catalog::LoginProviderTarget::ClaudeApiKey => {
-                if api_key_available("ANTHROPIC_API_KEY", "anthropic.env") {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            // The `claude` login provider is the *OAuth/subscription* path: the
-            // mirror image of the `anthropic-api` rule above. It must report on
-            // the OAuth credential alone, never borrow the API key's
-            // availability, so the two rows never blur into one ambiguous
-            // "OAuth + API key" answer.
-            crate::provider_catalog::LoginProviderTarget::Claude => self.anthropic.oauth_state,
-            // Same split for OpenAI: `openai` is the ChatGPT/Codex OAuth login,
-            // `openai-api` (handled above) is the API-key login.
-            crate::provider_catalog::LoginProviderTarget::OpenAi => self.openai_oauth_state,
-            crate::provider_catalog::LoginProviderTarget::Bedrock => {
-                if crate::provider::bedrock::BedrockProvider::has_credentials() {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            crate::provider_catalog::LoginProviderTarget::GrokBuild => self.grok_build,
-            crate::provider_catalog::LoginProviderTarget::ClaudeCode => self.claude_code,
-            crate::provider_catalog::LoginProviderTarget::OpenAiCompatible(profile) => {
-                if crate::provider_catalog::openai_compatible_profile_is_configured(profile) {
-                    AuthState::Available
-                } else {
-                    AuthState::NotConfigured
-                }
-            }
-            _ => self.state_for_key(provider.auth_state_key),
-        }
-    }
-}
-
 fn summarize_sources(
     sources: Vec<Option<(AuthCredentialSource, String)>>,
 ) -> (AuthCredentialSource, String) {
@@ -424,38 +307,6 @@ fn summarize_sources(
 
 #[path = "credential_sources.rs"]
 mod credential_sources;
-
-fn env_var_nonempty(key: &str) -> bool {
-    jcode_env::var(key)
-        .ok()
-        .map(|value| !value.trim().is_empty())
-        .unwrap_or(false)
-}
-
-fn config_file_has_key(file_name: &str, env_key: &str) -> bool {
-    let Ok(config_dir) = crate::storage::app_config_dir() else {
-        return false;
-    };
-    let path = config_dir.join(file_name);
-    config_file_contains_assignment(&path, env_key)
-}
-
-fn config_file_contains_assignment(path: &Path, env_key: &str) -> bool {
-    let Ok(content) = std::fs::read_to_string(path) else {
-        return false;
-    };
-    let prefix = format!("{env_key}=");
-    content.lines().any(|line| {
-        line.strip_prefix(&prefix)
-            .map(|value| !value.trim().trim_matches('"').trim_matches('\'').is_empty())
-            .unwrap_or(false)
-    })
-}
-
-fn api_key_available(env_key: &str, file_name: &str) -> bool {
-    crate::provider_catalog::load_api_key_from_env_or_config(env_key, file_name).is_some()
-}
-
 #[cfg(test)]
 mod hidden_provider_tests {
     use super::*;
@@ -490,7 +341,6 @@ mod hidden_provider_tests {
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
 mod tests;
 
 #[cfg(test)]

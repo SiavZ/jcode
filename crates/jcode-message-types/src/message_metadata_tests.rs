@@ -1,3 +1,15 @@
+// Purpose: Compare borrowed metadata with a full empty-content message across roles, extreme dates and durations.
+// Invariants: Require exact bytes, lengths, error messages and hashes even after mutation detaches a snapshot.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/message_metadata_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/message_metadata.rs
+// ├── crates/jcode-message-types/src/shared_content.rs
+// ├── external: chrono [test]
+// ├── external: serde [test]
+// └── external: serde_json [test]
 use super::*;
 use crate::{stable_hash_bytes, stable_message_hash};
 

@@ -1,14 +1,40 @@
+// Purpose: Persist per-session model preferences independently of the transcript.
+// Invariants: Validate identifiers and targets, serialize updates and keep the sidecar backup distinct from transcript backups.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/clone_policy.rs
+// ├── crates/jcode-base/src/session/clone_policy_tests.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/reload_handoff.rs
+// ├── crates/jcode-base/src/session/resume_cache.rs
+// └── crates/jcode-base/src/sidecar/client.rs
 //! Session-specific worker routing. A separate atomic metadata file permits
 //! updates while a turn owns the agent mutex, without rewriting its transcript.
 //!
 //! Inbound tree: Session worker selection and clone_policy child configuration.
 //! Outbound tree: current_agent_model_overrides -> path/read_saved -> storage::read_json;
 //! set_agent_model_override -> storage::write_json under UPDATE_LOCK.
-use super::Session;
+use super::{AgentModelOverrides, Session};
 use anyhow::{Result, bail};
-use std::collections::BTreeMap;
-
-pub type AgentModelOverrides = BTreeMap<String, String>;
 
 // Serialize read-modify-write updates from multiple attached clients. This is
 // metadata only and never waits for the agent's long-running turn lock.

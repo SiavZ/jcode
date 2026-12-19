@@ -1,3 +1,20 @@
+// Purpose: Roll over daily and monthly counters and persist premium request and token totals.
+// Invariants: Serialize tracker updates and retain all-time totals across UTC period boundaries.
+// Outbound module/file tree:
+// crates/jcode-base/src/copilot_usage.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/copilot_usage.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/usage/subscription_reports.rs
+// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// └── crates/jcode-provider-copilot-runtime/src/transport.rs
 //! Local Copilot usage tracking
 //!
 //! Tracks request counts and token usage locally since GitHub Copilot

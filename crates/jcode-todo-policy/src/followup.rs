@@ -1,3 +1,24 @@
+// Purpose: Choose actionable retries, optional quality reviews, delivery reminders or final handoff for a session.
+// Invariants: Respect opt-out, running dependencies and unchanged-work budgets. A delivered final response latches until task state changes.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/followup.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// ├── crates/jcode-todo-policy/src/digest.rs
+// ├── crates/jcode-todo-policy/src/followup/state.rs
+// ├── crates/jcode-todo-policy/src/followup_tests.rs
+// ├── crates/jcode-todo-policy/src/messages.rs
+// ├── crates/jcode-todo-policy/src/ownership.rs
+// ├── crates/jcode-todo-policy/src/quality.rs
+// ├── crates/jcode-todo-policy/src/stages/layout.rs
+// ├── crates/jcode-todo-policy/src/throughput.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-todo-policy/src/followup.rs
+// ├── crates/jcode-todo-policy/src/followup_tests.rs
+// ├── crates/jcode-todo-policy/src/followup_tests/delivery.rs
+// ├── crates/jcode-todo-policy/src/followup_tests/handoff.rs
+// └── crates/jcode-todo-policy/src/lib.rs
 //! Turn-end follow-up policy: auto-poke and the todo quality gates.
 //!
 //! This state machine decides, after a model turn ends, what (if anything)
@@ -10,182 +31,23 @@
 //! Callers load a [`TodoSnapshot`], call [`FollowUpPolicy::decide`], run the
 //! returned message, and apply [`TodoEffects`] before deciding again.
 
+mod state;
+pub use crate::quality::{
+    goal_cannot_complete, is_incomplete_todo, todo_cannot_complete_reason,
+    todo_goal_cannot_complete, todo_requires_user_auth, todo_waits_on_running_task,
+};
 use crate::{
-    ConfidenceState, GateObservation, TODO_FINAL_RESPONSE_CONTINUATION_MESSAGE,
-    TODO_LONG_SESSION_REVIEW_MESSAGE, TodoGoal, TodoItem, TodoPlan,
-    build_actionable_poke_message_with_notes, build_todo_confidence_spike_continuation_message,
-    build_todo_ownership_continuation_message, completed_groups_have_sufficient_delivery,
-    completion_confidence_passes, spike_completed_todos, todo_status_is_cancelled,
-    todo_status_is_completed,
+    TODO_FINAL_RESPONSE_CONTINUATION_MESSAGE, TODO_LONG_SESSION_REVIEW_MESSAGE, TodoGoal, TodoItem,
+    TodoPlan, build_actionable_poke_message_with_notes,
+    build_todo_confidence_spike_continuation_message, build_todo_ownership_continuation_message,
+    completed_groups_have_sufficient_delivery,
 };
 use serde::{Deserialize, Serialize};
+pub use state::*;
 
 /// Gate turns allowed per completion cycle before the policy gives up rather
 /// than loop on a gate the model is no longer making progress on.
 pub const MAX_GATE_ATTEMPTS: u8 = 5;
-
-/// Automatic incomplete-todo follow-ups allowed for one unchanged open state.
-// Retain the fork's three-attempt ceiling for unchanged automatic work.
-pub const INCOMPLETE_TODO_MAX_ATTEMPTS: u8 = 3;
-
-/// Visible only for pokes that consume the unchanged-work retry budget.
-pub fn incomplete_poke_notice(count: usize, attempts_used: u8) -> String {
-    let countdown = retry_countdown(attempts_used);
-    format!(
-        "👉 {count} incomplete todo{}. {countdown} /poke off to stop.",
-        if count == 1 { "" } else { "s" }
-    )
-}
-
-fn retry_countdown(attempts_used: u8) -> String {
-    let left = INCOMPLETE_TODO_MAX_ATTEMPTS.saturating_sub(attempts_used);
-    format!(
-        "Auto-poke {attempts_used}/{INCOMPLETE_TODO_MAX_ATTEMPTS}: {left} left if todos stay unchanged."
-    )
-}
-
-fn lenient_fingerprint<'de, D>(deserializer: D) -> Result<Option<Vec<(String, String)>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(serde_json::from_value(value).unwrap_or(None))
-}
-
-/// Shared retry budget for clients that handle their own turn-end loop.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IncompleteTodoBudget {
-    /// Legacy shapes (e.g. full `TodoItem` objects from older builds) decode
-    /// as `None`, which only resets the retry budget instead of failing the
-    /// whole persisted loop state.
-    #[serde(default, deserialize_with = "lenient_fingerprint")]
-    fingerprint: Option<Vec<(String, String)>>,
-    attempts: u8,
-}
-
-impl IncompleteTodoBudget {
-    pub fn countdown(&self) -> String {
-        retry_countdown(self.attempts)
-    }
-
-    pub fn attempts_used(&self) -> u8 {
-        self.attempts
-    }
-
-    /// Consume an incomplete follow-up attempt. Completed/empty lists clear
-    /// the cycle and return true so unrelated completion gates can proceed.
-    pub fn allow_follow_up(&mut self, todos: &[TodoItem]) -> bool {
-        let incomplete: Vec<_> = todos
-            .iter()
-            .filter(|todo| is_incomplete_todo(todo))
-            .collect();
-        if incomplete.is_empty() {
-            *self = Self::default();
-            return true;
-        }
-        // Only real progress (a status change, or a todo added or finished)
-        // earns fresh attempts. Rewording, details, or lane moves do not, so
-        // a turn of pure todo edits cannot keep the poke cycle alive forever.
-        let fingerprint: Vec<(String, String)> = incomplete
-            .into_iter()
-            .map(|todo| (todo.content.clone(), todo.status.clone()))
-            .collect();
-        if self.fingerprint.as_ref() != Some(&fingerprint) {
-            self.fingerprint = Some(fingerprint);
-            self.attempts = 0;
-        }
-        if self.attempts >= INCOMPLETE_TODO_MAX_ATTEMPTS {
-            return false;
-        }
-        self.attempts += 1;
-        true
-    }
-}
-
-/// Everything the policy reads about a session's todo state at turn end.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct TodoSnapshot {
-    #[serde(default)]
-    pub todos: Vec<TodoItem>,
-    #[serde(default)]
-    pub plan: TodoPlan,
-    #[serde(default)]
-    pub goals: Vec<TodoGoal>,
-    /// Deferred quality-check points recorded by todo writes this turn.
-    #[serde(default)]
-    pub gate_observations: Vec<GateObservation>,
-    /// The private one-shot long-session review is due and not yet delivered.
-    #[serde(default)]
-    pub long_session_review_due: bool,
-    /// Session-scoped background tasks confirmed to still be running. Missing
-    /// or terminal task IDs must not suppress actionable work.
-    #[serde(default)]
-    pub running_background_tasks: Vec<String>,
-    /// Assigned worker sessions confirmed to have a live turn, never the root itself.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub running_workers: Vec<String>,
-    /// The daemon dispatches this coordinator's explicitly worker-owned lanes.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub defer_worker_lanes: bool,
-}
-
-/// A dependency blocks a todo only while the referenced task is running.
-/// Keeping the runtime lookup outside this pure helper lets every client use
-/// the same rule without guessing from the todo's status or model prose.
-pub fn todo_waits_on_running_task(
-    todo: &TodoItem,
-    mut is_running: impl FnMut(&str) -> bool,
-) -> bool {
-    todo.waiting_on.iter().any(|task_id| is_running(task_id))
-}
-
-/// The declared reason a goal is impossible to complete, if any.
-pub fn goal_cannot_complete(goal: &TodoGoal) -> Option<&str> {
-    goal.cannot_complete
-        .as_deref()
-        .map(str::trim)
-        .filter(|reason| !reason.is_empty())
-}
-
-/// Items carry no block of their own. Unfinished work stops being continued
-/// only when its whole goal was declared impossible to complete.
-pub fn todo_goal_cannot_complete(todo: &TodoItem, goals: &[TodoGoal]) -> bool {
-    is_incomplete_todo(todo) && todo_cannot_complete_reason(todo, goals).is_some()
-}
-
-pub fn todo_cannot_complete_reason<'a>(todo: &TodoItem, goals: &'a [TodoGoal]) -> Option<&'a str> {
-    let group = crate::normalized_group(todo.group.as_deref());
-    goals
-        .iter()
-        .find(|goal| crate::normalized_group(goal.group.as_deref()) == group)
-        .and_then(goal_cannot_complete)
-}
-
-/// Only a valid authorization request on unfinished work pauses it.
-/// Programmatically constructed snapshots may bypass field validation.
-pub fn todo_requires_user_auth(todo: &TodoItem) -> bool {
-    is_incomplete_todo(todo)
-        && todo
-            .requires_user_auth
-            .as_ref()
-            .is_some_and(|required| !required.reason.trim().is_empty())
-}
-
-/// Persistent side effects a decision requires. Apply them whether or not a
-/// follow-up was produced: an empty digest still consumes the observation log.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TodoEffects {
-    #[serde(default)]
-    pub clear_gate_observations: bool,
-    #[serde(default)]
-    pub mark_long_session_review_delivered: bool,
-}
-
-impl TodoEffects {
-    pub fn is_empty(&self) -> bool {
-        !self.clear_gate_observations && !self.mark_long_session_review_delivered
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -260,10 +122,6 @@ pub struct FollowUpPolicy {
     incomplete_budget: IncompleteTodoBudget,
     gate_digest_enabled: bool,
     gate_digest_delivered: bool,
-}
-
-pub fn is_incomplete_todo(todo: &TodoItem) -> bool {
-    !todo_status_is_completed(&todo.status) && !todo_status_is_cancelled(&todo.status)
 }
 
 fn canonical_todo_work(todos: &[TodoItem]) -> CanonicalTodoWork {
@@ -597,60 +455,8 @@ impl FollowUpPolicy {
         Decision::send(
             FollowUpKind::IncompleteTodos,
             message,
-            incomplete_poke_notice(count, self.incomplete_budget.attempts),
+            incomplete_poke_notice(count, self.incomplete_budget.attempts_used()),
         )
-    }
-}
-
-/// Completion-confidence summary over the completed todos.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ConfidenceSummary {
-    /// Priority-weighted average of recorded completion confidence.
-    pub average: Option<ConfidenceState>,
-    pub needs_validation: bool,
-    pub spike_detected: bool,
-}
-
-fn priority_weight(priority: &str) -> u32 {
-    match priority {
-        "high" => 3,
-        "medium" => 2,
-        _ => 1,
-    }
-}
-
-impl ConfidenceSummary {
-    pub fn of(todos: &[TodoItem]) -> Self {
-        let completed: Vec<&TodoItem> = todos
-            .iter()
-            .filter(|todo| todo_status_is_completed(&todo.status))
-            .collect();
-        let (mut sum, mut weight) = (0u32, 0u32);
-        for todo in &completed {
-            if let Some(state) = todo.completion_confidence {
-                let w = priority_weight(&todo.priority);
-                sum += u32::from(state.level()) * w;
-                weight += w;
-            }
-        }
-        let average =
-            (weight > 0).then(|| ConfidenceState::from_level(((sum + weight / 2) / weight) as u8));
-        let needs_validation = !completed.is_empty()
-            && completed.iter().any(|todo| {
-                todo.completion_confidence.is_none()
-                    || !completion_confidence_passes(todo.completion_confidence)
-            });
-        Self {
-            average,
-            needs_validation,
-            spike_detected: !spike_completed_todos(todos).is_empty(),
-        }
-    }
-
-    pub fn label(&self) -> String {
-        self.average
-            .map(|state| state.as_str().to_string())
-            .unwrap_or_else(|| "unknown".to_string())
     }
 }
 

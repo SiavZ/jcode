@@ -1,4 +1,23 @@
-//! Purpose: recover file checkpoints without hiding conversation-only rewind targets.
+// Purpose: Read optional and required sidecars and recover interrupted writes and restores.
+// Invariants: Compare disk state against both recorded sides and avoid overwriting unrelated changes during rollback.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_load.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history_apply.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/file_history_load.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/rewind.rs
+// ├── crates/jcode-base/src/file_history/transactions.rs
+// ├── crates/jcode-base/src/file_history_conversation.rs
+// ├── crates/jcode-base/src/file_history_listing_tests.rs
+// ├── crates/jcode-base/src/file_history_tests.rs
+// ├── crates/jcode-base/src/file_history_tests/attributes.rs
+// └── crates/jcode-base/src/file_history_tests/recovery.rs
 use super::*;
 
 fn read_history(dir: &Path) -> Result<History> {
@@ -82,7 +101,7 @@ fn recover_history(dir: &Path, mut history: History) -> Result<History> {
             history.restoring.clear();
             if let Some(commit) = &history.conversation_commit {
                 let boundary = commit.message_index;
-                conversation::retain_before(&mut history, boundary);
+                retain_before(&mut history, boundary);
             }
             history.conversation_commit = None;
             save(dir, &history)?;

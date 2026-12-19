@@ -1,5 +1,14 @@
-//! Purpose: Verify that gated tool calls wait for the routed client and that unrouted sessions run unasked.
-//! Invariants: Routes are per test session id; no daemon or provider runs.
+// Purpose: Exercise gated effects, routed decisions and provider approver lifetimes.
+// Invariants: Verify a pending call waits for a decision and unroute removes the matching client.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/client_approval_tests.rs
+// ├── crates/jcode-app-core/src/tool/client_approval.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
+//! Verify that gated tool calls wait for the routed client and that unrouted sessions run unasked.
+//! Routes are per test session id; no daemon or provider runs.
 use super::*;
 use serde_json::json;
 use tokio::sync::mpsc::unbounded_channel;

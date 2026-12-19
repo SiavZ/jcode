@@ -1,3 +1,11 @@
+// Purpose: Compare decoder, resizing, JPEG retries and base64 output to a frozen implementation.
+// Invariants: Require exact wire bytes and matching rejection of malformed inputs, including repeated size retries.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/thumbnail_pipeline_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// ├── external: base64 [test]
+// └── external: image [test]
 //! Full decoder, resize, repeated JPEG and base64 parity against the frozen pipeline.
 use super::{WireImage, image_thumbnail};
 use base64::Engine;

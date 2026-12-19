@@ -1,3 +1,22 @@
+// Purpose: Memoize server schemas by configuration fingerprint and persist changed catalogs for offline lookup.
+// Invariants: Check file identity before memo reuse, share immutable snapshots and treat write errors as nonfatal.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/schema_cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/schema_cache_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/schema_cache.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/protocol/environment_tests.rs
+// └── crates/jcode-base/src/mcp/schema_cache_tests.rs
 //! Disk cache of MCP tool schemas (`~/.jcode/mcp-schema-cache.json`).
 //!
 //! MCP servers connect on a background task and only expose their tool

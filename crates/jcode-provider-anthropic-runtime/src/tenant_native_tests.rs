@@ -1,3 +1,17 @@
+// Purpose: Verify immutable tenant snapshots, future models, native content and rejected requests.
+// Invariants: Keep host account state isolated from tenant forks and failed tenant OAuth.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Purpose: Native Messages wire regressions for credential snapshots owned by tenants.
 use super::*;
 use futures::StreamExt;

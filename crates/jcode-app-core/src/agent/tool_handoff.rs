@@ -168,3 +168,47 @@ pub(super) fn incomplete_turn_stop(stop_reason: Option<&str>) -> Option<ServerEv
         None
     }
 }
+
+impl Agent {
+    pub(in crate::agent) async fn execute_native_bridge_call(
+        &self,
+        request_id: String,
+        tool_name: String,
+        input: serde_json::Value,
+    ) {
+        // Execute native tool and send result back to SDK bridge
+        let ctx = ToolContext {
+            session_id: self.session.id.clone(),
+            message_id: self.session.id.clone(),
+            tool_call_id: request_id.clone(),
+            working_dir: self.working_dir().map(PathBuf::from),
+            stdin_request_tx: self.stdin_request_tx.clone(),
+            graceful_shutdown_signal: Some(self.graceful_shutdown.clone()),
+            execution_mode: ToolExecutionMode::AgentTurn,
+        };
+        crate::telemetry::record_tool_call();
+        let tool_result = execute_with_background(
+            self.registry.clone(),
+            tool_name.clone(),
+            ToolCall::normalize_input_to_object(input),
+            ctx,
+        )
+        .await;
+        if tool_result.is_err() {
+            crate::telemetry::record_tool_failure();
+        }
+        let native_result = match tool_result {
+            Ok(output) => NativeToolResult::from_tool_output(request_id, output),
+            Err(e) => NativeToolResult::error(request_id, e.to_string()),
+        };
+        if let Some(sender) = self.provider.native_result_sender() {
+            // The provider can end its stream before the tool completes.
+            // Keep the completed tool result in history, but expose the delivery failure.
+            if let Err(error) = sender.send(native_result).await {
+                logging::warn(&format!(
+                    "Could not deliver native tool result to provider: {error}"
+                ));
+            }
+        }
+    }
+}

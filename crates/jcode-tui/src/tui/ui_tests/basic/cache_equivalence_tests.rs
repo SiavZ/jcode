@@ -1,3 +1,16 @@
+// Purpose: Check that incremental, truncated and prefix-reusing body preparation produces the same prepared output as a full build.
+// Invariants: assert_prepared_equivalent compares every prepared field sibling tests rely on, and the stalled TeX test reruns itself in a child process under its full libtest name.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/basic/cache_equivalence_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-render/src/lib.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── external: ratatui [test]
+// └── external: tempfile [test]
 //! Focused cache equivalence regression tests.
 use super::*;
 
@@ -240,12 +253,14 @@ fn test_prepare_body_with_math_never_blocks_on_a_stalled_tex_toolchain() {
     // Earlier tests can cache a missing toolchain. Exercise the real probe and
     // worker in a fresh process, not that process-global cached result.
     if jcode_env::var_os("JCODE_STALLED_TEX_TEST_CHILD").is_none() {
+        let name = format!(
+            "{}::test_prepare_body_with_math_never_blocks_on_a_stalled_tex_toolchain",
+            module_path!()
+        );
+        // libtest names omit the crate prefix from module_path!().
+        let name = name.split_once("::").unwrap().1;
         let status = jcode_env::command(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "tui::ui::tests::basic::test_prepare_body_with_math_never_blocks_on_a_stalled_tex_toolchain",
-                "--nocapture",
-            ])
+            .args(["--exact", name, "--nocapture"])
             .env("JCODE_STALLED_TEX_TEST_CHILD", "1")
             .status()
             .unwrap();

@@ -1,3 +1,9 @@
+// Purpose: Compare placeholder promotion against newer, unchanged and empty catalogs.
+// Invariants: A user-selected model must never be replaced.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/placeholder_default_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/default_selection.rs
+// └── crates/jcode-provider-openrouter-runtime/src/lib.rs
 use super::*;
 
 #[test]

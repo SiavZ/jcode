@@ -1,20 +1,174 @@
-// Purpose: Keep mobile sync helpers in bounded source units.
+// Purpose: Scan snapshot, journal and todo revisions and upload changed sessions in dirty-first order.
+// Invariants: Scope progress to the destination and generation. Fence each chunk, retain retry hints and commit only successful progress.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/host.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
+// ├── crates/jcode-base/src/mobile_sync_incremental_cache.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// └── external: sha2 [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync_helpers_01.rs
+// ├── crates/jcode-base/src/mobile_runner/cloud.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/background.rs
+// ├── crates/jcode-base/src/mobile_sync_backoff_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/bounded_wire_tests.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/images.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/notifications.rs
+// ├── crates/jcode-base/src/mobile_sync_tests/structured.rs
+// └── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
+use super::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SessionRevision {
-    transcript: [u64; 4],
-    todos: Option<[u64; 4]>,
-}
-
-impl SessionRevision {
-    fn mtime_ms(self) -> u64 {
-        let [snapshot, _, journal, _] = self.transcript;
-        let [todos, _, plan, _] = self.todos.unwrap_or([0; 4]);
-        snapshot.max(journal).max(todos).max(plan) / 1_000_000
+/// Read the edit counter sidecar written by the harness. Bounded and lenient.
+fn local_edit_stats(session_path: &Path, id: &str) -> Option<serde_json::Value> {
+    let path = session_path
+        .parent()?
+        .join("edit-stats")
+        .join(format!("{id}.json"));
+    if std::fs::metadata(&path)
+        .map_or_else(
+            |error| {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    crate::logging::warn(&format!("Edit counter metadata unavailable: {error}"));
+                }
+                None
+            },
+            Some,
+        )?
+        .len()
+        > 4096
+    {
+        return None;
     }
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).map_or_else(
+        |error| {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                crate::logging::warn(&format!("Edit counter read failed: {error}"));
+            }
+            None
+        },
+        Some,
+    )?)
+    .map_or_else(
+        |error| {
+            crate::logging::warn(&format!("Edit counter data malformed: {error}"));
+            None
+        },
+        Some,
+    )?;
+    let added = value.get("added")?.as_u64()?;
+    let removed = value.get("removed")?.as_u64()?;
+    let approximate = value
+        .get("approximate")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    Some(serde_json::json!({ "added": added, "removed": removed, "approximate": approximate }))
 }
 
-async fn sync_pass(client: &reqwest::Client, reconcile: bool) -> Result<SyncReport> {
+pub(super) fn incremental_messages(
+    session: &Session,
+    progress: &SessionProgress,
+) -> (Vec<WireMessage>, u64) {
+    incremental_cache::messages(session, progress)
+}
+
+pub(super) fn session_revision(snapshot: &Path) -> Result<SessionRevision> {
+    fn stamp(path: &Path, optional: bool) -> std::io::Result<(u64, u64)> {
+        let meta = match std::fs::metadata(path) {
+            Err(e) if optional && e.kind() == std::io::ErrorKind::NotFound => return Ok((0, 0)),
+            result => result?,
+        };
+        let modified = meta
+            .modified()?
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_nanos().min(u64::MAX as u128) as u64);
+        Ok((modified, meta.len()))
+    }
+    let id = snapshot
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .context("invalid session path")?;
+    let (snapshot_time, snapshot_len) = stamp(snapshot, false)?;
+    let (journal_time, journal_len) = stamp(
+        &crate::session::session_journal_path_from_snapshot(snapshot),
+        true,
+    )?;
+    let (todo_time, todo_len) = stamp(&crate::todo::todo_path(id)?, true)?;
+    let (plan_time, plan_len) = stamp(&crate::todo::plan_path(id)?, true)?;
+    let todos = [todo_time, todo_len, plan_time, plan_len];
+    Ok(SessionRevision {
+        transcript: [
+            snapshot_time,
+            snapshot_len ^ SNAPSHOT_EPOCH,
+            journal_time,
+            journal_len,
+        ],
+        todos: (todos != [0; 4]).then_some(todos),
+    })
+}
+
+/// Keep unreadable entries visible in the report alongside successful uploads.
+pub(super) fn candidate_sessions(
+    since_ms: u64,
+    pending: &mut BTreeSet<String>,
+    report: &mut SyncReport,
+) -> Result<Vec<(String, PathBuf, SessionRevision)>> {
+    let dir = storage::jcode_dir()?.join("sessions");
+    let mut out = Vec::new();
+    let entries = match std::fs::read_dir(&dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        result => result?,
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            report.errors += 1;
+            continue;
+        };
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(id) = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|id| valid_session_id(id))
+        else {
+            continue;
+        };
+        let requested = pending.remove(id);
+        match session_revision(&path) {
+            Ok(revision) if requested || revision.mtime_ms() >= since_ms => {
+                out.push((id.to_owned(), path, revision))
+            }
+            Ok(_) => {}
+            Err(_) => report.errors += 1,
+        }
+    }
+    out.sort_by_key(|(_, _, revision)| std::cmp::Reverse(revision.mtime_ms()));
+    Ok(out)
+}
+
+/// One incremental sync pass. Safe to call repeatedly.
+pub async fn sync_once(client: &reqwest::Client) -> Result<SyncReport> {
+    sync_pass(client, true).await
+}
+
+pub(super) async fn sync_pass(client: &reqwest::Client, reconcile: bool) -> Result<SyncReport> {
     let mut queue = SyncTiming::new("queue_wait");
     let _pass = SYNC_PASS.lock().await;
     queue.outcome = "acquired";
@@ -272,31 +426,6 @@ async fn sync_pass(client: &reqwest::Client, reconcile: bool) -> Result<SyncRepo
     Ok(report)
 }
 
-/// Delete everything this account has stored for mobile.
-pub async fn wipe_remote(client: &reqwest::Client) -> Result<()> {
-    let mut timing = SyncTiming::new("http_wipe");
-    timing.outcome = "error";
-    let api_key = crate::subscription_catalog::configured_api_key()
-        .context("no Jcode account credential is configured")?;
-    let url = format!(
-        "{}/mobile/sessions",
-        subscription_api::configured_api_base().trim_end_matches('/')
-    );
-    let response = client
-        .delete(url)
-        .bearer_auth(api_key)
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await?;
-    if !response.status().is_success() {
-        timing.outcome = "http_error";
-        anyhow::bail!("server returned {}", response.status());
-    }
-    timing.outcome = "success";
-    Ok(())
-}
-
-/// Background loop used by the jcode server daemon.
 /// Match `RecentSessionMetadata::display_title` precedence:
 /// custom_title -> saved save_label -> todo plan title -> generated/prompt title.
 fn synced_session_title<'a>(session: &'a Session, todo_title: Option<&'a str>) -> Option<&'a str> {

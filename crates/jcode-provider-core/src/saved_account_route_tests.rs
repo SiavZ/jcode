@@ -1,3 +1,12 @@
+// Purpose: Round-trip account-qualified Claude and OpenAI routes and reject malformed account labels.
+// Invariants: Restored model specifications retain label case and only OAuth methods can bind an account.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/saved_account_route_tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/route_method.rs
+// ├── crates/jcode-provider-core/src/route_selection.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

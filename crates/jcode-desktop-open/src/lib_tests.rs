@@ -1,3 +1,10 @@
+// Purpose: Check URL and path classification, desktop ID normalization and browser window ranking.
+// Invariants: Reject missing local paths and short app ID matches and prefer new windows over older focused ones.
+// Outbound module/file tree:
+// crates/jcode-desktop-open/src/lib_tests.rs
+// ├── crates/jcode-desktop-open/src/lib.rs
+// ├── crates/jcode-desktop-open/src/target.rs
+// └── external: std [test]
 use super::*;
 
 fn window(id: u64, app_id: &str, ts: Option<(u64, u32)>) -> NiriWindow {

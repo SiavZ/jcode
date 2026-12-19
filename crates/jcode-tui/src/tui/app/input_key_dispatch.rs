@@ -1,3 +1,45 @@
+// Purpose: Order terminal response filtering, modal handling, shortcuts and composer input.
+// Invariants: Consume pending terminal replies before any key action and avoid double dispatch of handled chords.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/login_keys.rs
+// ├── crates/jcode-tui/src/tui/app/completion_navigation.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/hotkey_feedback.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/keys.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview_keys.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/history.rs
+// ├── crates/jcode-tui/src/tui/app/input/modal.rs
+// ├── crates/jcode-tui/src/tui/app/input/newline.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_guard.rs
+// ├── crates/jcode-tui/src/tui/app/input/queue.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
+// ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/input/terminal_replies.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance_merge.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── external: anyhow [runtime]
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
 //! Core keyboard event dispatch.
 
 use super::*;

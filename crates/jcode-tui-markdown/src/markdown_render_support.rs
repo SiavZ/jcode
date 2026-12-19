@@ -1,3 +1,28 @@
+// Purpose: Extract selectable source blocks and lay out width-constrained Markdown tables.
+// Invariants: Keep code, quotes and math distinct and honor column alignment without truncating cell content.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-render-core/src/model.rs
+// ├── crates/jcode-tui-markdown/src/latex_dispatch.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_math_copy.rs
+// ├── crates/jcode-tui-markdown/src/markdown_mermaid_fallback.rs
+// ├── crates/jcode-tui-markdown/src/markdown_types.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/alignment.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_latex_image_tests.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/wrapping_currency.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter_tests.rs
+// ├── crates/jcode-tui-markdown/src/render_state/blocks.rs
+// ├── crates/jcode-tui-markdown/src/render_state/code.rs
+// └── crates/jcode-tui-markdown/src/spacing.rs
 use super::*;
 
 pub(super) fn line_plain_text(line: &Line<'_>) -> String {
@@ -378,155 +403,6 @@ pub fn render_table_with_width(rows: &[Vec<String>], max_width: usize) -> Vec<Li
     render_table_aligned(rows, Some(max_width), &[])
 }
 
-/// Highlight a code block with syntax highlighting (cached)
-/// This is the primary entry point for code highlighting - uses a cache
-/// to avoid re-highlighting the same code multiple times during streaming.
-pub(super) fn highlight_code_cached(code: &str, lang: Option<&str>) -> Vec<Line<'static>> {
-    let hash = hash_code(code, lang);
-
-    // Check cache first
-    if let Ok(cache) = HIGHLIGHT_CACHE.lock()
-        && let Some(lines) = cache.get(hash)
-    {
-        if let Ok(mut state) = MARKDOWN_DEBUG.lock() {
-            state.stats.highlight_cache_hits += 1;
-        }
-        return lines;
-    }
-
-    // Cache miss - do the highlighting
-    if let Ok(mut state) = MARKDOWN_DEBUG.lock() {
-        state.stats.highlight_cache_misses += 1;
-    }
-    let lines = highlight_code(code, lang);
-
-    // Store in cache
-    if let Ok(mut cache) = HIGHLIGHT_CACHE.lock() {
-        cache.insert(hash, lines.clone());
-    }
-
-    lines
-}
-
-/// Highlight a code block with syntax highlighting
-pub(super) fn highlight_code(code: &str, lang: Option<&str>) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-
-    // Try to find syntax for the language
-    let syntax = lang
-        .and_then(|l| SYNTAX_SET.find_syntax_by_token(l))
-        .unwrap_or_else(|| SYNTAX_SET.find_syntax_plain_text());
-
-    let theme = &THEME_SET.themes["base16-ocean.dark"];
-    let mut highlighter = HighlightLines::new(syntax, theme);
-
-    for line in code.lines() {
-        let highlighted = highlighter.highlight_line(line, &SYNTAX_SET);
-
-        match highlighted {
-            Ok(ranges) => {
-                lines.push(Line::from(syntect_ranges_to_spans(ranges)));
-            }
-            Err(_) => {
-                // Fallback to plain text
-                lines.push(Line::from(Span::styled(
-                    line.to_string(),
-                    Style::default().fg(code_fg()),
-                )));
-            }
-        }
-    }
-
-    lines
-}
-
-/// Convert syntect ranges to spans, merging neighbours whose terminal style is
-/// identical. Syntect emits one range per scope token, so code lines produced
-/// ~3 bytes per span; each `Span` is ~56 bytes, which made span structs the
-/// dominant cost (20 MB of 26 MB) of a long session's prepared body cache.
-fn syntect_ranges_to_spans(ranges: Vec<(SynStyle, &str)>) -> Vec<Span<'static>> {
-    let mut spans: Vec<Span<'static>> = Vec::with_capacity(ranges.len().min(8));
-    for (style, text) in ranges {
-        let style = syntect_to_ratatui_style(style);
-        if let Some(last) = spans.last_mut() {
-            // Whitespace shows no foreground colour, so a whitespace run can
-            // join either neighbour when background and modifiers match.
-            let same_ink = last.style.bg == style.bg
-                && last.style.add_modifier == style.add_modifier
-                && last.style.sub_modifier == style.sub_modifier
-                && last.style.underline_color == style.underline_color;
-            if last.style == style || (same_ink && text.trim().is_empty()) {
-                last.content.to_mut().push_str(text);
-                continue;
-            }
-            if same_ink && last.content.trim().is_empty() {
-                last.content.to_mut().push_str(text);
-                last.style = style;
-                continue;
-            }
-        }
-        spans.push(Span::styled(text.to_string(), style));
-    }
-    spans.shrink_to_fit();
-    spans
-}
-
-/// Convert syntect style to ratatui style
-fn syntect_to_ratatui_style(style: SynStyle) -> Style {
-    let fg = rgb(style.foreground.r, style.foreground.g, style.foreground.b);
-    Style::default().fg(fg)
-}
-
-/// Highlight a single line of code (for diff display)
-/// Returns styled spans for the line, or None if highlighting fails
-/// `ext` is the file extension (e.g., "rs", "py", "js")
-pub fn highlight_line(code: &str, ext: Option<&str>) -> Vec<Span<'static>> {
-    let syntax = ext
-        .and_then(|e| SYNTAX_SET.find_syntax_by_extension(e))
-        .or_else(|| ext.and_then(|e| SYNTAX_SET.find_syntax_by_token(e)))
-        .unwrap_or_else(|| SYNTAX_SET.find_syntax_plain_text());
-
-    let theme = &THEME_SET.themes["base16-ocean.dark"];
-    let mut highlighter = HighlightLines::new(syntax, theme);
-
-    match highlighter.highlight_line(code, &SYNTAX_SET) {
-        Ok(ranges) => syntect_ranges_to_spans(ranges),
-        Err(_) => {
-            vec![Span::raw(code.to_string())]
-        }
-    }
-}
-
-/// Highlight a full file and return spans for specific line numbers (1-indexed)
-/// Used for comparison logging with single-line approach
-pub fn highlight_file_lines(
-    content: &str,
-    ext: Option<&str>,
-    line_numbers: &[usize],
-) -> Vec<(usize, Vec<Span<'static>>)> {
-    let syntax = ext
-        .and_then(|e| SYNTAX_SET.find_syntax_by_extension(e))
-        .or_else(|| ext.and_then(|e| SYNTAX_SET.find_syntax_by_token(e)))
-        .unwrap_or_else(|| SYNTAX_SET.find_syntax_plain_text());
-
-    let theme = &THEME_SET.themes["base16-ocean.dark"];
-    let mut highlighter = HighlightLines::new(syntax, theme);
-
-    let mut results = Vec::new();
-    let lines: Vec<&str> = content.lines().collect();
-
-    for (i, line) in lines.iter().enumerate() {
-        let line_num = i + 1; // 1-indexed
-        if let Ok(ranges) = highlighter.highlight_line(line, &SYNTAX_SET)
-            && line_numbers.contains(&line_num)
-        {
-            results.push((line_num, syntect_ranges_to_spans(ranges)));
-        }
-    }
-
-    results
-}
-
 /// Placeholder for code blocks that are not visible
 /// Used by lazy rendering to avoid highlighting off-screen code
 pub(super) fn placeholder_code_block(code: &str, lang: Option<&str>) -> Vec<Line<'static>> {
@@ -543,22 +419,4 @@ pub(super) fn placeholder_code_block(code: &str, lang: Option<&str>) -> Vec<Line
 /// Check if two ranges overlap
 pub(super) fn ranges_overlap(a: std::ops::Range<usize>, b: std::ops::Range<usize>) -> bool {
     a.start < b.end && b.start < a.end
-}
-
-#[cfg(test)]
-mod lean_highlighting_tests {
-    use super::*;
-
-    #[test]
-    fn lean_fences_and_file_lines_have_token_colors() {
-        let code = "theorem identity (n : Nat) : n = n := by rfl";
-        let block = highlight_code(code, Some("lean"));
-        for spans in [&block[0].spans, &highlight_line(code, Some("lean"))] {
-            assert_eq!(
-                spans.iter().map(|s| s.content.as_ref()).collect::<String>(),
-                code
-            );
-            assert!(spans.windows(2).any(|w| w[0].style.fg != w[1].style.fg));
-        }
-    }
 }

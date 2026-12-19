@@ -1,0 +1,387 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "ACP provider regressions and Unix process fixture",
+      "build_identity": "jcode-provider-antigravity-runtime",
+      "reusable": true,
+      "purpose": "Exercise model discovery, cancellation, permissions and mixed media through a synthetic ACP agent.",
+      "invariants": "Keep the executable outside user state and assert that prompts carry only the latest user task.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs"],
+      "registrations": ["crates/jcode-provider-antigravity-runtime/src/lib.rs mod antigravity_tests", "Unix publish_test_executable shared with session_restore_tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-antigravity-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "AntigravityProvider, test_command, latest_task and snapshot checks"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/transport.rs", "kind": "static", "usage": "test", "evidence": "catalog parses legacy and nested choices, validate_prompt_capabilities checks images"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/rpc.rs", "kind": "static", "usage": "test", "evidence": "Rpc::request permission reply and large image frame"},
+        {"target": "crates/jcode-provider-antigravity/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CatalogSnapshot::default via the provider"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider completion, model switching, refresh and fork methods"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message::user_with_images and StreamEvent assertions"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "command runs cp to publish the Unix test executable"},
+        {"target": "external: cp", "kind": "host-service", "usage": "test", "evidence": "Copies the complete script before chmod to avoid open writable handles"},
+        {"target": "external: python3", "kind": "host-service", "usage": "test", "evidence": "Unix agy-synthetic fixture records launches and requests"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! ACP payloads and decoded request lines"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "Async test harness, mpsc and cancellation timeout"},
+        {"target": "external: tokio-stream", "kind": "static", "usage": "test", "evidence": "StreamExt::next drains synthetic turns"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for mock agent files"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Publish the fake executable with Unix permissions and read request logs"},
+        {"target": "crates/jcode-provider-antigravity/src/catalog.rs", "kind": "static", "usage": "test", "evidence": "CatalogSnapshot definition behind the Antigravity re-export"}
+      ]
+    },
+    "crates/jcode-provider-antigravity-runtime/src/lib.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Antigravity ACP provider",
+      "build_identity": "jcode-provider-antigravity-runtime",
+      "reusable": true,
+      "purpose": "Bind the official agent to the active application session and publish its advertised model routes.",
+      "invariants": "Serialize prompts per agent, retain healthy sessions after local rejection or busy replies and isolate discovery from conversation state.",
+      "public_api": ["AntigravityProvider", "new", "resolve_account_for_doctor", "fetch_live_model_ids_for_doctor", "fetch_catalog_snapshot_for_usage", "Provider for AntigravityProvider"],
+      "tests": ["crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs", "crates/jcode-provider-antigravity-runtime/src/rpc.rs", "crates/jcode-schema-dialect/tests/recovery_coverage.rs"],
+      "registrations": ["jcode-provider-antigravity-runtime library root", "src/cli/startup.rs external provider factory", "src/cli/provider_init.rs and provider_init_startup.rs direct construction"],
+      "outbound": [
+        {"target": "crates/jcode-provider-antigravity-runtime/src/transport.rs", "kind": "static", "usage": "runtime", "evidence": "mod transport and Agent startup, negotiated capabilities, model catalog and prompt execution"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/rpc.rs", "kind": "static", "usage": "runtime", "evidence": "mod rpc and MAX_PROMPT_BYTES and typed ServiceUnavailable retention check"},
+        {"target": "crates/jcode-provider-antigravity/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "CatalogSnapshot for discovery and usage"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "JCODE_ANTIGRAVITY_MODEL and injected test command"},
+        {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "Bus::global().publish_models_updated on nonempty snapshots"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Message, Role, ContentBlock and ToolDefinition at the provider boundary"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "static", "usage": "runtime", "evidence": "Provider implementation and EventStream return type"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute for ACP choices"},
+        {"target": "crates/jcode-provider-core/src/selection.rs", "kind": "static", "usage": "runtime", "evidence": "strip_own_model_prefix on model changes"},
+        {"target": "crates/jcode-provider-core/src/catalog_refresh.rs", "kind": "static", "usage": "runtime", "evidence": "summarize_model_catalog_refresh before and after discovery"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Context and ensure on input, bindings and discovery"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "runtime", "evidence": "async_trait on Provider implementation"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "json! text and image blocks and serialized byte limit"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "Mutex, mpsc, select! and spawned turns"},
+        {"target": "external: tokio-stream", "kind": "static", "usage": "runtime", "evidence": "ReceiverStream exposes the event channel"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod antigravity_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod session_restore_tests", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc and RwLock for bindings, Instant for cache freshness and HashSet for lost sessions"},
+        {"target": "crates/jcode-provider-antigravity/src/catalog.rs", "kind": "static", "usage": "runtime", "evidence": "CatalogSnapshot definition behind the Antigravity re-export"}
+      ]
+    },
+    "crates/jcode-provider-antigravity-runtime/src/rpc.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "ACP JSON-RPC framing",
+      "build_identity": "jcode-provider-antigravity-runtime",
+      "reusable": true,
+      "purpose": "Exchange bounded JSON lines and translate matching session notifications into agent events.",
+      "invariants": "Match response IDs, decline interactive permissions, separate context occupancy from token usage and avoid replay on 503.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-antigravity-runtime/src/rpc.rs", "crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs"],
+      "registrations": ["crates/jcode-provider-antigravity-runtime/src/lib.rs mod rpc", "inline tests for stream filtering, malformed errors, size and cancellation"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StatusDetail and TextDelta from session/update"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "json! requests, bounded line encoding and envelope decoding"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Context and ensure guard malformed input and closed streams"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "AsyncRead, AsyncWrite, BufReader, mpsc and duplex test streams"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap associates tool update IDs with titles and Display formats unavailable errors"}
+      ]
+    },
+    "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Unix ACP restore tests",
+      "build_identity": "jcode-provider-antigravity-runtime",
+      "reusable": false,
+      "purpose": "Verify saved session identity, reconnect behavior and usage reporting with a scripted agy process.",
+      "invariants": "Require persistence before prompting, suppress replayed updates and preserve the original mapping when restoration fails.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs"],
+      "registrations": ["crates/jcode-provider-antigravity-runtime/src/lib.rs mod session_restore_tests", "cfg(all(test, unix))"],
+      "outbound": [
+        {"target": "crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "kind": "static", "usage": "test", "evidence": "publish_test_executable installs fake agy scripts"},
+        {"target": "crates/jcode-provider-antigravity-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "AntigravityProvider test command, binding, context_lost and complete"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider session, working directory and completion methods"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message::user and StreamEvent token usage assertions"},
+        {"target": "external: python3", "kind": "host-service", "usage": "test", "evidence": "Fake session/new, session/load and session/prompt script"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "Result for turn collection"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "Read recorded RPC requests and mutate mapping fixtures"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "Async test harness and cancellation deadline"},
+        {"target": "external: tokio-stream", "kind": "static", "usage": "test", "evidence": "StreamExt::next on the provider stream"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for private session mappings"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Inspect and corrupt isolated session files and executable permissions"}
+      ]
+    },
+    "crates/jcode-provider-antigravity-runtime/src/transport.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "ACP child and session lifecycle",
+      "build_identity": "jcode-provider-antigravity-runtime",
+      "reusable": true,
+      "purpose": "Start agy, negotiate ACP capabilities, select models and persist scoped session identifiers.",
+      "invariants": "Check executable, application and canonical directory scope on restore, save before prompting and drop the child on cancellation.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs"],
+      "registrations": ["crates/jcode-provider-antigravity-runtime/src/lib.rs mod transport"],
+      "outbound": [
+        {"target": "crates/jcode-provider-antigravity-runtime/src/rpc.rs", "kind": "static", "usage": "runtime", "evidence": "Rpc::new and request for initialization, load, model changes and prompts"},
+        {"target": "crates/jcode-provider-antigravity/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "CatalogModel and CatalogSnapshot for both ACP catalog shapes"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent::TokenUsage and MessageEnd on completed prompts"},
+        {"target": "crates/jcode-base/src/auth/antigravity.rs", "kind": "static", "usage": "runtime", "evidence": "official_cli_path selects the installed agent"},
+        {"target": "crates/jcode-base/src/inherited_children.rs", "kind": "static", "usage": "runtime", "evidence": "stop_before_reload guard for the agent process group"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir and write_json_secret for scoped session files"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "tokio_command for the resolved executable"},
+        {"target": "external: agy", "kind": "host-service", "usage": "runtime", "evidence": "Spawn acp with piped stdin and stdout and kill_on_drop"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "ensure and Context on protocol and persistence failures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Mapping serialization, scope hashing and RPC payloads"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "Child process, startup timeout, retry sleep and event sender"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Canonical paths, Stdio pipes, fs::read and NotFound handling for saved mappings"},
+        {"target": "crates/jcode-provider-antigravity/src/catalog.rs", "kind": "static", "usage": "runtime", "evidence": "CatalogSnapshot definition behind the Antigravity re-export and CatalogModel construction"}
+      ]
+    },
+    "crates/jcode-provider-antigravity/src/catalog.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Antigravity catalog parsing",
+      "build_identity": "jcode-provider-antigravity",
+      "reusable": true,
+      "purpose": "Convert fetchAvailableModels metadata into ordered model snapshots with quota and display details.",
+      "invariants": "Retain advertised IDs beyond the fallback list, order available models first and clamp finite quota fractions to thousandths.",
+      "public_api": ["DEFAULT_FALLBACK_MODEL", "AVAILABLE_MODELS", "CatalogSnapshot", "CatalogModel", "FetchAvailableModelsResponse", "merge_antigravity_model_ids", "is_known_model", "parse_fetch_available_models_response", "catalog_model_detail", "catalog_is_stale"],
+      "tests": ["crates/jcode-provider-antigravity/src/endpoint_tests.rs", "crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs", "crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs"],
+      "registrations": ["crates/jcode-provider-antigravity/src/lib.rs mod catalog"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Deserialize model and quota entries and serialize catalog rows"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Parse RFC3339 timestamps and compare the six-hour refresh interval to UTC"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap stores model rows and HashSet deduplicates IDs"}
+      ]
+    },
+    "crates/jcode-provider-antigravity/src/endpoint_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Cloud Code endpoint tests",
+      "build_identity": "jcode-provider-antigravity",
+      "reusable": false,
+      "purpose": "Check URL construction and persisted catalog eligibility across Antigravity endpoint changes.",
+      "invariants": "Serialize environment changes and distinguish unstamped legacy caches from mismatched stamped caches.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-antigravity/src/endpoint_tests.rs"],
+      "registrations": ["crates/jcode-provider-antigravity/src/lib.rs mod endpoint_tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-antigravity/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Endpoint functions, PersistedCatalog and catalog_matches_current_endpoint"},
+        {"target": "crates/jcode-provider-antigravity/src/catalog.rs", "kind": "static", "usage": "test", "evidence": "CatalogModel in sample_catalog"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "set_var and remove_var for ENDPOINT_ENV"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Mutex serializes endpoint environment overrides"}
+      ]
+    },
+    "crates/jcode-provider-antigravity/src/lib.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Antigravity Cloud Code compatibility",
+      "build_identity": "jcode-provider-antigravity",
+      "reusable": true,
+      "purpose": "Resolve Cloud Code endpoints and client metadata, classify generated turns and normalize schemas for the selected upstream.",
+      "invariants": "Reject malformed endpoint overrides, honor stamped catalog scope and choose the schema dialect from the resolved model.",
+      "public_api": ["DEFAULT_ENDPOINT", "ENDPOINT_ENV", "ANTIGRAVITY_VERSION", "X_GOOG_API_CLIENT", "antigravity_endpoint", "fetch_models_api_url", "generate_content_api_url", "stream_generate_content_api_url", "PersistedCatalog", "catalog_matches_current_endpoint", "metadata_platform", "antigravity_version", "antigravity_user_agent", "client_metadata_header", "model_is_claude", "is_retryable_empty_turn", "is_pseudo_tool_call_turn", "remap_unsupported_model", "model_is_gemini", "antigravity_dialect", "antigravity_compatible_schema", "strip_numeric_schema_bounds", "flatten_schema_combiners", "catalog::*"],
+      "tests": ["crates/jcode-provider-antigravity/src/endpoint_tests.rs", "crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs", "crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs"],
+      "registrations": ["jcode-provider-antigravity library root"],
+      "outbound": [
+        {"target": "crates/jcode-provider-antigravity/src/catalog.rs", "kind": "static", "usage": "runtime", "evidence": "mod catalog and Re-export catalog API and store CatalogModel rows in PersistedCatalog"},
+        {"target": "crates/jcode-provider-gemini/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "CodeAssistGenerateResponse for empty and pseudo-call detection"},
+        {"target": "crates/jcode-provider-gemini/src/stream.rs", "kind": "static", "usage": "runtime", "evidence": "is_pseudo_tool_call_text on non-thought candidate text"},
+        {"target": "crates/jcode-provider-gemini/src/contents.rs", "kind": "static", "usage": "runtime", "evidence": "GeminiPart::is_thought when checking useful output"},
+        {"target": "crates/jcode-schema-dialect/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "normalize with the selected upstream dialect"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "runtime", "evidence": "GEMINI, ANTIGRAVITY_CLAUDE and ANTIGRAVITY_BRIDGE selection"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "JCODE_ANTIGRAVITY_ENDPOINT and JCODE_ANTIGRAVITY_VERSION"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "PersistedCatalog serialization derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and Map for recursive schema helpers"},
+        {"target": "crates/jcode-provider-antigravity/src/endpoint_tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod endpoint_tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/contents.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini history and function replay",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": true,
+      "purpose": "Translate conversation blocks into Gemini content parts with image data, function results and optional tool guidance.",
+      "invariants": "Keep supplied signatures verbatim, carry the latest signature forward and downgrade calls and results together when requested.",
+      "public_api": ["GeminiContent", "GeminiPart", "is_thought", "InlineData", "GeminiFunctionCall", "GeminiFunctionResponse", "build_system_instruction", "build_system_instruction_with_tool_guard", "build_contents", "SignaturePolicy", "is_missing_thought_signature_error", "build_contents_with_signature_policy"],
+      "tests": ["crates/jcode-provider-gemini-runtime/src/history_tests.rs", "crates/jcode-provider-gemini-runtime/src/wire_tests.rs", "crates/jcode-provider-gemini/src/gemini_tests.rs", "crates/jcode-provider-gemini/src/stream/tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/lib.rs mod contents"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ContentBlock, Message, Role and ToolCall::input_as_object"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize on parts and function payloads"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and json! for result and error objects"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/gemini_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini response and model tests",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": false,
+      "purpose": "Check account rejection guidance, response usage and attribution, model discovery and schema compatibility.",
+      "invariants": "Keep absent counters unknown, accept omitted candidate fields and exclude the current model from fallbacks.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-gemini/src/gemini_tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/lib.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-gemini/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Response decoding, usage counters, model helpers and gemini_compatible_schema"},
+        {"target": "crates/jcode-provider-gemini/src/onboarding.rs", "kind": "static", "usage": "test", "evidence": "LoadCodeAssistResponse and retired_individual_tier_error"},
+        {"target": "crates/jcode-provider-gemini/src/contents.rs", "kind": "static", "usage": "test", "evidence": "GeminiContent defaults for omitted role or parts"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "StreamEvent::ResolvedModel checks"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "Decode fixture envelopes and nested model lists"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/interactions.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini Interactions wire conversion",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": true,
+      "purpose": "Build stateless Interactions requests with native tool search and decode ordered model response steps.",
+      "invariants": "Keep eager declarations first, eagerly load referenced tools and replay native search and thought signatures unchanged.",
+      "public_api": ["PROVIDER_NATIVE_GEMINI", "model_supports_tool_retrieval", "build_interaction_tools", "build_interaction_steps", "build_interaction_request", "InteractionUsage", "InteractionResponse", "InteractionEvent", "interaction_events"],
+      "tests": ["crates/jcode-provider-gemini/src/interactions_tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/lib.rs mod interactions"],
+      "outbound": [
+        {"target": "crates/jcode-provider-gemini/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "gemini_compatible_schema for interaction function parameters"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ContentBlock variants, ToolCall::input_as_object and ToolDefinition"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Deserialize InteractionUsage and InteractionResponse"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map, Value and json! for step payloads"},
+        {"target": "crates/jcode-provider-gemini/src/interactions_tests.rs", "kind": "declaration", "usage": "test", "evidence": "interactions.rs mod tests", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashSet tracks eager references and mem::take flushes user content"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/interactions_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Interactions protocol tests",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": false,
+      "purpose": "Exercise model eligibility, deferred tool ordering, full native history replay and response event decoding.",
+      "invariants": "Keep the eager prefix stable, omit search for eager-only tools and check signed steps in original order.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-gemini/src/interactions_tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/interactions.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-gemini/src/interactions.rs", "kind": "static", "usage": "test", "evidence": "build_interaction_tools, build_interaction_steps, build_interaction_request and interaction_events"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message, ToolDefinition, ToolReference and ProviderNative fixtures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! steps and from_value responses"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/lib.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini wire API and model catalog",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": true,
+      "purpose": "Expose Gemini request and response types, normalize function schemas and order discovered model IDs alongside fallback aliases.",
+      "invariants": "Keep valid future model names, attribute only returned model versions and preserve missing token counters.",
+      "public_api": ["interactions", "stream", "DEFAULT_MODEL", "AVAILABLE_MODELS", "FALLBACK_MODELS", "CODE_ASSIST_ENDPOINT", "CODE_ASSIST_API_VERSION", "GEMINI_API_ENDPOINT", "GEMINI_API_VERSION", "CodeAssistGenerateRequest", "VertexGenerateContentRequest", "build_tools", "gemini_compatible_schema", "GeminiTool", "GeminiFunctionDeclaration", "GeminiToolConfig", "GeminiFunctionCallingConfig", "CodeAssistGenerateResponse", "VertexGenerateContentResponse", "resolved_model_event", "GeminiCandidate", "GeminiPromptFeedback", "GeminiUsageMetadata", "input_token_count", "output_token_count", "gemini_fallback_models", "merge_gemini_model_lists", "extract_gemini_model_ids", "is_gemini_model_id", "contents::*", "onboarding::*", "thinking::*"],
+      "tests": ["crates/jcode-provider-gemini/src/gemini_tests.rs", "crates/jcode-provider-gemini-runtime/src/catalog_tests.rs", "crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs", "crates/jcode-provider-gemini-runtime/tests/mcp_schema_end_to_end.rs", "crates/jcode-provider-gemini-runtime/src/wire_tests.rs", "crates/jcode-provider-gemini/src/stream/tests.rs"],
+      "registrations": ["jcode-provider-gemini library root"],
+      "outbound": [
+        {"target": "crates/jcode-provider-gemini/src/contents.rs", "kind": "static", "usage": "runtime", "evidence": "mod contents and GeminiContent in requests and candidates and public history builders"},
+        {"target": "crates/jcode-provider-gemini/src/thinking.rs", "kind": "static", "usage": "runtime", "evidence": "mod thinking and GeminiGenerationConfig in VertexGenerateContentRequest and public thought controls"},
+        {"target": "crates/jcode-provider-gemini/src/onboarding.rs", "kind": "static", "usage": "runtime", "evidence": "mod onboarding and Re-export Code Assist session, tier and project API"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolDefinition input and ResolvedModel stream event"},
+        {"target": "crates/jcode-schema-dialect/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "normalize for function declaration parameters"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "runtime", "evidence": "GEMINI dialect for gemini_compatible_schema"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Wire Serialize and Deserialize derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value for discovered models and parameter schemas"},
+        {"target": "crates/jcode-provider-gemini/src/gemini_tests.rs", "kind": "declaration", "usage": "test", "evidence": "lib.rs mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-gemini/src/interactions.rs", "kind": "declaration", "usage": "runtime", "evidence": "lib.rs mod interactions", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-gemini/src/stream.rs", "kind": "declaration", "usage": "runtime", "evidence": "lib.rs mod stream", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashSet deduplicates model lists and nested discovery results"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/onboarding.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Code Assist onboarding contracts",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": true,
+      "purpose": "Define Code Assist account and operation payloads and derive tier choices, validation guidance and project errors.",
+      "invariants": "Respect project overrides and existing tiers before reporting retired individual access, and prefer the advertised default tier.",
+      "public_api": ["USER_TIER_FREE", "USER_TIER_LEGACY", "GeminiRuntimeState", "ClientMetadata", "LoadCodeAssistRequest", "LoadCodeAssistResponse", "GeminiUserTier", "IneligibleTier", "OnboardUserRequest", "LongRunningOperationResponse", "OnboardUserResponse", "ProjectRef", "google_cloud_project_from_env", "load_code_assist_request", "client_metadata", "validate_load_code_assist_response", "CODE_ASSIST_INDIVIDUALS_RETIRED_HINT", "retired_individual_tier_error", "ineligible_or_project_error", "choose_onboard_tier"],
+      "tests": ["crates/jcode-provider-gemini/src/gemini_tests.rs", "crates/jcode-provider-gemini-runtime/src/gemini_tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/lib.rs mod onboarding"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_PROJECT_ID lookup"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize request metadata and deserialize tier and operation replies"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, validation errors and ineligibility diagnostics"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/stream.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini streaming event accumulator",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": true,
+      "purpose": "Turn decoded candidates into ordered text, thought, model, token and tool events and classify the terminal outcome.",
+      "invariants": "Close open thinking before answers or tools, preserve signatures and distinguish blocked, pseudo-call and retryable empty outcomes.",
+      "public_api": ["is_pseudo_tool_call_text", "may_become_pseudo_tool_call", "GeminiChunkResult", "GeminiStreamFinish", "GeminiStreamAccumulator", "new", "push_response", "finish", "sse::{GeminiSseEnvelope, GeminiSseParser, decode_sse_chunk}"],
+      "tests": ["crates/jcode-provider-gemini/src/stream/tests.rs", "crates/jcode-provider-gemini-runtime/src/developer_api_tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/lib.rs mod stream"],
+      "outbound": [
+        {"target": "crates/jcode-provider-gemini/src/stream/sse.rs", "kind": "static", "usage": "runtime", "evidence": "mod sse and Re-export SSE envelope, parser and chunk decoder"},
+        {"target": "crates/jcode-provider-gemini/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "VertexGenerateContentResponse, GeminiPromptFeedback and usage counters"},
+        {"target": "crates/jcode-provider-gemini/src/contents.rs", "kind": "static", "usage": "runtime", "evidence": "GeminiPart::is_thought in candidate traversal"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent construction and sanitize_tool_id"},
+        {"target": "crates/jcode-provider-gemini/src/stream/tests.rs", "kind": "declaration", "usage": "test", "evidence": "stream.rs mod tests", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Instant times thoughts and mem::take flushes the prefix buffer"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/stream/sse.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini SSE framing",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": true,
+      "purpose": "Buffer partial SSE lines, assemble data events and decode wrapped Code Assist or bare Developer API frames.",
+      "invariants": "Handle CRLF and trailing data, suppress empty and DONE frames and surface inline JSON errors before decoding.",
+      "public_api": ["GeminiSseEnvelope", "GeminiSseParser", "new", "push", "finish", "decode_sse_chunk"],
+      "tests": ["crates/jcode-provider-gemini/src/stream/tests.rs", "crates/jcode-provider-gemini-runtime/src/developer_api_tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/stream.rs mod sse"],
+      "outbound": [
+        {"target": "crates/jcode-provider-gemini/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "CodeAssistGenerateResponse and VertexGenerateContentResponse wire envelopes"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and bail! for inline errors"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str for error probes and typed frame decoding"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "mem::take drains partial lines at EOF"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/stream/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini stream regressions",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": false,
+      "purpose": "Exercise split SSE frames, thought and signature ordering, malformed tool turns, pseudo-call guards and thinking downgrade modes.",
+      "invariants": "Check both envelope formats, flush partial input and suppress empty thought events without losing signatures.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-gemini/src/stream/tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/stream.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-gemini/src/stream.rs", "kind": "static", "usage": "test", "evidence": "GeminiStreamAccumulator, GeminiStreamFinish and pseudo-call detection"},
+        {"target": "crates/jcode-provider-gemini/src/stream/sse.rs", "kind": "static", "usage": "test", "evidence": "GeminiSseParser and decode_sse_chunk for both envelopes"},
+        {"target": "crates/jcode-provider-gemini/src/lib.rs", "kind": "static", "usage": "test", "evidence": "GeminiCandidate and VertexGenerateContentResponse fixtures"},
+        {"target": "crates/jcode-provider-gemini/src/contents.rs", "kind": "static", "usage": "test", "evidence": "GeminiContent and GeminiPart fixtures for split markers"},
+        {"target": "crates/jcode-provider-gemini/src/thinking.rs", "kind": "static", "usage": "test", "evidence": "GeminiThinkingRequestMode and build_generation_config_for_thoughts_with_mode"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "StreamEvent sequences for thoughts, calls and usage"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "from_value for signed empty thought parts"}
+      ]
+    },
+    "crates/jcode-provider-gemini/src/thinking.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Gemini thought configuration",
+      "build_identity": "jcode-provider-gemini",
+      "reusable": true,
+      "purpose": "Choose thought summary settings from model capability, explicit level suffixes and backend rejection details.",
+      "invariants": "Omit unsupported settings, avoid retrying equivalent configurations and terminate fallback at Disabled.",
+      "public_api": ["GeminiGenerationConfig", "GeminiThinkingConfig", "GeminiThinkingRequestMode", "downgrade_for_error", "model_supports_thought_summaries", "build_generation_config_for_thoughts_with_mode", "build_generation_config_for_thoughts", "is_thinking_config_rejected_error"],
+      "tests": ["crates/jcode-provider-gemini/src/stream/tests.rs", "crates/jcode-provider-gemini-runtime/src/developer_api_tests.rs"],
+      "registrations": ["crates/jcode-provider-gemini/src/lib.rs mod thinking"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize GeminiGenerationConfig and GeminiThinkingConfig"}
+      ]
+    }
+  }
+}

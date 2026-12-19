@@ -1,3 +1,17 @@
+// Purpose: Refresh or replace a grant while collecting aggregate Anthropic usage reports.
+// Invariants: Keep unrelated quota reports and bound repeated recollection when accounts change.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_usage_rotation_tests.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── external: chrono [test]
+// ├── external: reqwest [test]
+// └── external: tokio [test]
 //! Purpose: Regress saved Claude source authority and refresh continuity.
 use super::*;
 

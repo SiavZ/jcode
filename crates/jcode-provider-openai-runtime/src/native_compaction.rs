@@ -6,9 +6,11 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_web_search.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/request_modes.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 // ├── crates/jcode-provider-openai/src/stream.rs
 // ├── external: anyhow [runtime]
@@ -17,7 +19,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/native_compaction.rs
-// └── none
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 
 //! Explicit native OpenAI conversation compaction.
 

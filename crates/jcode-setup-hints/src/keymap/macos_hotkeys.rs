@@ -1,3 +1,15 @@
+// Purpose: Decode symbolic hotkey parameters and convert enabled macOS shortcuts to binding records.
+// Invariants: Skip unmappable entries and return an empty collection when the system export is unavailable.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/keymap/macos_hotkeys.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-setup-hints/src/keymap/chord.rs
+// ├── crates/jcode-setup-hints/src/keymap/source.rs
+// ├── external: macOS-preferences [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/keymap/macos_hotkeys.rs
+// └── crates/jcode-setup-hints/src/keymap/mod.rs
 //! Decode macOS system keyboard shortcuts from `com.apple.symbolichotkeys`.
 //!
 //! macOS stores global shortcuts (Spotlight, Mission Control, screenshots,

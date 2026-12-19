@@ -1,3 +1,13 @@
+// Purpose: Classify schema-bearing keywords and decide which constraints providers may drop.
+// Invariants: Treat unknown values as data and protect the keywords that describe tool meaning.
+// Outbound module/file tree:
+// crates/jcode-schema-dialect/src/keyword.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-schema-dialect/src/keyword.rs
+// ├── crates/jcode-schema-dialect/src/conformance.rs
+// ├── crates/jcode-schema-dialect/src/dialect.rs
+// └── crates/jcode-schema-dialect/src/lib.rs
 //! JSON Schema keyword classification.
 //!
 //! Every provider-specific schema rewrite in jcode has to answer the same two

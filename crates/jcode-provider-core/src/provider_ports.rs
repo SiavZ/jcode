@@ -1,3 +1,12 @@
+// Purpose: Serialize provider preferences, display identities and session account bindings for adapters and clients.
+// Invariants: Account references are opaque labels. Optional preferences omit absent fields and these records perform no provider registration.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/provider_ports.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/provider_ports.rs
+// └── crates/jcode-provider-core/src/lib.rs
 //! Provider-facing ports shared by adapters and presentation layers.
 //!
 //! These are pure contracts. They intentionally carry no credentials, perform

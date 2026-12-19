@@ -1,28 +1,38 @@
+// Purpose: Coordinate stream attempts, credential changes, compression fallback and bounded recovery.
+// Invariants: Track emitted output before retrying and keep each attempt tied to its account and model.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/error_classification.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/account_failover_tests/wire.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/endpoint.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/messages.rs
+// └── crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs
+#[cfg(test)]
+use super::transport::AnthropicSendFailure;
+use super::transport::{
+    attempt_client, attempt_compression, needs_http1_retry, sleep_until_retry_or_credential_swap,
+    stream_response,
+};
 use super::*;
 use jcode_provider_core::request_compression::CompressionMode;
-
-#[derive(Debug)]
-pub(super) struct AnthropicSendFailure;
-
-impl std::fmt::Display for AnthropicSendFailure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Failed to send request to Anthropic API")
-    }
-}
-
-fn needs_http1_retry(error: &anyhow::Error) -> bool {
-    error.is::<AnthropicSendFailure>()
-        && format!("{error:#}").contains("http2 error: keep-alive timed out")
-}
-
-// A stalled upload is better evidence for this request than the shared uplink
-// estimate. Always still enforces the endpoint and minimum-size checks.
-fn attempt_compression(mode: CompressionMode, retry_http1: bool) -> CompressionMode {
-    match (mode, retry_http1) {
-        (CompressionMode::Auto, true) => CompressionMode::Always,
-        _ => mode,
-    }
-}
 
 #[expect(
     clippy::too_many_arguments,
@@ -115,31 +125,8 @@ pub(super) async fn run_stream_with_retries(
         let (attempt_tx, attempt_guard) =
             jcode_provider_core::attempt_tracker::track_attempt_output(tx.clone());
 
-        // Retries use a fresh unpooled client: the fault that broke attempt N
-        // (e.g. TLS BadRecordMac from a corrupting middlebox) may also have
-        // poisoned other idle pooled connections opened through the same path,
-        // so reusing the shared pool can fail identically. A fresh client
-        // guarantees a brand-new TCP+TLS connection.
-        let attempt_client = if attempt == 0 {
-            client.clone()
-        } else if retry_http1 {
-            match jcode_provider_core::fresh_http1_transport_client() {
-                Ok(client) => client,
-                Err(error) => {
-                    if let Err(error) = tx
-                        .send(Err(anyhow::Error::new(error)
-                            .context("Building Anthropic HTTP/1.1 retry client")))
-                        .await
-                    {
-                        jcode_base::logging::debug(&format!(
-                            "Could not report Anthropic HTTP/1.1 retry client error: {error}"
-                        ));
-                    }
-                    return;
-                }
-            }
-        } else {
-            jcode_provider_core::fresh_transport_client()
+        let Some(attempt_client) = attempt_client(&client, attempt, retry_http1, &tx).await else {
+            return;
         };
 
         let mut response_accepted = false;
@@ -473,27 +460,14 @@ pub(super) async fn run_stream_with_retries(
                 }
 
                 // Non-retryable or final attempt
-                if !direct_transport.tenant && is_oauth && is_oauth_auth_error(&error_str) {
-                    let _ = tx
-                        .send(Err(anyhow::anyhow!(
-                            "{}\n\nClaude OAuth authentication failed. Run `jcode login --provider claude` (preferred) or `claude`, then retry.",
-                            e
-                        )))
-                        .await;
-                } else if is_transport_fault && attempt > 0 {
-                    // Say that retries already happened and why they failed,
-                    // so the raw transport error is not mistaken for a
-                    // provider or model problem.
-                    let _ = tx
-                        .send(Err(e.context(format!(
-                            "Network unstable: {} attempts over {}s all failed at the transport level",
-                            attempt + 1,
-                            since_first_failure.as_secs().max(1)
-                        ))))
-                        .await;
-                } else {
-                    let _ = tx.send(Err(e)).await;
-                }
+                let terminal = terminal_error(
+                    e,
+                    !direct_transport.tenant && is_oauth && is_oauth_auth_error(&error_str),
+                    is_transport_fault,
+                    attempt,
+                    since_first_failure,
+                );
+                let _ = tx.send(Err(terminal)).await;
                 return;
             }
         }

@@ -1,0 +1,1885 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "agent command and wire fixtures",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Verify /agent parsing, completion, offline dispatch and remote control messages.",
+      "invariants": "Paths and /agents stay distinct. Profile requests never replace the active turn.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs"
+      ],
+      "registrations": [
+        "tests.rs mod agent_profile_commands"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/agent_profiles.rs", "kind": "static", "usage": "test", "evidence": "agent_profile_args"},
+        {"target": "crates/jcode-tui/src/tui/app/commands_dispatch.rs", "kind": "static", "usage": "test", "evidence": "dispatch_local_command"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_remote_key, handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input.rs", "kind": "static", "usage": "test", "evidence": "PreparedInput"},
+        {"target": "crates/jcode-tui/src/tui/app/input_help.rs", "kind": "static", "usage": "test", "evidence": "command_help"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs", "kind": "static", "usage": "test", "evidence": "submit_remote_slash_input"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs", "kind": "static", "usage": "test", "evidence": "command_accepts_args, get_suggestions_for, registered_command_names"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_picker.rs", "kind": "declaration", "usage": "test", "evidence": "mod profile_picker", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_sources.rs", "kind": "declaration", "usage": "test", "evidence": "mod profile_sources", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "PickerAction"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "TuiState"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "crate::tui::ui::draw"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::Value, serde_json::from_str, serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, std::time"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::io, tokio::runtime, tokio::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_picker.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "runtime profile picker tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise profile selection, cancellation and old-server errors from /agents.",
+      "invariants": "Only an explicit choice changes the session. Stale replies preserve the current turn.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_picker.rs"
+      ],
+      "registrations": [
+        "agent_profile_commands.rs mod profile_picker"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app/agent_profiles.rs", "kind": "static", "usage": "test", "evidence": "showing_agent_profile_sources, showing_agent_profiles"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_remote_key, handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs", "kind": "static", "usage": "test", "evidence": "open_profiles_from_agents, profile_reply, read_profile_wire, render_profiles"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy, take_dummy_peer"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "active_option, selected_entry"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::io, tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_sources.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "profile source editor tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Drive saved and current profile drafts, apply retries and narrow-screen rendering.",
+      "invariants": "Cancel sends nothing. Missing metadata and stale replies cannot apply a draft.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_sources.rs"
+      ],
+      "registrations": [
+        "agent_profile_commands.rs mod profile_sources"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/agent_profiles.rs", "kind": "static", "usage": "test", "evidence": "showing_agent_profile_sources, showing_agent_profiles"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_remote_key, handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs", "kind": "static", "usage": "test", "evidence": "open_profiles_from_agents, profile_reply, profile_reply_with_sources, read_profile_wire, render_profiles, render_profiles_at"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy, take_dummy_peer"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "selected_entry"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, std::time"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::io, tokio::runtime, tokio::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/attachment_redirect.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "queued image and reload tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Check image ownership when drafts are redirected, edited, discarded or restored.",
+      "invariants": "Keep queued text paired with its images and discard orphans across clears and session changes.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/attachment_redirect.rs"
+      ],
+      "registrations": [
+        "tests.rs mod attachment_redirect"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "CompactionMode"},
+        {"target": "crates/jcode-message-types/src/blocks.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-side-panel-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SidePanelSnapshot"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_dir"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/conversation_state.rs", "kind": "static", "usage": "test", "evidence": "materialized_provider_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/conversation_state/recovery.rs", "kind": "static", "usage": "test", "evidence": "recover_session_without_tools"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_remote_key, handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input/auto_poke.rs", "kind": "static", "usage": "test", "evidence": "has_queued_followups"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/queue.rs", "kind": "static", "usage": "test", "evidence": "retrieve_pending_message_for_edit"},
+        {"target": "crates/jcode-tui/src/tui/app/input_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "prepare_queued_local_turn"},
+        {"target": "crates/jcode-tui/src/tui/app/pending_actions.rs", "kind": "static", "usage": "test", "evidence": "PendingRemoteMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_reload_input.rs", "kind": "static", "usage": "test", "evidence": "save_input_for_reload"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_startup_input.rs", "kind": "static", "usage": "test", "evidence": "restore_input_for_reload"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/attachment_redirect/redirect_recovery.rs", "kind": "declaration", "usage": "test", "evidence": "mod redirect_recovery", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs", "kind": "static", "usage": "test", "evidence": "apply_restored_reload_input"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::Value, serde_json::from_str, serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs, std::process"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/attachment_redirect/redirect_recovery.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "disconnect recovery tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Recover interrupted image follow-ups and check dialog focus after disconnect.",
+      "invariants": "Busy rejection preserves image-only input. Recovery leaves unrelated composer content intact.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/attachment_redirect/redirect_recovery.rs"
+      ],
+      "registrations": [
+        "attachment_redirect.rs mod redirect_recovery"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/ask_user.rs", "kind": "static", "usage": "test", "evidence": "AskUserOption, AskUserQuestion"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app/dialog_actions.rs", "kind": "static", "usage": "test", "evidence": "open_ask_user_dialog"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input/paste_completion.rs", "kind": "static", "usage": "test", "evidence": "handle_paste"},
+        {"target": "crates/jcode-tui/src/tui/app/pending_actions.rs", "kind": "static", "usage": "test", "evidence": "PendingRemoteMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/input_dispatch.rs", "kind": "static", "usage": "test", "evidence": "begin_remote_send"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/reconnect.rs", "kind": "static", "usage": "test", "evidence": "RemoteRunState"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs", "kind": "static", "usage": "test", "evidence": "handle_disconnect"},
+        {"target": "crates/jcode-tui/src/tui/app/remote_followups.rs", "kind": "static", "usage": "test", "evidence": "process_remote_followups"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "request accounting fixtures and tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Track usage through tool calls, history replacement, cancellation and Claude cache boundaries.",
+      "invariants": "Count each call once and retain the last reported boundary when no new usage arrives.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/cache_prompt_accounting.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CompactionEvent"},
+        {"target": "crates/jcode-message-types/src/conversation.rs", "kind": "static", "usage": "test", "evidence": "Message"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "test", "evidence": "ResolvedCredential"},
+        {"target": "crates/jcode-provider-core/src/simple_completion.rs", "kind": "static", "usage": "test", "evidence": "SimpleCompletionUsage"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "pin_jcode_dir_to"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/accounting.rs", "kind": "static", "usage": "test", "evidence": "KvCacheMissReason"},
+        {"target": "crates/jcode-tui/src/tui/app/cache_baseline.rs", "kind": "static", "usage": "test", "evidence": "begin_remote_kv_cache_request"},
+        {"target": "crates/jcode-tui/src/tui/app/cache_request.rs", "kind": "static", "usage": "test", "evidence": "begin_kv_cache_request, kv_cache_request_signature"},
+        {"target": "crates/jcode-tui/src/tui/app/cache_usage.rs", "kind": "static", "usage": "test", "evidence": "record_completed_stream_cache_usage"},
+        {"target": "crates/jcode-tui/src/tui/app/conversation_state.rs", "kind": "static", "usage": "test", "evidence": "handle_compaction_event"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input/streaming.rs", "kind": "static", "usage": "test", "evidence": "clear_live_usage_state"},
+        {"target": "crates/jcode-tui/src/tui/app/input_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "prepare_queued_local_turn"},
+        {"target": "crates/jcode-tui/src/tui/app/local.rs", "kind": "static", "usage": "test", "evidence": "finish_call_usage, finish_turn"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_budget.rs", "kind": "static", "usage": "test", "evidence": "apply_stream_usage_input_report"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "AppRuntimeMode"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages, display_token_totals"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_info.rs", "kind": "static", "usage": "test", "evidence": "handle_info_command"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs", "kind": "static", "usage": "test", "evidence": "build_turn_footer, has_streaming_footer_stats, push_turn_footer"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs", "kind": "declaration", "usage": "test", "evidence": "mod cache_reports", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_yield.rs", "kind": "declaration", "usage": "test", "evidence": "mod cache_yield", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/provider_usage.rs", "kind": "declaration", "usage": "test", "evidence": "mod provider_usage", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs", "kind": "static", "usage": "test", "evidence": "empty_history"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs", "kind": "static", "usage": "test", "evidence": "create_gemini_test_app_with_credential"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "cache statistics tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Verify /cache reports for mixed history, missing counters and expiry notifications.",
+      "invariants": "Unreported values stay unknown and a bare query preserves the existing preference.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs"
+      ],
+      "registrations": [
+        "cache_prompt_accounting.rs mod cache_reports"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config/cache.rs", "kind": "static", "usage": "test", "evidence": "config::config"},
+        {"target": "crates/jcode-message-types/src/conversation.rs", "kind": "static", "usage": "test", "evidence": "Message"},
+        {"target": "crates/jcode-protocol/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TokenUsageTotals"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "test", "evidence": "ResolvedCredential"},
+        {"target": "crates/jcode-tui/src/tui/app/cache_request.rs", "kind": "static", "usage": "test", "evidence": "begin_kv_cache_request"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "AppRuntimeMode"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_info.rs", "kind": "static", "usage": "test", "evidence": "handle_info_command"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs", "kind": "static", "usage": "test", "evidence": "cache_accounting_openai_app, cache_accounting_stats, record_reported_test_cache_usage"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/info_widget_snapshots.rs", "kind": "static", "usage": "test", "evidence": "hit_ratio, last_ratio, optimal_ratio"},
+        {"target": "crates/jcode-tui/src/tui/panel_state.rs", "kind": "static", "usage": "test", "evidence": "info_widget_data"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_yield.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "live cache yield tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check live yield after priming, resume and repeated usage snapshots.",
+      "invariants": "Exclude the first warm read without a baseline and clear optimal usage on history refresh.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_yield.rs"
+      ],
+      "registrations": [
+        "cache_prompt_accounting.rs mod cache_yield"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "CompactionMode"},
+        {"target": "crates/jcode-protocol/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TokenUsageTotals"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-side-panel-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SidePanelSnapshot"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/cache_usage.rs", "kind": "static", "usage": "test", "evidence": "record_completed_stream_cache_usage"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs", "kind": "static", "usage": "test", "evidence": "cache_accounting_openai_app, cache_accounting_stats, cache_usage_event"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "crates/jcode-tui/src/tui/info_widget_cache.rs", "kind": "static", "usage": "test", "evidence": "render_kv_cache_summary_line"},
+        {"target": "crates/jcode-tui/src/tui/info_widget_snapshots.rs", "kind": "static", "usage": "test", "evidence": "hit_ratio, optimal_ratio"},
+        {"target": "crates/jcode-tui/src/tui/panel_state.rs", "kind": "static", "usage": "test", "evidence": "info_widget_data"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/provider_usage.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "provider cost tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise OpenAI cache snapshots, late cost details and Gemini credential pricing.",
+      "invariants": "Cache writes stay inside prompt totals and later reports replace only the current call cost.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/provider_usage.rs"
+      ],
+      "registrations": [
+        "cache_prompt_accounting.rs mod provider_usage"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "test", "evidence": "ResolvedCredential"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "pin_jcode_dir_to"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/misc_ui.rs", "kind": "static", "usage": "test", "evidence": "update_cost_impl"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_budget.rs", "kind": "static", "usage": "test", "evidence": "mark_stream_usage_call_boundary"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "AppRuntimeMode"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs", "kind": "static", "usage": "test", "evidence": "cache_accounting_openai_app, cache_accounting_stats, cache_usage_event, record_reported_test_cache_usage"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs", "kind": "static", "usage": "test", "evidence": "create_gemini_test_app_with_credential"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "crates/jcode-tui/src/tui/info_widget_snapshots.rs", "kind": "static", "usage": "test", "evidence": "hit_ratio, last_ratio"},
+        {"target": "crates/jcode-tui/src/tui/panel_state.rs", "kind": "static", "usage": "test", "evidence": "info_widget_data"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "session picker and command tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise local session aliases, cached picker refresh, scroll momentum and resize handling.",
+      "invariants": "Keep closed overlays closed and pending images intact through command submission.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/commands_accounts_01/part_01.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "CompactionMode"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "SessionStatus"},
+        {"target": "crates/jcode-tui-session-picker/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ResumeTarget, SessionInfo, SessionSource"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/session_load.rs", "kind": "static", "usage": "test", "evidence": "maybe_open_active_sessions_on_left, poll_session_picker_load"},
+        {"target": "crates/jcode-tui/src/tui/app/input/redraw.rs", "kind": "static", "usage": "test", "evidence": "flush_pending_resize_redraw, should_redraw_after_resize"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_mouse_event"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/wheel.rs", "kind": "static", "usage": "test", "evidence": "progress_mouse_scroll_animation"},
+        {"target": "crates/jcode-tui/src/tui/app/pending_actions.rs", "kind": "static", "usage": "test", "evidence": "PendingSessionPickerLoad"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "SessionPickerMode"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_dispatch.rs", "kind": "declaration", "usage": "test", "evidence": "mod command_dispatch", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_help.rs", "kind": "declaration", "usage": "test", "evidence": "mod command_help", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs", "kind": "declaration", "usage": "test", "evidence": "mod panel_commands", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_catchup.rs", "kind": "declaration", "usage": "test", "evidence": "mod session_catchup", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_picker_actions.rs", "kind": "declaration", "usage": "test", "evidence": "mod session_picker_actions", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01_runtime_mode_status.rs", "kind": "declaration", "usage": "test", "evidence": "mod runtime_mode_status", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/release_commands.rs", "kind": "include", "usage": "test", "evidence": "include!(\"release_commands.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "has_pending_mouse_scroll_animation"},
+        {"target": "crates/jcode-tui/src/tui/session_picker.rs", "kind": "static", "usage": "test", "evidence": "SessionListUpdate, SessionPicker"},
+        {"target": "crates/jcode-tui/src/tui/session_picker/construct.rs", "kind": "static", "usage": "test", "evidence": "loading"},
+        {"target": "crates/jcode-tui/src/tui/session_picker/navigation.rs", "kind": "static", "usage": "test", "evidence": "preview_scroll_offset_for_test"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyModifiers, MouseEvent, MouseEventKind"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant, RefCell, std::sync"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_dispatch.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "fork and repository command tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check verification prompts, fork aliases and asynchronous repository status replies.",
+      "invariants": "Use a temporary repository and wait for the matching session completion with a timeout.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_dispatch.rs"
+      ],
+      "registrations": [
+        "part_01.rs mod command_dispatch"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "test", "evidence": "crate::bus::Bus, crate::bus::BusEvent"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::remove_var, env::set_var, jcode_env::var_os"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/local/events.rs", "kind": "static", "usage": "test", "evidence": "local::handle_bus_event for GitStatusCompleted"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_startup_input.rs", "kind": "static", "usage": "test", "evidence": "restore_input_for_reload"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01/repository_fixtures.rs", "kind": "static", "usage": "test", "evidence": "create_real_git_repo_fixture"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, std::fs, std::time"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime, tokio::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_help.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "command help and prompt tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check command topics, log markers, provider coverage and synthetic commit and triage prompts.",
+      "invariants": "Help stays descriptive and only explicit actions start turns or write markers.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_help.rs"
+      ],
+      "registrations": [
+        "part_01.rs mod command_help"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/commands/release.rs", "kind": "static", "usage": "test", "evidence": "build_triage_prompt"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_mouse_event"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyModifiers, MouseEvent, MouseEventKind"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "session and panel command tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Verify saved sessions, goal pages, split view and observed tool context.",
+      "invariants": "Transient pages stay unpersisted, closing restores the prior panel and noise tools preserve context.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs"
+      ],
+      "registrations": [
+        "part_01.rs mod panel_commands"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/mission.rs", "kind": "static", "usage": "test", "evidence": "mission::load"},
+        {"target": "crates/jcode-base/src/goal/store.rs", "kind": "static", "usage": "test", "evidence": "GoalCreateInput, create_goal"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "test", "evidence": "snapshot_for_session"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
+        {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "test", "evidence": "estimate_tokens, format_approx_token_count"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::remove_var, env::set_var, jcode_env::var_os"},
+        {"target": "crates/jcode-message-types/src/blocks.rs", "kind": "static", "usage": "test", "evidence": "ToolCall"},
+        {"target": "crates/jcode-message-types/src/conversation.rs", "kind": "static", "usage": "test", "evidence": "Message"},
+        {"target": "crates/jcode-side-panel-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SidePanelPageSource"},
+        {"target": "crates/jcode-task-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "GoalScope"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/panels.rs", "kind": "static", "usage": "test", "evidence": "diff_pane_visible"},
+        {"target": "crates/jcode-tui/src/tui/app/observe.rs", "kind": "static", "usage": "test", "evidence": "observe_tool_call, observe_tool_result"},
+        {"target": "crates/jcode-tui/src/tui/app/panel_controls.rs", "kind": "static", "usage": "test", "evidence": "dismiss_side_panel"},
+        {"target": "crates/jcode-tui/src/tui/app/split_view.rs", "kind": "static", "usage": "test", "evidence": "set_split_view_enabled, split_view_enabled"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "bump_display_messages_version, display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_panels.rs", "kind": "static", "usage": "test", "evidence": "set_side_panel_snapshot"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime.rs", "kind": "static", "usage": "test", "evidence": "streaming_text"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, test_side_panel_snapshot, with_temp_jcode_home"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_catchup.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "catchup navigation tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise catchup briefs, next-session resumes and return navigation.",
+      "invariants": "Mark displayed briefs seen and avoid a second brief on back navigation.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_catchup.rs"
+      ],
+      "registrations": [
+        "part_01.rs mod session_catchup"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/catchup.rs", "kind": "static", "usage": "test", "evidence": "needs_catchup"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "Session"},
+        {"target": "crates/jcode-message-types/src/blocks.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock"},
+        {"target": "crates/jcode-message-types/src/conversation.rs", "kind": "static", "usage": "test", "evidence": "Role"},
+        {"target": "crates/jcode-tui/src/tui/app/catchup.rs", "kind": "static", "usage": "test", "evidence": "begin_in_flight_catchup_resume, maybe_show_catchup_after_history"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/panel_controls.rs", "kind": "static", "usage": "test", "evidence": "dismiss_side_panel"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "PendingCatchupResume"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, test_side_panel_snapshot, with_temp_jcode_home"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "account picker entry tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check provider filters, masked account listings, search previews and fast authentication snapshots.",
+      "invariants": "Explicit subcommands suppress previews and opening the picker avoids slow status probes.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/commands_accounts_02/part_01.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/account_store/display.rs", "kind": "static", "usage": "test", "evidence": "mask_email"},
+        {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "test", "evidence": "AnthropicAccount"},
+        {"target": "crates/jcode-base/src/auth/claude_replacement.rs", "kind": "static", "usage": "test", "evidence": "claude::upsert_account"},
+        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "OpenAiAccount"},
+        {"target": "crates/jcode-base/src/auth/codex/accounts.rs", "kind": "static", "usage": "test", "evidence": "codex::upsert_account"},
+        {"target": "crates/jcode-base/src/auth/status_cache.rs", "kind": "static", "usage": "test", "evidence": "AuthStatus"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::remove_var, env::set_var, jcode_env::var_os"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_account_picker.rs", "kind": "static", "usage": "test", "evidence": "open_account_picker"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs", "kind": "include", "usage": "test", "evidence": "include!(\"accounts_overlay_regressions.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs", "kind": "include", "usage": "test", "evidence": "include!(\"accounts_persistent_workflow.rs\") in mod persistent_accounts"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_actions.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_actions", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_overview.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_overview", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_routing", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/improvement_commands.rs", "kind": "declaration", "usage": "test", "evidence": "mod improvement_commands", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01_additional_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod additional_test_account_hotkeys_advance_from_pending_target_not_stale_header", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs", "kind": "include", "usage": "test", "evidence": "include!(\"remote_account_switch_tests.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs", "kind": "include", "usage": "test", "evidence": "include!(\"usage_details.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "PickerKind"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "crate::tui::ui::draw"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs, std::os"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_actions.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "account command action tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise account shorthand, label cancellation, inline login and saved provider settings.",
+      "invariants": "Resolve actual stored labels and apply each explicit switch on one submission.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_actions.rs"
+      ],
+      "registrations": [
+        "part_01.rs mod account_actions"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/claude.rs", "kind": "static", "usage": "test", "evidence": "AnthropicAccount"},
+        {"target": "crates/jcode-base/src/auth/claude_replacement.rs", "kind": "static", "usage": "test", "evidence": "claude::upsert_account"},
+        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "OpenAiAccount"},
+        {"target": "crates/jcode-base/src/auth/codex/accounts.rs", "kind": "static", "usage": "test", "evidence": "codex::active_account_label, codex::upsert_account"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "Config"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
+        {"target": "crates/jcode-tui/src/tui/account_picker.rs", "kind": "static", "usage": "test", "evidence": "AccountProviderKind"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_account_picker_input.rs", "kind": "static", "usage": "test", "evidence": "prompt_new_account_label"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_types.rs", "kind": "static", "usage": "test", "evidence": "PendingAccountInput"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs", "kind": "static", "usage": "test", "evidence": "set_input_for_test"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/app/window_account.rs", "kind": "static", "usage": "test", "evidence": "window_account"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "PickerKind"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_overview.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "account center rendering tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Render current accounts, add and refresh actions and filtered account lists.",
+      "invariants": "Mask identities, show the target and window scope, and keep empty search recovery visible.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_overview.rs"
+      ],
+      "registrations": [
+        "part_01.rs mod account_overview"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/claude/accounts.rs", "kind": "static", "usage": "test", "evidence": "claude::list_accounts"},
+        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "OpenAiAccount"},
+        {"target": "crates/jcode-base/src/auth/codex/accounts.rs", "kind": "static", "usage": "test", "evidence": "codex::list_accounts, codex::upsert_account"},
+        {"target": "crates/jcode-base/src/config/cache.rs", "kind": "static", "usage": "test", "evidence": "invalidate_config_cache"},
+        {"target": "crates/jcode-protocol/src/wire.rs", "kind": "static", "usage": "test", "evidence": "SessionAccountInfo"},
+        {"target": "crates/jcode-provider-metadata/src/catalog.rs", "kind": "static", "usage": "test", "evidence": "login_providers"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_dir"},
+        {"target": "crates/jcode-tui/src/tui/account_picker.rs", "kind": "static", "usage": "test", "evidence": "AccountPickerCommand, AccountProviderKind, OverlayAction"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_account_add_replace.rs", "kind": "static", "usage": "test", "evidence": "open_account_add_replace_flow"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_account_picker.rs", "kind": "static", "usage": "test", "evidence": "open_account_picker"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs", "kind": "static", "usage": "test", "evidence": "open_account_center"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/management.rs", "kind": "static", "usage": "test", "evidence": "append_anthropic_account_picker_items"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs", "kind": "static", "usage": "test", "evidence": "store_two_claude_accounts"},
+        {"target": "crates/jcode-tui/src/tui/app/window_account.rs", "kind": "static", "usage": "test", "evidence": "replace_window_accounts"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "AccountPickerAction, PickerAction, selected_entry"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "crate::tui::ui::draw, render_state_test_lock"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "session account routing tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise session login markers, manual credentials, priority changes and keyboard navigation.",
+      "invariants": "Highlight the routed login and preserve pool membership when priorities change or reset.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs"
+      ],
+      "registrations": [
+        "part_01.rs mod account_routing"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/account_pool.rs", "kind": "static", "usage": "test", "evidence": "AccountPool"},
+        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "OpenAiAccount"},
+        {"target": "crates/jcode-base/src/auth/codex/accounts.rs", "kind": "static", "usage": "test", "evidence": "codex::active_account_label, codex::set_active_account, codex::upsert_account"},
+        {"target": "crates/jcode-base/src/auth/google.rs", "kind": "static", "usage": "test", "evidence": "GmailAccessTier, GoogleService, GoogleTokens, save_tokens"},
+        {"target": "crates/jcode-base/src/auth/status_cache.rs", "kind": "static", "usage": "test", "evidence": "AuthStatus"},
+        {"target": "crates/jcode-base/src/usage/remote_accounts.rs", "kind": "static", "usage": "test", "evidence": "clear_remote_account_usage, set_remote_account_usage"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::set_var"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "test", "evidence": "ResolvedCredential"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_account_picker.rs", "kind": "static", "usage": "test", "evidence": "open_account_picker"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/keys.rs", "kind": "static", "usage": "test", "evidence": "handle_inline_interactive_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs", "kind": "static", "usage": "test", "evidence": "remote_account_fixture"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01/test_environment.rs", "kind": "static", "usage": "test", "evidence": "EnvRestoreGuard"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "PickerAction, account_pool_key, account_priority"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/credentials_changed_resend.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "credential change retry tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Check which credential events release rate-limit holds on active turns.",
+      "invariants": "Match provider and account scope and leave network waits and unrelated holds untouched.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/credentials_changed_resend.rs"
+      ],
+      "registrations": [
+        "tests_additional_tests.rs include!(\"tests/credentials_changed_resend.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire.rs", "kind": "static", "usage": "test", "evidence": "SessionAccountInfo"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/pending_actions.rs", "kind": "static", "usage": "test", "evidence": "PendingRemoteMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/tick.rs", "kind": "static", "usage": "test", "evidence": "handle_tick for held turns"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "ProcessingStatus"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_switch_retry", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/app/tui_lifecycle.rs", "kind": "static", "usage": "test", "evidence": "release_rate_limit_hold_after_credentials_changed, turn_predates_credentials_change"},
+        {"target": "crates/jcode-tui/src/tui/app/window_account.rs", "kind": "static", "usage": "test", "evidence": "set_window_account_from_info"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "window account confirmation tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Drive window account notifications, successful switches and quota retry failures.",
+      "invariants": "Resume once after confirmation and keep the original hold when a switch fails.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs"
+      ],
+      "registrations": [
+        "credentials_changed_resend.rs mod account_switch_retry"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire.rs", "kind": "static", "usage": "test", "evidence": "SessionAccountInfo"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/tick.rs", "kind": "static", "usage": "test", "evidence": "handle_tick for the resumed quota retry"},
+        {"target": "crates/jcode-tui/src/tui/app/remote_followups.rs", "kind": "static", "usage": "test", "evidence": "process_remote_followups"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/credentials_changed_resend.rs", "kind": "static", "usage": "test", "evidence": "account_changed_notices, held_on_rate_limit_app"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/remote_failover_routes.rs", "kind": "static", "usage": "test", "evidence": "claude_oauth_route, openai_oauth_route"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs", "kind": "static", "usage": "test", "evidence": "write_test_config"},
+        {"target": "crates/jcode-tui/src/tui/app/window_account.rs", "kind": "static", "usage": "test", "evidence": "PendingAccountRequest, set_window_account_from_info, window_account"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "crates/jcode-tui/src/tui/panel_state.rs", "kind": "static", "usage": "test", "evidence": "info_widget_data"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_value, serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "idle interrupt recovery tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Settle cancelled pre-stream turns and recover pending soft interrupts after idle transitions.",
+      "invariants": "Do not replay injected prompts or authorize replay on a clear write alone.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/idle_soft_interrupt_cancel.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent, TurnIdentity"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/queue_recovery.rs", "kind": "static", "usage": "test", "evidence": "SoftInterruptRecovery, request_id, track_pending_soft_interrupt"},
+        {"target": "crates/jcode-tui/src/tui/app/remote_followups.rs", "kind": "static", "usage": "test", "evidence": "process_remote_followups"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "ProcessingStatus"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel/clear_ack.rs", "kind": "declaration", "usage": "test", "evidence": "mod clear_ack", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "crates/jcode-tui/src/tui/backend/soft_interrupts.rs", "kind": "static", "usage": "test", "evidence": "soft_interrupt_client_id"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_value, serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel/clear_ack.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "interrupt acknowledgement tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Verify clear acknowledgements against failed writes, late responses and duplicate prompts.",
+      "invariants": "Recover only the acknowledged prefix and preserve newly queued or recalled drafts.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel/clear_ack.rs"
+      ],
+      "registrations": [
+        "idle_soft_interrupt_cancel.rs mod clear_ack"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input/queue.rs", "kind": "static", "usage": "test", "evidence": "retrieve_pending_message_for_edit"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/queue_recovery.rs", "kind": "static", "usage": "test", "evidence": "SoftInterruptRecovery, request_id, track_pending_soft_interrupt"},
+        {"target": "crates/jcode-tui/src/tui/app/remote_followups.rs", "kind": "static", "usage": "test", "evidence": "process_remote_followups"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "close_dummy_peer, dummy"},
+        {"target": "crates/jcode-tui/src/tui/backend/soft_interrupts.rs", "kind": "static", "usage": "test", "evidence": "soft_interrupt_client_id"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "viewport copy fixtures and tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Exercise long transcripts, offscreen renders and drag starts outside the composer.",
+      "invariants": "Keep live copy geometry stable beyond u16 line counts and isolate chat from input text.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/input_copy_selection.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "DiagramDisplayMode"},
+        {"target": "crates/jcode-tui-core/src/copy_selection.rs", "kind": "static", "usage": "test", "evidence": "CopySelectionPane, CopySelectionPoint, CopySelectionRange"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/copy_selection.rs", "kind": "static", "usage": "test", "evidence": "current_copy_selection_pane, current_copy_selection_text, enter_copy_selection_mode, select_chat_viewport_context"},
+        {"target": "crates/jcode-tui/src/tui/app/copy_selection/keys.rs", "kind": "static", "usage": "test", "evidence": "handle_copy_selection_key"},
+        {"target": "crates/jcode-tui/src/tui/app/copy_selection/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_copy_selection_mouse_with"},
+        {"target": "crates/jcode-tui/src/tui/app/debug_cmds.rs", "kind": "static", "usage": "test", "evidence": "handle_debug_command"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_mouse_event"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "bump_display_messages_version, display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_autoscroll.rs", "kind": "declaration", "usage": "test", "evidence": "mod composer_autoscroll", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_drag.rs", "kind": "declaration", "usage": "test", "evidence": "mod composer_drag", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs", "kind": "static", "usage": "test", "evidence": "CapturedClipboard, render_and_snap, scroll_render_test_lock"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/info_widget_dock.rs", "kind": "static", "usage": "test", "evidence": "set_dock_disabled_for_test"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "clear_copy_viewport_snapshot, copy_point_from_screen, copy_selection_text, copy_viewport_line_count, copy_viewport_line_text, copy_viewport_visible_range, input_pane_line_text, last_chat_frame, last_layout_snapshot, last_max_scroll, last_total_wrapped_lines"},
+        {"target": "crates/jcode-tui/src/tui/ui_copy_pane_drag.rs", "kind": "static", "usage": "test", "evidence": "copy_pane_drag_point"},
+        {"target": "crates/jcode-tui/src/tui/ui_interactive_state.rs", "kind": "static", "usage": "test", "evidence": "chat_scrollbar_visible_for_tests, preserve_interactive_render_state"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::Value, serde_json::from_str"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, std::panic, std::sync"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_autoscroll.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "selection edge scrolling tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Drive held mouse drags, jitter, reversals and cancellation at composer edges.",
+      "invariants": "Scroll only on a sustained drag and stop on exit without moving the caret.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_autoscroll.rs"
+      ],
+      "registrations": [
+        "input_copy_selection.rs mod composer_autoscroll"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/copy_selection.rs", "kind": "static", "usage": "test", "evidence": "exit_copy_selection_mode"},
+        {"target": "crates/jcode-tui/src/tui/app/copy_selection/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_copy_selection_mouse_with, progress_copy_selection_edge_autoscroll"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_mouse_event"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs", "kind": "static", "usage": "test", "evidence": "input_pane_screen_points"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs", "kind": "static", "usage": "test", "evidence": "render_and_snap, scroll_render_test_lock"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "TuiState, copy_selection_edge_autoscroll_active"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "input_byte_offset_for_copy_point, input_pane_line_count"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyModifiers, MouseButton, MouseEvent, MouseEventKind"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_drag.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "composer drag and caret tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check typed text, wrapped rows, chat boundaries and release through the mouse handler.",
+      "invariants": "Preserve logical newlines and exclude prompt decoration and neighboring panes.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_drag.rs"
+      ],
+      "registrations": [
+        "input_copy_selection.rs mod composer_drag"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/copy_selection.rs", "kind": "static", "usage": "test", "evidence": "CopySelectionPane"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/copy_selection.rs", "kind": "static", "usage": "test", "evidence": "current_copy_selection_pane"},
+        {"target": "crates/jcode-tui/src/tui/app/copy_selection/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_copy_selection_mouse_with"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_mouse_event"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "bump_display_messages_version, display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs", "kind": "static", "usage": "test", "evidence": "drag_copy, input_pane_screen_points"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs", "kind": "static", "usage": "test", "evidence": "render_and_snap, scroll_render_test_lock"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "status_notice"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "copy_point_from_screen, input_pane_line_count, input_pane_line_text"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyModifiers, MouseButton, MouseEvent, MouseEventKind"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, std::sync"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "attachment identity tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Follow literal image labels and owned markers through edits, history, reload and submission.",
+      "invariants": "Never claim a literal marker without matching metadata. Preserve quota reset timing in the remote error fixture.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs"
+      ],
+      "registrations": [
+        "input_image_selection.rs include!(\"input_image_provenance.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/blocks.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input.rs", "kind": "static", "usage": "test", "evidence": "PreparedInput"},
+        {"target": "crates/jcode-tui/src/tui/app/input/editing.rs", "kind": "static", "usage": "test", "evidence": "clear_input_for_escape, cut_input_line_to_clipboard_with, insert_input_text"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/history.rs", "kind": "static", "usage": "test", "evidence": "handle_prompt_history_navigation"},
+        {"target": "crates/jcode-tui/src/tui/app/input/modal.rs", "kind": "static", "usage": "test", "evidence": "clear_draft_or_request_quit"},
+        {"target": "crates/jcode-tui/src/tui/app/input/paste_dispatch.rs", "kind": "static", "usage": "test", "evidence": "handle_text_paste"},
+        {"target": "crates/jcode-tui/src/tui/app/input/queue.rs", "kind": "static", "usage": "test", "evidence": "restore_composer_draft, retrieve_pending_message_for_edit, stage_local_interleave, swap_in_queued_command"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/input_images.rs", "kind": "static", "usage": "test", "evidence": "ensure_input_image_markers, input_draft_snapshot"},
+        {"target": "crates/jcode-tui/src/tui/app/input_images/attachment.rs", "kind": "static", "usage": "test", "evidence": "attach_image"},
+        {"target": "crates/jcode-tui/src/tui/app/input_images/draft.rs", "kind": "static", "usage": "test", "evidence": "take_prepared_input, undo_input_change"},
+        {"target": "crates/jcode-tui/src/tui/app/input_selection.rs", "kind": "static", "usage": "test", "evidence": "set_input_selection"},
+        {"target": "crates/jcode-tui/src/tui/app/pending_actions.rs", "kind": "static", "usage": "test", "evidence": "PendingRemoteMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/prompt_history.rs", "kind": "static", "usage": "test", "evidence": "record_prompt_history"},
+        {"target": "crates/jcode-tui/src/tui/app/prompt_history/search.rs", "kind": "static", "usage": "test", "evidence": "handle_prompt_history_search_key, open_prompt_history_search"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/input_dispatch.rs", "kind": "static", "usage": "test", "evidence": "restore_prepared_remote_input"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs", "kind": "static", "usage": "test", "evidence": "submit_voice_transcript"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "ProcessingStatus"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_reload_input.rs", "kind": "static", "usage": "test", "evidence": "save_input_for_reload"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime.rs", "kind": "static", "usage": "test", "evidence": "toggle_input_stash"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_startup_input.rs", "kind": "static", "usage": "test", "evidence": "restore_input_for_reload, save_startup_submission_for_session"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_image_provenance/image_dispatch.rs", "kind": "declaration", "usage": "test", "evidence": "mod image_dispatch", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_image_selection.rs", "kind": "static", "usage": "test", "evidence": "paste_selection_test_png"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs", "kind": "static", "usage": "test", "evidence": "apply_restored_reload_input"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Duration, chrono::Utc"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_value, serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/input_image_provenance/image_dispatch.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "image command routing tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise prepared commands, skill submissions and repeated multiline pastes with real PNG fixtures.",
+      "invariants": "Route before marker normalization and send each owned image only with its intended turn.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_image_provenance/image_dispatch.rs"
+      ],
+      "registrations": [
+        "input_image_provenance.rs mod image_dispatch"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/blocks.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_remote_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/editing.rs", "kind": "static", "usage": "test", "evidence": "insert_input_text"},
+        {"target": "crates/jcode-tui/src/tui/app/input/modal.rs", "kind": "static", "usage": "test", "evidence": "clear_draft_or_request_quit"},
+        {"target": "crates/jcode-tui/src/tui/app/input/paste_dispatch.rs", "kind": "static", "usage": "test", "evidence": "handle_text_paste"},
+        {"target": "crates/jcode-tui/src/tui/app/input/submission.rs", "kind": "static", "usage": "test", "evidence": "submit_input"},
+        {"target": "crates/jcode-tui/src/tui/app/input_images/draft.rs", "kind": "static", "usage": "test", "evidence": "routing_input, take_prepared_input, undo_input_change"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/input_dispatch.rs", "kind": "static", "usage": "test", "evidence": "restore_prepared_remote_input"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs", "kind": "static", "usage": "test", "evidence": "submit_remote_slash_input"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "AppRuntimeMode"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime.rs", "kind": "static", "usage": "test", "evidence": "current_skills_snapshot, refresh_skills_snapshot"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs", "kind": "static", "usage": "test", "evidence": "assert_provenance_collision_edit, provenance_collision_draft"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_image_selection.rs", "kind": "static", "usage": "test", "evidence": "paste_selection_test_png"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/input_text_selection.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "editable composer selection tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Verify click counts, keyboard extensions, selection painting, clipboard replacement and undo.",
+      "invariants": "Use rendered cells for mouse hits and preserve whole-line shortcuts when no selection exists.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_text_selection.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/input_text_selection.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/bus/payloads.rs", "kind": "static", "usage": "test", "evidence": "ClipboardPasteCompleted, ClipboardPasteContent, ClipboardPasteKind"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/paste_completion.rs", "kind": "static", "usage": "test", "evidence": "handle_clipboard_paste_completed"},
+        {"target": "crates/jcode-tui/src/tui/app/input/paste_dispatch.rs", "kind": "static", "usage": "test", "evidence": "handle_text_paste"},
+        {"target": "crates/jcode-tui/src/tui/app/input_selection.rs", "kind": "static", "usage": "test", "evidence": "input_selection, input_selection_text, set_input_selection"},
+        {"target": "crates/jcode-tui/src/tui/app/navigation/mouse.rs", "kind": "static", "usage": "test", "evidence": "handle_mouse_event"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "active_client_session_id"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_messages.rs", "kind": "static", "usage": "test", "evidence": "push_display_message"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs", "kind": "static", "usage": "test", "evidence": "input_pane_screen_points"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs", "kind": "declaration", "usage": "test", "evidence": "mod remote_selection", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs", "kind": "static", "usage": "test", "evidence": "CapturedClipboard, render_and_snap, scroll_render_test_lock"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "status_notice"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "remote and history selection tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check editing across remote keys, picker filters, disconnection, transcripts and history recall.",
+      "invariants": "Copy leaves the draft intact and replaced text invalidates stale selections.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs"
+      ],
+      "registrations": [
+        "input_text_selection.rs mod remote_selection"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/lib.rs", "kind": "static", "usage": "test", "evidence": "TranscriptMode"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_remote_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/input/history.rs", "kind": "static", "usage": "test", "evidence": "handle_prompt_history_navigation"},
+        {"target": "crates/jcode-tui/src/tui/app/input/paste_dispatch.rs", "kind": "static", "usage": "test", "evidence": "handle_text_paste"},
+        {"target": "crates/jcode-tui/src/tui/app/input_images/draft.rs", "kind": "static", "usage": "test", "evidence": "undo_input_change"},
+        {"target": "crates/jcode-tui/src/tui/app/input_selection.rs", "kind": "static", "usage": "test", "evidence": "input_selection, set_input_selection"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/disconnected.rs", "kind": "static", "usage": "test", "evidence": "handle_disconnected_key"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs", "kind": "static", "usage": "test", "evidence": "apply_transcript_event"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs", "kind": "static", "usage": "test", "evidence": "CapturedClipboard"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/model_browser.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "model browser and route fixtures",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Test search edits, unavailable models, preview activation and keyboard navigation.",
+      "invariants": "Preserve selected route identity while filtering and never save an unavailable default.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/model_browser.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/model_browser.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "Config"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive.rs", "kind": "static", "usage": "test", "evidence": "model_picker_initial_selection"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/preview.rs", "kind": "static", "usage": "test", "evidence": "activate_picker_from_preview"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/provider_scopes.rs", "kind": "static", "usage": "test", "evidence": "picker_enter_should_focus_model_browser"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/model_browser/model_provider_scope.rs", "kind": "declaration", "usage": "test", "evidence": "mod model_provider_scope", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/model_effort_step.rs", "kind": "static", "usage": "test", "evidence": "press, selected_row_name and enter_and_confirm_level"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs", "kind": "static", "usage": "test", "evidence": "configure_test_remote_models"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "InlineInteractiveState, PickerAction, PickerEntry, PickerKind, PickerOption, active_option, choose_route, max_navigable_column, selected_entry, selected_entry_index"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "status_notice"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/model_browser/model_provider_scope.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "model provider filtering tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check provider tokens, route columns and provider cycling in preview and focused modes.",
+      "invariants": "Use direct provider identity and restore the previous route after removing a scope.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/model_browser/model_provider_scope.rs"
+      ],
+      "registrations": [
+        "model_browser.rs mod model_provider_scope"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/provider_scopes.rs", "kind": "static", "usage": "test", "evidence": "apply_inline_interactive_filter, model_picker_active_provider, split_model_picker_filter"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/model_browser.rs", "kind": "static", "usage": "test", "evidence": "model_browser_entry, model_browser_state, type_into, visible_model_names"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "InlineInteractiveState, active_option, selected_entry"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/model_effort_step.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "reasoning level picker tests",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Record local and remote choices while opening, confirming or cancelling an effort ladder.",
+      "invariants": "Stage changes only on confirmation and immediately select models without a ladder.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/model_effort_step.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/model_effort_step.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/mod.rs", "kind": "static", "usage": "test", "evidence": "Registry"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "Config"},
+        {"target": "crates/jcode-base/src/config/cache.rs", "kind": "static", "usage": "test", "evidence": "invalidate_config_cache"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
+        {"target": "crates/jcode-message-types/src/conversation.rs", "kind": "static", "usage": "test", "evidence": "Message"},
+        {"target": "crates/jcode-message-types/src/tool_prompt_size.rs", "kind": "static", "usage": "test", "evidence": "ToolDefinition"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider and EventStream"},
+        {"target": "crates/jcode-provider-core/src/route_selection.rs", "kind": "static", "usage": "test", "evidence": "RouteSelection"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/helpers.rs", "kind": "static", "usage": "test", "evidence": "effort_bar"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs", "kind": "static", "usage": "test", "evidence": "open_model_picker"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_commands.rs", "kind": "static", "usage": "test", "evidence": "handle_model_command"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_switching.rs", "kind": "static", "usage": "test", "evidence": "cycle_effort"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/model_browser.rs", "kind": "static", "usage": "test", "evidence": "model_browser_state, type_into"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs", "kind": "declaration", "usage": "test", "evidence": "mod effort_preferences", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs", "kind": "static", "usage": "test", "evidence": "configure_test_remote_models_with_openai_recommendations"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs", "kind": "static", "usage": "test", "evidence": "new_for_test_harness"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "active_option, max_navigable_column, selected_entry"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "status_notice"},
+        {"target": "external: async_trait", "kind": "macro", "usage": "test", "evidence": "async_trait::async_trait"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, StdArc, StdMutex"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "route effort persistence tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check legacy favorites, saved levels, pending loads and refreshed model catalogs.",
+      "invariants": "Keep manual effort attached to its transport and prevent late loads from overriding confirmation.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs"
+      ],
+      "registrations": [
+        "model_effort_step.rs mod effort_preferences"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "Config"},
+        {"target": "crates/jcode-base/src/config/cache.rs", "kind": "static", "usage": "test", "evidence": "config::config, invalidate_config_cache"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "test", "evidence": "ResolvedCredential"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "app_config_dir"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/helpers.rs", "kind": "static", "usage": "test", "evidence": "inferred_reasoning_efforts"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/cache_signature.rs", "kind": "static", "usage": "test", "evidence": "model_picker_cache_signature"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/catalog_refresh.rs", "kind": "static", "usage": "test", "evidence": "refresh_open_model_picker_after_catalog_update"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/keys.rs", "kind": "static", "usage": "test", "evidence": "cycle_model_favorite_hotkey"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/route_load.rs", "kind": "static", "usage": "test", "evidence": "poll_model_picker_load"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs", "kind": "static", "usage": "test", "evidence": "current_route_api_method"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs", "kind": "static", "usage": "test", "evidence": "open_model_picker"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/pending_actions.rs", "kind": "static", "usage": "test", "evidence": "ModelPickerBuildOutcome, ModelPickerRoutesResult, PendingModelPickerLoad"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/model_effort_step.rs", "kind": "static", "usage": "test", "evidence": "effort_step_names, enter_and_confirm_level, press, select_model_row, select_step_row, selected_row_name"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs", "kind": "static", "usage": "test", "evidence": "configure_test_remote_models_with_openai_recommendations"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/inline_picker.rs", "kind": "static", "usage": "test", "evidence": "selected_entry"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant, std::fs, std::sync, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding evaluator and path fixtures",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Classify onboarding phases and score authored entry paths for the offline evaluator.",
+      "invariants": "Match every phase exhaustively and share the same scoring functions with signal liveness tests.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_fidelity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/calibration.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/onboarding_eval.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "ExternalCli, OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "ImportReview"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_serverless.rs", "kind": "static", "usage": "test", "evidence": "ServerlessPage"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/accessibility.rs", "kind": "static", "usage": "test", "evidence": "mod accessibility and use accessibility::* for scoring and liveness assertions"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/action_clarity.rs", "kind": "static", "usage": "test", "evidence": "mod action_clarity and use action_clarity::* for scoring and liveness assertions"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/calibration.rs", "kind": "declaration", "usage": "test", "evidence": "mod calibration", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_fidelity.rs", "kind": "declaration", "usage": "test", "evidence": "mod flow_fidelity", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_graph.rs", "kind": "static", "usage": "test", "evidence": "mod flow_graph and use flow_graph::* for scoring and liveness assertions"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs", "kind": "declaration", "usage": "test", "evidence": "mod monotonicity", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/reading_load.rs", "kind": "static", "usage": "test", "evidence": "mod reading_load and use reading_load::* for scoring and liveness assertions"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/recovery_timing.rs", "kind": "static", "usage": "test", "evidence": "mod recovery_timing and use recovery_timing::* for scoring and liveness assertions"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs", "kind": "declaration", "usage": "test", "evidence": "mod scorecard", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "mod screen_quality and use screen_quality::* for scoring and liveness assertions"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/signal_catalog.rs", "kind": "static", "usage": "test", "evidence": "mod signal_catalog and use signal_catalog::* for signal_registry and SignalStatus"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/signal_coverage.rs", "kind": "declaration", "usage": "test", "evidence": "mod signal_coverage", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs", "kind": "include", "usage": "test", "evidence": "include!(\"onboarding_eval_helpers_01.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/accessibility.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "welcome accessibility metrics",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Check prose glyphs, selection styling and the order of instructions and actions.",
+      "invariants": "Compare rendered selection attributes independently of color and exclude decorative glyphs.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod accessibility"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "all_welcome_screen_texts, body_prose_lines"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs", "kind": "static", "usage": "test", "evidence": "app_in_phase, render_onboarding_text"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "draw_onboarding_welcome_for_tests"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend, ratatui::style"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/action_clarity.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding instruction metrics",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Measure primary actions, imperative wording, next steps and expectation setting.",
+      "invariants": "Use the same rendered prose as the reading metrics and distinguish multistep prompts.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod action_clarity"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "all_welcome_screen_texts, body_prose_lines"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/calibration.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding score calibration tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Compare anchors, signal sensitivity and rankings under deterministic weight perturbations.",
+      "invariants": "Keep good and bad artifacts separated and require every reported trust property to pass.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/calibration.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod calibration"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs", "kind": "static", "usage": "test", "evidence": "PathMetrics, Tier1Weights, pm, sm, tier1_path_score, tier1_path_score_w"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "ScreenMetrics, Tier3Weights, tier3_screen_score, tier3_screen_score_w"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_fidelity.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "transition fidelity tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Compare real key transitions, phase mappings and reachability with the authored graph.",
+      "invariants": "Every modeled phase needs a real counterpart and live entry nodes must be reachable.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_fidelity.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod flow_fidelity"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_phase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_continue_prompt_key"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow, begin_onboarding_flow_at_login"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs", "kind": "static", "usage": "test", "evidence": "all_onboarding_phases"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_graph.rs", "kind": "static", "usage": "test", "evidence": "GraphNode, phase_to_node, node_props, flow_edges and min_keystrokes_to"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::collections"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_graph.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding path efficiency metrics",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Model real onboarding transitions and compute least-cost paths, latency and dead ends.",
+      "invariants": "Map every phase explicitly and distinguish reaching readiness from a terminal exit.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_fidelity.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod flow_graph"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs", "kind": "static", "usage": "test", "evidence": "Path, entry_paths, path_metrics"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::collections"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "scoring direction tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Vary individual onboarding signals against fixed synthetic baselines.",
+      "invariants": "Worsening one signal must never improve its tier score.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod monotonicity"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs", "kind": "static", "usage": "test", "evidence": "pm, sm, tier1_path_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/accessibility.rs", "kind": "static", "usage": "test", "evidence": "Tier10Metrics, tier10_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/action_clarity.rs", "kind": "static", "usage": "test", "evidence": "ScreenClarity, tier7_screen_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_graph.rs", "kind": "static", "usage": "test", "evidence": "Tier5Metrics, tier5_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/reading_load.rs", "kind": "static", "usage": "test", "evidence": "ScreenLoad, tier6_screen_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/recovery_timing.rs", "kind": "static", "usage": "test", "evidence": "Tier8Metrics, Tier9Metrics, tier8_score, tier9_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "Tier4Metrics, tier3_screen_score, tier4_score"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/reading_load.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding reading metrics",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Estimate reading grade, simultaneous options, jargon and questions in welcome prose.",
+      "invariants": "Count concept groups once per screen and penalize excess load above each threshold.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod reading_load"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "all_welcome_screen_texts, body_prose_lines"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/recovery_timing.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding recovery and timing metrics",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Drive recovery choices and compare timed phases with reading and immediate-commit budgets.",
+      "invariants": "Measure only timed phases for slack and check that unattended transitions remain recoverable.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod recovery_timing"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "ExternalCli, OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "DECISION_TIMEOUT, ImportReview, enter_choose_mode"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_phase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_continue_prompt_key"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow_at_login"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "onboarding_tick"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs", "kind": "static", "usage": "test", "evidence": "all_onboarding_phases"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "ScreenMetrics, render_phase_screen"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding regression scorecard",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Aggregate path and screen scores and report coverage and quality thresholds.",
+      "invariants": "Run against an isolated home and enforce each hard guard independently of the weighted total.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod scorecard"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs", "kind": "static", "usage": "test", "evidence": "ScreenSurface, all_onboarding_phases, classify_phase_surface, entry_paths, path_metrics, tier1_path_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/accessibility.rs", "kind": "static", "usage": "test", "evidence": "tier10_metrics, tier10_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/action_clarity.rs", "kind": "static", "usage": "test", "evidence": "tier7_screen_clarities, tier7_screen_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_graph.rs", "kind": "static", "usage": "test", "evidence": "tier5_metrics, tier5_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/reading_load.rs", "kind": "static", "usage": "test", "evidence": "tier6_screen_loads, tier6_screen_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/recovery_timing.rs", "kind": "static", "usage": "test", "evidence": "tier8_metrics, tier8_score, tier9_metrics, tier9_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "tier3_screen_score, tier3_screens, tier4_metrics, tier4_score"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "with_temp_jcode_home"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "rendered welcome screen metrics",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Measure real welcome copy, key hints, escape options, default safety and narrow layout.",
+      "invariants": "Strip chrome consistently for prose metrics and test timeout behavior against the real flow.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/scorecard.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/monotonicity.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/calibration.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod screen_quality"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "ExternalCli, OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "DECISION_TIMEOUT, ImportReview"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_phase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow_at_login"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "onboarding_tick"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_serverless.rs", "kind": "static", "usage": "test", "evidence": "ServerlessPage"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs", "kind": "static", "usage": "test", "evidence": "app_in_phase, render_onboarding_text"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/signal_catalog.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "onboarding signal registry",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Classify candidate signals and bind scored features to explicit ownership and rationale.",
+      "invariants": "Keep scored, deferred and rejected entries distinguishable for coverage and liveness checks.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/signal_coverage.rs",
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval_helpers_01.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod signal_catalog"
+      ],
+      "outbound": []
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_eval/signal_coverage.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "rendered feature coverage tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Probe welcome and provider picker surfaces for features missing from the scoring registry.",
+      "invariants": "Every visible feature needs an owner and unscored signals require an explanation.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_eval/signal_coverage.rs"
+      ],
+      "registrations": [
+        "onboarding_eval.rs mod signal_coverage"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_continue_prompt_key"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow_at_login"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "kind": "static", "usage": "test", "evidence": "all_welcome_screen_texts"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_eval/signal_catalog.rs", "kind": "static", "usage": "test", "evidence": "FeatureClass, SignalSpec, SignalStatus, signal_registry"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "TuiState"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "crate::tui::ui::draw"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::collections"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "first-run integration tests and fixtures",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Drive entry, model selection, continuation and recent-project review with a recording provider.",
+      "invariants": "Respect explicit defaults and leave startup and remote review in a usable state.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/onboarding_flow.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "Config"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::remove_var, env::set_var, jcode_env::home_dir, jcode_env::var_os"},
+        {"target": "crates/jcode-message-types/src/conversation.rs", "kind": "static", "usage": "test", "evidence": "Message"},
+        {"target": "crates/jcode-message-types/src/tool_prompt_size.rs", "kind": "static", "usage": "test", "evidence": "ToolDefinition"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "test", "evidence": "DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_MODEL"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider and EventStream"},
+        {"target": "crates/jcode-provider-metadata/src/catalog.rs", "kind": "static", "usage": "test", "evidence": "OPENAI_LOGIN_PROVIDER, resolve_login_provider"},
+        {"target": "crates/jcode-provider-metadata/src/types.rs", "kind": "static", "usage": "test", "evidence": "LoginProviderTarget"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/auth/activation.rs", "kind": "static", "usage": "test", "evidence": "onboarding_should_prefer_strongest_model"},
+        {"target": "crates/jcode-tui/src/tui/app/auth/providers.rs", "kind": "static", "usage": "test", "evidence": "start_login_provider"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "ExternalCli, OnboardingFlow, OnboardingPhase, onboarding_login_provider_for_host"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_finish, onboarding_flow_active, onboarding_phase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_continue_prompt_key, onboarding_answer_continue"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/projects.rs", "kind": "static", "usage": "test", "evidence": "onboarding_after_model_select, onboarding_recent_project_path, onboarding_recent_project_review_prompt, onboarding_start_recent_project_review"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow, begin_onboarding_flow_at_login"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "SessionPickerMode"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs", "kind": "static", "usage": "test", "evidence": "suggestion_prompts"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs", "kind": "declaration", "usage": "test", "evidence": "mod import_recovery", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs", "kind": "declaration", "usage": "test", "evidence": "mod login_choices", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow/onboarding_liveness.rs", "kind": "declaration", "usage": "test", "evidence": "mod onboarding_liveness", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow/startup_validation.rs", "kind": "declaration", "usage": "test", "evidence": "mod startup_validation", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow_helpers_01.rs", "kind": "include", "usage": "test", "evidence": "include!(\"onboarding_flow_helpers_01.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs", "kind": "include", "usage": "test", "evidence": "include!(\"onboarding_flow_telemetry.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_quality_first_fixture.rs", "kind": "include", "usage": "test", "evidence": "include!(\"onboarding_quality_first_fixture.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_recent_project_tests.rs", "kind": "include", "usage": "test", "evidence": "include!(\"onboarding_recent_project_tests.rs\")"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "status_notice"},
+        {"target": "crates/jcode-tui/src/tui/session_picker/access.rs", "kind": "static", "usage": "test", "evidence": "onboarding_review_recent_project_highlighted, onboarding_start_new_highlighted, visible_session_count"},
+        {"target": "external: async_trait", "kind": "macro", "usage": "test", "evidence": "async_trait::async_trait"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, Instant, std::sync, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "import summary and recovery tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Drive failed imports, repair prompts, checkbox review and quality-first activation.",
+      "invariants": "Repair requires a recorded error and successful import waits for provider readiness.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs"
+      ],
+      "registrations": [
+        "onboarding_flow.rs mod import_recovery"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "legacy_auth_file_path"},
+        {"target": "crates/jcode-base/src/auth/status_cache.rs", "kind": "static", "usage": "test", "evidence": "AuthStatus"},
+        {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "test", "evidence": "crate::bus::Bus, crate::bus::BusEvent"},
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::remove_var"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "test", "evidence": "DEFAULT_OPENAI_MODEL"},
+        {"target": "crates/jcode-tui/src/tui/app/auth/activation.rs", "kind": "static", "usage": "test", "evidence": "onboarding_should_prefer_strongest_model"},
+        {"target": "crates/jcode-tui/src/tui/app/auth/completion.rs", "kind": "static", "usage": "test", "evidence": "handle_login_completed"},
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/catalog_refresh.rs", "kind": "static", "usage": "test", "evidence": "finish_auth_catalog_refresh"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "ImportReview, SummaryPill, checked_count, enter_choose_mode, focus_summary_pill"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_handle_login_failed, onboarding_phase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_continue_prompt_key"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow_at_login"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_repair.rs", "kind": "static", "usage": "test", "evidence": "repair_brief_path"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding.rs", "kind": "static", "usage": "test", "evidence": "onboarding_welcome_kind"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "mark_serverless_offer_answered"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_quality_first_fixture.rs", "kind": "static", "usage": "test", "evidence": "quality_first_openai_test_app"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingWelcomeKind"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, std::fs, std::time"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime, tokio::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "login choice and input tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Drive import checkboxes, provider choices, decision timers and manual key entry.",
+      "invariants": "Pending login owns typed keys and the temporary credential file stays scoped to the test home.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs"
+      ],
+      "registrations": [
+        "onboarding_flow.rs mod login_choices"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "crates/jcode-provider-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "load_api_key_from_env_or_config"},
+        {"target": "crates/jcode-provider-metadata/src/catalog.rs", "kind": "static", "usage": "test", "evidence": "resolve_login_provider"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "app_config_dir"},
+        {"target": "crates/jcode-telemetry-core/src/consent.rs", "kind": "static", "usage": "test", "evidence": "content_sharing_enabled"},
+        {"target": "crates/jcode-tui/src/tui/app/auth/providers.rs", "kind": "static", "usage": "test", "evidence": "start_login_provider"},
+        {"target": "crates/jcode-tui/src/tui/app/auth_types.rs", "kind": "static", "usage": "test", "evidence": "PendingLogin"},
+        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "test", "evidence": "handle_key"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "DECISION_TIMEOUT, ImportReview, SummaryPill, approved_indices, checked_count, current_checked, cursor_down, cursor_up, enter_choose_mode, seconds_remaining, timed_out, toggle_current"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_flow_active, onboarding_phase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_continue_prompt_key"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow_at_login, onboarding_after_login"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs", "kind": "static", "usage": "test", "evidence": "onboarding_welcome_active"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding.rs", "kind": "static", "usage": "test", "evidence": "onboarding_welcome_kind"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_flow_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "mark_serverless_offer_answered"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice, OnboardingWelcomeKind"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "login_input_is_secret"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode, KeyModifiers"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant, std::fs, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_flow/onboarding_liveness.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "guided flow exit tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise single-key escapes, declined imports and the stalled-import watchdog.",
+      "invariants": "Every guided phase offers an exit and a stuck import returns to a usable prompt.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_flow/onboarding_liveness.rs"
+      ],
+      "registrations": [
+        "onboarding_flow.rs mod onboarding_liveness"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "ExternalCli, OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "ImportReview, enter_choose_mode"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_phase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_continue_prompt_key"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "begin_onboarding_flow_at_login"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "onboarding_tick"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "KeyCode"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, Instant, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_flow/startup_validation.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "startup eligibility and readiness tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check startup suppression, prior activity, validation results and catalog readiness.",
+      "invariants": "Ignore stale session results and wait for the matching activation or catalog refresh.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_flow/startup_validation.rs"
+      ],
+      "registrations": [
+        "onboarding_flow.rs mod startup_validation"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/bus/payloads.rs", "kind": "static", "usage": "test", "evidence": "OnboardingModelValidated"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_dir"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "OnboardingPendingValidation, awaiting_catalog_refresh"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control.rs", "kind": "static", "usage": "test", "evidence": "onboarding_flow_active"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/readiness.rs", "kind": "static", "usage": "test", "evidence": "handle_onboarding_model_validated"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs", "kind": "static", "usage": "test", "evidence": "maybe_begin_onboarding_flow_on_startup"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/validation.rs", "kind": "static", "usage": "test", "evidence": "onboarding_pending_validation_ready_to_fire"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_messages.rs", "kind": "static", "usage": "test", "evidence": "push_display_message"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_temp_jcode_home"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "welcome render fixtures and image capture",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Render onboarding text and styled SVG snapshots for review and evaluation.",
+      "invariants": "Keep image capture ignored by default and require an explicit output directory.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/onboarding_golden.rs\")",
+        "scripts/capture_onboarding.sh selects ignored onboarding_import_happy_path_images"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/status_cache.rs", "kind": "static", "usage": "test", "evidence": "AuthStatus"},
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::remove_var, env::set_var, jcode_env::var_os"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/helpers/git_cache.rs", "kind": "static", "usage": "test", "evidence": "seed_git_info_cache_for_tests"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "ExternalCli, OnboardingFlow, OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "ImportReview, SummaryPill, enter_choose_mode, focus_summary_pill, open_telemetry"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow_control/projects.rs", "kind": "static", "usage": "test", "evidence": "onboarding_open_start_choice, onboarding_recent_project_review_prompt"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_messages.rs", "kind": "static", "usage": "test", "evidence": "push_display_message"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_golden/golden_screens.rs", "kind": "declaration", "usage": "test", "evidence": "mod golden_screens", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app"},
+        {"target": "crates/jcode-tui/src/tui/info_widget_snapshots.rs", "kind": "static", "usage": "test", "evidence": "GitInfo"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "test", "evidence": "TuiState"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "crate::tui::ui::draw, draw_onboarding_welcome_for_tests, render_state_test_lock"},
+        {"target": "crates/jcode-tui/src/tui/ui_header.rs", "kind": "static", "usage": "test", "evidence": "scoped_unseen_changelog_entries_override_for_tests"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "TestBackend, ratatui::buffer, ratatui::style"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant, std::fmt, std::fs, std::path, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/onboarding_golden/golden_screens.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "welcome screen walkthrough tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Render guided, asynchronous, failure and telemetry screens at fixed dimensions.",
+      "invariants": "Preserve welcome copy, escape hints and actionable recovery text across phases.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/onboarding_golden/golden_screens.rs"
+      ],
+      "registrations": [
+        "onboarding_golden.rs mod golden_screens"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/external_auth.rs", "kind": "static", "usage": "test", "evidence": "ExternalAuthReviewCandidate"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow.rs", "kind": "static", "usage": "test", "evidence": "ExternalCli, OnboardingPhase"},
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_flow/review.rs", "kind": "static", "usage": "test", "evidence": "ImportReview, enter_choose_mode, open_telemetry"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs", "kind": "static", "usage": "test", "evidence": "dump, app_in_phase and render_onboarding_text"},
+        {"target": "crates/jcode-tui/src/tui/onboarding_views.rs", "kind": "static", "usage": "test", "evidence": "OnboardingLoginChoice"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant, std::time"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/reasoning_region.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "reasoning stream rendering tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check partial line promotion, markup, answer ordering and transcript cleanup.",
+      "invariants": "Render each reasoning segment once and keep reasoning content out of the final answer.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/reasoning_region.rs"
+      ],
+      "registrations": [
+        "tests.rs include!(\"tests/reasoning_region.rs\")"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-render-core/src/reasoning.rs", "kind": "static", "usage": "test", "evidence": "REASONING_SENTINEL, reasoning_line_markup"},
+        {"target": "crates/jcode-tui-markdown/src/markdown_render_full.rs", "kind": "static", "usage": "test", "evidence": "render_markdown_with_width"},
+        {"target": "crates/jcode-tui/src/tui/app/input/reasoning_region.rs", "kind": "static", "usage": "test", "evidence": "append_reasoning_text, append_streaming_text, close_reasoning_region, open_reasoning_region"},
+        {"target": "crates/jcode-tui/src/tui/app/input/reasoning_transcript.rs", "kind": "static", "usage": "test", "evidence": "strip_reasoning_lines"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime.rs", "kind": "static", "usage": "test", "evidence": "streaming_text"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_anchors.rs", "kind": "declaration", "usage": "test", "evidence": "mod reasoning_anchors", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs", "kind": "declaration", "usage": "test", "evidence": "mod reasoning_integrity", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_reasoning_current_home"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "ratatui::style"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_anchors.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "reasoning placement and retention tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Follow paced deltas and anchored traces through tools, answers and scrolling.",
+      "invariants": "Collect only stale offscreen traces and preserve the current trace while the user scrolls.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_anchors.rs"
+      ],
+      "registrations": [
+        "reasoning_region.rs mod reasoning_anchors"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-render-core/src/reasoning.rs", "kind": "static", "usage": "test", "evidence": "REASONING_SENTINEL"},
+        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "test", "evidence": "App"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input/reasoning_region.rs", "kind": "static", "usage": "test", "evidence": "append_reasoning_text, append_streaming_text, apply_stream_ops, clear_turn_reasoning_traces, close_reasoning_region, commit_pending_streaming_assistant_message, open_reasoning_region"},
+        {"target": "crates/jcode-tui/src/tui/app/input/streaming.rs", "kind": "static", "usage": "test", "evidence": "gc_offscreen_reasoning_traces"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "ProcessingStatus"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime.rs", "kind": "static", "usage": "test", "evidence": "streaming_text"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_reasoning_current_home"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "crates/jcode-tui/src/tui/ui.rs", "kind": "static", "usage": "test", "evidence": "record_layout_snapshot, set_last_total_wrapped_lines"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "ratatui::layout"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "reasoning stream safety tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise unfinished reasoning, multibyte offsets, state transitions and display preferences.",
+      "invariants": "Keep truncation on character boundaries and preserve transcript content when visibility changes.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs"
+      ],
+      "registrations": [
+        "reasoning_region.rs mod reasoning_integrity"
+      ],
+      "outbound": [
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "ReasoningDisplayMode"},
+        {"target": "crates/jcode-message-types/src/blocks.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock"},
+        {"target": "crates/jcode-message-types/src/conversation.rs", "kind": "static", "usage": "test", "evidence": "Role"},
+        {"target": "crates/jcode-protocol/src/wire/events.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "crates/jcode-render-core/src/reasoning.rs", "kind": "static", "usage": "test", "evidence": "REASONING_SENTINEL, reasoning_line_markup"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/commands/display.rs", "kind": "static", "usage": "test", "evidence": "handle_display_settings_command"},
+        {"target": "crates/jcode-tui/src/tui/app/event_wrappers.rs", "kind": "static", "usage": "test", "evidence": "handle_server_event"},
+        {"target": "crates/jcode-tui/src/tui/app/input/reasoning_region.rs", "kind": "static", "usage": "test", "evidence": "anchor_current_reasoning_block, append_reasoning_text, append_streaming_text, apply_stream_ops, close_reasoning_region, commit_pending_streaming_assistant_message, open_reasoning_region, strip_reasoning_partial_tail"},
+        {"target": "crates/jcode-tui/src/tui/app/input/streaming.rs", "kind": "static", "usage": "test", "evidence": "replace_streaming_text, take_streaming_text"},
+        {"target": "crates/jcode-tui/src/tui/app/runtime_types.rs", "kind": "static", "usage": "test", "evidence": "ProcessingStatus"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "test", "evidence": "display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_messages.rs", "kind": "static", "usage": "test", "evidence": "push_display_message"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime.rs", "kind": "static", "usage": "test", "evidence": "streaming_text"},
+        {"target": "crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs", "kind": "static", "usage": "test", "evidence": "create_test_app, with_reasoning_current_home"},
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "test", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/backend/connection_state.rs", "kind": "static", "usage": "test", "evidence": "dummy"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::runtime"}
+      ]
+    }
+  }
+}

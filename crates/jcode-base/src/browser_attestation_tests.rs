@@ -1,4 +1,15 @@
-//! Purpose: Verify Chromium aliases require exact unchanged native-host evidence.
+// Purpose: Check Chromium identity correction using a browser detector and native host evidence.
+// Invariants: Only an unchanged matching endpoint may correct a Chrome alias to Chromium.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_attestation_tests.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/assets.rs
+// ├── crates/jcode-base/src/browser/attestation.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/browser_native_host.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 fn firefox_endpoint_fixture() -> NativeHostEndpoint {
     NativeHostEndpoint {

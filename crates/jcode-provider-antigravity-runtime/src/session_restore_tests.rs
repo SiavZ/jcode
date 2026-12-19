@@ -1,4 +1,18 @@
-// Purpose: Test Antigravity ACP session restore, reconnect and isolation against a fake agy executable.
+// Purpose: Verify saved session identity, reconnect behavior and usage reporting with a scripted agy process.
+// Invariants: Require persistence before prompting, suppress replayed updates and preserve the original mapping when restoration fails.
+// Outbound module/file tree:
+// crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/lib.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [test]
+// ├── external: python3 [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: tokio-stream [test]
 use super::*;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;

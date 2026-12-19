@@ -37,16 +37,46 @@
 //! Inbound consuming file tree:
 //! crates/jcode-serverless/src/gateway.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime.rs
+//! ├── crates/jcode-serverless-tui/src/cost.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
 //! ├── crates/jcode-serverless-tui/src/demo.rs
+//! ├── crates/jcode-serverless-tui/src/history.rs
+//! ├── crates/jcode-serverless-tui/src/idle.rs
 //! ├── crates/jcode-serverless-tui/src/main.rs
+//! ├── crates/jcode-serverless-tui/src/onboarding.rs
+//! ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
+//! ├── crates/jcode-serverless-tui/src/session_columns.rs
+//! ├── crates/jcode-serverless-tui/src/session_columns_part_01.rs
+//! ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 //! ├── crates/jcode-serverless-tui/src/sources.rs
+//! ├── crates/jcode-serverless-tui/src/transcript.rs
+//! ├── crates/jcode-serverless/src/bin/jcode-serverless-gateway.rs
 //! ├── crates/jcode-serverless/src/gateway/admin.rs
+//! ├── crates/jcode-serverless/src/gateway/admin_reads.rs
+//! ├── crates/jcode-serverless/src/gateway/cancellation.rs
+//! ├── crates/jcode-serverless/src/gateway/cancellation/routes.rs
 //! ├── crates/jcode-serverless/src/gateway/exchange.rs
+//! ├── crates/jcode-serverless/src/gateway/hardware.rs
+//! ├── crates/jcode-serverless/src/gateway/hardware_helpers_01.rs
+//! ├── crates/jcode-serverless/src/gateway/idle.rs
+//! ├── crates/jcode-serverless/src/gateway/inventory.rs
+//! ├── crates/jcode-serverless/src/gateway/metrics.rs
+//! ├── crates/jcode-serverless/src/gateway/metrics/host.rs
 //! ├── crates/jcode-serverless/src/gateway/request.rs
+//! ├── crates/jcode-serverless/src/gateway/session_index.rs
+//! ├── crates/jcode-serverless/src/gateway/session_usage.rs
+//! ├── crates/jcode-serverless/src/gateway/session_usage/backfill.rs
 //! ├── crates/jcode-serverless/src/gateway/sessions.rs
 //! ├── crates/jcode-serverless/src/gateway/startup.rs
 //! ├── crates/jcode-serverless/src/gateway/tests.rs
-//! └── crates/jcode-serverless/src/gateway/tests/tenants.rs
+//! ├── crates/jcode-serverless/src/gateway/tests/tenants.rs
+//! ├── crates/jcode-serverless/src/gateway/turn_types.rs
+//! ├── crates/jcode-serverless/src/gateway/turns.rs
+//! ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
+//! ├── crates/jcode-serverless/src/gateway/turns/errors.rs
+//! ├── crates/jcode-serverless/src/gateway/turns_tests.rs
+//! ├── crates/jcode-serverless/src/gateway/usage_snapshot.rs
+//! └── crates/jcode-serverless/src/lib.rs
 //! Authenticated multi-tenant HTTP gateway for Serverless Jcode.
 //!
 //! Session routes require a verified `X-Jcode-Tenant-Grant` and use a scoped

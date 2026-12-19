@@ -1,3 +1,13 @@
+// Purpose: Publish diagnostic tiers, reports, provider runners and live probes for the CLI.
+// Invariants: Compile sandbox lifecycle fixtures only for tests and keep the existing diagnostic exports.
+// Outbound module/file tree:
+// crates/jcode-provider-doctor/src/lib.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes.rs
+// └── crates/jcode-provider-doctor/src/provider_e2e.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-doctor/src/lib.rs
+// └── none
 //! Provider-doctor diagnostics for jcode.
 //!
 //! Sits downstream of `jcode-base` so edits to the doctor cluster do not

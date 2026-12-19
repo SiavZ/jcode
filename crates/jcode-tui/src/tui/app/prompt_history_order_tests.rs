@@ -1,4 +1,17 @@
-//! Purpose: check journal completion ordering during session loads.
+// Purpose: Exercise submissions completing around cold reads, failed repeats and warm cache hits.
+// Invariants: Preserve the newest submission order and avoid reloading unchanged warm recall.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_order_tests.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: crossterm [test]
+// └── external: tempfile [test]
+//! check journal completion ordering during session loads.
 use super::*;
 
 fn completed_submission_during_load(after_read: bool) {

@@ -1,3 +1,16 @@
+// Purpose: Check debug interrupt state, timeout formatting and queue starvation recovery.
+// Invariants: Use the provider idle budget as a lower bound and leave healthy queues alone.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_stall_guard_tests.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/remote/debug.rs
+// ├── crates/jcode-tui/src/tui/app/remote/watchdog.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

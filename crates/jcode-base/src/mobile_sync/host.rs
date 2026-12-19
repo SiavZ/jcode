@@ -1,4 +1,16 @@
-// Purpose: Report whether mobile sync runs on a Jcode Cloud machine and the host name it advertises.
+// Purpose: Identify cloud and local session sources and select a hostname for sync and local claims.
+// Invariants: Use managed runtime markers for cloud detection and discard blank hostnames after trimming.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync/host.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── crates/jcode-env/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync/host.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/mobile_runner_local.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
+// └── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
 use std::path::Path;
 
 /// `cloud` when running on a Jcode Cloud machine, `local` otherwise.

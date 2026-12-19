@@ -1,3 +1,14 @@
+// Purpose: Validate desktop window and output metadata before accepting a screen snapshot.
+// Invariants: Require niri, nonzero sequence, unknown interaction, bounded unique windows, valid focus and finite positive scales. Enforce the encoded size limit.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/screen.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-protocol/src/screen.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// └── crates/jcode-protocol/src/wire/session_requests.rs
 //! Bounded, passive desktop metadata. Never contains pixels or input events.
 use serde::{Deserialize, Serialize};
 

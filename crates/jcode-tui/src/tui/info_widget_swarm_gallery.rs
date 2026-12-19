@@ -1,53 +1,33 @@
-//! Adapter from swarm member status into the inline gallery layout.
-//!
-//! All presentation logic (status colors, role glyphs, age formatting, header,
-//! sorting, layout config) lives in the shared
-//! [`jcode_tui_render::swarm_gallery`] module so the live TUI and the
-//! `swarm_gallery_live` demo render identically. This adapter only handles
-//! turning a [`SwarmMemberStatus`] into a renderer-agnostic
-//! [`GalleryMember`] (label + body lines).
-
+// Purpose: Render swarm strips, transcript cards, inline panels and the dedicated ownership tree with selected agent details.
+// Invariants: Use display order for selection and badges. Track visited sessions to bound cycles and clamp styled tree rows by display width.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_swarm_gallery.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-tui-core/src/keybind.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_members.rs
+// ├── external: ratatui [runtime]
+// ├── external: std [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_swarm_gallery.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation/actions.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// └── crates/jcode-tui/src/tui/info_widget_swarm_gallery_tests.rs
+pub(crate) use super::swarm_members::members_to_gallery;
+use super::swarm_members::{member_icon, member_label};
 use crate::protocol::SwarmMemberStatus;
 use jcode_tui_core::keybind::alt_chord_lower;
 use jcode_tui_render::swarm_gallery::{
-    GalleryMember, display_order, humanize_age, is_active_status, render_gallery,
-    render_swarm_live_card, render_swarm_panel, status_accent, status_glyph,
+    GalleryMember, display_order, is_active_status, render_gallery, render_swarm_live_card,
+    render_swarm_panel, status_accent, status_glyph,
 };
 use ratatui::prelude::*;
 use std::collections::{HashMap, HashSet};
-
-fn member_label(member: &SwarmMemberStatus) -> String {
-    member
-        .friendly_name
-        .clone()
-        .unwrap_or_else(|| member.session_id.chars().take(8).collect())
-}
-
-/// Session icon (emoji) for a member, derived from its friendly name (session
-/// names come from the shared `SESSION_NAMES` word list, e.g. "fox" -> 🦊).
-/// Falls back to `None` when the name is unknown so the strip shows the name.
-pub(super) fn member_icon(member: &SwarmMemberStatus) -> Option<String> {
-    let name = member.friendly_name.as_deref()?;
-    let icon = crate::id::session_icon(name);
-    if icon == "💫" {
-        // Unknown word: don't show the generic fallback, keep the name.
-        None
-    } else {
-        Some(icon.to_string())
-    }
-}
-
-/// Age marker appended to member bodies, e.g. "· 7s ago" or "· now".
-/// `humanize_age` already yields "now" for fresh updates, which reads wrong
-/// with an "ago" suffix.
-fn age_marker(age: u64) -> String {
-    let human = humanize_age(age);
-    if human == "now" {
-        "· now".to_string()
-    } else {
-        format!("· {human} ago")
-    }
-}
 
 pub(crate) fn render_agent_footer_rows(
     members: &[SwarmMemberStatus],
@@ -65,100 +45,6 @@ pub(crate) fn render_agent_footer_rows(
         members.len(),
         members.len(),
     )
-}
-
-/// Display-only status. Explicit waits do not change worker lifecycle state.
-pub(super) fn member_display_status(member: &SwarmMemberStatus) -> &str {
-    if is_active_status(&member.status) && member.runtime.wait_reason.is_some() {
-        "waiting"
-    } else {
-        &member.status
-    }
-}
-
-pub(super) fn member_wait_note(member: &SwarmMemberStatus) -> Option<String> {
-    if member_display_status(member) != "waiting" {
-        return None;
-    }
-    let reason = member.runtime.wait_reason.as_deref()?;
-    let mut note = reason
-        .lines()
-        .next()
-        .unwrap_or("waiting")
-        .trim()
-        .to_string();
-    if let Some(age) = member.runtime.wait_age_secs.filter(|age| *age >= 2) {
-        note.push_str(&format!(" · {}", humanize_age(age)));
-    }
-    Some(note)
-}
-
-/// Show scoped waits before stale output, otherwise prefer streamed text.
-fn member_body(member: &SwarmMemberStatus) -> Vec<String> {
-    if let Some(note) = member_wait_note(member) {
-        return vec![note];
-    }
-    // Live streamed output wins: show the worker's in-progress assistant text.
-    if let Some(tail) = member.output_tail.as_ref().filter(|t| !t.trim().is_empty()) {
-        let mut body: Vec<String> = tail.lines().map(|l| l.to_string()).collect();
-        if let Some(age) = member.status_age_secs {
-            body.push(age_marker(age));
-        }
-        return body;
-    }
-    let mut body: Vec<String> = Vec::new();
-    if let Some(detail) = member.detail.as_ref().filter(|d| !d.trim().is_empty()) {
-        body.push(detail.clone());
-    }
-    if let Some(age) = member.status_age_secs {
-        body.push(age_marker(age));
-    }
-    body
-}
-
-/// Convert swarm members into renderer-agnostic gallery members.
-pub(crate) fn members_to_gallery(members: &[SwarmMemberStatus]) -> Vec<GalleryMember> {
-    members
-        .iter()
-        .map(|member| GalleryMember {
-            label: member_label(member),
-            icon: member_icon(member),
-            status: member_display_status(member).to_string(),
-            task: member.task_label.clone(),
-            role: member.role.clone(),
-            body: member_body(member),
-            sort_key: member.session_id.clone(),
-            todo: member.todo_progress,
-            model: member.runtime.model.clone(),
-            provider: member.runtime.provider.clone(),
-            auth_method: member.runtime.auth_method.clone(),
-            effort: member.runtime.effort.clone(),
-            elapsed_secs: member.runtime.elapsed_secs,
-            context_tokens: member.runtime.context_tokens,
-            context_limit: member.runtime.context_limit,
-            output_tokens: member.runtime.output_tokens,
-            todo_items: member
-                .todo_items
-                .iter()
-                .map(|t| jcode_tui_render::swarm_gallery::GalleryTodo {
-                    content: t.content.clone(),
-                    status: t.status.clone(),
-                    tool_intents: t
-                        .tool_intents
-                        .iter()
-                        .map(|tool| jcode_tui_render::swarm_gallery::GalleryToolIntent {
-                            tool_name: tool.tool_name.clone(),
-                            intent: tool.intent.clone(),
-                            status: tool.status.clone(),
-                            progress: tool.progress.as_ref().map(|progress| {
-                                (progress.current, progress.total, progress.unit.clone())
-                            }),
-                        })
-                        .collect(),
-                })
-                .collect(),
-        })
-        .collect()
 }
 
 /// Add display-order badges without changing the sort keys used by pop-out.
@@ -575,208 +461,5 @@ pub(crate) fn members_display_order(members: &[SwarmMemberStatus]) -> Vec<String
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use jcode_tui_render::swarm_gallery::members_to_tiles;
-
-    fn member(
-        id: &str,
-        status: &str,
-        detail: Option<&str>,
-        role: Option<&str>,
-    ) -> SwarmMemberStatus {
-        SwarmMemberStatus {
-            session_id: id.to_string(),
-            friendly_name: Some(id.to_string()),
-            status: status.to_string(),
-            detail: detail.map(str::to_string),
-            task_label: None,
-            role: role.map(str::to_string),
-            is_headless: Some(true),
-            live_attachments: None,
-            status_age_secs: Some(3),
-            output_tail: None,
-            report_back_to_session_id: None,
-            todo_progress: None,
-            todo_items: Vec::new(),
-            runtime: crate::protocol::SwarmMemberRuntime::default(),
-        }
-    }
-
-    #[test]
-    fn gallery_wait_overrides_stale_output_and_preserves_lifecycle() {
-        let mut worker = member("fox", "running", None, None);
-        worker.output_tail = Some("Previous output".into());
-        worker.runtime.wait_reason = Some("Waiting for task".into());
-        worker.runtime.wait_age_secs = Some(12);
-        let gallery = members_to_gallery(&[worker.clone()]);
-        assert_eq!(gallery[0].status, "waiting");
-        assert_eq!(gallery[0].body, ["Waiting for task · 12s"]);
-        assert_eq!(status_glyph(&gallery[0].status, 0), "◷");
-        worker.status = "failed".into();
-        assert_eq!(member_display_status(&worker), "failed");
-        assert!(member_wait_note(&worker).is_none());
-    }
-
-    #[test]
-    fn coordinator_sorts_first() {
-        let members = vec![
-            member("zeta", "running", None, None),
-            member("alpha", "running", None, Some("coordinator")),
-        ];
-        let tiles = members_to_tiles(&members_to_gallery(&members));
-        assert_eq!(tiles[0].title, "alpha");
-        assert_eq!(tiles[0].role_glyph.as_deref(), Some("★"));
-    }
-
-    #[test]
-    fn shortcut_badges_follow_pop_out_order_and_fit_narrow_rows() {
-        let members = vec![
-            member("z-worker", "running", None, None),
-            member("a-coord", "running", None, Some("coordinator")),
-            member("b-worker", "running", None, None),
-        ];
-        let gallery = badged_gallery(&members);
-        for (index, id) in members_display_order(&members).iter().enumerate() {
-            let member = gallery.iter().find(|m| &m.sort_key == id).unwrap();
-            assert!(
-                member
-                    .label
-                    .starts_with(&format!("[{}]", alt_chord_lower(&(index + 1).to_string())))
-            );
-        }
-        for width in [16, 24, 40, 80] {
-            for line in render_swarm_page_lines(&members, 0, 0, width, 8) {
-                assert!(line.width() <= width, "row exceeds {width} cells: {line:?}");
-            }
-        }
-    }
-
-    /// Regression: pop-out selection resolves `swarm_panel_selected` through
-    /// `members_display_order`, so its order must match what the renderer
-    /// actually draws (tile order) for mixed roles, ties, and unnamed
-    /// sessions. If this ever diverges, pop-out opens the wrong agent.
-    #[test]
-    fn members_display_order_matches_rendered_tile_order() {
-        let mut members = vec![
-            member("zeta-session", "running", None, None),
-            member("wt-session", "done", None, Some("mystery_role_2")),
-            member("coord-session", "running", None, Some("coordinator")),
-            member("mystery-session", "thinking", None, Some("mystery_role")),
-            member("alpha-session", "failed", None, None),
-        ];
-        // Unnamed session: label falls back to a session-id prefix.
-        let mut unnamed = member("beta-session-long-id", "ready", None, None);
-        unnamed.friendly_name = None;
-        members.push(unnamed);
-
-        let order = members_display_order(&members);
-        assert_eq!(order.len(), members.len());
-
-        // Map each ordered session id to the label the renderer would show.
-        let ordered_labels: Vec<String> = order
-            .iter()
-            .map(|id| {
-                let m = members.iter().find(|m| &m.session_id == id).unwrap();
-                member_label(m)
-            })
-            .collect();
-        let tile_titles: Vec<String> = members_to_tiles(&members_to_gallery(&members))
-            .into_iter()
-            .map(|t| t.title)
-            .collect();
-        assert_eq!(
-            ordered_labels, tile_titles,
-            "pop-out order must match rendered tile order"
-        );
-
-        // Sanity: coordinator first, then the rest active-first
-        // (thinking/running), then failed, then idle/finished, ties by id.
-        assert_eq!(order[0], "coord-session");
-        assert_eq!(
-            &order[1..],
-            &[
-                "mystery-session".to_string(),
-                "zeta-session".to_string(),
-                "alpha-session".to_string(),
-                "beta-session-long-id".to_string(),
-                "wt-session".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn renders_header_and_boxes() {
-        let members = vec![
-            member("alpha", "running", Some("editing config.rs"), None),
-            member("beta", "done", Some("reviewed"), None),
-        ];
-        let lines = render_swarm_gallery_lines(&members, 80, 12);
-        assert!(!lines.is_empty());
-        let header: String = lines[0].spans.iter().map(|s| s.content.as_ref()).collect();
-        assert!(header.contains("🐝 2 agents · 1 active"), "got: {header}");
-        assert!(!header.contains("swarm"), "got: {header}");
-        for line in &lines {
-            assert!(line.width() <= 80);
-        }
-    }
-
-    #[test]
-    fn empty_members_render_nothing() {
-        assert!(render_swarm_gallery_lines(&[], 80, 12).is_empty());
-    }
-
-    #[test]
-    fn output_tail_takes_priority_over_detail() {
-        let mut m = member("alpha", "running", Some("the detail line"), None);
-        m.output_tail = Some("line one\nline two".to_string());
-        let body = member_body(&m);
-        assert_eq!(body[0], "line one");
-        assert_eq!(body[1], "line two");
-        assert!(!body.iter().any(|l| l.contains("the detail line")));
-    }
-
-    #[test]
-    fn transcript_card_prefers_spawn_label_over_generated_name() {
-        let mut m = member("cow", "ready", None, None);
-        m.task_label = Some("card demo".to_string());
-        let rendered = render_swarm_chat_card_lines(&[m], 80)
-            .iter()
-            .flat_map(|line| line.spans.iter())
-            .map(|span| span.content.as_ref())
-            .collect::<String>();
-
-        assert!(rendered.contains("card demo"), "rendered={rendered}");
-        assert!(!rendered.contains("cow"), "rendered={rendered}");
-    }
-
-    #[test]
-    fn full_page_tree_is_width_bounded_and_cycle_safe() {
-        let mut root = member("root", "running", Some("coordinating"), None);
-        root.task_label = Some("Root reviewer".to_string());
-        root.report_back_to_session_id = Some("grandchild".to_string());
-        let mut child = member("child", "running", Some("testing"), None);
-        child.task_label = Some("Auth tests".to_string());
-        child.report_back_to_session_id = Some("root".to_string());
-        let mut grandchild = member("grandchild", "running", Some("fuzzing"), None);
-        grandchild.task_label = Some("Race check".to_string());
-        grandchild.report_back_to_session_id = Some("child".to_string());
-        let members = vec![root.clone(), child, grandchild];
-
-        for width in 0..80 {
-            let lines = render_swarm_page_lines(&members, 0, 0, width, 12);
-            assert!(lines.len() <= 12, "cycle expanded at width {width}");
-            for line in lines {
-                let text: String = line
-                    .spans
-                    .iter()
-                    .map(|span| span.content.as_ref())
-                    .collect();
-                assert!(
-                    unicode_width::UnicodeWidthStr::width(text.as_str()) <= width,
-                    "line exceeded width {width}: {text:?}"
-                );
-            }
-        }
-    }
-}
+#[path = "info_widget_swarm_gallery_tests.rs"]
+mod tests;

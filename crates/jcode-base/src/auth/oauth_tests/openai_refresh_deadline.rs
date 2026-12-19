@@ -1,3 +1,14 @@
+// Purpose: Simulate stalled headers, partial bodies, malformed responses, cancellation and rotated credentials.
+// Invariants: Bound waits, release the account lock after failure and prevent response secrets from reaching errors or failed writes.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/oauth_tests/openai_refresh_deadline.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_tokens.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Issue #1757: OpenAI refresh network waits are bounded end to end, and a
 //! cancelled caller cannot interrupt rotation -> persistence. Loopback servers
 //! and dummy credentials only.

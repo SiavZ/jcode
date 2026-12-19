@@ -1,3 +1,13 @@
+// Purpose: Exercise Ctrl+Up with a closed writer and with a local-only queue.
+// Invariants: Preserve recalled drafts on cancellation failure and skip cancellation for purely local work.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_tests/recall_cancellation.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 #[test]
 fn remote_ctrl_up_preserves_recalled_draft_when_server_writer_is_broken() {
     let mut app = create_test_app();

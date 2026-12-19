@@ -1,3 +1,13 @@
+// Purpose: Aggregate clustered load timings and report their caller when snapshot scans become noisy.
+// Invariants: Suppress individual logs after the threshold and capture at most one attribution backtrace per process.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/load_telemetry.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/load_telemetry.rs
+// ├── crates/jcode-base/src/session.rs
+// └── crates/jcode-base/src/session/persistence/load.rs
 //! Burst detection and attribution for session snapshot loads.
 //!
 //! A process with a large `~/.jcode/sessions` directory (100k files is real)

@@ -6,6 +6,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
 // ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups/idle_send.rs
 // ├── crates/jcode-tui/src/tui/app/tests/checkpoint_input.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 // ├── crates/jcode-tui/src/tui/backend.rs
@@ -36,6 +37,10 @@ fn every_interleave_send_path_carries_the_staged_images() {
         (
             "remote_followups.rs",
             include_str!("../remote_followups.rs"),
+        ),
+        (
+            "remote_followups/idle_send.rs",
+            include_str!("../remote_followups/idle_send.rs"),
         ),
     ];
     let mut total_takes = 0;

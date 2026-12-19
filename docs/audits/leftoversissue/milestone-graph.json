@@ -1,0 +1,472 @@
+{
+  "description": "Authoritative milestone graph for the leftover-process plan. A milestone is a compiled, tested artifact. Phases 00-10 are parallel tracks gated only by these edges; 11-14 are serial. Outputs are filled from each phase file.",
+  "milestones": [
+    {
+      "id": "G0",
+      "phase": "00",
+      "depends_on": [],
+      "output": "the ownership fragment `architecture/process-supervision-ownership.json` wired into `architecture/module-ownership.json`, the owner-name and fragment rules, the ledger `implementation/STATE.md`, the shared plan validator with this plan's wrapper, and a header renderer that writes each language's comment syntax (L00-12)."
+    },
+    {
+      "id": "G1",
+      "phase": "00",
+      "depends_on": [
+        "G0"
+      ],
+      "output": "CI that runs, not only compiles, the process-cleanup tests on Linux, macOS and Windows through one cohort runner with a zero-test guard; the same runner in a FreeBSD VM job (`freebsd-process.yml`, D15) under an unprivileged user, path-filtered on the process crates; two Linux capability steps, one with a delegated cgroup directory and one with a running user manager; and the raw-spawn checker in report mode."
+    },
+    {
+      "id": "G2",
+      "phase": "00",
+      "depends_on": [
+        "G0"
+      ],
+      "output": "an extraction decision in `architecture/extraction-decisions.json` for every code file over 500 lines that any phase of this plan changes (section 10)."
+    },
+    {
+      "id": "X1",
+      "phase": "01",
+      "depends_on": [
+        "G0",
+        "G2"
+      ],
+      "output": "crate `crates/jcode-process` (package `jcode-process`) compiled on macOS, Linux, Windows and FreeBSD with every public type and signature of section 4.2, the pure logic implemented, and contract tests on a fake backend. Workspace wiring in `Cargo.toml` and `Cargo.lock`."
+    },
+    {
+      "id": "X2",
+      "phase": "01",
+      "depends_on": [
+        "X1",
+        "G1"
+      ],
+      "output": "`identity`, `snapshot/*`, `containment/*`, `signal`, `terminate`, `markers`, `spawn`, `reap_claims` and `detached` (including the daemon console handler hook of K20) implemented and tested on all four OSes, including the Windows job object (F11), identity, enumeration and parent-death binding (F34), non-cooperative escalation (F40), and on FreeBSD `freebsd_abi`, the sysctl snapshot, the descriptor walk, `kqueue` exit waiting and reaper-subtree kill (D15)."
+    },
+    {
+      "id": "X3",
+      "phase": "01",
+      "depends_on": [
+        "X2"
+      ],
+      "output": "`crates/jcode-base/src/platform.rs` reduced to `pub use` re-exports of `jcode-process`, and every duplicate helper assigned to this phase migrated and deleted (F28), including the Linux-only identity copy in `crates/jcode-base/src/claude_live.rs`."
+    },
+    {
+      "id": "T1",
+      "phase": "02",
+      "depends_on": [
+        "X1"
+      ],
+      "output": "the `LineageTracker` contract in `crates/jcode-process/src/lineage/` (trait, events, member table, attribution rules, a fake tracker for phases 03 and 04), compiled on all four OSes."
+    },
+    {
+      "id": "T2",
+      "phase": "02",
+      "depends_on": [
+        "T1",
+        "X2"
+      ],
+      "output": "the macOS tracker: kqueue `EVFILT_PROC` with `NOTE_FORK` and `NOTE_EXIT`, `proc_listchildpids` on each fork, group and orphan sweeps."
+    },
+    {
+      "id": "T3",
+      "phase": "02",
+      "depends_on": [
+        "T1",
+        "X2"
+      ],
+      "output": "the Linux tracker: `PR_SET_CHILD_SUBREAPER`, pidfd exit watching, the safe reaping rule, and the delegated cgroup v2 leaf as the complete membership source when it exists. FreeBSD part: the FreeBSD tracker `lineage/freebsd_reaper.rs`: `PROC_REAP_ACQUIRE` on the daemon, reaper-subtree attribution from `PROC_REAP_GETPIDS`, `kqueue` `NOTE_EXIT` wakeups, and the same safe reaping rule beside tokio's SIGCHLD reaper."
+    },
+    {
+      "id": "T4",
+      "phase": "02",
+      "depends_on": [
+        "T1",
+        "X2"
+      ],
+      "output": "the Windows tracker: membership of each record's own named job (K04) from `JobObjectBasicProcessIdList` and job completion-port messages, each member pinned by a handle, including jobs re-adopted after a reload."
+    },
+    {
+      "id": "T5",
+      "phase": "02",
+      "depends_on": [
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "output": "`lineage/scan.rs` (periodic full-snapshot reconciliation and marker search on every OS), the cross-OS escape test suite (FreeBSD included), and the `escape_rate` harness that phase 13 runs."
+    },
+    {
+      "id": "O1",
+      "phase": "03",
+      "depends_on": [
+        "X1"
+      ],
+      "output": "wire DTOs in `crates/jcode-background-types/src/process.rs` and the compiled `ProcessRecord` schema v1 with fixtures."
+    },
+    {
+      "id": "O2",
+      "phase": "03",
+      "depends_on": [
+        "O1"
+      ],
+      "output": "the ledger store (per-record locks, instance lease, owner tombstones) and the audit log under `$JCODE_HOME/processes/`."
+    },
+    {
+      "id": "O3",
+      "phase": "03",
+      "depends_on": [
+        "O2",
+        "X2",
+        "T1"
+      ],
+      "output": "the `ProcessSupervisor` service with the full API of [README section 9.2](README.md#92-supervisor-api-replaces-the-list-in-section-33), the `SpawnRegistrar` implementation, the offline ledger (`Ledger::open_offline`), terminal-record retention, and the removal of the dead `session_active_pids.rs`."
+    },
+    {
+      "id": "O4",
+      "phase": "03",
+      "depends_on": [
+        "O3",
+        "T5"
+      ],
+      "output": "the reconciliation algorithm of README K17 and D13, the reload handoff (`prepare_handoff`, `consume_handoff`), PID-reuse safety and correct behavior under several daemons sharing one `JCODE_HOME`."
+    },
+    {
+      "id": "O5",
+      "phase": "03",
+      "depends_on": [
+        "O1"
+      ],
+      "output": "`[processes]` config types, env overrides, the default template and the mapping to `SupervisorPolicy`."
+    },
+    {
+      "id": "B1",
+      "phase": "04",
+      "depends_on": [
+        "O3",
+        "X2"
+      ],
+      "output": "owned shell spawning: every bash path spawns through `OwnedCommand`, status files carry `processes`, and an abort before registration kills the tree."
+    },
+    {
+      "id": "B2",
+      "phase": "04",
+      "depends_on": [
+        "B1",
+        "T1",
+        "R3"
+      ],
+      "output": "residual adoption at a normal exit, with ports, on macOS, Linux and Windows."
+    },
+    {
+      "id": "B3",
+      "phase": "04",
+      "depends_on": [
+        "B1"
+      ],
+      "output": "turn cancel and reload split, the generation-counted reload signal (K19) and the conversion of a foreground run into a reload-persisted task (K18)."
+    },
+    {
+      "id": "B4",
+      "phase": "04",
+      "depends_on": [
+        "B1",
+        "O3"
+      ],
+      "output": "session cancel, detached ownership and retention: `cancel_session`, `transfer_session`, `cancel_owned`, `retain`, group-aware detached liveness and the bash tool's `lifetime` parameter."
+    },
+    {
+      "id": "B5",
+      "phase": "04",
+      "depends_on": [
+        "B1"
+      ],
+      "output": "the other shell surfaces under ownership: `batch`, `remote_exec`, `!cmd` and `bg`."
+    },
+    {
+      "id": "B6",
+      "phase": "04",
+      "depends_on": [
+        "B2",
+        "B3",
+        "B4",
+        "B5",
+        "G2",
+        "T5"
+      ],
+      "output": "extraction of `bash.rs`, `background.rs` and their tests, with headers, ownership records, CI cohorts and escape tests, and the FreeBSD work that needs phase 02's FreeBSD reaper (T3, reached through T5): residual adoption and setsid reuse, session cancel and detached cancel (L04-25, L04-26)."
+    },
+    {
+      "id": "S1",
+      "phase": "05",
+      "depends_on": [
+        "O3",
+        "B4",
+        "G2"
+      ],
+      "output": "one `session_ended(session_id, reason)` hook, wired into every session-end path of D2 (including the K22 additions); `server.rs` split into modules of at most 500 lines; `client_lifecycle.rs` brought back under its bounded exception (K35)."
+    },
+    {
+      "id": "S2",
+      "phase": "05",
+      "depends_on": [
+        "S1",
+        "U1"
+      ],
+      "output": "bounded graceful daemon stop for SIGTERM, SIGINT, SIGHUP, Windows console events, idle exit, temporary-server exit and reload-exec failure; on Windows the daemon no longer shares the client's console and a blocking console control handler runs the stop (K20); `jcode server stop` asks the daemon first and falls back to an offline ledger sweep (K14)."
+    },
+    {
+      "id": "S3",
+      "phase": "05",
+      "depends_on": [
+        "O4",
+        "S1"
+      ],
+      "output": "daemon-side settling of session statuses (crash scan), then startup process reconciliation by the D7 table, orphan claiming and orphan expiry."
+    },
+    {
+      "id": "S4",
+      "phase": "05",
+      "depends_on": [
+        "S1",
+        "O3",
+        "B3"
+      ],
+      "output": "ledger handoff across exec reload, self-dev reload and packaged upgrade, with `prepare_handoff()` before live tasks are aborted (K16, K18); owner transfer on resume, `/clear`, detached-source retirement and debug `clear`, which also re-keys the session map (K21)."
+    },
+    {
+      "id": "S5",
+      "phase": "05",
+      "depends_on": [
+        "S1"
+      ],
+      "output": "swarm worker ends (D8), inline swarm subtasks, overnight runs and ambient or schedule cycles all end their sessions through the hook."
+    },
+    {
+      "id": "V1",
+      "phase": "06",
+      "depends_on": [
+        "O3",
+        "X2",
+        "T5"
+      ],
+      "output": "MCP servers owned (`Session` or `Server { scope: \"mcp-pool\" }`), pooled servers stopped after idle at refcount 0, exec and crash cleanup through the ledger on every OS (macOS, Linux, Windows and FreeBSD, D15)."
+    },
+    {
+      "id": "V2",
+      "phase": "06",
+      "depends_on": [
+        "O3",
+        "X2"
+      ],
+      "output": "the Claude Code provider CLI owned by its session in its own process group or job, with the termination plan applied to the whole tree."
+    },
+    {
+      "id": "V3",
+      "phase": "06",
+      "depends_on": [
+        "O3",
+        "X2",
+        "X3"
+      ],
+      "output": "the browser bridge session daemon, chatgpt-web Chrome (with crashpad attribution), LSP servers, observer hooks and the F27 sites owned; every remaining production spawn site either migrated or in the raw-spawn allowlist with a class and reason, with the FreeBSD paths of section 3.7."
+    },
+    {
+      "id": "D1",
+      "phase": "08",
+      "depends_on": [
+        "O1",
+        "O5"
+      ],
+      "output": "per-session scratch directory handed to every tool child as `JCODE_SCRATCH_DIR` (and `TMPDIR` on Unix), with every consumer moved to it."
+    },
+    {
+      "id": "D2",
+      "phase": "08",
+      "depends_on": [
+        "D1",
+        "O2",
+        "X2"
+      ],
+      "output": "a ledger-aware, cross-platform prune that never deletes an entry under a live process, a live session, a live Chromium profile lock or a `KEEP` file, and that lets no lock or record without a live holder pin an entry past `scratch_retention` (K28)."
+    },
+    {
+      "id": "D3",
+      "phase": "08",
+      "depends_on": [
+        "D2"
+      ],
+      "output": "the legacy shared `~/.jcode/scratch` handled by the same safe prune, a query for its live users, and the documented `TMPDIR` semantics and rollback."
+    },
+    {
+      "id": "W1",
+      "phase": "07",
+      "depends_on": [
+        "O3",
+        "D1"
+      ],
+      "output": "`browser` action `cdp_endpoint` and `cdp_stop` backed by a session-owned headless Chromium with a loopback CDP endpoint, shared Chromium executable discovery, idle stop and crash recovery."
+    },
+    {
+      "id": "W2",
+      "phase": "07",
+      "depends_on": [
+        "W1"
+      ],
+      "output": "exact agent guidance in the `browser` tool description, its schema, the system prompt, and a non-blocking bash advisory for hand-launched debug browsers."
+    },
+    {
+      "id": "W3",
+      "phase": "07",
+      "depends_on": [
+        "W1",
+        "R3",
+        "U2",
+        "V3"
+      ],
+      "output": "the CDP port recorded on the browser's record through phase 09's `ports::refresh`, the bash advisory naming the current holder of a fixed port, and crashpad attribution for the managed browser through phase 06's `browser_process.rs` (K25)."
+    },
+    {
+      "id": "R1",
+      "phase": "09",
+      "depends_on": [
+        "O3",
+        "X2"
+      ],
+      "output": "the resource sampler and CPU-hot detection for processes of idle sessions, with typed `ProcessActivity` events that phase 10's notice module delivers to clients (README K44)."
+    },
+    {
+      "id": "R2",
+      "phase": "09",
+      "depends_on": [
+        "O3",
+        "O5"
+      ],
+      "output": "per-session caps enforced at `register`, with the error text the agent sees, and TTL enforcement for retained processes."
+    },
+    {
+      "id": "R3",
+      "phase": "09",
+      "depends_on": [
+        "O3",
+        "X2"
+      ],
+      "output": "listening-port attribution on macOS, Linux, Windows and FreeBSD (D15), ports in the residual-adoption tool result (D3), and port-conflict help."
+    },
+    {
+      "id": "U1",
+      "phase": "10",
+      "depends_on": [
+        "O1",
+        "O5"
+      ],
+      "output": "typed process contracts on the daemon wire, the harness API, the Rust SDK and the TypeScript SDK, with compatibility tests, plus `Request::ShutdownServer` and the `jcode server stop --json` cleanup fields that phase 05 S2 consumes (K31; S2 depends on U1)."
+    },
+    {
+      "id": "U2",
+      "phase": "10",
+      "depends_on": [
+        "U1",
+        "B4",
+        "R1",
+        "R2",
+        "R3"
+      ],
+      "output": "`/processes`, the tasks dialog, info widget and session picker integration, the `bg` actions, the `jcode processes` CLI and the daemon request handler."
+    },
+    {
+      "id": "U3",
+      "phase": "10",
+      "depends_on": [
+        "U1",
+        "O5",
+        "O3"
+      ],
+      "output": "process notifications with the mobile push summary, the `[processes]` config display, the user guide, the runbook, telemetry counters and the changelog text."
+    },
+    {
+      "id": "F1",
+      "phase": "11",
+      "depends_on": [
+        "G1",
+        "G2",
+        "X3",
+        "T5",
+        "O4",
+        "B6",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "V1",
+        "V2",
+        "V3",
+        "W2",
+        "W3",
+        "D3",
+        "R1",
+        "R2",
+        "R3",
+        "U2",
+        "U3"
+      ],
+      "output": "five frozen contracts with golden tests and one review manifest (`ProcessRecord` v1 and the reload handoff JSON, the process wire DTOs and frames, the `[processes]` keys and their env overrides, the `ProcessSupervisor` API with `SupervisorHost`); the raw-spawn checker failing CI with zero pending entries; zero duplicate process helpers beyond the two permanent rows; the architecture gate green on the whole touched scope of the plan; the cross-phase integration suite running on macOS, Linux and Windows CI and in the FreeBSD VM (D15); every shared-file patch verified as landed; every milestone `output` and the `handoff_mapping` filled in `milestone-graph.json`."
+    },
+    {
+      "id": "M1",
+      "phase": "12",
+      "depends_on": [
+        "F1"
+      ],
+      "output": "cross-version compatibility proven with real pre-plan binaries: old-to-new exec reload, self-dev reload, fresh start, packaged upgrade, downgrade and re-upgrade, mixed client and daemon versions, ledger schema v1 forward and backward rules, and config files with and without `[processes]`. Artifacts: the pinned baseline set `tests/compat/baselines.json`, the fetch and build script, the `process-compat.yml` workflow and the `compat` test target. The same tests run on FreeBSD 15.1 in a VM job (L12-18, D15)."
+    },
+    {
+      "id": "M2",
+      "phase": "12",
+      "depends_on": [
+        "F1"
+      ],
+      "output": "legacy orphans (D13, K24, F33) discovered and handled on a real upgraded install that reproduces the incident, under an exact evidence rule, with the legacy notice (sent only when a pass creates a new record), the three `processes.legacy_orphans` policies, `jcode processes reap --legacy`, the `/processes` legacy group and the phase 08 scratch hand-over."
+    },
+    {
+      "id": "M3",
+      "phase": "12",
+      "depends_on": [
+        "M1",
+        "M2"
+      ],
+      "output": "the kill switch (D14) and rollback by downgrade proven, the migration docs, the changelog entry rule, and the kill-switch removal task (L12-17) specified with its entry condition."
+    },
+    {
+      "id": "Q1",
+      "phase": "13",
+      "depends_on": [
+        "M3"
+      ],
+      "output": "a qualification report (`docs/audits/leftoversissue/qualification/report.md` plus `report.json`) that shows, on macOS, Linux, Windows and FreeBSD (D15, release 15.1 and 14.5 in a VM): every finding F01 to F44 traced to the tasks that close it and to named tests that executed and passed on the stated OS; the fault-injection, security, performance, escape-rate and soak suites of this file passing their bars; every proposed default of README section 3.4 and D12 confirmed or changed with a measurement attached; the real-machine checks recorded in the evidence format of section 9.7; and the sign-off of section 11.1."
+    },
+    {
+      "id": "P1",
+      "phase": "14",
+      "depends_on": [
+        "Q1"
+      ],
+      "output": "canary release: The release source fixed (D16: the release repository is a build-time constant that defaults to the repository that built the binary, and the fork's release and preview workflows publish), the version bumped to `X.Y.Z`, a working prerelease channel for canaries built from the exact Q1 commit and published as `vX.Y.Z-preview.N` with seven archives (the six hosted targets and FreeBSD x86_64, built in a FreeBSD VM, D15); a runtime identity verifier; a release-artifact drill that exercises upgrade, legacy cleanup, the kill switch and a downgrade on seven targets (six hosted runners, and FreeBSD in a VM on 15.1 and 14.5); a telemetry dashboard and threshold checker; alert and support sections in the runbook; and a recorded canary exit decision."
+    },
+    {
+      "id": "P2",
+      "phase": "14",
+      "depends_on": [
+        "P1"
+      ],
+      "output": "stable release and operations: The stable release `vX.Y.Z` on macOS, Linux, Windows and FreeBSD (nine files, FreeBSD required, D15), its changelog and release notes, a 14-day monitoring window with alert responses, the scheduled kill-switch removal release, the incident closure record for F01 to F44, and the final worktree and branch cleanup."
+    },
+    {
+      "id": "M4",
+      "phase": "12",
+      "depends_on": [
+        "P2"
+      ],
+      "output": "kill-switch removal (L12-17, README K48 and K50), after P2: the `processes.supervision` branches and the `would_terminate` and `would_refuse` audit kinds removed, a config or env value `false` accepted, ignored and logged once, and the removal proven by `tests/compat/kill_switch_removed.rs` and the rollback drill from N to N+1 and back."
+    }
+  ],
+  "handoff_mapping": {}
+}

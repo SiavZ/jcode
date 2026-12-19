@@ -1,4 +1,22 @@
-//! Purpose: keep live agents below the prompt while todo tasks remain visible above it.
+// Purpose: Check that live agents render in a footer below the prompt while todo titles and counts stay visible above it.
+// Invariants: Run with pinned todos configured, keep agent rows out of the todo budget and clip footer rows to terminal cells.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-provider-core/src/tasks.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/dialog_tasks.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// ├── crates/jcode-tui/src/tui/ui_agent_footer.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/pinned_todo_regressions.rs
+// ├── crates/jcode-tui/src/tui/ui_todo_stages.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_todo_band.rs
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 

@@ -1,3 +1,47 @@
+// Purpose: Classify sources, normalize queries and retain UTF-8 head and tail samples within per-source budgets.
+// Invariants: Preserve marked source boundaries, cap repeated user mentions and weight rarer terms against the full corpus.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source/tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search/source/walk.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker/identity_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/claude_codex.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/cursor.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/external.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/messages.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/native.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/opencode_db.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/pi_sessions.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/tests/external.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_search_text.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/prompt_relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/render.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_speed_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/paths.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/scan.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source/tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source/walk.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/matching.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/text_cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/token_cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/token_cache/tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker_tests/identity_search.rs
 //! Classify transcript strings by origin while streaming JSON.
 //!
 //! A query word the user typed is much stronger evidence of the conversation
@@ -5,7 +49,9 @@
 //! walker tracks the enclosing message role and content block type so every
 //! decoded string carries the source it came from, across jcode, Claude Code,
 //! Codex, and similar role/type tagged transcript formats.
-use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
+
+mod walk;
+pub(crate) use walk::Walk;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Source {
@@ -235,7 +281,7 @@ impl SourceBuckets {
     }
 
     pub(crate) fn push(&mut self, source: Source, text: &str, total: usize) {
-        crate::tui::session_picker::loading::push_sampled_search_text(
+        push_sampled_search_text(
             &mut self.text[source.slot()],
             text,
             Self::budget(source, total),
@@ -290,106 +336,6 @@ pub(crate) trait Sink {
     fn text(&mut self, text: &str, source: Source) -> Result<(), &'static str>;
 }
 
-pub(crate) struct Walk<'a, S> {
-    pub(crate) sink: &'a mut S,
-    pub(crate) source: Source,
-}
-
-impl<'a, S: Sink> Walk<'a, S> {
-    pub(crate) fn new(sink: &'a mut S) -> Self {
-        Self {
-            sink,
-            source: Source::Other,
-        }
-    }
-
-    fn child(&mut self, source: Source) -> Walk<'_, S> {
-        Walk {
-            sink: &mut *self.sink,
-            source,
-        }
-    }
-}
-
-impl<'de, S: Sink> DeserializeSeed<'de> for Walk<'_, S> {
-    type Value = ();
-    fn deserialize<D: serde::Deserializer<'de>>(self, de: D) -> Result<(), D::Error> {
-        de.deserialize_any(self)
-    }
-}
-
-impl<'de, S: Sink> Visitor<'de> for Walk<'_, S> {
-    type Value = ();
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("transcript JSON")
-    }
-    fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<(), E> {
-        let source = if value.trim_start().starts_with("<system-reminder>") {
-            Source::Other
-        } else {
-            self.source
-        };
-        self.sink.text(value, source).map_err(E::custom)
-    }
-    fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_unit<E: serde::de::Error>(self) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<(), A::Error> {
-        let source = self.source;
-        while seq.next_element_seed(self.child(source))?.is_some() {}
-        Ok(())
-    }
-    fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<(), A::Error> {
-        let inherited = self.source;
-        let mut tagged = inherited;
-        while let Some(key) = map.next_key_seed(KeySeed)? {
-            let tag = match key {
-                Key::Role => map.next_value_seed(TagSeed(role_source))?,
-                Key::Type => map.next_value_seed(TagSeed(type_source))?,
-                Key::Force(source) => {
-                    map.next_value_seed(self.child(source))?;
-                    continue;
-                }
-                Key::Body => {
-                    map.next_value_seed(self.child(tagged))?;
-                    continue;
-                }
-                Key::Plain => {
-                    // IDs, paths, and timestamps beside a user prompt are not
-                    // something the user typed. Never raise them above Other.
-                    let source = if tagged.weight() > Source::Other.weight() {
-                        Source::Other
-                    } else {
-                        tagged
-                    };
-                    map.next_value_seed(self.child(source))?;
-                    continue;
-                }
-            };
-            // Tags inside tool payloads or reasoning (for example a tool input
-            // containing `"role": "user"`) must not promote that content.
-            if let Some(tag) = tag
-                && !(tagged.is_low() && tag.weight() > tagged.weight())
-            {
-                tagged = tag;
-            }
-        }
-        Ok(())
-    }
-}
-
 fn role_source(role: &str) -> Option<Source> {
     Some(match role.to_ascii_lowercase().as_str() {
         "user" | "human" => Source::User,
@@ -400,282 +346,82 @@ fn role_source(role: &str) -> Option<Source> {
     })
 }
 
-fn type_source(kind: &str) -> Option<Source> {
-    let kind = kind.to_ascii_lowercase();
-    Some(match kind.as_str() {
-        "thinking"
-        | "redacted_thinking"
-        | "reasoning"
-        | "reasoning_trace"
-        | "agent_reasoning"
-        | "agent_reasoning_raw_content" => Source::Thinking,
-        "tool_use" | "server_tool_use" | "function_call" | "custom_tool_call" | "tool_call"
-        | "local_shell_call" | "web_search_call" => Source::ToolInput,
-        "user" | "user_message" => Source::User,
-        "assistant" | "agent_message" => Source::Assistant,
-        _ if kind.ends_with("_output") || kind.ends_with("_result") => Source::ToolOutput,
-        _ => return None,
-    })
+/// Split a raw query into normalized (lowercased, whitespace-trimmed) search
+/// tokens. Empty/whitespace-only queries yield no tokens (match everything).
+pub(in super::super) fn search_query_tokens(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .map(|token| token.to_lowercase())
+        .collect()
 }
 
-enum Key {
-    Role,
-    Type,
-    Body,
-    Plain,
-    Force(Source),
-}
-
-struct KeySeed;
-impl<'de> DeserializeSeed<'de> for KeySeed {
-    type Value = Key;
-    fn deserialize<D: serde::Deserializer<'de>>(self, de: D) -> Result<Key, D::Error> {
-        de.deserialize_str(self)
-    }
-}
-impl Visitor<'_> for KeySeed {
-    type Value = Key;
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("object key")
-    }
-    fn visit_str<E: serde::de::Error>(self, key: &str) -> Result<Key, E> {
-        Ok(match key {
-            "role" => Key::Role,
-            "type" => Key::Type,
-            "content" | "text" | "message" | "parts" | "summary" | "value" | "body" | "prompt"
-            | "display" => Key::Body,
-            "thinking" | "signature" | "encrypted_content" | "reasoning" | "reasoning_content" => {
-                Key::Force(Source::Thinking)
-            }
-            "input" | "arguments" | "tool_input" | "params" | "parameters" => {
-                Key::Force(Source::ToolInput)
-            }
-            "toolUseResult" | "tool_use_result" | "output" | "tool_output" | "stdout"
-            | "stderr" => Key::Force(Source::ToolOutput),
-            // Tool-call intent labels are the agent's own one-line summary of
-            // what it is doing, so they rank above assistant prose and far
-            // above the raw arguments around them.
-            "intent" => Key::Force(Source::Intent),
-            "meta" | "metadata" => Key::Force(Source::Other),
-            _ => Key::Plain,
-        })
+pub(in super::super) fn lowercase_field(field: &str) -> std::borrow::Cow<'_, str> {
+    if field.is_ascii() && !field.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        std::borrow::Cow::Borrowed(field)
+    } else {
+        std::borrow::Cow::Owned(field.to_lowercase())
     }
 }
 
-/// Reads a string tag value. Non-string values are skipped.
-struct TagSeed(fn(&str) -> Option<Source>);
-impl<'de> DeserializeSeed<'de> for TagSeed {
-    type Value = Option<Source>;
-    fn deserialize<D: serde::Deserializer<'de>>(self, de: D) -> Result<Self::Value, D::Error> {
-        de.deserialize_any(self)
+pub(crate) fn suffix_at_most(value: &str, max_bytes: usize) -> &str {
+    let mut start = value.len().saturating_sub(max_bytes);
+    while start < value.len() && !value.is_char_boundary(start) {
+        start += 1;
     }
+    &value[start..]
 }
-impl<'de> Visitor<'de> for TagSeed {
-    type Value = Option<Source>;
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("tag")
+
+/// Keep a bounded sample from both ends of a growing transcript. Keeping only
+/// the first 64 KiB made `/resume` search silently blind to every later turn in
+/// a long session. The first half retains titles and early prompts while the
+/// second half continuously follows the newest transcript content.
+pub(crate) fn push_sampled_search_text(dst: &mut String, src: &str, limit: usize) {
+    if src.is_empty() || limit == 0 {
+        return;
     }
-    fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-        Ok((self.0)(value))
+    if dst.len().saturating_add(1).saturating_add(src.len()) <= limit {
+        dst.push(' ');
+        dst.push_str(src);
+        return;
     }
-    fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
-        Ok(None)
+
+    // An oversized first message has no existing session head to preserve. Keep
+    // both ends of that message instead of retaining only its suffix.
+    if dst.is_empty() {
+        let head_budget = limit / 2;
+        let mut head_end = src.len().min(head_budget);
+        while head_end > 0 && !src.is_char_boundary(head_end) {
+            head_end -= 1;
+        }
+        dst.push_str(&src[..head_end]);
+        dst.push_str(suffix_at_most(src, limit.saturating_sub(head_end)));
+        return;
     }
-    fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-        Ok(None)
+
+    let head_budget = limit / 2;
+    let mut head_end = dst.len().min(head_budget);
+    while head_end > 0 && !dst.is_char_boundary(head_end) {
+        head_end -= 1;
     }
-    fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-    fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-    fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-        Ok(None)
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        while seq.next_element::<IgnoredAny>()?.is_some() {}
-        Ok(None)
-    }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-        Ok(None)
-    }
+    let head = dst[..head_end].to_string();
+
+    let tail_budget = limit.saturating_sub(head.len());
+    let tail = if src.len().saturating_add(1) >= tail_budget {
+        suffix_at_most(src, tail_budget).to_string()
+    } else {
+        let old_budget = tail_budget.saturating_sub(src.len() + 1);
+        let old_tail = suffix_at_most(&dst[head_end..], old_budget);
+        let mut tail = String::with_capacity(old_tail.len() + 1 + src.len());
+        tail.push_str(old_tail);
+        tail.push(' ');
+        tail.push_str(src);
+        tail
+    };
+
+    dst.clear();
+    dst.push_str(&head);
+    dst.push_str(&tail);
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[derive(Default)]
-    struct Collect(Vec<(String, Source)>);
-    impl Sink for Collect {
-        fn text(&mut self, text: &str, source: Source) -> Result<(), &'static str> {
-            self.0.push((text.to_owned(), source));
-            Ok(())
-        }
-    }
-
-    fn classify(json: &str) -> Vec<(String, Source)> {
-        let mut sink = Collect::default();
-        Walk::new(&mut sink)
-            .deserialize(&mut serde_json::Deserializer::from_str(json))
-            .unwrap();
-        sink.0
-    }
-
-    fn source_of(json: &str, needle: &str) -> Source {
-        classify(json)
-            .into_iter()
-            .find(|(text, _)| text == needle)
-            .unwrap_or_else(|| panic!("{needle} not found"))
-            .1
-    }
-
-    #[test]
-    fn jcode_messages_classify_prompts_replies_tools_and_reasoning() {
-        let json = r#"{"meta":{"title":"TITLE"},"append_messages":[
-            {"id":"m1","role":"user","content":[{"type":"text","text":"PROMPT"}]},
-            {"id":"m2","role":"user","content":[{"type":"text","text":"<system-reminder>REMINDER"}]},
-            {"id":"m3","role":"assistant","content":[
-                {"type":"reasoning_trace","text":"THOUGHT"},
-                {"type":"text","text":"REPLY"},
-                {"type":"tool_use","id":"t","name":"bash","input":{"command":"CMD","role":"user"}}]},
-            {"id":"m4","role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"OUT"}]}]}"#;
-        assert_eq!(source_of(json, "TITLE"), Source::Other);
-        assert_eq!(source_of(json, "PROMPT"), Source::User);
-        assert_eq!(source_of(json, "<system-reminder>REMINDER"), Source::Other);
-        assert_eq!(source_of(json, "THOUGHT"), Source::Thinking);
-        assert_eq!(source_of(json, "REPLY"), Source::Assistant);
-        assert_eq!(source_of(json, "CMD"), Source::ToolInput);
-        let with_intent = r#"{"role":"assistant","content":[
-                {"type":"tool_use","id":"t","name":"bash","input":{"command":"CMD","intent":"WHY"}}]}"#;
-        assert_eq!(source_of(with_intent, "WHY"), Source::Intent);
-        assert_eq!(source_of(with_intent, "CMD"), Source::ToolInput);
-        assert_eq!(source_of(json, "OUT"), Source::ToolOutput);
-        // Identifiers beside a prompt are not something the user typed.
-        assert_eq!(source_of(json, "m1"), Source::Other);
-    }
-
-    #[test]
-    fn claude_code_and_codex_records_classify() {
-        let claude = r#"{"cwd":"/repo","type":"user","message":{"role":"user","content":[
-            {"type":"tool_result","content":"RESULT"}]},"toolUseResult":{"stdout":"STDOUT"}}"#;
-        assert_eq!(source_of(claude, "RESULT"), Source::ToolOutput);
-        assert_eq!(source_of(claude, "STDOUT"), Source::ToolOutput);
-        assert_eq!(source_of(claude, "/repo"), Source::Other);
-        let thinking = r#"{"type":"assistant","message":{"role":"assistant","content":[
-            {"type":"thinking","thinking":"PONDER"},{"type":"text","text":"ANSWER"}]}}"#;
-        assert_eq!(source_of(thinking, "PONDER"), Source::Thinking);
-        assert_eq!(source_of(thinking, "ANSWER"), Source::Assistant);
-        let codex_prompt = r#"{"type":"response_item","payload":{"type":"message","role":"user",
-            "content":[{"type":"input_text","text":"ASK"}]}}"#;
-        assert_eq!(source_of(codex_prompt, "ASK"), Source::User);
-        let codex_call = r#"{"type":"response_item","payload":{"type":"function_call",
-            "arguments":"ARGS"}}"#;
-        assert_eq!(source_of(codex_call, "ARGS"), Source::ToolInput);
-        let codex_out = r#"{"type":"response_item","payload":{"type":"custom_tool_call_output",
-            "output":"OUTPUT"}}"#;
-        assert_eq!(source_of(codex_out, "OUTPUT"), Source::ToolOutput);
-        let codex_event =
-            r#"{"type":"event_msg","payload":{"type":"user_message","message":"SAID"}}"#;
-        assert_eq!(source_of(codex_event, "SAID"), Source::User);
-    }
-
-    #[test]
-    fn weights_prefer_user_then_assistant_then_tools_and_thinking() {
-        assert!(Source::User.weight() > Source::Intent.weight());
-        assert!(Source::Intent.weight() > Source::Assistant.weight());
-        for pair in Source::ALL.windows(2) {
-            assert!(pair[0].weight() <= pair[1].weight());
-        }
-        assert!(Source::Assistant.weight() > Source::ToolInput.weight());
-        assert!(Source::ToolInput.weight() > Source::ToolOutput.weight());
-        assert_eq!(Source::Thinking.weight(), Source::ToolOutput.weight());
-        assert_eq!(
-            stronger(Some(Source::ToolOutput), Some(Source::User)),
-            Some(Source::User)
-        );
-        assert_eq!(
-            stronger(None, Some(Source::Thinking)),
-            Some(Source::Thinking)
-        );
-        let tokens = vec!["deploy".to_owned(), "api".to_owned(), "zzz".to_owned()];
-        let sources = metadata_sources(&["deploy the thing"], "deploy api", &tokens);
-        assert_eq!(sources, [Some(Source::User), Some(Source::Other), None]);
-        assert_eq!(source_weight(&sources), 10);
-    }
-
-    #[test]
-    fn index_header_ranks_project_above_ids_and_below_replies() {
-        let index = crate::tui::session_picker::loading::build_search_index(
-            "session_abc123",
-            "jcode",
-            "Fix picker",
-            Some("/home/me/jcode"),
-            None,
-            &[],
-        );
-        let tokens: Vec<String> = ["abc123", "jcode", "fix"].map(String::from).into();
-        assert_eq!(
-            metadata_sources(&["fix picker"], &index, &tokens),
-            [
-                Some(Source::Other),
-                Some(Source::Project),
-                Some(Source::User)
-            ]
-        );
-        assert!(Source::Project.weight() > Source::ToolInput.weight());
-        assert!(Source::Project.weight() < Source::Assistant.weight());
-    }
-
-    #[test]
-    fn sectioned_index_reports_strongest_section_per_token() {
-        let mut index = String::from("title words");
-        push_mark(&mut index, Source::ToolOutput);
-        index.push_str("grep zebra kiwi");
-        push_mark(&mut index, Source::User);
-        index.push_str("find the kiwi");
-        push_mark(&mut index, Source::Thinking);
-        index.push_str("pondering mango");
-        let tokens: Vec<String> = ["zebra", "kiwi", "mango", "title"].map(String::from).into();
-        assert_eq!(
-            metadata_sources(&[], &index, &tokens),
-            [
-                Some(Source::ToolOutput),
-                Some(Source::User),
-                Some(Source::Thinking),
-                Some(Source::Other),
-            ]
-        );
-    }
-
-    #[test]
-    fn buckets_keep_user_prompts_when_tool_output_floods_the_budget() {
-        let mut buckets = SourceBuckets::default();
-        let mut sink = BucketSink {
-            buckets: &mut buckets,
-            total: 1024,
-        };
-        Walk {
-            sink: &mut sink,
-            source: Source::User,
-        }
-        .deserialize(&mut serde_json::Deserializer::from_str(
-            r#"[{"type":"text","text":"ORIGINAL ASK"}]"#,
-        ))
-        .unwrap();
-        let flood = "x".repeat(4096);
-        for _ in 0..8 {
-            buckets.push(Source::ToolOutput, &flood, 1024);
-        }
-        let mut index = String::new();
-        buckets.render(&mut index);
-        let tokens = vec!["original".to_owned(), "ask".to_owned()];
-        assert!(index.len() < 1024);
-        assert_eq!(
-            metadata_sources(&[], &index.to_lowercase(), &tokens),
-            [Some(Source::User), Some(Source::User)]
-        );
-    }
-}
+mod tests;

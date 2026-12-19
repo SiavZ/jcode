@@ -1,3 +1,13 @@
+// Purpose: Resume a server session or request a fresh remote history replay.
+// Invariants: Keep session IDs opaque and reset the loaded flag only after dispatch succeeds.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/ssh_sessions.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/conversation.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend/ssh_sessions.rs
+// └── crates/jcode-tui/src/tui/backend.rs
 //! Transport helpers for SSH session controls. IDs are opaque server values.
 use super::*;
 

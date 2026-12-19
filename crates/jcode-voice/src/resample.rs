@@ -1,3 +1,15 @@
+// Purpose: Filter and resample microphone samples into 16 kHz signed PCM.
+// Invariants: Keep output finite and independent of callback boundaries and flush the filter tail.
+// Outbound module/file tree:
+// crates/jcode-voice/src/resample.rs
+// └── crates/jcode-voice/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-voice/src/resample.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/pcm.rs
+// ├── crates/jcode-voice/src/streaming_capture.rs
+// ├── crates/jcode-voice/src/streaming_capture/tests.rs
+// └── crates/jcode-voice/src/streaming_capture/tests/fixtures.rs
 //! Streaming windowed-sinc low-pass resampling. Filter history crosses callback boundaries.
 use super::VoiceError;
 use std::collections::VecDeque;

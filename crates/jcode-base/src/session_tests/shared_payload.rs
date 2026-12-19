@@ -1,3 +1,16 @@
+// Purpose: Check shared request bodies, mutations, cache edits and image recovery against canonical history.
+// Invariants: Detach changed messages only and keep earlier requests stable when the session changes.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/shared_payload.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Regression tests for canonical transcript and copy-on-write request payloads.
 use super::*;
 

@@ -1,3 +1,35 @@
+// Purpose: Validate scoped event envelopes and separate control responses before turn application.
+// Invariants: Reject nested scopes and stale generations and defer completion until paced output has drained.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/remote/queue_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/remote/queue_recovery/continuation.rs
+// ├── crates/jcode-tui/src/tui/app/remote/retry.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/control_replies.rs
+// ├── crates/jcode-tui/src/tui/app/remote/turn_identity.rs
+// ├── crates/jcode-tui/src/tui/app/retry_policy.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/replies.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── crates/jcode-tui/src/tui/jarvis.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort/tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/latency.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/runtime_command_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/turn_identity_tests.rs
+// └── crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs
 //! Remote turn-scoped event dispatch.
 
 use super::*;

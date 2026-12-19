@@ -1,3 +1,13 @@
+// Purpose: Stage text and image submissions for a client to restore and submit on launch.
+// Invariants: Skip empty submissions and write the cursor as a byte offset with submit_on_restore enabled on a best-effort basis.
+// Outbound module/file tree:
+// crates/jcode-base/src/client_input.rs
+// ├── crates/jcode-base/src/storage.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/client_input.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_startup_input.rs
 //! Client-input handoff files (`~/.jcode/client-input-<session>`).
 //!
 //! When a client queues a startup submission for a session (e.g. a headed

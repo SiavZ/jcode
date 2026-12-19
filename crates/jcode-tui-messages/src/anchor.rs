@@ -1,3 +1,15 @@
+// Purpose: Capture and resolve message and section positions after rewrapping a prepared frame.
+// Invariants: Disambiguate equal hashes by occurrence, decline repeated section kinds and clamp resolved rows to the scroll range.
+// Outbound module/file tree:
+// crates/jcode-tui-messages/src/anchor.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-messages/src/wrapped_line_map.rs
+// └── external: ratatui [test]
+// Inbound consuming file tree:
+// crates/jcode-tui-messages/src/anchor.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_paging.rs
+// └── crates/jcode-tui/src/tui/app/tui_state.rs
 //! Content-coordinate viewport anchors.
 //!
 //! A viewport scroll position stored as a wrapped line index means something

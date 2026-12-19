@@ -1,23 +1,51 @@
+// Purpose: Bind the official agent to the active application session and publish its advertised model routes.
+// Invariants: Serialize prompts per agent, retain healthy sessions after local rejection or busy replies and isolate discovery from conversation state.
+// Outbound module/file tree:
+// crates/jcode-provider-antigravity-runtime/src/lib.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/rpc.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/transport.rs
+// ├── crates/jcode-provider-antigravity/src/catalog.rs
+// ├── crates/jcode-provider-antigravity/src/lib.rs
+// ├── crates/jcode-provider-core/src/catalog_refresh.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-provider-core/src/selection.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio-stream [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-antigravity-runtime/src/lib.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
+// ├── crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/antigravity.rs
+// ├── crates/jcode-provider-doctor/src/provider_e2e/antigravity.rs
+// └── crates/jcode-schema-dialect/tests/recovery_coverage.rs
 //! Official Antigravity agent transport. Authentication and tools belong to agy.
 #![deny(unsafe_code)]
 use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
-use jcode_message_types::{ContentBlock, Message, Role, StreamEvent, ToolDefinition};
-use jcode_provider_antigravity::{CatalogModel, CatalogSnapshot};
+#[cfg(test)]
+use jcode_message_types::StreamEvent;
+use jcode_message_types::{ContentBlock, Message, Role, ToolDefinition};
+use jcode_provider_antigravity::CatalogSnapshot;
 use jcode_provider_core::{EventStream, Provider};
 use serde_json::{Value, json};
 use std::{
-    process::Stdio,
     sync::{Arc, RwLock},
     time::{Duration, Instant},
 };
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout},
-    sync::{Mutex, mpsc},
-};
+use tokio::sync::{Mutex, mpsc};
 use tokio_stream::wrappers::ReceiverStream;
 
+mod rpc;
 mod transport;
 use transport::Agent;
 
@@ -170,7 +198,7 @@ fn latest_task(messages: &[Message]) -> Result<Vec<Value>> {
         "Antigravity requires a text or image user task"
     );
     ensure!(
-        serde_json::to_vec(&prompt)?.len() <= transport::MAX_PROMPT_BYTES,
+        serde_json::to_vec(&prompt)?.len() <= rpc::MAX_PROMPT_BYTES,
         "Antigravity ACP prompt exceeds 24 MiB limit"
     );
     Ok(prompt)
@@ -268,9 +296,7 @@ impl Provider for AntigravityProvider {
                 } => result
             };
             if let Err(error) = result {
-                if slot.is_some()
-                    && (!prompt_started || error.is::<transport::ServiceUnavailable>())
-                {
+                if slot.is_some() && (!prompt_started || error.is::<rpc::ServiceUnavailable>()) {
                     // Local rejection or a complete 503 RPC response leaves the transport usable.
                     // Retain it even when the server cannot load old sessions.
                     let _ = tx.send(Err(error)).await;

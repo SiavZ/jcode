@@ -1,3 +1,19 @@
+// Purpose: Delegate QR rendering and secret entry to the installed client presenter.
+// Invariants: Keep the first presenter, omit QR output without one and allow trimmed stdin input for headless callers.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/login_ui.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/login_ui.rs
+// ├── crates/jcode-base/src/auth/antigravity/login.rs
+// ├── crates/jcode-base/src/auth/gemini/login.rs
+// ├── crates/jcode-base/src/auth/google/login.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_login.rs
+// ├── crates/jcode-base/src/auth/oauth/openai_login_helpers.rs
+// └── crates/jcode-base/tests/login_qr_integration.rs
 //! Client-supplied presentation for interactive login flows.
 //!
 //! The OAuth flows in this crate run in the CLI, but they live in the shared

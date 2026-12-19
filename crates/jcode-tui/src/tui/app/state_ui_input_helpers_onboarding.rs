@@ -1,3 +1,19 @@
+// Purpose: Translate guided login, import, continue and serverless phases into welcome content.
+// Invariants: Show repair options only for a detected agent and saturate the decision timer.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_repair.rs
+// └── crates/jcode-tui/src/tui/onboarding_views.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs
+// └── crates/jcode-tui/src/tui/app/tui_state.rs
 //! Onboarding welcome selection.
 
 use super::*;

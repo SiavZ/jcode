@@ -8,7 +8,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_rate_limit_format.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
 
 //! Human-readable formatting for OpenAI rate-limit / usage-limit errors.
 use super::super::*;

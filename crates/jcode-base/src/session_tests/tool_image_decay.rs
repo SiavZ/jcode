@@ -1,3 +1,21 @@
+// Purpose: Exercise inline tool screenshots on append and when loading legacy transcripts.
+// Invariants: Retain small screenshots and bound large histories while keeping recent tool context.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/tool_image_decay.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/session_tests/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Regression tests for #1680: computer-use screenshots must not accumulate
 //! without bound in the persisted transcript.
 

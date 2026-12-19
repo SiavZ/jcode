@@ -1,3 +1,15 @@
+// Purpose: Verify custom endpoints, headers, credential snapshots and named profile models.
+// Invariants: Clear environment overrides before checking that captured profile settings remain usable.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/anthropic_tests_additional_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

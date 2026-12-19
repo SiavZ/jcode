@@ -1,8 +1,24 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
-
+// Purpose: Check private OpenAI request bytes, response attribution, usage buckets and model fallback.
+// Invariants: Use a loopback endpoint and isolated credentials and distinguish permanent from transient HTTP errors.
+// Outbound module/file tree:
+// crates/jcode-base/src/sidecar_part_01_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/sidecar.rs
+// ├── crates/jcode-base/src/sidecar/client.rs
+// ├── crates/jcode-base/src/sidecar/response_helpers.rs
+// ├── crates/jcode-base/src/sidecar/transport.rs
+// ├── crates/jcode-base/src/sidecar_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::auth::codex;
-use std::ffi::OsString;
 
 #[tokio::test]
 async fn openai_private_request_preserves_wire_body_headers_and_results() {
@@ -228,35 +244,6 @@ fn claude_response_usage_includes_cache_buckets() {
     assert_eq!(usage.cache_creation_input_tokens, Some(30));
 }
 
-struct EnvVarGuard {
-    key: &'static str,
-    previous: Option<OsString>,
-}
-
-impl EnvVarGuard {
-    fn set_path(key: &'static str, value: &std::path::Path) -> Self {
-        let previous = jcode_env::var_os(key);
-        crate::env::set_var(key, value);
-        Self { key, previous }
-    }
-
-    fn unset(key: &'static str) -> Self {
-        let previous = jcode_env::var_os(key);
-        crate::env::remove_var(key);
-        Self { key, previous }
-    }
-}
-
-impl Drop for EnvVarGuard {
-    fn drop(&mut self) {
-        if let Some(previous) = &self.previous {
-            crate::env::set_var(self.key, previous);
-        } else {
-            crate::env::remove_var(self.key);
-        }
-    }
-}
-
 #[test]
 fn test_sidecar_fast_model() {
     assert_eq!(SIDECAR_FAST_MODEL, "gpt-5.6-luna");
@@ -397,49 +384,3 @@ fn test_openai_api_key_mode_uses_luna_with_no_reasoning() {
     assert_eq!(model, SIDECAR_OPENAI_MODEL);
     assert_eq!(reasoning, Some(SIDECAR_OPENAI_REASONING));
 }
-
-// ---- Provider-backed sidecar (works on ALL providers) -------------------
-
-/// Minimal provider stub that echoes a fixed reply for `complete`, so the
-/// default `complete_simple` path the sidecar uses can be exercised without
-/// network access. Stands in for any of the 8 real providers.
-struct StubProvider {
-    name: &'static str,
-    reply: String,
-}
-
-#[async_trait::async_trait]
-impl crate::provider::Provider for StubProvider {
-    async fn complete(
-        &self,
-        _messages: &[crate::message::Message],
-        _tools: &[crate::message::ToolDefinition],
-        _system: &str,
-        _resume_session_id: Option<&str>,
-    ) -> Result<crate::provider::EventStream> {
-        let reply = self.reply.clone();
-        let stream =
-            futures::stream::once(
-                async move { Ok(jcode_message_types::StreamEvent::TextDelta(reply)) },
-            );
-        Ok(Box::pin(stream))
-    }
-
-    fn name(&self) -> &str {
-        self.name
-    }
-
-    fn model(&self) -> String {
-        format!("{}-model", self.name)
-    }
-
-    fn fork(&self) -> std::sync::Arc<dyn crate::provider::Provider> {
-        std::sync::Arc::new(StubProvider {
-            name: self.name,
-            reply: self.reply.clone(),
-        })
-    }
-}
-
-/// Stub that records the model it was switched to.
-struct SwitchableProvider(std::sync::Mutex<String>);

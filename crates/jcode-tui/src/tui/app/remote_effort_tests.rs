@@ -1,3 +1,19 @@
+// Purpose: Exercise picker and keyboard effort forwarding through a dummy server.
+// Invariants: Transport errors and rejected switches must restore the last confirmed effort.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_effort_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/tiers.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 // Purpose: check model-picker reasoning requests against remote acknowledgements.
 /// Regression for issue #427: picking a model and a reasoning level (e.g.
 /// gpt-5.5 at high) in remote mode must forward the chosen effort to the

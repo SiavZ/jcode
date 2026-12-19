@@ -1,3 +1,17 @@
+// Purpose: Track the active turn and retire superseded daemon generations per session.
+// Invariants: Only bootstrap may replace a known generation and a completed turn cannot restart from stale traffic.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/turn_identity.rs
+// └── crates/jcode-protocol/src/wire/events.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/turn_identity.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/turn_identity_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs
+// └── crates/jcode-tui/src/tui/app/turn_fields.rs
 //! Wire identity fence. Only an attachment snapshot may replace a known runtime.
 use crate::protocol::TurnIdentity;
 use std::collections::HashSet;

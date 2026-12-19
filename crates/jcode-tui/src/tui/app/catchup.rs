@@ -1,3 +1,22 @@
+// Purpose: Track queued and in-flight session resumes and present a catch-up brief in the side panel.
+// Invariants: Keep the source return stack free of consecutive duplicates and associate the brief with the requested session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/catchup.rs
+// ├── crates/jcode-app-core/src/catchup.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-side-panel-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_panels_apply.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/catchup.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_catchup.rs
 use super::{App, PendingCatchupResume};
 use crate::side_panel::{
     SidePanelPage, SidePanelPageFormat, SidePanelPageSource, SidePanelSnapshot,

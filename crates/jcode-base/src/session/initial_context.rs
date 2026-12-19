@@ -1,4 +1,25 @@
-// Purpose: Implement initial context behavior for Jcode.
+// Purpose: Insert or refresh the hidden session context before conversation begins.
+// Invariants: Preserve explicitly bound working directories and never rewrite context after visible conversation starts.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/initial_context.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/message_helpers.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/model.rs
+// ├── crates/jcode-base/src/session/persist_state.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/record.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/initial_context.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/reload_handoff.rs
+// ├── crates/jcode-base/src/session_tests/cases/display_roles.rs
+// ├── crates/jcode-base/src/session_tests/cases/snapshots.rs
+// └── crates/jcode-base/src/session_tests/cases/startup.rs
 use super::*;
 
 impl Session {

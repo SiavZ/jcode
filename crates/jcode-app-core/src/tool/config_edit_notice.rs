@@ -1,3 +1,19 @@
+// Purpose: Compare the active configuration before and after direct writes and multi-file patches.
+// Invariants: Invalidate cached settings before strict parsing, surface invalid TOML and omit formatting-only notices.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/config_edit_notice.rs
+// ├── crates/jcode-app-core/src/tool/config_edit_notice_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/change_report.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/config_edit_notice.rs
+// ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/config_edit_notice_tests.rs
+// ├── crates/jcode-app-core/src/tool/edit.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/patch.rs
+// └── crates/jcode-app-core/src/tool/write.rs
 //! Tell the agent (and through it, the user) what a config.toml edit did.
 //!
 //! When a user asks jcode to change a setting, the agent writes

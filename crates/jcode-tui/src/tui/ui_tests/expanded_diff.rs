@@ -1,3 +1,15 @@
+// Purpose: Check that the full inline diff mode keeps indentation, gutters and long source lines across widths and centered mode.
+// Invariants: Hold the viewport snapshot lock and clear render state before drawing.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/expanded_diff.rs
+// ├── crates/jcode-config-types/src/display_modes.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

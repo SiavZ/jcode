@@ -13,7 +13,9 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-serverless-tui/src/panels.rs
-//! └── crates/jcode-serverless-tui/src/main.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+//! ├── crates/jcode-serverless-tui/src/main.rs
+//! └── crates/jcode-serverless-tui/src/runtime.rs
 use super::*;
 
 fn render_workers(frame: &mut Frame, area: Rect, view: &View, state: &DashboardState) {

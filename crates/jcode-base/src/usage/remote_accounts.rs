@@ -1,3 +1,27 @@
+// Purpose: Maintain the client copy of daemon account windows and banked credits.
+// Invariants: Distinguish a missing mirror from an empty one and age snapshots without reading credentials.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/remote_accounts.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/banked.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/remote_accounts.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/startup_snapshot.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/targets.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/credentials.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/cycle.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── crates/jcode-tui/src/tui/app/usage_remote_recovery.rs
+// └── crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs
 //! TUI-only, credential-free mirror of daemon account usage.
 use super::{AccountUsageSnapshot, MultiAccountProviderKind};
 use std::sync::{Mutex, OnceLock};

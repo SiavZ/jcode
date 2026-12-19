@@ -1,10 +1,31 @@
+// Purpose: Poll unique cloud hosts for live streaming markers and merge completed polls into the picker.
+// Invariants: Bound SSH time and output, reject unsafe IDs and keep only one poll in flight off the UI thread.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/cloud_presence.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_io.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker_tests.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/cloud_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// └── crates/jcode-tui/src/tui/session_picker/selection.rs
 //! Running-turn presence for sessions owned by a cloud host.
 //!
 //! Local presence comes from `~/.jcode/streaming_pids`. Cloud sessions keep
 //! the same markers on their VM, so one bounded SSH read per host reports
 //! which turns are running there. Never runs on the render thread.
 use super::*;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::TryRecvError;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(10);
 
@@ -19,14 +40,6 @@ for f in "$d"/*; do
   printf '%s %s\n' "$(basename "$f")" "$(stat -c %Y "$f" 2>/dev/null || echo 0)"
 done
 "#;
-
-#[derive(Default)]
-pub(super) struct CloudPresence {
-    /// Running cloud sessions from the last completed poll, by session id.
-    pub(super) streaming: HashMap<String, Option<std::time::SystemTime>>,
-    pending: Option<Receiver<HashMap<String, Option<std::time::SystemTime>>>>,
-    started_at: Option<std::time::Instant>,
-}
 
 pub(super) fn parse(output: &str) -> HashMap<String, Option<std::time::SystemTime>> {
     output
@@ -86,17 +99,6 @@ fn poll_host(host: &str) -> Option<HashMap<String, Option<std::time::SystemTime>
 }
 
 impl SessionPicker {
-    fn presence_sessions(&self) -> impl Iterator<Item = &SessionInfo> {
-        self.all_sessions
-            .iter()
-            .chain(self.all_orphan_sessions.iter())
-            .chain(
-                self.all_server_groups
-                    .iter()
-                    .flat_map(|group| group.sessions.iter()),
-            )
-    }
-
     fn cloud_hosts(&self) -> Vec<String> {
         let mut hosts: Vec<String> = self
             .presence_sessions()
@@ -168,30 +170,6 @@ impl SessionPicker {
             }
         }
         changed
-    }
-
-    /// Overlay remote running turns onto the local presence snapshot.
-    pub(super) fn merge_cloud_presence(&mut self) {
-        self.live_presence
-            .retain(|_, presence| !(presence.pid == 0 && presence.streaming));
-        for (session_id, since) in &self.cloud_presence.streaming {
-            let is_cloud = self.presence_sessions().any(|session| {
-                session.id == *session_id && session.server_icon.as_deref() == Some("☁")
-            });
-            if !is_cloud {
-                continue;
-            }
-            self.live_presence.insert(
-                session_id.clone(),
-                crate::session::SessionPresence {
-                    session_id: session_id.clone(),
-                    pid: 0,
-                    streaming: true,
-                    streaming_since: *since,
-                    internal: false,
-                },
-            );
-        }
     }
 }
 

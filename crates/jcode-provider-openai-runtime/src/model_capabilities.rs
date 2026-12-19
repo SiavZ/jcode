@@ -5,13 +5,19 @@
 // └── crates/jcode-provider-core/src/models.rs
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/model_capabilities.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_selection.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/models_state.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
 // └── crates/jcode-provider-openai-runtime/src/tenant.rs
 

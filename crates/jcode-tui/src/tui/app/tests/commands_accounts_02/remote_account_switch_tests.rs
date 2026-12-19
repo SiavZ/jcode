@@ -25,6 +25,8 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_routing.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01_additional_tests.rs
 // └── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
 fn remote_account_fixture(label: &str) -> crate::protocol::AccountUsageSnapshot {

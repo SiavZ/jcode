@@ -1,3 +1,16 @@
+// Purpose: Decode numeric and boolean tool arguments supplied as native JSON values or strings.
+// Invariants: Validate u32 range and integral values, preserve absent optional numbers and reject unsupported strings.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/serde_coerce.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/serde_coerce.rs
+// ├── crates/jcode-app-core/src/tool/ambient.rs
+// ├── crates/jcode-app-core/src/tool/ambient/permission.rs
+// ├── crates/jcode-app-core/src/tool/ambient/schedule.rs
+// └── crates/jcode-app-core/src/tool/mod.rs
 //! Lenient serde deserializers for tool-input fields.
 //!
 //! Some providers (notably Claude's tool calling) emit numeric and boolean

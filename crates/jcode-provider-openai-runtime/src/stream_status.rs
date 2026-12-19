@@ -9,11 +9,21 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/stream_status.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/replay.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_ws_cancel_recovery.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_ws_cancel_recovery.rs
+// └── crates/jcode-provider-openai-runtime/src/ws_keepalive.rs
 
 //! Purpose: Attribute provider lifecycle logs to the request model without exposing credentials.
 use super::*;

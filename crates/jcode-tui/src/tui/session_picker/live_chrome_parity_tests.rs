@@ -1,3 +1,16 @@
+// Purpose: Compare preview transcript preparation and overscroll status against the live chat equivalents.
+// Invariants: Use the same messages, prompt offsets and selected facts under the shared render lock.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/live_chrome_parity_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 //! Compare the preview's data adapter to the real live status drawing entrypoint.
 use super::*;
 use ratatui::{Terminal, backend::TestBackend};

@@ -1,3 +1,19 @@
+// Purpose: Detect image types from bytes and convert decodable non-provider images to PNG.
+// Invariants: Preserve supported bytes unchanged and refuse unrecognized or undecodable input with a reason.
+// Outbound module/file tree:
+// crates/jcode-base/src/image_normalize.rs
+// └── external: image [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/image_normalize.rs
+// ├── crates/jcode-app-core/src/agent/compaction/image_recovery.rs
+// ├── crates/jcode-app-core/src/agent/compaction/image_recovery_tests.rs
+// ├── crates/jcode-app-core/src/tool/read.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/message/images.rs
+// ├── crates/jcode-base/src/provider/image_clamp.rs
+// ├── crates/jcode-base/src/provider/image_clamp/tests.rs
+// ├── crates/jcode-base/tests/image_preflight_probe.rs
+// └── crates/jcode-tui/src/tui/app/input/paste_guard.rs
 //! Normalize image bytes into a format every vision provider accepts.
 //!
 //! Anthropic, OpenAI and Gemini all accept `image/png`, `image/jpeg`,

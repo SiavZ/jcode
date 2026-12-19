@@ -1,12 +1,39 @@
-//! Purpose: keep confirmed reasoning effort separate from correlated remote requests.
+// Purpose: Correlate reasoning requests with server confirmations and staged picker changes.
+// Invariants: Keep the confirmed value until a matching reply arrives and discard stale session authority.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort/state.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort/tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote_header_hint.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort/tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/tiers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/catalog.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/model_changed.rs
+// ├── crates/jcode-tui/src/tui/app/remote/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/remote_effort_tests.rs
+// └── crates/jcode-tui/src/tui/app/remote_tests.rs
+//! Keep confirmed reasoning effort separate from correlated remote requests.
 use super::*;
 use crate::tui::app as app_mod;
 
-#[derive(Default)]
-pub(in crate::tui::app) struct RemoteEffortState {
-    confirmed_id: u64,
-    pub(in crate::tui::app) requested: Option<(u64, String)>,
-}
+mod state;
+pub(in crate::tui::app) use state::RemoteEffortState;
 
 pub(super) async fn request_remote_effort(
     app: &mut App,

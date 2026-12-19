@@ -1,3 +1,10 @@
+// Purpose: Exercise model eligibility, deferred tool ordering, full native history replay and response event decoding.
+// Invariants: Keep the eager prefix stable, omit search for eager-only tools and check signed steps in original order.
+// Outbound module/file tree:
+// crates/jcode-provider-gemini/src/interactions_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-gemini/src/interactions.rs
+// └── external: serde_json [test]
 use super::*;
 use jcode_message_types::{ContentBlock, Message, Role, ToolDefinition};
 use serde_json::json;

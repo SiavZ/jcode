@@ -1,3 +1,15 @@
+// Purpose: Serialize a sorted borrowed overlay of changed sessions without cloning the full progress map.
+// Invariants: Reject disabled, stale and unchanged updates and arbitrate equal timestamps by uploaded count.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_progress.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync_progress_tests.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mobile_sync_progress.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// └── crates/jcode-base/src/mobile_sync_progress_tests.rs
 //! Borrowed progress overlay for locked commits. Only updated entries are
 //! owned by the caller, so persisting one session never clones the inventory.
 use super::{MobileSyncState, SessionProgress};

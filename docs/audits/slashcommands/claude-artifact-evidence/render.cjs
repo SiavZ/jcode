@@ -1,3 +1,11 @@
+// Purpose: Render the command table and resolve bundled skill symbols against the archived build.
+// Invariants: Group registry rows by canonical name and keep literal evidence with resolved skills.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/render.cjs
+// ├── docs/audits/slashcommands/01-claude-code-inventory.md
+// ├── docs/audits/slashcommands/claude-artifact-evidence/registry-members.json
+// ├── external: local Claude Code artifact [runtime]
+// └── external: node:fs [runtime]
 const fs=require('fs');
 const root=__dirname,rows=JSON.parse(fs.readFileSync(root+'/registry-members.json')).rows;
 const groups=new Map;for(const r of rows){let a=groups.get(r.name)??[];a.push(r);groups.set(r.name,a)}

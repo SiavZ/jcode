@@ -1,3 +1,12 @@
+// Purpose: Format activity, rankings, usage and badges as a Markdown report with compact counts and charts.
+// Invariants: Use the same hour labels and number abbreviations as the SVG dashboard and handle empty histograms.
+// Outbound module/file tree:
+// crates/jcode-productivity-core/src/markdown.rs
+// └── crates/jcode-productivity-core/src/model.rs
+// Inbound consuming file tree:
+// crates/jcode-productivity-core/src/markdown.rs
+// ├── crates/jcode-productivity-core/src/dashboard.rs
+// └── crates/jcode-productivity-core/src/lib.rs
 //! Markdown rendering of a [`ProductivityReport`] for the chat transcript.
 
 use crate::model::ProductivityReport;

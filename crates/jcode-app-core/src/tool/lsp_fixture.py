@@ -1,3 +1,10 @@
+# Purpose: Simulate initialization, diagnostics, errors and plugin data persistence for language server tests.
+# Invariants: Read exact byte lengths, send UTF-8 frames with separate header and body writes and require initialization before didOpen.
+# Outbound module/file tree:
+# crates/jcode-app-core/src/tool/lsp_fixture.py
+# ├── external: json [test]
+# ├── external: os [test]
+# └── external: sys [test]
 """Tiny deterministic LSP peer, used only by Rust transport tests."""
 import json
 import os

@@ -1,3 +1,21 @@
+// Purpose: Exercise composed origins, clipping, frame abandonment, placement reuse and invalidation.
+// Invariants: Serialize access to shared image state and verify that stale allocations never return after eviction.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
+// ├── crates/jcode-tui-mermaid/src/image_registration.rs
+// ├── crates/jcode-tui-mermaid/src/inline_fit.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_cleanup.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_state.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_viewport.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_widget.rs
+// ├── crates/jcode-tui-mermaid/src/pinned_viewport.rs
+// ├── crates/jcode-tui-mermaid/src/protocol.rs
+// ├── crates/jcode-tui-mermaid/src/widget_fit.rs
+// ├── external: image [test]
+// └── external: ratatui [test]
 use super::*;
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::{Terminal, backend::TestBackend};
@@ -6,7 +24,7 @@ fn isolated(test: impl FnOnce()) {
     let _guard = IMAGE_TEST_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    runtime::with_classic_kitty_for_test(|| {
+    protocol::with_classic_kitty_for_test(|| {
         clear_image_state();
         let _ = take_terminal_image_cleanup_payload();
         test();
@@ -17,7 +35,7 @@ fn isolated(test: impl FnOnce()) {
 
 fn seed(hash: u64) {
     let source = DynamicImage::new_rgba8(80, 80);
-    viewport_render::ensure_kitty_viewport_state(
+    kitty_transmit::ensure_kitty_viewport_state(
         hash,
         Path::new("/synthetic.png"),
         &source,
@@ -348,7 +366,7 @@ fn classic_content_invalidation_reclaims_all_geometry_variants() {
         let original = state_hash(7, None, font);
         let fitted = state_hash(7, Some((4, 4)), font);
         seed(original);
-        viewport_render::ensure_kitty_fit_state(
+        kitty_transmit::ensure_kitty_fit_state(
             fitted,
             Path::new("/synthetic.png"),
             &DynamicImage::new_rgba8(80, 80),

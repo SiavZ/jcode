@@ -1,4 +1,5 @@
 use super::STREAM_KEEPALIVE_PONG_ID;
+use super::{ContentBlock, HashMap, InterruptSignal, ToolCall};
 use crate::protocol::ServerEvent;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -273,5 +274,95 @@ mod usage_capture_tests {
             *reports.lock().unwrap(),
             vec![[Some(100), Some(7), Some(90), None]]
         );
+    }
+}
+
+// Prefer cancellation even when the provider has another event ready.
+pub(super) async fn wait_for_provider<T>(
+    cancel: &InterruptSignal,
+    future: impl Future<Output = T>,
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        _ = cancel.notified() => None,
+        result = future => Some(result),
+    }
+}
+
+pub(super) enum StreamOutcome {
+    Complete,
+    Retry,
+    Cancelled,
+}
+
+pub(super) enum EventAction {
+    Next,
+    End,
+    Error(String, Option<u64>),
+}
+
+#[derive(Default)]
+pub(super) struct ContinuationCounts {
+    pub(super) incomplete_continuations: u32,
+    pub(super) empty_post_tool_continuations: u32,
+    pub(super) fable_guardrail_reconsiderations: u32,
+    pub(super) consecutive_malformed_tool_rounds: u32,
+}
+
+/// Evidence for one provider response, retained through history and tool execution.
+#[derive(Default)]
+pub(super) struct StreamRound {
+    pub(super) text_content: String,
+    pub(super) tool_calls: Vec<ToolCall>,
+    pub(super) current_tool: Option<String>,
+    pub(super) streaming_tools: HashMap<String, (ToolCall, String)>,
+    pub(super) generated_image_contexts: Vec<Vec<ContentBlock>>,
+    pub(super) usage_input: Option<u64>,
+    pub(super) usage_output: Option<u64>,
+    pub(super) usage_cache_read: Option<u64>,
+    pub(super) usage_cache_creation: Option<u64>,
+    pub(super) saw_message_end: bool,
+    pub(super) stop_reason: Option<String>,
+    pub(super) reasoning_content: String,
+    pub(super) reasoning_signature: String,
+    pub(super) openai_reasoning_items: Vec<ContentBlock>,
+    pub(super) provider_native_items: jcode_message_types::provider_native::ProviderNativeItems,
+    pub(super) sdk_tool_results: HashMap<String, (String, bool)>,
+    pub(super) openai_native_compaction: Option<(String, usize, Option<u64>, String)>,
+    pub(super) executed_native_tool: bool,
+    pub(super) provider_name: String,
+    pub(super) store_reasoning_content: bool,
+}
+
+impl StreamRound {
+    pub(super) fn new(provider_name: String) -> Self {
+        let store_reasoning_content =
+            crate::provider::stores_reasoning_content_for_context(&provider_name);
+        Self {
+            provider_name,
+            store_reasoning_content,
+            ..Self::default()
+        }
+    }
+    // A replay discards output but cannot undo a native tool's side effects.
+    pub(super) fn rollback(&mut self) {
+        self.text_content.clear();
+        self.tool_calls.clear();
+        self.current_tool = None;
+        self.streaming_tools.clear();
+        self.sdk_tool_results.clear();
+        self.generated_image_contexts.clear();
+        self.reasoning_content.clear();
+        self.reasoning_signature.clear();
+        self.openai_reasoning_items.clear();
+        self.provider_native_items.clear();
+        self.openai_native_compaction = None;
+        // Usage belongs to the discarded attempt, not its replacement.
+        self.usage_input = None;
+        self.usage_output = None;
+        self.usage_cache_read = None;
+        self.usage_cache_creation = None;
+        self.saw_message_end = false;
+        self.stop_reason = None;
     }
 }

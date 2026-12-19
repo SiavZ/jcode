@@ -1,3 +1,18 @@
+// Purpose: Drive a child MCP write against a temporary file and restore its checkpoint.
+// Invariants: Keep the host write inside the isolated working directory and verify restored contents.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/host_file_rewind.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/settings.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
 //! Actual child MCP request -> host history journal -> byte restoration.
 //! Separate test executable so JCODE_HOME never races another test.
 #![cfg(unix)]

@@ -1,4 +1,11 @@
-# Purpose: Verify test check behavior for Jcode.
+# Purpose: Check the acceptance rules for expected Kani counterexamples.
+# Invariants: Reject compile failures, unwinding failures and missing verification markers.
+# Outbound module/file tree:
+# verification/kani/test_check.py
+# ├── external: importlib.util [test]
+# ├── external: pathlib [test]
+# ├── external: unittest [test]
+# └── verification/kani/check.py
 """Contract tests ensure verifier failures cannot masquerade as counterexamples."""
 import importlib.util
 from pathlib import Path

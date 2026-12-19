@@ -1,3 +1,11 @@
+// Purpose: Replay equation prefixes, quoted lists, CRLF blocks and escaped prose against the public parser.
+// Invariants: Require deterministic prefixes, stable normalization and the expected final display block count.
+// Outbound module/file tree:
+// crates/jcode-render-core/tests/latex_streaming_regressions.rs
+// ├── crates/jcode-render-core/src/lib.rs
+// ├── crates/jcode-render-core/src/markdown.rs
+// ├── crates/jcode-render-core/src/model.rs
+// └── crates/jcode-render-core/src/preprocess.rs
 use jcode_render_core::{BlockKind, normalize_latex_math, parse_markdown};
 
 fn math_display_count(markdown: &str) -> usize {

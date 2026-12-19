@@ -1,3 +1,12 @@
+// Purpose: Check old, timed out and refreshed native runtime capability probes through the bridge.
+// Invariants: Keep the attachment and distinguish an unsupported command from an unavailable probe without duplicate mutations.
+// Outbound module/file tree:
+// crates/jcode-harness-api-server/src/runtime_command_compat_tests.rs
+// ├── crates/jcode-harness-api-server/src/framing.rs
+// ├── crates/jcode-harness-api-server/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Runtime capability renegotiation through the real bridge stream and socket.
 use super::*;
 use serde_json::json;

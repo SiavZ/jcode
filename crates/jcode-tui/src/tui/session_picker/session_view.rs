@@ -1,3 +1,41 @@
+// Purpose: Expose selected transcript facts through TuiState and render them into an isolated secondary buffer.
+// Invariants: Use selected-session data, guard local authentication and leave the live chat render state intact.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/prompt/guidance.rs
+// ├── crates/jcode-batch-types/src/lib.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-side-panel-types/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui-tool-display/src/lib.rs
+// ├── crates/jcode-tui-usage-overlay/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// ├── crates/jcode-tui/src/tui/login_picker.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_io.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// └── crates/jcode-tui/src/tui/session_picker/preview_render.rs
 //! A read-only [`TuiState`] for the selected resume candidate.
 //!
 //! The preview draws through the real chat renderer (`ui::draw`) instead of a
@@ -429,51 +467,4 @@ pub(crate) fn draw_session_view(
         }
     }
     (geometry, prepared)
-}
-
-/// Restyle visible search matches in the rendered preview. Operating on the
-/// drawn buffer keeps highlighting independent of how the renderer wrapped.
-pub(crate) fn highlight_buffer_matches(
-    buf: &mut ratatui::buffer::Buffer,
-    area: ratatui::layout::Rect,
-    tokens: &[String],
-) {
-    use ratatui::style::{Color, Modifier};
-    for y in area.top()..area.bottom() {
-        let mut cells: Vec<(u16, char)> = Vec::new();
-        for x in area.left()..area.right() {
-            if let Some(cell) = buf.cell((x, y)) {
-                let mut chars = cell.symbol().chars();
-                if let (Some(ch), None) = (chars.next(), chars.next()) {
-                    cells.push((x, ch.to_lowercase().next().unwrap_or(ch)));
-                } else {
-                    cells.push((x, '\0'));
-                }
-            }
-        }
-        for token in tokens {
-            let needle: Vec<char> = token.chars().collect();
-            if needle.is_empty() || needle.len() > cells.len() {
-                continue;
-            }
-            let mut i = 0;
-            while i + needle.len() <= cells.len() {
-                if cells[i..i + needle.len()]
-                    .iter()
-                    .zip(&needle)
-                    .all(|((_, c), n)| c == n)
-                {
-                    for (x, _) in &cells[i..i + needle.len()] {
-                        if let Some(cell) = buf.cell_mut((*x, y)) {
-                            cell.set_fg(Color::Rgb(255, 214, 90));
-                            cell.modifier.insert(Modifier::BOLD);
-                        }
-                    }
-                    i += needle.len();
-                } else {
-                    i += 1;
-                }
-            }
-        }
-    }
 }

@@ -1,5 +1,24 @@
 #!/usr/bin/env python3
-# Purpose: Implement check behavior for Jcode.
+# Purpose: Prove session routing properties and require three broken variants to fail by name.
+# Invariants: Mutate temporary copies only and distinguish assertion failures from verifier failures.
+# Outbound module/file tree:
+# verification/kani/check.py
+# ├── crates/jcode-app-core/src/session_policy.rs
+# ├── external: argparse [test]
+# ├── external: hashlib [test]
+# ├── external: json [test]
+# ├── external: kani [test]
+# ├── external: os [test]
+# ├── external: pathlib [test]
+# ├── external: re [test]
+# ├── external: shutil [test]
+# ├── external: signal [test]
+# ├── external: subprocess [test]
+# ├── external: tempfile [test]
+# └── verification/kani/session_policy.rs
+# Inbound consuming file tree:
+# verification/kani/check.py
+# └── verification/kani/test_check.py
 """Verify production session policy and require three broken variants to fail.
 
 Only temporary copies are mutated. Full verifier logs and a JSON summary are

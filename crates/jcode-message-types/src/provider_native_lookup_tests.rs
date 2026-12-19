@@ -1,3 +1,9 @@
+// Purpose: Compare call_input with the original display-based lookup over malformed and duplicate items.
+// Invariants: Keep the first matching call start and preserve null results when no usable input is found.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/provider_native_lookup_tests.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// └── external: serde_json [test]
 //! Lookup oracle frozen from 3de375bd4, provider_native.rs:323-329.
 //! Display conversion remains the independent semantic authority.
 use super::*;

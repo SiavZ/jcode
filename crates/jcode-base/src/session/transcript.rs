@@ -1,3 +1,17 @@
+// Purpose: Capture revisioned snapshots of all stored messages or a selected assistant reply.
+// Invariants: Select by rendered order, collapse repeated stored identities and return detached history.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/transcript.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/transcript.rs
+// └── crates/jcode-base/src/session.rs
 //! Immutable transcript snapshots and stable reply selection for session services.
 //!
 //! Inbound tree: Session and rewind/render callers -> snapshot and selection

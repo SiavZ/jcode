@@ -11,12 +11,20 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/openrouter.rs
 // ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/auth/tests/provider_status.rs
+// ├── crates/jcode-base/src/provider/auth_change.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/openrouter.rs
 // ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/pricing.rs
 // ├── crates/jcode-base/src/provider/pricing/tests.rs
 // ├── crates/jcode-base/src/provider/route_builders.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
+// ├── crates/jcode-base/src/provider/tests/profile_refresh.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
 // └── src/cli/dispatch/server_lifecycle.rs
 
 //! OpenRouter / OpenAI-compatible provider shared helpers (compatibility shim).

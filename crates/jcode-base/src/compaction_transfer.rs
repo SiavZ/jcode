@@ -1,3 +1,18 @@
+// Purpose: Build a portable compaction snapshot for a child session without the original message tail.
+// Invariants: Require complete active coverage before transfer and reset the child compacted count to zero.
+// Outbound module/file tree:
+// crates/jcode-base/src/compaction_transfer.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/summary_generation.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/compaction_transfer.rs
+// ├── crates/jcode-base/src/compaction.rs
+// └── crates/jcode-base/src/compaction_budget_tests.rs
 use super::*;
 
 pub async fn build_transfer_compaction_state(

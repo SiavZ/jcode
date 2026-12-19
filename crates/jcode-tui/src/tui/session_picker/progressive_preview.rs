@@ -1,13 +1,30 @@
+// Purpose: Publish loaded transcripts immediately, then merge optional workspace facts into the selected generation.
+// Invariants: Skip hydration after abandoned delivery and discard stale completions even when the session ID matches.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/latency.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/progressive_preview_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_render.rs
+// ├── crates/jcode-tui/src/tui/session_picker/progressive_preview_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
+// ├── crates/jcode-tui/src/tui/session_picker/typing_bench.rs
+// └── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
 //! Deliver the transcript before optional filesystem/SSH workspace facts.
 use super::*;
 use crate::tui::info_widget::InfoWidgetData;
-use std::sync::mpsc::{Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{Sender, TryRecvError};
 use std::time::Instant;
-
-pub(super) struct PendingWorkspaceLoad {
-    pub session_id: String,
-    pub receiver: Receiver<(Instant, InfoWidgetData)>,
-}
 
 /// The timestamp is also a generation token. A late workspace result must not
 /// modify a preview replaced by a list refresh or a newer transcript load.

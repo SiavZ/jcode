@@ -1,4 +1,17 @@
-use super::*;
+// Purpose: Construct assistant tool uses and matching user results for single and parallel replay.
+// Invariants: Preserve call IDs and thought signatures and parse blank arguments as an empty object.
+// Outbound module/file tree:
+// crates/jcode-provider-doctor/src/live_provider_probes_tool_replay.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/stream.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-doctor/src/live_provider_probes_tool_replay.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/tests.rs
+// └── crates/jcode-provider-doctor/src/live_provider_probes/tools.rs
+use super::stream::NativeClaudeToolCall;
+use jcode_base::message::{ContentBlock, Message, Role};
 
 /// Parse a streamed tool-call argument blob into a JSON object (empty object for
 /// a blank payload), shared by the native tool smoke probes.

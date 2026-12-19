@@ -1,3 +1,15 @@
+// Purpose: Send concurrent tenant completions to an isolated local responder through the public provider API.
+// Invariants: Verify that each request keeps its own credentials and payload.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/tests/tenant_wire.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Purpose: Native Messages transport must keep concurrent tenant credentials isolated.
 use futures::StreamExt;
 use jcode_base::provider::external::TenantNativeProviderSpec;

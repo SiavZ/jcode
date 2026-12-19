@@ -1,3 +1,18 @@
+// Purpose: Exercise pinned Claude and OpenAI loads, rotation, deletion, rename and ambiguous saved records.
+// Invariants: Use an isolated home and loopback exchange. A replacement at a reused label must never inherit the old pin.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/account_pin_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth_source_refresh.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Per-session account pins: scoped credential loading (design S1).
 
 use super::test_sandbox::AuthTestSandbox;

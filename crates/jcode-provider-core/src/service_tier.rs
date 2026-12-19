@@ -1,3 +1,14 @@
+// Purpose: Normalize service-tier aliases and step through the speed choices supported by the selected provider and model.
+// Invariants: Capability filters keep standard processing on eligible ladders and stepping clamps at either end.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/service_tier.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/service_tier.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_switching.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/tiers.rs
 //! Shared speed-tier ladders.
 //!
 //! The TUI cycles speed with a hotkey (Alt+Up / Alt+Down by default), moving

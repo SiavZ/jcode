@@ -5,7 +5,14 @@
 // └── none
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/cursor.rs
-// └── crates/jcode-base/src/provider/models_helpers_01.rs
+// ├── crates/jcode-base/src/auth/lifecycle/selection.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models_helpers_01.rs
+// ├── crates/jcode-base/src/provider/tests.rs
+// ├── crates/jcode-provider-cursor-runtime/src/catalog.rs
+// └── crates/jcode-provider-cursor-runtime/src/lib.rs
 
 //! Cursor pure model-catalog data (compatibility shim).
 //!

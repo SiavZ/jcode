@@ -1,4 +1,19 @@
+// Purpose: Load named command sources or inline text and record the plugin origin for reload.
+// Invariants: Keep discovery inert, prefer explicit command metadata and retain user-only invocation restrictions.
+// Outbound module/file tree:
+// crates/jcode-base/src/skill/plugin_commands.rs
+// ├── crates/jcode-base/src/plugin_components.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-base/src/skill/parse.rs
+// ├── crates/jcode-base/src/skill/plugin_commands_tests.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/skill/plugin_commands.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-base/src/skill/plugin_commands_tests.rs
+// └── crates/jcode-base/src/skill/plugins.rs
 //! Named manifest commands. Loading is inert; model/tool declarations are metadata.
+use super::parse::description_from_body;
 use super::*;
 
 impl SkillRegistry {

@@ -13,6 +13,7 @@
 # Inbound consuming file tree:
 # scripts/check_auth_regressions.sh
 # ├── .github/workflows/ci.yml
+# ├── crates/jcode-build-support/src/lib.rs
 # ├── scripts/check_guardrails.sh
 # ├── scripts/install_ghe.sh
 # ├── scripts/install_release.sh

@@ -1,3 +1,9 @@
+// Purpose: Construct cloud telemetry and directory rows through the downstream widget API.
+// Invariants: Both cloud widgets must recognize their public data without private constructors.
+// Outbound module/file tree:
+// crates/jcode-tui/tests/cloud_widget_api.rs
+// ├── crates/jcode-tui/src/tui/cloud_status.rs
+// └── crates/jcode-tui/src/tui/info_widget.rs
 //! Public widget snapshots remain constructible by downstream TUI clients.
 use jcode_tui::tui::info_widget::{
     CloudDirectoryEntry, CloudDirectorySnapshot, CloudMachineStats, CloudProbeState,

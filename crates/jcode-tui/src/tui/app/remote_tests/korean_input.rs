@@ -1,3 +1,18 @@
+// Purpose: Exercise Korean text, shortcut normalization and offline submission during backoff.
+// Invariants: Preserve plain Jamo input and wake reconnect only when a submission actually adds work.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_tests/korean_input.rs
+// ├── crates/jcode-tui-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/connect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: tokio [test]
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend};
 

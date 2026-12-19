@@ -1,3 +1,11 @@
+// Purpose: Verify selected worker tails, attention counts, focus hints and overflow in narrow docks.
+// Invariants: Require width and height bounds while varying selection and terminal size.
+// Outbound module/file tree:
+// crates/jcode-tui-render/src/swarm_gallery_dock_tests.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/dock.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/member.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery_tests.rs
+// └── external: unicode-width [test]
 //! Focused dock regression tests.
 use super::*;
 

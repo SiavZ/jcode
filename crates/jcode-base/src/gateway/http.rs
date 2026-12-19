@@ -11,7 +11,8 @@
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/gateway/http.rs
-//! └── crates/jcode-base/src/gateway.rs
+//! ├── crates/jcode-base/src/gateway.rs
+//! └── crates/jcode-base/src/gateway_tests.rs
 use super::{authority::Authority, config::default_client_working_dir};
 use anyhow::Result;
 use std::net::SocketAddr;

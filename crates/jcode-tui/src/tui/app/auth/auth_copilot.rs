@@ -1,8 +1,34 @@
-//! Purpose: Attempt-scoped GitHub Copilot device login for the TUI.
-//! Invariants: The background task only fills the approved slot; the main thread commits it for the exact pending attempt.
-
+// Purpose: Start GitHub authorization and consume approvals for the matching Copilot attempt.
+// Invariants: The worker only fills the approval slot. Commit once on the main thread after checking cancellation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-terminal-prompt/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/providers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/login_completion.rs
+// └── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
 use super::super::{App, DisplayMessage, helpers::copy_to_clipboard};
-use super::auth_types::PendingLogin;
+use super::auth_types::{ApprovedCopilotLogin, PendingLogin};
 use crate::auth::copilot::{self, CopilotLogin};
 use crate::bus::{Bus, BusEvent, LoginCompleted};
 use std::sync::{
@@ -10,40 +36,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-pub(in crate::tui::app) struct ApprovedCopilotLogin {
-    login: CopilotLogin,
-    token: String,
-    username: String,
-}
-impl std::fmt::Debug for ApprovedCopilotLogin {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("ApprovedCopilotLogin([redacted])")
-    }
-}
-
-impl PendingLogin {
-    pub(super) fn cancel_copilot(&self) {
-        if let Self::Copilot {
-            cancelled,
-            approved,
-            ..
-        } = self
-        {
-            cancelled.store(true, Ordering::Release);
-            if let Ok(mut slot) = approved.lock() {
-                *slot = None;
-            }
-        }
-    }
-}
-
 impl App {
-    pub(in crate::tui::app) fn handle_login_completed(&mut self, login: LoginCompleted) {
-        if let Some(login) = self.prepare_copilot_login_event(login) {
-            self.handle_prepared_login_completed(login);
-        }
-    }
-
     pub(super) fn start_copilot_login(&mut self) {
         let login = match CopilotLogin::begin(None) {
             Ok(login) => login,

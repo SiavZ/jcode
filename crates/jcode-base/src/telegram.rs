@@ -1,3 +1,17 @@
+// Purpose: Send Markdown notifications and poll message updates using typed request and response envelopes.
+// Invariants: Preserve sorted wire fields, omit absent offsets and surface unsuccessful Telegram replies.
+// Outbound module/file tree:
+// crates/jcode-base/src/telegram.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: Telegram Bot API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/telegram.rs
+// ├── crates/jcode-app-core/src/channel/telegram.rs
+// └── crates/jcode-base/src/lib.rs
 use crate::logging;
 use serde::{Deserialize, Serialize};
 

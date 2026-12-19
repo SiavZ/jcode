@@ -1,3 +1,28 @@
+// Purpose: Handle model selection, catalog refresh, effort, transport and speed commands.
+// Invariants: Publish refresh progress and completion for the initiating session even without an existing async runtime.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/model_context_commands.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message/notifications.rs
+// ├── crates/jcode-provider-core/src/catalog_refresh.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/settings.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_messages.rs
+// ├── crates/jcode-tui/src/tui/app/shortcut_hints.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// └── external: tokio [runtime]
 use super::*;
 
 pub(in crate::tui::app) fn handle_model_command(app: &mut App, trimmed: &str) -> bool {

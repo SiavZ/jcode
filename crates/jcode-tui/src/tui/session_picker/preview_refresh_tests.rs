@@ -1,3 +1,24 @@
+// Purpose: Exercise transcript reuse, metadata expiry, stale loads, timestamps and running status across list refreshes.
+// Invariants: Preserve only unchanged generations and keep populated transcripts readable after metadata failure.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_refresh_tests.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-storage/src/active_pids.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_load.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/rows.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/time_labels.rs
+// ├── external: chrono [test]
+// └── external: ratatui [test]
 use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 

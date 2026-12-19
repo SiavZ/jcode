@@ -1,3 +1,24 @@
+// Purpose: Clip widget text to a terminal cell budget and flatten line breaks in task labels.
+// Invariants: Slice only on character boundaries and reserve no cells for an ellipsis.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_text.rs
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/info_widget_text.rs
+// ├── crates/jcode-tui/src/tui/info_widget.rs
+// ├── crates/jcode-tui/src/tui/info_widget_cache.rs
+// ├── crates/jcode-tui/src/tui/info_widget_commits.rs
+// ├── crates/jcode-tui/src/tui/info_widget_content.rs
+// ├── crates/jcode-tui/src/tui/info_widget_git.rs
+// ├── crates/jcode-tui/src/tui/info_widget_identity.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_pipeline.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_render.rs
+// ├── crates/jcode-tui/src/tui/info_widget_memory_utils.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_background.rs
+// ├── crates/jcode-tui/src/tui/info_widget_timeline.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tips.rs
+// └── crates/jcode-tui/src/tui/info_widget_usage.rs
 use unicode_width::UnicodeWidthChar;
 
 /// Longest prefix of `s` that fits `max_cells` display cells.
@@ -13,6 +34,11 @@ pub(super) fn clip(s: &str, max_cells: usize) -> String {
         }
     }
     s.to_string()
+}
+
+pub(super) fn truncate_task_label(label: &str, max_width: usize) -> String {
+    let label = label.replace(['\r', '\n'], " ");
+    clip(&label, max_width)
 }
 
 #[cfg(test)]

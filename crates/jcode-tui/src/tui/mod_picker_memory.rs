@@ -1,4 +1,12 @@
-// Purpose: Estimate picker action, option and entry memory usage.
+// Purpose: Estimate retained capacities of picker entries, actions, options and inline content.
+// Invariants: Count variant-specific strings and vector capacities independently of visible filtering.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/mod_picker_memory.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/mod_picker_memory.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 use super::*;
 
 pub(super) fn estimate_picker_action_bytes(action: &PickerAction) -> usize {
@@ -80,4 +88,39 @@ pub(super) fn estimate_picker_entry_bytes(entry: &PickerEntry) -> usize {
             .as_ref()
             .map(|value| value.capacity())
             .unwrap_or(0)
+}
+
+impl InlineViewState {
+    pub fn debug_memory_profile(&self) -> serde_json::Value {
+        let title_bytes = self.title.capacity();
+        let status_bytes = self
+            .status
+            .as_ref()
+            .map(|value| value.capacity())
+            .unwrap_or(0);
+        let lines_bytes: usize = self.lines.iter().map(|value| value.capacity()).sum();
+        serde_json::json!({
+            "lines_count": self.lines.len(),
+            "title_bytes": title_bytes,
+            "status_bytes": status_bytes,
+            "lines_bytes": lines_bytes,
+            "total_estimate_bytes": title_bytes + status_bytes + lines_bytes,
+        })
+    }
+}
+
+impl InlineInteractiveState {
+    pub fn debug_memory_profile(&self) -> serde_json::Value {
+        let entries_bytes: usize = self.entries.iter().map(estimate_picker_entry_bytes).sum();
+        let filtered_bytes = self.filtered.capacity() * std::mem::size_of::<usize>();
+        let filter_bytes = self.filter.capacity();
+        serde_json::json!({
+            "entries_count": self.entries.len(),
+            "filtered_count": self.filtered.len(),
+            "entries_bytes": entries_bytes,
+            "filtered_bytes": filtered_bytes,
+            "filter_bytes": filter_bytes,
+            "total_estimate_bytes": entries_bytes + filtered_bytes + filter_bytes,
+        })
+    }
 }

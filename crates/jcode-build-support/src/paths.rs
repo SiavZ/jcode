@@ -1,11 +1,36 @@
-use super::{
-    SelfDevBuildCommand, SelfDevBuildTarget, canary_binary_path, current_binary_path,
-    read_current_version, read_shared_server_version, read_stable_version,
-    shared_server_binary_path, stable_binary_path,
-};
-use anyhow::Result;
+// Purpose: Locate repositories and payloads and construct platform-specific self-development build commands.
+// Invariants: Accept worktree git files and resolve a small wrapper only when it has one matching payload file.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-build-support/src/paths/tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: git [runtime]
+// ├── external: std [runtime]
+// └── scripts/dev_cargo.sh
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/paths.rs
+// ├── crates/jcode-build-support/src/channels.rs
+// ├── crates/jcode-build-support/src/launcher.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/overlay_tests.rs
+// ├── crates/jcode-build-support/src/paths/tests.rs
+// ├── crates/jcode-build-support/src/prune.rs
+// ├── crates/jcode-build-support/src/prune/tests.rs
+// ├── crates/jcode-build-support/src/publication.rs
+// ├── crates/jcode-build-support/src/publication/tests.rs
+// ├── crates/jcode-build-support/src/publication/tests/processes.rs
+// ├── crates/jcode-build-support/src/storage_helpers.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// ├── crates/jcode-build-support/src/tests/activation.rs
+// ├── crates/jcode-build-support/src/tests/reload.rs
+// ├── crates/jcode-build-support/src/validation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+use super::{SelfDevBuildCommand, SelfDevBuildTarget};
 use chrono::{DateTime, Utc};
-use jcode_storage as storage;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -159,25 +184,19 @@ pub fn selfdev_binary_path(repo_dir: &Path) -> PathBuf {
     profile_binary_path(repo_dir, SELFDEV_CARGO_PROFILE)
 }
 
-fn binary_mtime(path: &Path) -> Option<SystemTime> {
+pub(super) fn binary_mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path)
         .ok()
         .and_then(|meta| meta.modified().ok())
 }
 
-fn newest_existing_binary(
+pub(super) fn newest_existing_binary(
     candidates: Vec<(PathBuf, &'static str)>,
 ) -> Option<(PathBuf, &'static str)> {
     candidates
         .into_iter()
         .filter(|(path, _)| path.exists())
         .max_by_key(|(path, _)| binary_mtime(path))
-}
-
-fn existing_binary(path: Result<PathBuf>, label: &'static str) -> Option<(PathBuf, &'static str)> {
-    path.ok()
-        .filter(|path| path.exists())
-        .map(|path| (path, label))
 }
 
 pub fn selfdev_build_command(repo_dir: &Path) -> SelfDevBuildCommand {
@@ -320,24 +339,6 @@ fn shell_escape(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
-pub fn run_selfdev_build(repo_dir: &Path) -> Result<SelfDevBuildCommand> {
-    let source = super::current_source_state(repo_dir)?;
-    let build = selfdev_build_command(repo_dir);
-    let status = jcode_env::command(&build.program)
-        .args(&build.args)
-        .current_dir(repo_dir)
-        .status()?;
-
-    if !status.success() {
-        anyhow::bail!("Build failed: {}", build.display);
-    }
-
-    let source_after_build = super::ensure_source_state_matches(repo_dir, &source)?;
-    super::write_current_dev_binary_source_metadata(repo_dir, &source_after_build)?;
-
-    Ok(build)
-}
-
 pub fn current_binary_built_at() -> Option<DateTime<Utc>> {
     let modified: SystemTime = std::env::current_exe()
         .ok()
@@ -358,259 +359,6 @@ pub fn find_dev_binary(repo_dir: &Path) -> Option<PathBuf> {
         (release_binary_path(repo_dir), "repo-release"),
     ])
     .map(|(path, _)| path)
-}
-
-fn home_dir() -> Result<PathBuf> {
-    jcode_env::var("HOME")
-        .map(PathBuf::from)
-        .or_else(|_| jcode_env::var("USERPROFILE").map(PathBuf::from))
-        .map_err(|_| anyhow::anyhow!("HOME/USERPROFILE not set"))
-}
-
-fn non_empty_env_path(name: &str) -> Option<PathBuf> {
-    jcode_env::var(name)
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-}
-
-/// Directory for the single launcher path users execute from PATH.
-///
-/// Defaults to `~/.local/bin` on Unix, `%LOCALAPPDATA%\jcode\bin` on Windows.
-/// Overridable with `JCODE_INSTALL_DIR`.
-pub fn launcher_dir() -> Result<PathBuf> {
-    if let Some(custom) = non_empty_env_path("JCODE_INSTALL_DIR") {
-        return Ok(custom);
-    }
-
-    if let Some(sandbox_home) = non_empty_env_path("JCODE_HOME") {
-        return Ok(sandbox_home.join("bin"));
-    }
-
-    #[cfg(windows)]
-    {
-        if let Ok(local) = jcode_env::var("LOCALAPPDATA") {
-            return Ok(PathBuf::from(local).join("jcode").join("bin"));
-        }
-        Ok(home_dir()?
-            .join("AppData")
-            .join("Local")
-            .join("jcode")
-            .join("bin"))
-    }
-    #[cfg(not(windows))]
-    {
-        Ok(home_dir()?.join(".local").join("bin"))
-    }
-}
-
-/// Path to the launcher binary (`~/.local/bin/jcode` by default).
-pub fn launcher_binary_path() -> Result<PathBuf> {
-    Ok(launcher_dir()?.join(binary_name()))
-}
-
-fn update_launcher_symlink(target: &Path) -> Result<PathBuf> {
-    let _store_lock = crate::acquire_build_store_lock()?;
-    let launcher = launcher_binary_path()?;
-
-    if let Some(parent) = launcher.parent() {
-        storage::ensure_dir(parent)?;
-    }
-
-    let temp = launcher
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(format!(
-            ".{}-launcher-{}",
-            binary_stem(),
-            std::process::id()
-        ));
-
-    crate::platform_support::atomic_symlink_swap(target, &launcher, &temp)?;
-    Ok(launcher)
-}
-
-/// Update launcher path to point at the current channel binary.
-pub fn update_launcher_symlink_to_current() -> Result<PathBuf> {
-    let current = current_binary_path()?;
-    update_launcher_symlink(&current)
-}
-
-/// Update launcher path to point at the stable channel binary.
-pub fn update_launcher_symlink_to_stable() -> Result<PathBuf> {
-    let stable = stable_binary_path()?;
-    update_launcher_symlink(&stable)
-}
-
-/// Resolve which client binary should be considered for launches, updates, and reloads.
-///
-/// Order matters:
-/// - Prefer the published `current` channel first (active local build)
-/// - Self-dev sessions can fall back to an unpublished repo build from `target/selfdev` or `target/release`
-/// - Then the self-dev canary channel
-/// - Then launcher path
-/// - Then stable channel path
-/// - Finally currently running executable
-pub fn client_update_candidate(is_selfdev_session: bool) -> Option<(PathBuf, &'static str)> {
-    if let Some(current) = existing_binary(current_binary_path(), "current") {
-        return Some(current);
-    }
-
-    if is_selfdev_session {
-        if let Some(repo_dir) = get_repo_dir()
-            && let Some(dev) = find_dev_binary(&repo_dir)
-            && dev.exists()
-        {
-            return Some((dev, "dev"));
-        }
-        if let Some(canary) = existing_binary(canary_binary_path(), "canary") {
-            return Some(canary);
-        }
-    }
-
-    if let Some(launcher) = existing_binary(launcher_binary_path(), "launcher") {
-        return Some(launcher);
-    }
-
-    if let Some(stable) = existing_binary(stable_binary_path(), "stable") {
-        return Some(stable);
-    }
-
-    std::env::current_exe().ok().map(|exe| (exe, "current"))
-}
-
-/// Resolve the binary that the shared daemon should spawn or reload into.
-///
-/// This intentionally does not follow the fast-moving `current` channel. The
-/// shared server should only run binaries that were explicitly promoted onto the
-/// shared-server channel (or stable as fallback), so local dirty self-dev builds
-/// stop taking out every client by accident.
-pub fn shared_server_update_candidate(is_selfdev_session: bool) -> Option<(PathBuf, &'static str)> {
-    let shared_server = existing_binary(shared_server_binary_path(), "shared-server");
-    if is_selfdev_session {
-        if let Some(shared_server) = shared_server {
-            return Some(shared_server);
-        }
-    } else if let Some(shared_server) = shared_server
-        && shared_server_channel_is_current_enough()
-    {
-        return Some(shared_server);
-    }
-
-    if let Some(stable) = existing_binary(stable_binary_path(), "stable") {
-        return Some(stable);
-    }
-
-    std::env::current_exe().ok().map(|exe| (exe, "current"))
-}
-
-fn shared_server_channel_is_current_enough() -> bool {
-    let shared = read_shared_server_version().ok().flatten();
-    let Some(shared) = shared
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    else {
-        return false;
-    };
-
-    let stable = read_stable_version().ok().flatten();
-    if stable
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .is_some_and(|stable| stable == shared)
-    {
-        return true;
-    }
-
-    let current = read_current_version().ok().flatten();
-    current
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .is_some_and(|current| current == shared)
-}
-
-fn normalize_version_marker(value: &str) -> String {
-    let value = value.trim();
-    let value = value.strip_prefix('v').unwrap_or(value);
-    value
-        .split([' ', '(', ')'])
-        .next()
-        .unwrap_or(value)
-        .trim()
-        .to_string()
-}
-
-pub fn version_matches_installed_channel(version: &str, git_hash: &str) -> bool {
-    let version = normalize_version_marker(version);
-    let git_hash = git_hash.trim();
-    let mut saw_marker = false;
-    for marker in [read_stable_version(), read_current_version()] {
-        let Some(marker) = marker.ok().flatten() else {
-            continue;
-        };
-        let marker_trimmed = marker.trim();
-        if marker_trimmed.is_empty() {
-            continue;
-        }
-        saw_marker = true;
-        if normalize_version_marker(marker_trimmed) == version {
-            return true;
-        }
-        if !git_hash.is_empty()
-            && git_hash != "unknown"
-            && (marker_trimmed == git_hash || marker_trimmed.starts_with(git_hash))
-        {
-            return true;
-        }
-    }
-    !saw_marker
-}
-
-/// Resolve the best binary to use for `/reload`.
-///
-/// This mostly follows `client_update_candidate`, but if a freshly built repo
-/// release binary exists and is newer than the selected channel binary, prefer
-/// that so local rebuilds can reload correctly even if publishing the build
-/// failed.
-pub fn preferred_reload_candidate(is_selfdev_session: bool) -> Option<(PathBuf, &'static str)> {
-    let candidate = client_update_candidate(is_selfdev_session);
-
-    let repo_binary = get_repo_dir().and_then(|repo_dir| {
-        if is_selfdev_session {
-            newest_existing_binary(vec![
-                (selfdev_binary_path(&repo_dir), "repo-selfdev"),
-                (release_binary_path(&repo_dir), "repo-release"),
-            ])
-        } else {
-            newest_existing_binary(vec![(release_binary_path(&repo_dir), "repo-release")])
-        }
-    });
-
-    let repo_is_newer = |repo: &Path, current: &Path| {
-        // `current` may be a channel symlink to a release wrapper script;
-        // compare the payload that actually runs, not the wrapper.
-        match (
-            binary_mtime(repo),
-            binary_mtime(&resolve_binary_payload(current)),
-        ) {
-            (Some(repo), Some(current)) => repo > current,
-            (Some(_), None) => true,
-            _ => false,
-        }
-    };
-
-    match (repo_binary, candidate) {
-        (Some((repo, label)), Some((current, _))) if repo_is_newer(&repo, &current) => {
-            Some((repo, label))
-        }
-        (Some((repo, label)), None) => Some((repo, label)),
-        (_, Some(candidate)) => Some(candidate),
-        (None, None) => None,
-    }
 }
 
 /// Check if a directory is the jcode repository
@@ -637,269 +385,4 @@ pub fn is_jcode_repo(dir: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn repo_fixture(git_file: bool) -> tempfile::TempDir {
-        let temp = tempfile::TempDir::new().expect("temp repo");
-        if git_file {
-            std::fs::write(temp.path().join(".git"), "gitdir: /tmp/jcode-test-git\n")
-                .expect("git file");
-        } else {
-            std::fs::create_dir_all(temp.path().join(".git")).expect("git dir");
-        }
-        std::fs::write(
-            temp.path().join("Cargo.toml"),
-            "[package]\nname = \"jcode\"\nversion = \"0.1.0\"\n",
-        )
-        .expect("Cargo.toml");
-        temp
-    }
-
-    #[test]
-    fn find_repo_in_ancestors_finds_workspace_from_crate_dir() {
-        let repo = repo_fixture(false);
-        let crate_dir = repo.path().join("crates").join("jcode-build-support");
-        std::fs::create_dir_all(&crate_dir).expect("crate dir");
-
-        assert_eq!(
-            find_repo_in_ancestors(&crate_dir).as_deref(),
-            Some(repo.path())
-        );
-    }
-
-    /// Every build target must map to the package it claims to build, or
-    /// `selfdev build target=X` silently builds something else.
-    #[test]
-    fn every_build_target_builds_its_own_package() {
-        let repo = repo_fixture(false);
-        let cases = [
-            (SelfDevBuildTarget::Tui, vec!["-p jcode "]),
-            (SelfDevBuildTarget::All, vec!["-p jcode "]),
-        ];
-        for (target, expected) in cases {
-            let command = selfdev_build_command_for_target(repo.path(), target);
-            let text = format!("{} ", command.display);
-            for needle in &expected {
-                assert!(
-                    text.contains(needle),
-                    "{target:?} did not build `{needle}`: {}",
-                    command.display
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn windows_selfdev_build_invokes_native_cargo_without_a_shell() {
-        let repo = repo_fixture(false);
-        let scripts = repo.path().join("scripts");
-        std::fs::create_dir_all(&scripts).expect("scripts dir");
-        std::fs::write(scripts.join("dev_cargo.sh"), "#!/usr/bin/env bash\n").expect("wrapper");
-
-        let command = selfdev_build_command_for_target_on_platform(
-            repo.path(),
-            SelfDevBuildTarget::Tui,
-            true,
-        );
-
-        assert_eq!(command.program, "cargo");
-        assert_eq!(
-            command.args,
-            [
-                "build",
-                "--profile",
-                "selfdev",
-                "-p",
-                "jcode",
-                "--bin",
-                "jcode"
-            ]
-        );
-        assert!(
-            !command.args.iter().any(|arg| arg.contains("dev_cargo.sh")),
-            "Windows must not pass a native script path through bash"
-        );
-    }
-
-    #[test]
-    fn unix_selfdev_build_keeps_using_the_wrapper() {
-        let repo = repo_fixture(false);
-        let scripts = repo.path().join("scripts");
-        std::fs::create_dir_all(&scripts).expect("scripts dir");
-        std::fs::write(scripts.join("dev_cargo.sh"), "#!/usr/bin/env bash\n").expect("wrapper");
-
-        let command = selfdev_build_command_for_target_on_platform(
-            repo.path(),
-            SelfDevBuildTarget::Tui,
-            false,
-        );
-
-        assert_eq!(command.program, "bash");
-        assert_eq!(command.args.first().map(String::as_str), Some("-lc"));
-        assert!(
-            command
-                .args
-                .last()
-                .is_some_and(|arg| arg.contains("scripts/dev_cargo.sh"))
-        );
-    }
-
-    #[test]
-    fn windows_cargo_args_build_the_tui_for_all() {
-        let repo = repo_fixture(false);
-        let command = selfdev_build_command_for_target_on_platform(
-            repo.path(),
-            SelfDevBuildTarget::All,
-            true,
-        );
-
-        assert_eq!(
-            command.args,
-            [
-                "build",
-                "--profile",
-                "selfdev",
-                "-p",
-                "jcode",
-                "--bin",
-                "jcode",
-            ]
-        );
-    }
-
-    /// `auto` routes every repository change to the remaining TUI binary.
-    #[test]
-    fn auto_routes_changed_paths_to_the_right_binary() {
-        let cases: Vec<(Vec<&str>, SelfDevBuildTarget)> = vec![
-            (vec![], SelfDevBuildTarget::Tui),
-            (vec!["src/main.rs"], SelfDevBuildTarget::Tui),
-            (vec!["crates/jcode-tui/src/lib.rs"], SelfDevBuildTarget::Tui),
-            (vec!["Cargo.toml"], SelfDevBuildTarget::Tui),
-            (vec!["Cargo.lock"], SelfDevBuildTarget::Tui),
-        ];
-        for (paths, expected) in cases {
-            assert_eq!(
-                build_target_for_paths(paths.iter().copied()),
-                expected,
-                "paths {paths:?} routed to the wrong target"
-            );
-        }
-    }
-
-    #[test]
-    fn porcelain_lines_are_parsed_including_renames() {
-        assert_eq!(porcelain_path(" M src/main.rs"), "src/main.rs");
-        assert_eq!(
-            porcelain_path("?? crates/jcode-tui/src/new.rs"),
-            "crates/jcode-tui/src/new.rs"
-        );
-        assert_eq!(
-            porcelain_path("R  old/path.rs -> crates/jcode-tui/src/moved.rs"),
-            "crates/jcode-tui/src/moved.rs"
-        );
-    }
-
-    #[test]
-    fn build_targets_parse_from_their_names() {
-        for (name, expected) in [
-            ("tui", SelfDevBuildTarget::Tui),
-            ("all", SelfDevBuildTarget::All),
-            ("auto", SelfDevBuildTarget::Auto),
-        ] {
-            assert_eq!(
-                SelfDevBuildTarget::parse(Some(name)).expect("parse"),
-                expected,
-                "target name `{name}` parsed wrong"
-            );
-        }
-        for removed in ["desktop", "desktop2", "jcode-desktop2"] {
-            assert!(
-                SelfDevBuildTarget::parse(Some(removed)).is_err(),
-                "removed target `{removed}` must not remain available"
-            );
-        }
-        assert!(SelfDevBuildTarget::parse(Some("nonsense")).is_err());
-    }
-
-    #[test]
-    fn is_jcode_repo_accepts_git_file_for_worktree() {
-        let repo = repo_fixture(true);
-        assert!(is_jcode_repo(repo.path()));
-    }
-
-    /// Build a release-style install dir: `jcode` wrapper script + payload.
-    fn release_install_fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
-        let temp = tempfile::TempDir::new().expect("temp install");
-        let wrapper = temp.path().join("jcode");
-        let payload = temp.path().join("jcode-linux-x86_64.bin");
-        std::fs::write(
-            &wrapper,
-            "#!/usr/bin/env sh\nexec ./jcode-linux-x86_64.bin \"$@\"\n",
-        )
-        .expect("wrapper");
-        std::fs::write(&payload, vec![0x7fu8; 64]).expect("payload");
-        (temp, wrapper, payload)
-    }
-
-    #[test]
-    fn resolve_binary_payload_maps_wrapper_to_payload() {
-        let (_temp, wrapper, payload) = release_install_fixture();
-        assert_eq!(
-            resolve_binary_payload(&wrapper),
-            std::fs::canonicalize(&payload).expect("canonical payload")
-        );
-    }
-
-    #[test]
-    fn resolve_binary_payload_follows_channel_symlink_to_wrapper() {
-        // The real layout: builds/<channel>/jcode -> versions/<v>/jcode (wrapper).
-        let (temp, wrapper, payload) = release_install_fixture();
-        let channel_dir = temp.path().join("channel");
-        std::fs::create_dir_all(&channel_dir).expect("channel dir");
-        let link = channel_dir.join("jcode");
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&wrapper, &link).expect("symlink");
-        #[cfg(not(unix))]
-        std::fs::copy(&wrapper, &link).map(|_| ()).expect("copy");
-        assert_eq!(
-            resolve_binary_payload(&link),
-            std::fs::canonicalize(&payload).expect("canonical payload")
-        );
-    }
-
-    #[test]
-    fn resolve_binary_payload_keeps_real_binary() {
-        // A normal (non-wrapper) binary resolves to itself even with a sibling
-        // `.bin` file present: it is too large / not a script.
-        let temp = tempfile::TempDir::new().expect("temp install");
-        let binary = temp.path().join("jcode");
-        std::fs::write(&binary, vec![0x7fu8; 8192]).expect("binary");
-        std::fs::write(temp.path().join("jcode-linux-x86_64.bin"), [0u8; 8]).expect("bin");
-        assert_eq!(
-            resolve_binary_payload(&binary),
-            std::fs::canonicalize(&binary).expect("canonical binary")
-        );
-    }
-
-    #[test]
-    fn resolve_binary_payload_keeps_small_script_without_payload() {
-        let temp = tempfile::TempDir::new().expect("temp install");
-        let script = temp.path().join("jcode");
-        std::fs::write(&script, "#!/usr/bin/env sh\nexec true\n").expect("script");
-        assert_eq!(
-            resolve_binary_payload(&script),
-            std::fs::canonicalize(&script).expect("canonical script")
-        );
-    }
-
-    #[test]
-    fn resolve_binary_payload_refuses_ambiguous_payloads() {
-        let (temp, wrapper, _payload) = release_install_fixture();
-        std::fs::write(temp.path().join("jcode-macos-aarch64.bin"), [0u8; 8]).expect("second bin");
-        assert_eq!(
-            resolve_binary_payload(&wrapper),
-            std::fs::canonicalize(&wrapper).expect("canonical wrapper")
-        );
-    }
-}
+mod tests;

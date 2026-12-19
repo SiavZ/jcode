@@ -1,3 +1,17 @@
+// Purpose: Select the server search tool and accumulate replayable search requests and results.
+// Invariants: Replace only the built-in local search and preserve native block identity for replay.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/native_web_search.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/messages.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/native_web_search_sse_tests.rs
+// └── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
 //! Anthropic server-side `web_search` tool (`websearch.engine = "native"`).
 //!
 //! When enabled, the request carries Anthropic's server tool instead of jcode's

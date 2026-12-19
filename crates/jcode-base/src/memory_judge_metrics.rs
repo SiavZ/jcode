@@ -1,3 +1,15 @@
+// Purpose: Classify reranking outcomes and expose process counters and conversion rates.
+// Invariants: Separate intentional skips from degradation and use a nonzero denominator for empty snapshots.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory_judge_metrics.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory_log.rs
+// ├── crates/jcode-base/src/memory_rerank.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory_judge_metrics.rs
+// └── crates/jcode-base/src/lib.rs
 //! Attribution + measurement of "no-LLM memory mode" conversions.
 //!
 //! Memory is only reliably productive when the LLM precision judge (the

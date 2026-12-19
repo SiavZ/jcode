@@ -1,12 +1,43 @@
-//! Purpose: Publish and refresh approved external Claude grants under their saved record.
+// Purpose: Capture approved external logins, bind matching saved records and commit verified successors.
+// Invariants: Recheck consent and grant identity before publishing, then carry usage only after the write succeeds.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── external: anyhow [runtime]
+// ├── external: jcode_provider_core [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_intermediate_grant_tests.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction/exchange.rs
+// └── crates/jcode-base/src/auth/claude_shared_grant_tests.rs
 use super::*;
 
 impl ExternalClaudeRefreshSource {
     pub(in crate::auth) fn capture_login(
         credentials: &ClaudeCredentials,
-        login: &crate::auth::claude_cli_completion::LoginSource,
+        login: &LoginSource,
     ) -> Result<Option<Self>> {
-        use crate::auth::claude_cli_completion::LoginSource;
         let (source, original) = match login {
             LoginSource::File(path) => {
                 let source = Source::Claude(ExternalClaudeAuthSource::ClaudeCode);
@@ -129,7 +160,7 @@ impl ExternalClaudeRefreshSource {
                     id_token: None,
                     scopes: successor.scopes,
                 };
-                let updated = refresh_cas::apply_refresh_account(&mut auth, &expected, &tokens)?;
+                let updated = apply_refresh_account(&mut auth, &expected, &tokens)?;
                 recovered = Some((updated, tokens.access_token));
             }
         }
@@ -232,7 +263,7 @@ impl ExternalClaudeRefreshSource {
             "Claude source home changed"
         );
         if let Some(pin) = &self.saved_pin {
-            super::super::saved_grants::check_source_binding(
+            source_store::check_source_binding(
                 &load_auth_file()?,
                 &self.key,
                 &self.original.refresh_token,

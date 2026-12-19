@@ -1,3 +1,19 @@
+// Purpose: Associate a normalized keyboard chord with its origin and action description.
+// Invariants: Keep source identity separate from tool labels for filtering and serialization.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/keymap/source.rs
+// ├── crates/jcode-setup-hints/src/keymap/chord.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/keymap/source.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts/tests.rs
+// ├── crates/jcode-setup-hints/src/keymap/external.rs
+// ├── crates/jcode-setup-hints/src/keymap/macos_hotkeys.rs
+// ├── crates/jcode-setup-hints/src/keymap/mod.rs
+// ├── crates/jcode-setup-hints/src/keymap/report.rs
+// ├── crates/jcode-setup-hints/src/keymap/terminal.rs
+// └── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
 //! Where a discovered key binding came from, and the binding record itself.
 
 use serde::{Deserialize, Serialize};

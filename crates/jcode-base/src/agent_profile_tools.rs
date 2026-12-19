@@ -1,6 +1,20 @@
-//! Purpose: Map a profile's Claude-style `tools`/`disallowedTools` onto jcode tool names.
-//! Invariants: An allowlist entry never grants more than it names; a denylist entry removes every jcode tool that can do its job.
-
+// Purpose: Map profile frontmatter restrictions to canonical worker tool names.
+// Invariants: Grant nothing for unenforceable allowlist specifiers and deny the full tool for matching denylist specifiers.
+// Outbound module/file tree:
+// crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/agent_profile_tools_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_yaml [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/agent_def/tool_names.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/agent_profile/worker.rs
+// └── crates/jcode-base/src/agent_profile_tools_tests.rs
 use serde::{Deserialize, Serialize};
 
 /// Tool narrowing a profile asks for when it shapes a swarm worker. It only
@@ -19,43 +33,6 @@ impl ToolNarrowing {
     pub fn is_empty(&self) -> bool {
         self.tools.is_none() && self.disallowed_tools.is_empty()
     }
-}
-
-/// Largest persona a worker accepts. Profile bodies are user files and the
-/// persona is resent with every turn, so an oversized file fails the spawn.
-pub const MAX_WORKER_PERSONA_BYTES: usize = 64 * 1024;
-
-/// Shape a new swarm worker's session from a profile: the opening session
-/// context, then the persona, and the tool narrowing kept for resume and fork.
-pub fn apply_to_worker_session(
-    session: &mut crate::session::Session,
-    profile: &super::AgentProfile,
-    narrowing: ToolNarrowing,
-) -> anyhow::Result<()> {
-    let persona = profile.instructions.trim();
-    anyhow::ensure!(
-        persona.len() <= MAX_WORKER_PERSONA_BYTES,
-        "Agent profile {:?} is {} bytes; a worker persona is limited to {} bytes",
-        profile.name,
-        persona.len(),
-        MAX_WORKER_PERSONA_BYTES
-    );
-    session.ensure_initial_session_context_message();
-    if !persona.is_empty() {
-        session.add_message_with_display_role(
-            crate::message::Role::User,
-            vec![crate::message::ContentBlock::Text {
-                text: format!(
-                    "<system-reminder>\n# Agent persona: {}\n\n{persona}\n</system-reminder>",
-                    profile.name
-                ),
-                cache_control: None,
-            }],
-            Some(crate::session::StoredDisplayRole::System),
-        );
-    }
-    session.tool_restriction = (!narrowing.is_empty()).then_some(narrowing);
-    Ok(())
 }
 
 /// jcode tools a Claude tool entry stands for. Empty for unknown names.

@@ -1,3 +1,19 @@
+// Purpose: Check hostile and novel schema keywords against real provider request builders and pin which builders reach the dialect engine.
+// Invariants: Inspect serialized parameters and descriptions, reject invalid strict claims and ignore comment-only references in source checks.
+// Outbound module/file tree:
+// crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// ├── crates/jcode-provider-antigravity/src/lib.rs
+// ├── crates/jcode-provider-core/src/openai_schema.rs
+// ├── crates/jcode-provider-gemini/src/lib.rs
+// ├── crates/jcode-provider-openai/src/request.rs
+// ├── crates/jcode-provider-openrouter/src/request.rs
+// ├── crates/jcode-schema-dialect/src/conformance.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/registry.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Is the dialect engine actually the code path each provider uses?
 //!
 //! The registry sweep proves every dialect *would* produce a sendable schema.

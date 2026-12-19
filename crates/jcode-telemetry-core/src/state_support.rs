@@ -1,3 +1,40 @@
+// Purpose: Resolve telemetry paths, create installation IDs and maintain milestones, history and build signals.
+// Invariants: Serialize first ID publication and validate installation attribution before use.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/private_file.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-telemetry-core/src/activity.rs
+// ├── crates/jcode-telemetry-core/src/concurrency.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-telemetry-core/src/content.rs
+// ├── crates/jcode-telemetry-core/src/desktop.rs
+// ├── crates/jcode-telemetry-core/src/events.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib_project_profile.rs
+// ├── crates/jcode-telemetry-core/src/lifecycle.rs
+// ├── crates/jcode-telemetry-core/src/oauth_account.rs
+// ├── crates/jcode-telemetry-core/src/onboarding.rs
+// ├── crates/jcode-telemetry-core/src/onboarding_trace.rs
+// ├── crates/jcode-telemetry-core/src/preferences.rs
+// ├── crates/jcode-telemetry-core/src/provenance.rs
+// ├── crates/jcode-telemetry-core/src/session.rs
+// ├── crates/jcode-telemetry-core/src/tests.rs
+// ├── crates/jcode-telemetry-core/src/tests/ownership.rs
+// ├── crates/jcode-telemetry-core/src/tests/preferences.rs
+// ├── crates/jcode-telemetry-core/src/usage.rs
+// └── crates/jcode-telemetry-core/src/usage_outbox/tests.rs
 use super::{SESSION_STATE, sanitize_telemetry_label};
 use chrono::{DateTime, Datelike, Timelike, Utc};
 use jcode_storage as storage;
@@ -27,7 +64,13 @@ pub(super) fn version_recorded_path() -> Option<PathBuf> {
 }
 
 pub(super) fn telemetry_state_path(name: &str) -> Option<PathBuf> {
-    storage::jcode_dir().ok().map(|d| d.join(name))
+    match storage::jcode_dir() {
+        Ok(dir) => Some(dir.join(name)),
+        Err(err) => {
+            jcode_logging::debug(&format!("cannot resolve telemetry state directory: {err}"));
+            None
+        }
+    }
 }
 
 pub(super) fn milestone_recorded_path(id: &str, key: &str) -> Option<PathBuf> {
@@ -169,12 +212,12 @@ pub(super) fn get_or_create_id() -> Option<String> {
     // absent-ID path and publish atomically so fast-path readers never see a
     // partially written ID. Failure must not emit an unpersisted random ID.
     std::fs::create_dir_all(path.parent()?).ok()?;
-    let _lock = super::concurrency::lock_path(&path.with_extension("lock")).ok()?;
+    let _lock = super::private_file::lock_path(&path.with_extension("lock")).ok()?;
     if let Some(id) = read_existing_id() {
         return Some(id);
     }
     let id = uuid::Uuid::new_v4().to_string();
-    super::concurrency::atomic_private_write(&path, id.as_bytes()).ok()?;
+    super::private_file::atomic_private_write(&path, id.as_bytes()).ok()?;
     Some(id)
 }
 
@@ -416,10 +459,16 @@ pub(super) fn mark_milestone_recorded(id: &str, step: &str) {
     }
 }
 
+pub(super) fn read_session<T>(read: impl FnOnce(&super::SessionTelemetry) -> T) -> Option<T> {
+    match SESSION_STATE.lock() {
+        Ok(guard) => guard.as_ref().map(read),
+        Err(_) => {
+            jcode_logging::warn("cannot read poisoned telemetry session state");
+            None
+        }
+    }
+}
+
 pub(super) fn current_session_id() -> Option<String> {
-    SESSION_STATE
-        .lock()
-        .map(|state| state.as_ref().map(|s| s.session_id.clone()))
-        .ok()
-        .flatten()
+    read_session(|state| state.session_id.clone())
 }

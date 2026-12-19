@@ -1,3 +1,17 @@
+// Purpose: Read supported local account layouts and collect plausible email addresses for onboarding.
+// Invariants: Keep first-seen order, merge case-insensitive duplicates and return addresses and source labels only.
+// Outbound module/file tree:
+// crates/jcode-base/src/detected_emails.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/cursor.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: base64 [test]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/detected_emails.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── crates/jcode-tui/src/tui/app/onboarding_serverless_part_01.rs
 //! Email addresses other AI tools on this machine are signed in with.
 //!
 //! Onboarding offers these as one-click choices for the Jcode account email,

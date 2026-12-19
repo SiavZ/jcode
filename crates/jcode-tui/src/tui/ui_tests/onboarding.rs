@@ -1,3 +1,10 @@
+// Purpose: Check the onboarding welcome title, suggestions, typed login command, centering and tiny-area rendering.
+// Invariants: Never show the telemetry blurb and never panic on a tiny area.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/onboarding.rs
+// ├── crates/jcode-tui/src/tui/ui_onboarding.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 use super::*;
 use ratatui::backend::TestBackend;
 use ratatui::{Terminal, layout::Rect};

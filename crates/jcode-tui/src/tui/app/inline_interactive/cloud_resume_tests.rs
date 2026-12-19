@@ -1,3 +1,13 @@
+// Purpose: Check session lease routing for cloud handoffs and local resumes.
+// Invariants: Guard unsent drafts and keep remote targets off local sockets even after spawn failure.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/cloud_resume_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// └── crates/jcode-tui/src/tui/session_picker.rs
 use super::*;
 
 struct LeaseGuard(String);

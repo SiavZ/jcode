@@ -1,3 +1,18 @@
+// Purpose: Check fresh and restored managers, provider overrides, manual compaction and guard thresholds.
+// Invariants: Restore suppresses automatic work until a new turn and observed input drives threshold decisions.
+// Outbound module/file tree:
+// crates/jcode-base/src/compaction_tests_additional_tests.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/accounting.rs
+// ├── crates/jcode-base/src/compaction/background.rs
+// ├── crates/jcode-base/src/compaction/strategy.rs
+// ├── crates/jcode-base/src/compaction/summary_generation.rs
+// ├── crates/jcode-base/src/compaction_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-compaction-core/src/lib.rs
+// └── external: tokio [test]
 use super::*;
 
 #[test]

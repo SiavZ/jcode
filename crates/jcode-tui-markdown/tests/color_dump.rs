@@ -1,3 +1,11 @@
+// Purpose: Print styled spans from the Navier-Stokes rendering sample.
+// Invariants: Keep the diagnostic opt-in and expose the actual foreground of each span.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/tests/color_dump.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 //! Dev-only visual harness: dump rendered spans with fg colors as JSON so a
 //! script can paint an approximation of the TUI output. Run with:
 //! `cargo test -p jcode-tui-markdown --test color_dump -- --nocapture --ignored`

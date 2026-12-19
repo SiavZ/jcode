@@ -1,3 +1,18 @@
+// Purpose: Reconcile daemon cache misses with local usage samples and prefix evidence.
+// Invariants: Upgrade only the matching call and retain counters even when notices are disabled.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/accounting.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/cache_miss.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 use super::*;
 use crate::tui::app::tests::create_test_app;
 use crate::tui::backend::RemoteConnection;

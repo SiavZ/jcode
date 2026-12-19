@@ -1,3 +1,12 @@
+// Purpose: Exercise deferred tool ordering and native references in single and parallel tool results.
+// Invariants: An unavailable reference leaves ordinary output intact and adding deferred tools preserves the eager prefix.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/deferred_tools_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// ├── crates/jcode-provider-anthropic/src/messages.rs
+// └── external: serde_json [test]
 //! Provider-native deferred tool loading (`defer_loading` + `tool_reference`).
 //!
 //! Live-verified against the Messages API: deferred definitions stay out of

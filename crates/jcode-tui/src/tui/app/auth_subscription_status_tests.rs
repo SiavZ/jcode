@@ -1,3 +1,9 @@
+// Purpose: Check both cleanup outcomes after a revoked hosted account key.
+// Invariants: Only successful cleanup may claim that local credentials were cleared.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_subscription_status_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_subscription_status.rs
+// └── external: anyhow [test]
 use super::*;
 
 #[test]

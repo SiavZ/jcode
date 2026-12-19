@@ -1,3 +1,26 @@
+// Purpose: Seed early header facts from a socket-scoped hint and save confirmed replacements.
+// Invariants: Skip local hints on SSH and restrict provisional facts to the matching model.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_header_hint.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote_header_hint.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/model_changed.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
 //! First-frame header hints for remote clients.
 //!
 //! A remote client paints its first frame long before the server's History

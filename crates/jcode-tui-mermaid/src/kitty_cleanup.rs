@@ -1,4 +1,21 @@
-// Purpose: Implement kitty cleanup behavior for Jcode.
+// Purpose: Drain deferred Kitty deletion sequences and release cached image state on exit.
+// Invariants: Preserve visible cell text when attaching cleanup and leave empty buffers untouched.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/kitty_cleanup.rs
+// ├── crates/jcode-tui-mermaid/src/image_state.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_state.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_viewport.rs
+// ├── crates/jcode-tui-mermaid/src/source_cache.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-mermaid/src/kitty_cleanup.rs
+// ├── crates/jcode-tui-mermaid/examples/image_lifecycle.rs
+// ├── crates/jcode-tui-mermaid/src/benchmarks.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_viewport_leak_tests.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/standalone.rs
 use super::*;
 
 /// Take terminal control sequences that delete Kitty image allocations evicted
@@ -6,7 +23,7 @@ use super::*;
 /// later frame in which an image widget can carry the deferred cleanup.
 pub fn take_terminal_image_cleanup_payload() -> String {
     let mut payload = kitty_classic::take_placement_cleanup();
-    payload.push_str(&viewport_render::take_kitty_delete_payloads());
+    payload.push_str(&take_kitty_delete_payloads());
     payload
 }
 
@@ -31,4 +48,24 @@ pub fn render_pending_terminal_image_cleanup(buf: &mut Buffer) -> bool {
     symbol.push_str(&existing);
     cell.set_symbol(&symbol);
     true
+}
+
+/// Clear image state (call on app exit to free memory)
+pub fn clear_image_state() {
+    kitty_classic::clear_placements();
+    if let Ok(mut state) = IMAGE_STATE.lock() {
+        state.clear();
+    }
+    if let Ok(mut source) = SOURCE_CACHE.lock() {
+        source.clear();
+    }
+    if let Ok(mut fitted) = FITTED_SOURCE_CACHE.lock() {
+        fitted.clear();
+    }
+    if let Ok(mut kitty) = KITTY_VIEWPORT_STATE.lock() {
+        kitty.clear();
+    }
+    if let Ok(mut last) = LAST_RENDER.lock() {
+        last.clear();
+    }
 }

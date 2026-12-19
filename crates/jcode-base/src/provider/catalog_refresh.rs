@@ -8,6 +8,7 @@
 // ├── crates/jcode-base/src/provider/chatgpt_web.rs
 // ├── crates/jcode-base/src/provider/chatgpt_web_instance.rs
 // ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/provider_defaults.rs
 // ├── crates/jcode-base/src/provider/registry.rs
 // ├── crates/jcode-base/src/provider/startup.rs
 // ├── crates/jcode-provider-core/src/lib.rs
@@ -17,7 +18,9 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/catalog_refresh.rs
-// └── none
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/provider_impl.rs
+// └── crates/jcode-base/src/provider/runtime_catalog.rs
 
 //! Model catalog refresh fanout across runtime slots and compatible profiles.
 use super::*;

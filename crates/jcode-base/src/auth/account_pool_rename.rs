@@ -1,4 +1,21 @@
-//! Purpose: Preserve account-pool consent across credential rename commit boundaries.
+// Purpose: Carry membership, exclusions and priority through a saved login rename under the pool lock.
+// Invariants: Stage replacement policy before credential publication, restore prior bytes on failure and warn if committed alias cleanup fails.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/account_pool_rename.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/account_pool_rename_tests.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/account_pool_rename.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// └── crates/jcode-base/src/auth/account_pool_rename_tests.rs
+//! Preserve account-pool consent across credential rename commit boundaries.
 use super::*;
 
 pub(in crate::auth) fn save_renamed_account(

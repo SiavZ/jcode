@@ -1,3 +1,16 @@
+// Purpose: Build focused relevance queries and periodic or full extraction transcripts from conversation blocks.
+// Invariants: Keep tool details for extraction while excluding irrelevant internal material from focused queries.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory_prompt.rs
+// ├── crates/jcode-base/src/message.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory_prompt.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/retrieval.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/memory_agent_tests.rs
+// └── crates/jcode-base/src/memory_tests.rs
 const MEMORY_CONTEXT_MAX_CHARS: usize = 8_000;
 const MEMORY_CONTEXT_MAX_MESSAGES: usize = 12;
 const MEMORY_CONTEXT_MAX_BLOCK_CHARS: usize = 1_200;

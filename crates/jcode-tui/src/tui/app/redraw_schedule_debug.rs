@@ -1,3 +1,21 @@
+// Purpose: Attach scheduling reasons, visibility and wake counters to debug output.
+// Invariants: Use the live redraw policy and add fields only to an object response.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/redraw_schedule_debug.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/wake_stats.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_animations.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics.rs
+// ├── crates/jcode-tui/src/tui/window_visibility.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/redraw_schedule_debug.rs
+// └── crates/jcode-tui/src/tui/app/debug_cmds/debug_render_stats.rs
 // Purpose: Implement redraw schedule debug behavior for Jcode.
 use super::*;
 

@@ -1,3 +1,30 @@
+// Purpose: Build GitHub public and Enterprise OAuth, token, REST and inference endpoints for one hostname.
+// Invariants: Accept only validated HTTPS DNS hosts and use the correct REST origin for each deployment.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot/credentials.rs
+// ├── crates/jcode-base/src/auth/copilot/token_files.rs
+// ├── crates/jcode-base/src/auth/copilot_auth_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_enterprise_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_login.rs
+// ├── crates/jcode-base/src/auth/copilot_protocol.rs
+// ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/copilot_tests/routing_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// └── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
 //! Purpose: Host identity shared by Copilot login, credentials, catalogs and requests.
 //! Invariants: Only HTTPS DNS hostnames are accepted; GHE.com uses api.<host> as its REST root.
 

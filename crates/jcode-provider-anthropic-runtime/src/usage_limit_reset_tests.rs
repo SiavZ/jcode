@@ -1,3 +1,12 @@
+// Purpose: Exercise short and terminal usage limits from HTTP status and header combinations.
+// Invariants: Keep retry delays and long reset timestamps distinguishable after wrapping errors.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/usage_limit_reset_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// └── external: reqwest [test]
 //! The fail-fast usage-limit error carries its reset time in machine-readable
 //! form, so a server-initiated turn can resume at the reset and clients get
 //! `retry_after_secs`.

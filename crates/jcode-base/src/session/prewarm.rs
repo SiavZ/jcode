@@ -1,3 +1,25 @@
+// Purpose: Preload large sessions owned by an earlier process with a bounded worker pool.
+// Invariants: Consume a ready copy once, check file stamps against disk and bound waits and retention.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/prewarm.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/resume_cache.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/prewarm.rs
+// ├── crates/jcode-base/src/session.rs
+// └── crates/jcode-base/src/session/resume_cache.rs
 //! Prewarmed session loads for the reconnect storm after a server reload.
 //!
 //! An exec-based reload keeps the daemon PID, so every session the previous

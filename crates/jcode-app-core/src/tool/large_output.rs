@@ -1,4 +1,17 @@
-// Purpose: Implement large output behavior for Jcode.
+// Purpose: Recognize explicit acceptance and remember withheld call identities per session.
+// Invariants: Consume each repeated identity once, keep up to eight keys per session and bound abandoned sessions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/large_output.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/large_output.rs
+// ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_output.rs
+// └── crates/jcode-app-core/src/tool/tests_part_03.rs
 use super::{HashMap, LazyLock, StdRwLock, Value};
 
 /// Whether a tool call opted in to receiving an oversized (truncated) result.

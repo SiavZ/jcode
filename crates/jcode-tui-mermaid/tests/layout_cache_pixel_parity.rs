@@ -1,6 +1,14 @@
+// Purpose: Compare fresh and reused layout images across diagram kinds and widths.
+// Invariants: Evict PNG renditions between renders and require pixel equality after a layout hit.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/tests/layout_cache_pixel_parity.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_debug.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// └── external: image [test]
 //! Pixel-parity probe for the Layout-tier cache (commit 72bd457b, see
-//! `mermaid_cache_render.rs`: `LAYOUT_CACHE`, `layout_cache_get`,
-//! `render_mermaid_sized_internal`).
+//! `layout_cache.rs`: `LAYOUT_CACHE`, `layout_cache_get`,
+//! `render_mermaid_sized_internal` in `render_pipeline.rs`).
 //!
 //! Confirms there is NO behavioral difference between a cached-layout render
 //! and a fresh-layout render: for three different diagram kinds (flowchart,

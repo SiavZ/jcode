@@ -1,4 +1,11 @@
-//! Purpose: Map source-compatible Claude definition tool names onto the current tool namespace.
+// Purpose: Translate Claude denial entries into canonical worker tools.
+// Invariants: Remove the entire specified tool and deduplicate mappings in first-seen order.
+// Outbound module/file tree:
+// crates/jcode-base/src/agent_def/tool_names.rs
+// └── crates/jcode-base/src/agent_profile_tools.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/agent_def/tool_names.rs
+// └── crates/jcode-base/src/agent_def.rs
 //! Mapping from Claude Code tool names to jcode tool names.
 //!
 //! Agent definition files written for Claude Code list tools such as `Read`,

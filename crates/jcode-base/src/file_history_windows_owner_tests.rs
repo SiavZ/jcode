@@ -1,4 +1,14 @@
-//! Purpose: Refuse unsafe Windows checkpoint publication and preserve foreign file ownership.
+// Purpose: Check legacy descriptors and replacement of files owned by another principal.
+// Invariants: Preserve foreign ownership or fail before publishing replacement bytes.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_windows_owner_tests.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/transactions.rs
+// ├── crates/jcode-base/src/file_history_apply.rs
+// ├── crates/jcode-base/src/file_history_tests.rs
+// ├── crates/jcode-base/src/file_history_windows.rs
+// ├── crates/jcode-base/src/storage.rs
+// └── external: std [test]
 use super::tests::fixture;
 use super::*;
 

@@ -1,3 +1,19 @@
+// Purpose: Exercise reuse, renewal, rename and recreation of the account backing a running child.
+// Invariants: A replacement record with the same label must not inherit the original pin.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/account_refresh.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/account_refresh.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Purpose: Verify live Claude credential recovery through the native host callback.
 
 use super::*;

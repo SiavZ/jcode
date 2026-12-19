@@ -1,3 +1,33 @@
+// Purpose: Build split system prompts, display recalled context and extract local session memories.
+// Invariants: Consume pending memory only for fresh user turns and skip local extraction for remote or disabled sessions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/activity.rs
+// ├── crates/jcode-base/src/memory/pending.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/sidecar.rs
+// ├── crates/jcode-base/src/skill_overrides.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-memory-types/src/entry.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_01.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 use super::*;
 
 impl App {

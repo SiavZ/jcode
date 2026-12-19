@@ -1,0 +1,1277 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-applet-types/src/agent.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "agent applet manifest and session snapshot",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Describe the built-in agent provider and look up its mounted instances by session-local ID.",
+      "invariants": "Keep mount order and default missing instance lists to empty. The manifest grants HTML but omits file reads.",
+      "public_api": ["APPLET_ID", "JCODE_APPLET_MIME", "manifest", "AgentApplets", "get", "get_mut"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-applet-types/src/lib.rs mod agent"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SCHEMA for manifest()"},
+        {"target": "crates/jcode-applet-types/src/manifest.rs", "kind": "static", "usage": "runtime", "evidence": "Manifest with explicit Capability grants"},
+        {"target": "crates/jcode-applet-types/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "AgentApplets stores Instance values"},
+        {"target": "crates/jcode-applet-types/src/validate.rs", "kind": "static", "usage": "test", "evidence": "tests call validate_manifest and validate_document"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "AgentApplets snapshot derives"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! and snapshot round trips"}
+      ]
+    },
+    "crates/jcode-applet-types/src/asset.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "image source and binary asset schema",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Represent image references, scaling modes and base64 assets for applet documents.",
+      "invariants": "Default image fit to contain and exclude trailing padding when calculating decoded length.",
+      "public_api": ["ImageSource", "ImageFit", "AssetDecl", "IMAGE_MIME_TYPES", "decoded_len"],
+      "tests": ["crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod asset"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "ImageSource, ImageFit and AssetDecl derives"}
+      ]
+    },
+    "crates/jcode-applet-types/src/document.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "revisioned applet document",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Collect a view, title, local state and asset declarations into the unit patched by the host.",
+      "invariants": "Require a revision and view. Missing state becomes an empty object and absent assets become an empty list.",
+      "public_api": ["Document"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod document"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/asset.rs", "kind": "static", "usage": "runtime", "evidence": "Document.assets stores AssetDecl"},
+        {"target": "crates/jcode-applet-types/src/view.rs", "kind": "static", "usage": "runtime", "evidence": "Document.view uses View"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Document defaults and serialization derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value::Object for initial local state"}
+      ]
+    },
+    "crates/jcode-applet-types/src/lib.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "applet protocol entry point",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Expose the versioned applet schema, wire messages, validation and patch operations.",
+      "invariants": "Retain the jcode.applet/1 identifier and the public module paths for provider and host consumers.",
+      "public_api": ["agent", "asset", "manifest", "message", "patch", "placement", "validate", "view", "AgentApplets", "JCODE_APPLET_MIME", "AssetDecl", "ImageFit", "ImageSource", "Capability", "Launcher", "Manifest", "ToolCardClaim", "Document", "HostMessage", "Instance", "ProviderMessage", "PatchError", "PatchOp", "apply_patch", "Anchor", "Lifetime", "Placement", "Scope", "Limits", "ValidationError", "validate_document", "Action", "Node", "NodeKind", "View", "SCHEMA", "AppletId", "InstanceId"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["jcode-applet-types library target"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/agent.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod agent", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/asset.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod asset", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/document.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod document", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/manifest.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod manifest", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/message.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod message", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/patch.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod patch", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/placement.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod placement", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/validate.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod validate", "relation": "module-declaration"},
+        {"target": "crates/jcode-applet-types/src/view.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod view", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-applet-types/src/manifest.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "applet capabilities and launch rules",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Define provider identity, capability grants, launcher triggers and tool card claims.",
+      "invariants": "Launchers default to singleton. A nonempty action list requires an exact action as well as a matching tool.",
+      "public_api": ["Manifest", "allows", "Launcher", "Trigger", "ToolCardClaim", "matches", "Capability"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod manifest"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AppletId for Manifest.id"},
+        {"target": "crates/jcode-applet-types/src/placement.rs", "kind": "static", "usage": "runtime", "evidence": "Placement on Launcher"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Manifest, Trigger, Launcher, ToolCardClaim and Capability derives"}
+      ]
+    },
+    "crates/jcode-applet-types/src/message.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "host and provider message schema",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Encode instance lifecycle, patch requests and user actions in tagged protocol messages.",
+      "invariants": "Preserve snake case tags, mount defaults and revision fields for patches and resynchronization.",
+      "public_api": ["Document", "Instance", "ProviderMessage", "HostMessage"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod message"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/asset.rs", "kind": "static", "usage": "runtime", "evidence": "AssetDecl in patch messages"},
+        {"target": "crates/jcode-applet-types/src/document.rs", "kind": "static", "usage": "runtime", "evidence": "Document re-export, Instance and Mount payloads"},
+        {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AppletId and InstanceId message fields"},
+        {"target": "crates/jcode-applet-types/src/manifest.rs", "kind": "static", "usage": "runtime", "evidence": "Register carries Manifest"},
+        {"target": "crates/jcode-applet-types/src/patch.rs", "kind": "static", "usage": "runtime", "evidence": "ProviderMessage::Patch carries PatchOp"},
+        {"target": "crates/jcode-applet-types/src/placement.rs", "kind": "static", "usage": "runtime", "evidence": "Lifetime, Placement and Scope for mounting"},
+        {"target": "crates/jcode-applet-types/src/view.rs", "kind": "static", "usage": "runtime", "evidence": "Action and toast Tone"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Instance and tagged HostMessage and ProviderMessage derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value for host action state and tool input"}
+      ]
+    },
+    "crates/jcode-applet-types/src/patch.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "atomic applet updates",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Apply revision-checked add, replace and remove operations to a serialized document copy.",
+      "invariants": "Restrict paths to view, state and title. Decode the complete result before incrementing its revision.",
+      "public_api": ["PatchOp", "path", "PatchError", "apply_patch"],
+      "tests": ["crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod patch"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/document.rs", "kind": "static", "usage": "runtime", "evidence": "apply_patch takes and returns Document"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "tagged PatchOp derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "to_value, pointer mutation and from_value on a document copy"}
+      ]
+    },
+    "crates/jcode-applet-types/src/placement.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "applet placement and lifetime schema",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Describe panel, inline, sidebar and overlay positions independently of instance visibility and retention.",
+      "invariants": "Keep inline anchors explicit and default scope to global and lifetime to session.",
+      "public_api": ["Placement", "PanelOpen", "Corner", "Anchor", "Scope", "Lifetime"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod placement"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Placement, PanelOpen, Corner, Anchor, Scope and Lifetime derives"}
+      ]
+    },
+    "crates/jcode-applet-types/src/validate.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "host validation boundary",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Check manifest compatibility, tree constraints, asset references and permissions before rendering.",
+      "invariants": "Reject duplicate keys, missing capabilities and oversized resources throughout the recursive walk.",
+      "public_api": ["Limits", "ValidationError", "validate_manifest", "validate_document"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod validate"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/asset.rs", "kind": "static", "usage": "runtime", "evidence": "IMAGE_MIME_TYPES, ImageSource and decoded_len checks"},
+        {"target": "crates/jcode-applet-types/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "message::Document re-export used by validate_document"},
+        {"target": "crates/jcode-applet-types/src/document.rs", "kind": "static", "usage": "runtime", "evidence": "Document fields checked by validate_document"},
+        {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SCHEMA major version comparison"},
+        {"target": "crates/jcode-applet-types/src/manifest.rs", "kind": "static", "usage": "runtime", "evidence": "Manifest::allows and Capability checks"},
+        {"target": "crates/jcode-applet-types/src/view.rs", "kind": "static", "usage": "runtime", "evidence": "Node::children, actions and host_action validation"}
+      ]
+    },
+    "crates/jcode-applet-types/src/view.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "declarative view vocabulary",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Model applet layout, content, inputs and actions with an ordered child traversal.",
+      "invariants": "Expose direct actions for validation and keep the known tag list distinct from the unknown fallback variant.",
+      "public_api": ["View", "Node", "new", "keyed", "children", "actions", "NodeKind", "KNOWN_TYPES", "Tab", "KeyValueRow", "SelectOption", "Axis", "Align", "Space", "TextStyle", "Tone", "ButtonVariant", "ImageShape", "Action", "is_host", "host_action", "OPEN_URL", "COPY", "START_CHAT", "SEND_PROMPT", "OPEN_FILE", "CLOSE", "SET_STATE"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/lib.rs mod view"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/asset.rs", "kind": "static", "usage": "runtime", "evidence": "ImageSource and ImageFit on the image component"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "NodeKind, Action and presentation option derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value in Unknown and action arguments"},
+        {"target": "crates/jcode-applet-types/src/view/wire.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod wire", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-applet-types/src/view/wire.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "node wire codec",
+      "build_identity": "jcode-applet-types",
+      "reusable": true,
+      "purpose": "Serialize node identity and fallback alongside the component tag and decode future components losslessly.",
+      "invariants": "Reject malformed known variants and non-string metadata while preserving unknown component fields.",
+      "public_api": ["Serialize for Node", "Deserialize for Node"],
+      "tests": ["crates/jcode-applet-types/src/agent.rs", "crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["crates/jcode-applet-types/src/view.rs mod wire"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/view.rs", "kind": "static", "usage": "runtime", "evidence": "Node implementations dispatch on KNOWN_TYPES and NodeKind"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Serializer, Deserializer and custom errors"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map, Value and conversion of tagged node fields"}
+      ]
+    },
+    "crates/jcode-applet-types/tests/applet_types.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "applet protocol integration tests",
+      "build_identity": "jcode-applet-types",
+      "reusable": false,
+      "purpose": "Exercise public wire round trips, validation failures, placement and patch behavior.",
+      "invariants": "Check unknown node preservation, rejection of malformed known nodes and unchanged source documents on failed updates.",
+      "public_api": [],
+      "tests": ["crates/jcode-applet-types/tests/applet_types.rs"],
+      "registrations": ["Cargo integration test applet_types"],
+      "outbound": [
+        {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_applet_types::* public protocol and SCHEMA"},
+        {"target": "crates/jcode-applet-types/src/asset.rs", "kind": "static", "usage": "test", "evidence": "AssetDecl with unsupported MIME"},
+        {"target": "crates/jcode-applet-types/src/document.rs", "kind": "static", "usage": "test", "evidence": "Document fixtures"},
+        {"target": "crates/jcode-applet-types/src/manifest.rs", "kind": "static", "usage": "test", "evidence": "Manifest capability grants and tool card claims"},
+        {"target": "crates/jcode-applet-types/src/message.rs", "kind": "static", "usage": "test", "evidence": "ProviderMessage::Mount round trip"},
+        {"target": "crates/jcode-applet-types/src/patch.rs", "kind": "static", "usage": "test", "evidence": "apply_patch with PatchOp and PatchError"},
+        {"target": "crates/jcode-applet-types/src/placement.rs", "kind": "static", "usage": "test", "evidence": "Placement round trips"},
+        {"target": "crates/jcode-applet-types/src/validate.rs", "kind": "static", "usage": "test", "evidence": "validate_manifest, validate_document and Limits"},
+        {"target": "crates/jcode-applet-types/src/view.rs", "kind": "static", "usage": "test", "evidence": "NodeKind::Unknown and host_action::OPEN_URL"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! fixtures, from_value and round trips"}
+      ]
+    },
+    "crates/jcode-fuzzy/examples/bench.rs": {
+      "owner": "phase00-crate-jcode-fuzzy",
+      "kind": "first-party",
+      "role": "token scoring benchmark",
+      "build_identity": "jcode-fuzzy",
+      "reusable": false,
+      "purpose": "Time token scoring across 3000 synthetic model names.",
+      "invariants": "Count successful scores over the full fixed query set and report the total number of comparisons.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["Cargo example bench main"],
+      "outbound": [
+        {"target": "crates/jcode-fuzzy/src/lib.rs", "kind": "static", "usage": "test", "evidence": "fuzzy_score_tokens in nested query and name loops"}
+      ]
+    },
+    "crates/jcode-fuzzy/examples/bench_realistic.rs": {
+      "owner": "phase00-crate-jcode-fuzzy",
+      "kind": "first-party",
+      "role": "prepared model search benchmark",
+      "build_identity": "jcode-fuzzy",
+      "reusable": false,
+      "purpose": "Measure prepared query scoring against 9000 synthetic provider and pricing rows.",
+      "invariants": "Prepare each query before timing and count matches separately for each query.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["Cargo example bench_realistic main"],
+      "outbound": [
+        {"target": "crates/jcode-fuzzy/src/lib.rs", "kind": "static", "usage": "test", "evidence": "PreparedTokenQuery::new and score per model row"}
+      ]
+    },
+    "crates/jcode-fuzzy/src/dp.rs": {
+      "owner": "phase00-crate-jcode-fuzzy",
+      "kind": "first-party",
+      "role": "fuzzy dynamic programming kernel",
+      "build_identity": "jcode-fuzzy",
+      "reusable": true,
+      "purpose": "Score lowered patterns with bounded edits and interchangeable position trackers.",
+      "invariants": "Keep tie breaking consistent between score and highlight modes and remove the leading gap penalty from the quality floor.",
+      "public_api": [],
+      "tests": ["crates/jcode-fuzzy/src/lib.rs", "crates/jcode-fuzzy/src/search_scores.rs", "crates/jcode-fuzzy/src/tests.rs"],
+      "registrations": ["crates/jcode-fuzzy/src/lib.rs mod dp"],
+      "outbound": []
+    },
+    "crates/jcode-fuzzy/src/lib.rs": {
+      "owner": "phase00-crate-jcode-fuzzy",
+      "kind": "first-party",
+      "role": "picker and prose matching API",
+      "build_identity": "jcode-fuzzy",
+      "reusable": true,
+      "purpose": "Score free text, slash commands and reusable multiword queries and return highlight positions.",
+      "invariants": "Require every query word to match within a token and preserve leading slash offsets in command highlights.",
+      "public_api": ["CachedWordScores", "FuzzyMatch", "fuzzy_match", "fuzzy_score", "fuzzy_score_tokens", "search_word_is_close", "PreparedTokenQuery", "new", "matches_search_text", "score", "fuzzy_match_positions", "fuzzy_match_token_positions", "command_fuzzy_match", "command_fuzzy_score", "command_fuzzy_match_positions"],
+      "tests": ["crates/jcode-fuzzy/src/lib.rs", "crates/jcode-fuzzy/src/search_scores.rs", "crates/jcode-fuzzy/src/tests.rs"],
+      "registrations": ["jcode-fuzzy library target", "root prose search tests"],
+      "outbound": [
+        {"target": "crates/jcode-fuzzy/src/dp.rs", "kind": "static", "usage": "runtime", "evidence": "mod dp and prefilter, run_dp, position tracking, edit budget and score floors"},
+        {"target": "crates/jcode-fuzzy/src/search_scores.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod search_scores", "relation": "module-declaration"},
+        {"target": "crates/jcode-fuzzy/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-fuzzy/src/search_scores.rs": {
+      "owner": "phase00-crate-jcode-fuzzy",
+      "kind": "first-party",
+      "role": "query-local word score cache",
+      "build_identity": "jcode-fuzzy",
+      "reusable": true,
+      "purpose": "Reuse prepared token scores and near-spelling decisions within one search.",
+      "invariants": "Share entry and byte limits across retained hits and misses. Continue scoring eligible words after saturation.",
+      "public_api": ["CachedWordScores", "score", "best_score", "matches_text", "best_search_score"],
+      "tests": ["crates/jcode-fuzzy/src/search_scores.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-fuzzy/src/lib.rs mod search_scores"],
+      "outbound": [
+        {"target": "crates/jcode-fuzzy/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "PreparedTokenQuery::score and search_word_is_close"}
+      ]
+    },
+    "crates/jcode-fuzzy/src/tests.rs": {
+      "owner": "phase00-crate-jcode-fuzzy",
+      "kind": "first-party",
+      "role": "fuzzy ranking and highlight tests",
+      "build_identity": "jcode-fuzzy",
+      "reusable": false,
+      "purpose": "Check command anchors, typo tolerance, token boundaries and match ordering.",
+      "invariants": "Keep strong literal matches ahead of edits and accept late short matches without admitting scattered noise.",
+      "public_api": [],
+      "tests": ["crates/jcode-fuzzy/src/tests.rs"],
+      "registrations": ["crates/jcode-fuzzy/src/lib.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-fuzzy/src/lib.rs", "kind": "static", "usage": "test", "evidence": "fuzzy_match, command_fuzzy_match and prepared token scoring assertions"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account command and row model",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Describe provider and account actions, filterable rows and picker summaries.",
+      "invariants": "Match all search words across provider, title, subtitle and action kind. Default omitted detail rows to empty.",
+      "public_api": ["AccountProviderKind", "AccountPickerCommand", "AccountPickerItem", "action", "with_details", "AccountPickerSummary", "action_kind_label", "item_matches_filter", "AccountPicker", "OverlayAction"],
+      "tests": ["crates/jcode-tui-account-picker/src/lib.rs", "crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["jcode-tui-account-picker library target", "serde feature enables serialization derives", "inline cfg(test) mod tests"],
+      "outbound": [
+        {"target": "external: serde", "kind": "conditional", "usage": "runtime", "evidence": "optional serialization derives on provider, command, item and summary"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod overlay", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account picker state and row geometry",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Own selection, menu, prompt and confirmation state and map visible provider groups to rows.",
+      "invariants": "Exclude group headers from mouse targets and keep prompt contents out of Debug output.",
+      "public_api": ["AccountPicker", "OverlayAction", "update_account_details", "select_account"],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/lib.rs mod overlay"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPickerItem, AccountPickerSummary and command payloads"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_render.rs", "kind": "static", "usage": "runtime", "evidence": "mod render_support and action_section distinguishes switch rows and secondary actions"},
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "event types imported for picker input and prompt modules"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Rect for hit testing and Color constants shared by panels"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/details.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod details", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/input.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod input", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/profile.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod profile", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/render.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod render", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod navigation", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_prompt.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod prompt", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay/details.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account detail pane",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Show the selected account action or a provider overview with switch targets and related controls.",
+      "invariants": "Prefer account-specific details in a submenu and order active accounts first in the provider overview.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod details"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPickerItem and its command for provider details"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "selected_item, AccountPickerView and panel colors"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "runtime", "evidence": "render_account_action_details for scoped menus"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_render.rs", "kind": "static", "usage": "runtime", "evidence": "action_section, command_preview, action_kind_help and action_kind_badge"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame, Block, Line and wrapped Paragraph"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay/input.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account input dispatch",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Translate key and pointer events into picker navigation, prompt actions and commands.",
+      "invariants": "Require an unmodified y on the same pending row for removal or replacement. Disarm confirmation on navigation or clicks.",
+      "public_api": ["handle_overlay_key", "handle_overlay_mouse"],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod input"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Switch, SetDefault and Replace commands"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "OverlayAction, selected_item and visible_index_for_action_row"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "runtime", "evidence": "apply_filter, open_selected_menu and return_to_account_list"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_prompt.rs", "kind": "static", "usage": "runtime", "evidence": "handle_prompt_key while a form is open"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_render.rs", "kind": "static", "usage": "runtime", "evidence": "action_section identifies removal commands"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result<OverlayAction> on handle_overlay_key"},
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "KeyCode, KeyModifiers, MouseEventKind and MouseButton"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay/profile.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "picker memory diagnostics",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Summarize picker allocations, selection and visible commands as JSON.",
+      "invariants": "Account for prompt capacity and visibility without including the prompt input in the profile.",
+      "public_api": ["debug_memory_profile"],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod profile"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "estimate_command_bytes, item and summary fields"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPicker selections and allocation capacities"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "runtime", "evidence": "view_name in the diagnostic snapshot"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_prompt.rs", "kind": "static", "usage": "runtime", "evidence": "prompt_estimate_bytes and prompt_is_open"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "runtime", "evidence": "json! for the profile and visible items"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay/render.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account panel composition",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Lay out account headers, provider groups, selectable rows, details and confirmation panels.",
+      "invariants": "Share physical row geometry with mouse handling and draw prompt and notice layers after the list.",
+      "public_api": ["render"],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod render"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPickerCommand for removal and replacement labels"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/details.rs", "kind": "static", "usage": "runtime", "evidence": "render_detail_pane in the wide layout"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "visible_rows, provider counts and last_action_list_area"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "runtime", "evidence": "navigation_title and item_in_view"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_prompt.rs", "kind": "static", "usage": "runtime", "evidence": "render_prompt_and_notice"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_render.rs", "kind": "static", "usage": "runtime", "evidence": "provider_header_line, action_icon, badges and sizing helpers"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame, Layout, Block, Clear and styled list lines"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay_navigation.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account menu navigation and filtering",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Construct the picker, scope menus to the selected account and rebuild provider groups after filtering.",
+      "invariants": "Match account actions by provider and label. Restore the saved filter and selection when leaving a submenu.",
+      "public_api": ["new", "with_summary", "with_account_menus"],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod navigation"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "item_matches_filter, AccountPickerItem::action and provider commands"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPickerView, account_list_position and selection state"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_render.rs", "kind": "static", "usage": "runtime", "evidence": "action_section, compact_item_title, action_kind_help and command_preview"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "render_account_action_details builds lines and a wrapped Paragraph"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account menu routing tests",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": false,
+      "purpose": "Exercise account and provider submenus through keyboard navigation and terminal rendering.",
+      "invariants": "Check same-label accounts under different providers and require explicit confirmation before removing the chosen account.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay_navigation.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "test", "evidence": "AccountPickerItem::action and AccountPickerCommand fixtures"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/input.rs", "kind": "static", "usage": "test", "evidence": "handle_overlay_key and handle_overlay_mouse"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/render.rs", "kind": "static", "usage": "test", "evidence": "render into a test terminal"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker state and OverlayAction assertions"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker::new initializes filtered rows"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "keyboard and mouse event fixtures"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Terminal and TestBackend for buffer assertions"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay_prompt.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account prompt interaction",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Edit and render scoped account forms, waiting states and transient notices.",
+      "invariants": "Move the cursor on UTF-8 boundaries, mask sensitive input and leave submitted forms mounted for retries.",
+      "public_api": ["with_manager_scope", "manager_scope", "is_manager_subpage", "show_prompt", "show_waiting", "finish_prompt", "prompt_is_open", "paste_prompt", "set_notice"],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod prompt"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPrompt, AccountPickerView, OverlayAction and shared colors"},
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "KeyCode and KeyModifiers for prompt editing and cancellation"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame, Layout and Paragraph render input and notices"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account prompt regression tests",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": false,
+      "purpose": "Exercise Unicode editing, waiting, cancellation, sensitive presentation and exact replacement targets.",
+      "invariants": "Keep the underlying list stationary during prompt interaction and exclude sensitive values from debug output.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay_prompt.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "test", "evidence": "AccountPickerItem::action and AccountPickerCommand fixtures"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/input.rs", "kind": "static", "usage": "test", "evidence": "handle_overlay_key and handle_overlay_mouse"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/render.rs", "kind": "static", "usage": "test", "evidence": "render into a test terminal"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker state and OverlayAction assertions"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker::new initializes filtered rows"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "keyboard and mouse event fixtures"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Terminal and TestBackend for buffer assertions"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/profile.rs", "kind": "static", "usage": "test", "evidence": "debug_memory_profile checks for prompt leakage"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_prompt.rs", "kind": "static", "usage": "test", "evidence": "show_prompt, paste_prompt, show_waiting and manager_scope"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay_render.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account presentation helpers",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": true,
+      "purpose": "Classify commands and format picker labels, badges, command previews and provider colors.",
+      "invariants": "Keep native and text commands grouped by intent and use placeholders for prompt values.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs", "crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs", "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod render_support"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPickerCommand matching and crate::action_kind_label"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line, Span, Style, Color and Layout for provider rows and popup placement"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay_tests.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "picker selection and confirmation tests",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": false,
+      "purpose": "Verify row mapping, filter behavior and selection across account detail refreshes.",
+      "invariants": "Cover group headers at narrow sizes and require the exact pending target to survive before confirmation.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_tests.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "test", "evidence": "AccountPickerItem::action and AccountPickerCommand fixtures"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/input.rs", "kind": "static", "usage": "test", "evidence": "handle_overlay_key and handle_overlay_mouse"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/render.rs", "kind": "static", "usage": "test", "evidence": "render into a test terminal"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker state and OverlayAction assertions"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker::new initializes filtered rows"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "keyboard and mouse event fixtures"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Terminal and TestBackend for buffer assertions"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs", "kind": "declaration", "usage": "test", "evidence": "mod presentation", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs": {
+      "owner": "phase00-crate-jcode-tui-account-picker",
+      "kind": "first-party",
+      "role": "account presentation and command tests",
+      "build_identity": "jcode-tui-account-picker",
+      "reusable": false,
+      "purpose": "Check compact titles, account badges, wrapped details, provider jumps and keyboard actions.",
+      "invariants": "Distinguish a window switch from changing the default and preserve the background outside painted panels.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs"],
+      "registrations": ["crates/jcode-tui-account-picker/src/overlay_tests.rs mod presentation"],
+      "outbound": [
+        {"target": "crates/jcode-tui-account-picker/src/lib.rs", "kind": "static", "usage": "test", "evidence": "AccountPickerItem::action and AccountPickerCommand fixtures"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/input.rs", "kind": "static", "usage": "test", "evidence": "handle_overlay_key and handle_overlay_mouse"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/render.rs", "kind": "static", "usage": "test", "evidence": "render into a test terminal"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker state and OverlayAction assertions"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_navigation.rs", "kind": "static", "usage": "test", "evidence": "AccountPicker::new initializes filtered rows"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "keyboard and mouse event fixtures"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Terminal and TestBackend for buffer assertions"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay/details.rs", "kind": "static", "usage": "test", "evidence": "render_detail_pane with long and compact usage details"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_render.rs", "kind": "static", "usage": "test", "evidence": "compact_item_title, account_badges and command_preview"},
+        {"target": "crates/jcode-tui-account-picker/src/overlay_tests.rs", "kind": "static", "usage": "test", "evidence": "super::* imports the parent terminal imports and picker types"}
+      ]
+    },
+    "crates/jcode-tui-anim/examples/bench_anim.rs": {
+      "owner": "phase00-crate-jcode-tui-anim",
+      "kind": "first-party",
+      "role": "animation sampling benchmark",
+      "build_identity": "jcode-tui-anim",
+      "reusable": false,
+      "purpose": "Compare cached donut and orbit samplers with their original trigonometric loops.",
+      "invariants": "Time the same frame and buffer dimensions for each pair and retain observable sample output.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["Cargo example bench_anim main"],
+      "outbound": [
+        {"target": "crates/jcode-tui-anim/src/lib.rs", "kind": "static", "usage": "test", "evidence": "sample_donut and sample_orbit_rings in paired timing runs"}
+      ]
+    },
+    "crates/jcode-tui-anim/src/glyph.rs": {
+      "owner": "phase00-crate-jcode-tui-anim",
+      "kind": "first-party",
+      "role": "animation glyph and color conversion",
+      "build_identity": "jcode-tui-anim",
+      "reusable": true,
+      "purpose": "Choose terminal glyphs from 3 by 3 subpixel patterns and convert HSV values to RGB.",
+      "invariants": "Map an empty pattern to a space and derive brightness and shape choices without modifying sample buffers.",
+      "public_api": ["shape_char_3x3", "hsv_to_rgb"],
+      "tests": [],
+      "registrations": ["crates/jcode-tui-anim/src/lib.rs mod glyph"],
+      "outbound": []
+    },
+    "crates/jcode-tui-anim/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-anim",
+      "kind": "first-party",
+      "role": "idle animation samplers",
+      "build_identity": "jcode-tui-anim",
+      "reusable": true,
+      "purpose": "Project donut, black hole, gyroscope and orbital ring samples into terminal animation buffers.",
+      "invariants": "Replay the original floating point angle increments when caching trigonometry and retain depth ordering.",
+      "public_api": ["sample_donut", "sample_black_hole", "sample_gyroscope", "sample_orbit_rings", "hsv_to_rgb", "shape_char_3x3"],
+      "tests": ["crates/jcode-tui-anim/src/tests.rs"],
+      "registrations": ["jcode-tui-anim library target", "workspace package optimization for jcode-tui-anim"],
+      "outbound": [
+        {"target": "crates/jcode-tui-anim/src/glyph.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod glyph", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-anim/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-anim/src/tests.rs": {
+      "owner": "phase00-crate-jcode-tui-anim",
+      "kind": "first-party",
+      "role": "angle table equivalence tests",
+      "build_identity": "jcode-tui-anim",
+      "reusable": false,
+      "purpose": "Compare optimized donut, gyroscope and ring frames against direct trigonometric reference loops.",
+      "invariants": "Require bitwise equality of the sampled depth and luminance values and identical hit masks.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-anim/src/tests.rs"],
+      "registrations": ["crates/jcode-tui-anim/src/lib.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-anim/src/lib.rs", "kind": "static", "usage": "test", "evidence": "sample_donut, sample_gyroscope and sample_orbit_rings passed to assert_bit_identical"}
+      ]
+    },
+    "crates/jcode-tui-core/src/anchor_stability.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "transcript stability recorder",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Accumulate row motion, transient disappearance and reflow metrics across rendered frames.",
+      "invariants": "Skip resize and scroll transitions when classifying changes and retain at most 256 recent events.",
+      "public_api": ["AnchorDiff", "BLANK_ROW_HASH", "AnchorFrame", "JarringKind", "JarringEvent", "AnchorStabilityReport", "AnchorStabilityRecorder", "new", "observe", "report"],
+      "tests": ["crates/jcode-tui-core/src/anchor_stability/tests.rs"],
+      "registrations": ["crates/jcode-tui-core/src/lib.rs mod anchor_stability"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/anchor_stability/alignment.rs", "kind": "static", "usage": "runtime", "evidence": "mod alignment and align_frames, unique_nonblank_hashes, BLANK_ROW_HASH and AnchorDiff"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serialized jarring event types and stability report"},
+        {"target": "crates/jcode-tui-core/src/anchor_stability/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-core/src/anchor_stability/alignment.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "row hash alignment",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Infer the dominant vertical motion and account for stationary, sliding, displaced and newly visible rows.",
+      "invariants": "Only unique nonblank hashes vote for the shift. Ambiguous duplicates can match at the dominant offset.",
+      "public_api": ["BLANK_ROW_HASH", "AnchorDiff"],
+      "tests": ["crates/jcode-tui-core/src/anchor_stability/tests.rs"],
+      "registrations": ["crates/jcode-tui-core/src/anchor_stability.rs mod alignment"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize for AnchorDiff"}
+      ]
+    },
+    "crates/jcode-tui-core/src/anchor_stability/tests.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "anchor stability scenarios",
+      "build_identity": "jcode-tui-core",
+      "reusable": false,
+      "purpose": "Feed synthetic hash sequences through the recorder to check motion and jarring event counts.",
+      "invariants": "Separate scrolling, resize, pinned rows and small slides from actual jumps, blinks and large insertions.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-core/src/anchor_stability/tests.rs"],
+      "registrations": ["crates/jcode-tui-core/src/anchor_stability.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/anchor_stability/alignment.rs", "kind": "static", "usage": "test", "evidence": "BLANK_ROW_HASH in synthetic frames"},
+        {"target": "crates/jcode-tui-core/src/anchor_stability.rs", "kind": "static", "usage": "test", "evidence": "AnchorFrame, AnchorStabilityRecorder::observe and report"}
+      ]
+    },
+    "crates/jcode-tui-core/src/copy_selection.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "copy selection coordinates",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Describe pane-specific copy endpoints, ranges and status for chat, side pane and input.",
+      "invariants": "Retain the pane alongside absolute line and column and keep the three labels distinct.",
+      "public_api": ["CopySelectionPane", "label", "CopySelectionPoint", "CopySelectionRange", "CopySelectionStatus"],
+      "tests": ["crates/jcode-tui-core/src/copy_selection.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-tui-core/src/lib.rs mod copy_selection"],
+      "outbound": []
+    },
+    "crates/jcode-tui-core/src/graph_topology.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "memory graph projection",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Merge project and global memory graphs into indexed nodes and edges for visualization.",
+      "invariants": "Sort identifiers, deduplicate nodes and remap retained edges when limiting the graph to 96 nodes.",
+      "public_api": ["GraphNode", "GraphEdge", "build_graph_topology", "graph_node_score"],
+      "tests": ["crates/jcode-tui-core/src/graph_topology.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-tui-core/src/lib.rs mod graph_topology"],
+      "outbound": [
+        {"target": "crates/jcode-memory-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_memory_types imports EdgeKind and MemoryGraph plus Edge, MemoryEntry and MemoryCategory fixtures"},
+        {"target": "crates/jcode-memory-types/src/graph.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryGraph memories, tags, clusters and edges and add_memory in fixtures"}
+      ]
+    },
+    "crates/jcode-tui-core/src/keybind.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "key binding parser and platform matching",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Parse configurable terminal chords, display shortcuts and match platform-specific event encodings.",
+      "invariants": "Normalize legacy key encodings consistently and limit macOS Option arrow aliases to default effort bindings.",
+      "public_api": ["LINE_SCROLL_AMOUNT", "MACOS_OPTION_SYMBOL", "alt_label", "alt_label_for_platform", "alt_chord", "alt_chord_lower", "KeyBinding", "matches", "matches_for_platform", "macos_option_char_to_ascii_key", "ModelSwitchKeys", "ScrollKeys", "WorkspaceNavigationDirection", "WorkspaceNavigationKeys", "parse_or_default", "parse_bindings_or_default", "parse_optional", "parse_keybinding_list", "is_disabled", "parse_keybinding", "EffortSwitchKeys", "SpeedSwitchKeys", "direction_for", "CenteredToggleKeys", "OptionalBinding", "macos_option_arrow_escape_direction_for", "format_binding"],
+      "tests": ["crates/jcode-tui-core/src/keybind_tests/part_01.rs", "crates/jcode-tui-core/src/keybind_tests/part_02.rs"],
+      "registrations": ["crates/jcode-tui-core/src/lib.rs mod keybind"],
+      "outbound": [
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "KeyCode and KeyModifiers for parsing, matching and formatting"},
+        {"target": "crates/jcode-tui-core/src/keybind/navigation.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod navigation", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-core/src/keybind_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-core/src/keybind/navigation.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "navigation key groups",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Resolve model changes, directional workspace movement and transcript navigation from key bindings.",
+      "invariants": "Check configured bindings before fallback chords and keep shifted line movement separate from prompt jumps.",
+      "public_api": ["ModelSwitchKeys", "WorkspaceNavigationDirection", "WorkspaceNavigationKeys", "direction_for", "ScrollKeys", "scroll_amount", "prompt_jump", "is_bookmark", "is_to_bottom", "to_bottom_label"],
+      "tests": ["crates/jcode-tui-core/src/keybind_tests/part_01.rs", "crates/jcode-tui-core/src/keybind_tests/part_02.rs"],
+      "registrations": ["crates/jcode-tui-core/src/keybind.rs mod navigation"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/keybind.rs", "kind": "static", "usage": "runtime", "evidence": "KeyBinding::matches, LINE_SCROLL_AMOUNT, binding_list_matches and format_binding"},
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "KeyModifiers and KeyCode for navigation fallbacks"}
+      ]
+    },
+    "crates/jcode-tui-core/src/keybind_tests.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "key binding test registration",
+      "build_identity": "jcode-tui-core",
+      "reusable": false,
+      "purpose": "Load platform, scroll and workspace regression cases into the key binding test namespace.",
+      "invariants": "Keep both existing includes under the test configuration with the shared parent imports available.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-core/src/keybind_tests/part_01.rs", "crates/jcode-tui-core/src/keybind_tests/part_02.rs"],
+      "registrations": ["crates/jcode-tui-core/src/keybind.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/keybind_tests/part_01.rs", "kind": "include", "usage": "test", "evidence": "include!(\"keybind_tests/part_01.rs\")"},
+        {"target": "crates/jcode-tui-core/src/keybind_tests/part_02.rs", "kind": "include", "usage": "test", "evidence": "include!(\"keybind_tests/part_02.rs\")"}
+      ]
+    },
+    "crates/jcode-tui-core/src/keybind_tests/part_01.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "terminal chord and scroll regressions",
+      "build_identity": "jcode-tui-core",
+      "reusable": false,
+      "purpose": "Exercise Kitty modifiers, translated Option characters and scroll versus prompt navigation.",
+      "invariants": "Check physical key aliases and make sure shifted movement and unshifted prompt jumps do not overlap.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-core/src/keybind_tests/part_01.rs"],
+      "registrations": ["keybind_tests.rs include!(\"keybind_tests/part_01.rs\")"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/keybind/navigation.rs", "kind": "static", "usage": "test", "evidence": "ScrollKeys scroll_amount and prompt_jump"},
+        {"target": "crates/jcode-tui-core/src/keybind.rs", "kind": "static", "usage": "test", "evidence": "KeyBinding, parse_keybinding and EffortSwitchKeys"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "Kitty modifier decoding and KeyCode fixtures"}
+      ]
+    },
+    "crates/jcode-tui-core/src/keybind_tests/part_02.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "effort and workspace binding regressions",
+      "build_identity": "jcode-tui-core",
+      "reusable": false,
+      "purpose": "Verify terminal Option escape encodings, function key parsing and directional workspace aliases.",
+      "invariants": "Reject default effort escape aliases after remapping and accept multiple configured workspace chords.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-core/src/keybind_tests/part_02.rs"],
+      "registrations": ["keybind_tests.rs include!(\"keybind_tests/part_02.rs\")"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/keybind/navigation.rs", "kind": "static", "usage": "test", "evidence": "WorkspaceNavigationKeys and direction_for"},
+        {"target": "crates/jcode-tui-core/src/keybind.rs", "kind": "static", "usage": "test", "evidence": "parse_keybinding, KeyBinding and EffortSwitchKeys"},
+        {"target": "external: crossterm", "kind": "static", "usage": "test", "evidence": "Alt arrow, function key and workspace chord fixtures"}
+      ]
+    },
+    "crates/jcode-tui-core/src/korean_input.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "Korean shortcut normalization",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Translate modified Korean two-set jamo events to the Latin key at the same physical position.",
+      "invariants": "Leave unmodified or unmapped input untouched and preserve the event modifiers.",
+      "public_api": ["normalize_key_event"],
+      "tests": ["crates/jcode-tui-core/src/korean_input.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-tui-core/src/lib.rs mod korean_input"],
+      "outbound": [
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "KeyEvent, KeyModifiers and KeyCode::Char"}
+      ]
+    },
+    "crates/jcode-tui-core/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "shared terminal state API",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Expose terminal selection, memory graph, input, frame stability and stream pacing primitives.",
+      "invariants": "Keep the key binding and Korean input namespaces public and re-export the recorder and buffer types.",
+      "public_api": ["copy_selection", "graph_topology", "CopySelectionPane", "CopySelectionPoint", "CopySelectionRange", "CopySelectionStatus", "GraphEdge", "GraphNode", "build_graph_topology", "graph_node_score", "anchor_stability", "keybind", "korean_input", "stream_buffer", "AnchorDiff", "AnchorFrame", "AnchorStabilityRecorder", "AnchorStabilityReport", "BLANK_ROW_HASH", "JarringEvent", "JarringKind", "SeriesStats", "StreamBuffer", "StreamBufferMemoryProfile", "StreamJitterProfile", "StreamKind", "StreamOp"],
+      "tests": ["crates/jcode-tui-core/src/anchor_stability/tests.rs", "crates/jcode-tui-core/src/copy_selection.rs", "crates/jcode-tui-core/src/graph_topology.rs", "crates/jcode-tui-core/src/keybind_tests/part_01.rs", "crates/jcode-tui-core/src/keybind_tests/part_02.rs", "crates/jcode-tui-core/src/korean_input.rs", "crates/jcode-tui-core/src/stream_buffer/tests.rs"],
+      "registrations": ["jcode-tui-core library target"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/anchor_stability.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod anchor_stability", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-core/src/copy_selection.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod copy_selection", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-core/src/graph_topology.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod graph_topology", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-core/src/keybind.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod keybind", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-core/src/korean_input.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod korean_input", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-core/src/stream_buffer.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod stream_buffer", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-core/src/stream_buffer.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "paced stream queue",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Release ordered text and reasoning chunks according to elapsed time and backlog.",
+      "invariants": "Split on character boundaries, cap elapsed credit and emit reasoning closure only after preceding content.",
+      "public_api": ["SeriesStats", "StreamJitterProfile", "StreamKind", "StreamOp", "StreamBuffer", "StreamBufferMemoryProfile", "new", "push_text", "push_reasoning", "push_close_reasoning", "flush", "flush_smooth_frame", "is_empty", "clear", "debug_memory_profile", "jitter_profile", "reset_jitter"],
+      "tests": ["crates/jcode-tui-core/src/stream_buffer/tests.rs"],
+      "registrations": ["crates/jcode-tui-core/src/lib.rs mod stream_buffer"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/stream_buffer/jitter.rs", "kind": "static", "usage": "runtime", "evidence": "mod jitter and JitterRecorder::record_arrival, record_reveal and profile with StreamKind"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize for StreamBufferMemoryProfile"},
+        {"target": "crates/jcode-tui-core/src/stream_buffer/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-core/src/stream_buffer/jitter.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "stream jitter metrics",
+      "build_identity": "jcode-tui-core",
+      "reusable": true,
+      "purpose": "Record arrival and reveal events and summarize sizes, gaps and 100 millisecond bucket variation.",
+      "invariants": "Ignore zero-length events and cap each series at 4096 entries while separating text and reasoning statistics.",
+      "public_api": ["StreamKind", "SeriesStats", "StreamJitterProfile"],
+      "tests": ["crates/jcode-tui-core/src/stream_buffer/tests.rs"],
+      "registrations": ["crates/jcode-tui-core/src/stream_buffer.rs mod jitter"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "StreamKind, SeriesStats and StreamJitterProfile serialization"}
+      ]
+    },
+    "crates/jcode-tui-core/src/stream_buffer/tests.rs": {
+      "owner": "phase00-crate-jcode-tui-core",
+      "kind": "first-party",
+      "role": "stream pacing regression tests",
+      "build_identity": "jcode-tui-core",
+      "reusable": false,
+      "purpose": "Simulate bursts, steady feeds and frame cadences to check reveal speed and jitter.",
+      "invariants": "Preserve Unicode text, reasoning order and close markers while bounding reveal credit after idle periods.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-core/src/stream_buffer/tests.rs"],
+      "registrations": ["crates/jcode-tui-core/src/stream_buffer.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-core/src/stream_buffer.rs", "kind": "static", "usage": "test", "evidence": "StreamBuffer pushes, reveal_now, flush and StreamOp assertions"},
+        {"target": "crates/jcode-tui-core/src/stream_buffer/jitter.rs", "kind": "static", "usage": "test", "evidence": "jitter profile series comparisons"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/anchor.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "transcript content anchors",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Capture and resolve message and section positions after rewrapping a prepared frame.",
+      "invariants": "Disambiguate equal hashes by occurrence, decline repeated section kinds and clamp resolved rows to the scroll range.",
+      "public_api": ["Anchor", "message_row_ranges", "anchor_at_row", "resolve", "ContentPos", "content_pos_at_row", "resolve_content_pos"],
+      "tests": ["crates/jcode-tui-messages/src/anchor.rs"],
+      "registrations": ["inline cfg(test) mod tests", "inline cfg(test) mod section_pos_tests", "crates/jcode-tui-messages/src/lib.rs mod anchor"],
+      "outbound": [
+        {"target": "crates/jcode-tui-messages/src/prepared.rs", "kind": "static", "usage": "runtime", "evidence": "PreparedChatFrame sections and cumulative MessageBoundary lengths"},
+        {"target": "crates/jcode-tui-messages/src/wrapped_line_map.rs", "kind": "static", "usage": "runtime", "evidence": "read raw_line and start_col from wrapped_line_map and build WrappedLineMap test rows"},
+        {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Line values for synthetic prepared sections"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/cache.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "rendered message cache",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Cache message lines for a given width and render context and support borrowed projections.",
+      "invariants": "Bound insertion order to 2048 entries and run projections under the cache lock without reentry.",
+      "public_api": ["clear_message_cache", "MessageCacheContext", "left_pad_lines_for_centered_mode", "centered_wrap_width", "get_cached_message_lines", "project_cached_message_lines"],
+      "tests": ["crates/jcode-tui-messages/src/cache.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-tui-messages/src/lib.rs mod cache"],
+      "outbound": [
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "DisplayMessage::stable_cache_hash and content length"},
+        {"target": "crates/jcode-config-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "DiagramDisplayMode, DiffDisplayMode and LatexRenderingMode for cache keys"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Alignment, Line and Span for centered and cached rows"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/jarvis.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "Jarvis transcript presentation",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Normalize trusted local voice requests and project live and final payloads for display.",
+      "invariants": "Require the trusted user role and voice title for projection and leave ordinary typed content and stored payloads intact.",
+      "public_api": ["JARVIS_USER_ROLE", "jarvis_final_payload", "jarvis_user", "normalize_jarvis_role", "is_jarvis_user", "user_row_text"],
+      "tests": ["crates/jcode-tui-messages/src/jarvis.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-tui-messages/src/lib.rs mod jarvis"],
+      "outbound": [
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "DisplayMessage::user, with_title and voice role normalization"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Deserialize for the local voice Envelope"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str for voice envelopes and json! fixtures"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "transcript rendering API",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Expose shared display rows, viewport anchors, frame sections, render caching and swarm previews.",
+      "invariants": "Retain the Jarvis namespace and the root exports used by transcript preparation and navigation.",
+      "public_api": ["jarvis", "Anchor", "ContentPos", "anchor_at_row", "content_pos_at_row", "message_row_ranges", "resolve", "resolve_content_pos", "MessageCacheContext", "centered_wrap_width", "clear_message_cache", "get_cached_message_lines", "left_pad_lines_for_centered_mode", "project_cached_message_lines", "DisplayMessage", "TranscriptPreviewLabels", "display_messages_from_rendered_messages", "latest_user_transcript_preview", "normalize_transcript_preview_text", "transcript_preview_line", "transcript_preview_lines", "truncate_transcript_preview", "CopyTarget", "EditToolRange", "ImageRegion", "ImageRegionRender", "MessageBoundary", "PreparedChatFrame", "PreparedMessages", "PreparedSection", "PreparedSectionKind", "CollapsibleSwarmContent", "SWARM_INLINE_BODY_MAX_CHARS", "collapse_long_swarm_content", "encode_collapsible_swarm_content", "parse_collapsible_swarm_content", "swarm_preview_line", "toggle_collapsible_swarm_content", "WrappedLineMap"],
+      "tests": ["crates/jcode-tui-messages/src/anchor.rs", "crates/jcode-tui-messages/src/cache.rs", "crates/jcode-tui-messages/src/jarvis.rs", "crates/jcode-tui-messages/src/message/tests.rs", "crates/jcode-tui-messages/src/swarm_collapse.rs"],
+      "registrations": ["jcode-tui-messages library target"],
+      "outbound": [
+        {"target": "crates/jcode-tui-messages/src/anchor.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod anchor", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/cache.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod cache", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/jarvis.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod jarvis", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod message", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/prepared.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod prepared", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/swarm_collapse.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod swarm_collapse", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/wrapped_line_map.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod wrapped_line_map", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/message.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "display rows and render cache identity",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Build typed transcript rows, parse tool timing and hash render inputs.",
+      "invariants": "Read timing only from a leading runner header and include duration in the cache hash only for tool rows.",
+      "public_api": ["display_messages_from_rendered_messages", "DisplayMessage", "error", "system", "background_task", "usage", "overnight", "todos", "memory", "swarm", "user", "assistant", "assistant_with_duration", "tool", "tool_text", "meta", "spacer", "reasoning", "tool_with_title", "with_tool_calls", "with_title", "tool_duration_from_output", "stable_cache_hash", "TranscriptPreviewLabels", "DESKTOP", "transcript_preview_line", "transcript_preview_lines", "latest_user_transcript_preview", "normalize_transcript_preview_text", "truncate_transcript_preview"],
+      "tests": ["crates/jcode-tui-messages/src/cache.rs", "crates/jcode-tui-messages/src/jarvis.rs", "crates/jcode-tui-messages/src/message/tests.rs"],
+      "registrations": ["crates/jcode-tui-messages/src/lib.rs mod message"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolCall in tool_data and tool constructors"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value variants in recursive hash_json_value"},
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "debug for rejected timing number conversions"},
+        {"target": "crates/jcode-tui-messages/src/message/preview.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod preview", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/message/rendered.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod rendered", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui-messages/src/message/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/message/preview.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "transcript preview formatting",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Format labeled transcript previews and find the latest nonempty user text.",
+      "invariants": "Collapse whitespace before truncation and return the most recent nonempty labeled rows in chronological order.",
+      "public_api": ["TranscriptPreviewLabels", "DESKTOP", "transcript_preview_line", "transcript_preview_lines", "latest_user_transcript_preview", "normalize_transcript_preview_text", "truncate_transcript_preview"],
+      "tests": ["crates/jcode-tui-messages/src/message/tests.rs"],
+      "registrations": ["crates/jcode-tui-messages/src/message.rs mod preview"],
+      "outbound": []
+    },
+    "crates/jcode-tui-messages/src/message/rendered.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "rendered session adapter",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Convert shared session rows to display messages with restored timing and voice roles.",
+      "invariants": "Only tool rows receive timing and explicit milliseconds take precedence over a parsed output header.",
+      "public_api": ["from_rendered_message", "display_messages_from_rendered_messages"],
+      "tests": ["crates/jcode-tui-messages/src/message/tests.rs"],
+      "registrations": ["crates/jcode-tui-messages/src/message.rs mod rendered"],
+      "outbound": [
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "DisplayMessage construction and tool_duration_from_output"},
+        {"target": "crates/jcode-tui-messages/src/jarvis.rs", "kind": "static", "usage": "runtime", "evidence": "normalize_jarvis_role after conversion"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "RenderedMessage input fields and tool_duration_ms"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/message/tests.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "display row regression tests",
+      "build_identity": "jcode-tui-messages",
+      "reusable": false,
+      "purpose": "Check tool hash inputs, runner timing formats, restored messages and desktop transcript previews.",
+      "invariants": "Include tool duration in cache identity while ignoring assistant duration and rejecting unrelated timing text.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-messages/src/message/tests.rs"],
+      "registrations": ["crates/jcode-tui-messages/src/message.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-messages/src/message/rendered.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage::from_rendered_message on restored rows"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "stable_cache_hash and tool_duration_from_output"},
+        {"target": "crates/jcode-tui-messages/src/message/preview.rs", "kind": "static", "usage": "test", "evidence": "transcript_preview_lines with TranscriptPreviewLabels::DESKTOP and latest_user_transcript_preview"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ToolCall input fixtures"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "RenderedMessage fixtures with timing metadata"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! for tool argument hashes"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/prepared.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "prepared frame assembly",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Combine shared transcript sections and translate local offsets to frame coordinates.",
+      "invariants": "Maintain separate raw and wrapped offsets and carry image regions, edit ranges and copy targets into the combined frame.",
+      "public_api": ["ImageRegion", "ImageRegionRender", "CopyTarget", "EditToolRange", "MessageBoundary", "PreparedMessages", "PreparedSection", "PreparedSectionKind", "PreparedChatFrame", "from_single", "mermaid_pending_epoch", "from_sections", "total_wrapped_lines", "wrapped_plain_line_count", "visible_intersects_section", "wrapped_plain_line", "wrapped_copy_offset", "raw_plain_line", "wrapped_line_map", "message_index_at_line", "materialize_line_slice", "materialize_all_lines"],
+      "tests": ["crates/jcode-tui-messages/src/anchor.rs"],
+      "registrations": ["crates/jcode-tui-messages/src/lib.rs mod prepared"],
+      "outbound": [
+        {"target": "crates/jcode-tui-messages/src/wrapped_line_map.rs", "kind": "static", "usage": "runtime", "evidence": "WrappedLineMap returned by wrapped_line_map"},
+        {"target": "crates/jcode-tui-markdown/src/markdown_types.rs", "kind": "static", "usage": "runtime", "evidence": "CopyTargetKind for CopyTarget.kind"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Line storage and materialize_line_slice"}
+      ]
+    },
+    "crates/jcode-tui-messages/src/swarm_collapse.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "collapsible swarm notifications",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Encode summary and body text with an expansion flag and derive single-line previews for long notifications.",
+      "invariants": "Preserve existing encodings and full bodies when toggling and leave short single-line messages plain.",
+      "public_api": ["CollapsibleSwarmContent", "encode_collapsible_swarm_content", "parse_collapsible_swarm_content", "toggle_collapsible_swarm_content", "SWARM_INLINE_BODY_MAX_CHARS", "swarm_preview_line", "collapse_long_swarm_content"],
+      "tests": ["crates/jcode-tui-messages/src/swarm_collapse.rs"],
+      "registrations": ["inline cfg(test) mod tests", "crates/jcode-tui-messages/src/lib.rs mod swarm_collapse"],
+      "outbound": []
+    },
+    "crates/jcode-tui-messages/src/wrapped_line_map.rs": {
+      "owner": "phase00-crate-jcode-tui-messages",
+      "kind": "first-party",
+      "role": "wrapped line source coordinates",
+      "build_identity": "jcode-tui-messages",
+      "reusable": true,
+      "purpose": "Record which raw line and column span supplied a wrapped transcript row.",
+      "invariants": "Store the source line and both column offsets together so reflow can resolve content positions.",
+      "public_api": ["WrappedLineMap"],
+      "tests": ["crates/jcode-tui-messages/src/anchor.rs"],
+      "registrations": ["crates/jcode-tui-messages/src/lib.rs mod wrapped_line_map"],
+      "outbound": []
+    },
+    "crates/jcode-tui-permissions/src/driver.rs": {
+      "owner": "phase03-policy",
+      "kind": "first-party",
+      "role": "permission viewer entry and event loop",
+      "build_identity": "jcode-tui-permissions",
+      "reusable": true,
+      "purpose": "Expire stale session requests, load pending decisions and drive the interactive review screen.",
+      "invariants": "Require terminal input and output before initialization and process only key presses during review.",
+      "public_api": ["run_permissions"],
+      "tests": [],
+      "registrations": ["crates/jcode-tui-permissions/src/lib.rs mod driver"],
+      "outbound": [
+        {"target": "crates/jcode-tui-permissions/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "PermissionsApp::new, selection and decision methods"},
+        {"target": "crates/jcode-tui-permissions/src/render.rs", "kind": "static", "usage": "runtime", "evidence": "terminal.draw calls PermissionsApp::render"},
+        {"target": "crates/jcode-base/src/safety.rs", "kind": "static", "usage": "runtime", "evidence": "SafetySystem::expire_dead_session_requests and pending_requests"},
+        {"target": "crates/jcode-tui-style/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "init_terminal and restore_terminal_quietly"},
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "event::poll and read with KeyEventKind::Press"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and terminal initialization error context"}
+      ]
+    },
+    "crates/jcode-tui-permissions/src/lib.rs": {
+      "owner": "phase03-policy",
+      "kind": "first-party",
+      "role": "pending permission state and review extraction",
+      "build_identity": "jcode-tui-permissions",
+      "reusable": true,
+      "purpose": "Select and persist decisions and derive review fields from structured request context.",
+      "invariants": "Remove a request and update totals only after saving succeeds. Stop bulk decisions on the first failure.",
+      "public_api": ["run_permissions"],
+      "tests": ["crates/jcode-tui-permissions/src/lib.rs"],
+      "registrations": ["jcode-tui-permissions library target", "cfg(test) failed_decisions_stay_pending"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/safety.rs", "kind": "static", "usage": "runtime", "evidence": "PermissionRequest, Urgency and record_permission_via_file for decisions"},
+        {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "failure test pins an unusable directory through jcode_base::storage::pin_jcode_dir_to"},
+        {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "truncate_str for narrow descriptions"},
+        {"target": "crates/jcode-tui-permissions/src/render.rs", "kind": "static", "usage": "test", "evidence": "mod render and failed_decisions_stay_pending draws the error with render"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value for nested review, details and root fallbacks"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Style, Line and Span for wrapped fields and TestBackend for failed saves"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Duration in format_age and Utc in the test fixture"},
+        {"target": "crates/jcode-tui-permissions/src/driver.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod driver", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-permissions/src/render.rs": {
+      "owner": "phase03-policy",
+      "kind": "first-party",
+      "role": "permission review rendering",
+      "build_identity": "jcode-tui-permissions",
+      "reusable": true,
+      "purpose": "Render pending requests, urgency, rationale, denial input, save errors and completion totals.",
+      "invariants": "Keep the selection in view and display failed saves without removing the pending request.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-permissions/src/lib.rs"],
+      "registrations": ["crates/jcode-tui-permissions/src/lib.rs mod render"],
+      "outbound": [
+        {"target": "crates/jcode-tui-permissions/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "PermissionsApp::selected_request, extract_permission_review, push_wrapped_field and format_age"},
+        {"target": "crates/jcode-base/src/safety.rs", "kind": "static", "usage": "runtime", "evidence": "Urgency variants for pending list indicators"},
+        {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb for urgency, borders and help styles"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc::now for request ages"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame, Layout, Block and Paragraph in the review screen"}
+      ]
+    },
+    "crates/jcode-tui-tool-display/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-tool-display",
+      "kind": "first-party",
+      "role": "tool labels and diagnostic extraction",
+      "build_identity": "jcode-tui-tool-display",
+      "reusable": true,
+      "purpose": "Resolve tool aliases, truncate labels by terminal width and select the strongest diagnostic from tool output.",
+      "invariants": "Keep diagnostic extraction independent of display truncation and preserve nonzero exit codes alongside causes.",
+      "public_api": ["resolve_display_tool_name", "canonical_tool_name", "is_edit_tool_name", "edit_render_name", "ToolFailureSummary", "truncate_middle_display", "parse_tool_failure", "concise_tool_error_summary", "tool_output_looks_failed"],
+      "tests": ["crates/jcode-tui-tool-display/src/tests.rs"],
+      "registrations": ["jcode-tui-tool-display library target"],
+      "outbound": [
+        {"target": "external: unicode_width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthChar and UnicodeWidthStr for display cuts"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value checks for edits and patch_text"},
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "debug on malformed exit status tokens"},
+        {"target": "crates/jcode-tui-tool-display/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-tool-display/src/tests.rs": {
+      "owner": "phase00-crate-jcode-tui-tool-display",
+      "kind": "first-party",
+      "role": "tool diagnostic regression tests",
+      "build_identity": "jcode-tui-tool-display",
+      "reusable": false,
+      "purpose": "Exercise edit aliases, error wrappers, ANSI sequences, cause chains, panic output and exit summaries.",
+      "invariants": "Keep success output clear of false failures and favor specific causes over generic status lines and backtraces.",
+      "public_api": [],
+      "tests": ["crates/jcode-tui-tool-display/src/tests.rs"],
+      "registrations": ["crates/jcode-tui-tool-display/src/lib.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-tui-tool-display/src/lib.rs", "kind": "static", "usage": "test", "evidence": "canonical_tool_name, parse_tool_failure, concise_tool_error_summary and tool_output_looks_failed"}
+      ]
+    },
+    "crates/jcode-tui-usage-overlay/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-usage-overlay",
+      "kind": "first-party",
+      "role": "usage overlay interaction model",
+      "build_identity": "jcode-tui-usage-overlay",
+      "reusable": true,
+      "purpose": "Filter usage items, preserve the current view across refreshes and interpret overlay keys.",
+      "invariants": "Reapply the search filter before restoring selection by ID and clamp the index to the filtered list.",
+      "public_api": ["format_reset_time", "format_usage_bar", "UsageOverlayStatus", "label_for_display", "label", "color", "icon", "UsageOverlayItem", "new", "UsageOverlaySummary", "item_matches_filter", "UsageOverlay", "OverlayAction", "loading", "debug_memory_profile", "selected_item_title", "replace_preserving_view", "selected_item_detail_text", "handle_overlay_key"],
+      "tests": ["crates/jcode-tui-usage-overlay/src/lib.rs"],
+      "registrations": ["jcode-tui-usage-overlay library target", "serde feature enables serialization derives", "inline cfg(test) mod tests"],
+      "outbound": [
+        {"target": "external: serde", "kind": "conditional", "usage": "runtime", "evidence": "optional serialization for status, item and summary"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "runtime", "evidence": "json! for debug_memory_profile"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "handle_overlay_key returns Result<OverlayAction>"},
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "KeyCode and KeyModifiers for filtering, scrolling and closing"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Color for UsageOverlayStatus::color"},
+        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ProviderUsage and UsageLimit test fixtures"},
+        {"target": "crates/jcode-tui-usage-overlay/src/providers.rs", "kind": "static", "usage": "test", "evidence": "mod providers and tests exercise from_provider_reports and provider_detail_lines"},
+        {"target": "crates/jcode-tui-usage-overlay/src/render.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod render", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui-usage-overlay/src/providers.rs": {
+      "owner": "phase00-crate-jcode-tui-usage-overlay",
+      "kind": "first-party",
+      "role": "provider usage presentation",
+      "build_identity": "jcode-tui-usage-overlay",
+      "reusable": true,
+      "purpose": "Convert provider reports and refresh progress into status, aligned usage bars, reset labels and details.",
+      "invariants": "Give errors and hard limits precedence over percentage thresholds and preserve unparseable reset timestamps.",
+      "public_api": ["from_progress", "from_provider_reports", "format_reset_time", "format_usage_bar"],
+      "tests": ["crates/jcode-tui-usage-overlay/src/lib.rs"],
+      "registrations": ["crates/jcode-tui-usage-overlay/src/lib.rs mod providers"],
+      "outbound": [
+        {"target": "crates/jcode-tui-usage-overlay/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "UsageOverlay::new, UsageOverlayItem, status and truncate_with_ellipsis"},
+        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ProviderUsageProgress and ProviderUsage data for rows and summary"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime parsing and Utc::now for reset countdowns"}
+      ]
+    },
+    "crates/jcode-tui-usage-overlay/src/render.rs": {
+      "owner": "phase00-crate-jcode-tui-usage-overlay",
+      "kind": "first-party",
+      "role": "usage overlay drawing",
+      "build_identity": "jcode-tui-usage-overlay",
+      "reusable": true,
+      "purpose": "Render the centered usage panel, summary counters, filtered item list and selected details.",
+      "invariants": "Derive visible rows from the selection and available list height and allow detail text to wrap.",
+      "public_api": ["render"],
+      "tests": [],
+      "registrations": ["crates/jcode-tui-usage-overlay/src/lib.rs mod render"],
+      "outbound": [
+        {"target": "crates/jcode-tui-usage-overlay/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "UsageOverlay::selected_item, summary, filter and truncate_with_ellipsis"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Frame, Layout, Line, Block and wrapped Paragraph"}
+      ]
+    },
+    "crates/jcode-tui-visual-debug/src/capture.rs": {
+      "owner": "phase00-crate-jcode-tui-visual-debug",
+      "kind": "first-party",
+      "role": "visual frame capture schema",
+      "build_identity": "jcode-tui-visual-debug",
+      "reusable": true,
+      "purpose": "Build serializable snapshots of terminal layout, rendered text, widget state and detected anomalies.",
+      "invariants": "Set the capture time at build and leave sequential frame ID assignment to the buffer.",
+      "public_api": ["FrameCapture", "LayoutCapture", "RectCapture", "MarginsCapture", "WidgetPlacementCapture", "RenderTimingCapture", "InfoWidgetSummary", "InfoWidgetCapture", "StateSnapshot", "RenderedText", "ImageRegionCapture", "MessageCapture", "FrameCaptureBuilder", "new", "anomaly", "check", "build", "check_shift_enter_anomaly", "From<Rect> for RectCapture"],
+      "tests": [],
+      "registrations": ["crates/jcode-tui-visual-debug/src/lib.rs mod capture"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize on FrameCapture and nested snapshots"},
+        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "From<Rect> conversion for RectCapture"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "optional Value snapshots for Mermaid, side panel, Markdown and theme"}
+      ]
+    },
+    "crates/jcode-tui-visual-debug/src/lib.rs": {
+      "owner": "phase00-crate-jcode-tui-visual-debug",
+      "kind": "first-party",
+      "role": "visual debug capture buffer and dump",
+      "build_identity": "jcode-tui-visual-debug",
+      "reusable": true,
+      "purpose": "Manage visual debugging flags, retain recent distinct frames and export text or JSON snapshots.",
+      "invariants": "Skip recording while disabled, retain anomalous frames even when state repeats and evict the oldest frame at capacity.",
+      "public_api": ["FrameCapture", "LayoutCapture", "RectCapture", "MarginsCapture", "WidgetPlacementCapture", "RenderTimingCapture", "InfoWidgetSummary", "InfoWidgetCapture", "StateSnapshot", "RenderedText", "ImageRegionCapture", "MessageCapture", "FrameCaptureBuilder", "new", "anomaly", "check", "build", "check_shift_enter_anomaly", "From<Rect> for RectCapture", "frames_equal_normalized", "normalize_frame", "VisualDebugMemoryProfile", "enable", "disable", "set_overlay", "overlay_enabled", "is_enabled", "record_frame", "dump_to_file", "latest_frame", "latest_frame_json", "latest_frame_json_normalized", "debug_memory_profile"],
+      "tests": [],
+      "registrations": ["jcode-tui-visual-debug library target"],
+      "outbound": [
+        {"target": "crates/jcode-tui-visual-debug/src/capture.rs", "kind": "static", "usage": "runtime", "evidence": "mod capture and FrameCapture buffer, export and memory accounting"},
+        {"target": "crates/jcode-tui-visual-debug/src/normalize.rs", "kind": "static", "usage": "runtime", "evidence": "mod normalize and normalize_frame in latest_frame_json_normalized"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "config_dir for the visual-debug.txt dump path"},
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "info when visual capture is enabled"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "VisualDebugMemoryProfile and estimate_json_bytes bound"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "to_string_pretty and to_vec for snapshots and byte estimates"}
+      ]
+    },
+    "crates/jcode-tui-visual-debug/src/normalize.rs": {
+      "owner": "phase00-crate-jcode-tui-visual-debug",
+      "kind": "first-party",
+      "role": "visual snapshot normalization",
+      "build_identity": "jcode-tui-visual-debug",
+      "reusable": true,
+      "purpose": "Normalize volatile fields and strings recursively for semantic frame comparisons.",
+      "invariants": "Replace timestamp fields but preserve frame IDs and log regex compilation failures without panicking.",
+      "public_api": ["normalize_frame", "frames_equal_normalized"],
+      "tests": [],
+      "registrations": ["crates/jcode-tui-visual-debug/src/lib.rs mod normalize"],
+      "outbound": [
+        {"target": "crates/jcode-tui-visual-debug/src/capture.rs", "kind": "static", "usage": "runtime", "evidence": "FrameCapture inputs to normalize_frame and frames_equal_normalized"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "to_value and recursive Value normalization"},
+        {"target": "external: regex", "kind": "static", "usage": "runtime", "evidence": "Regex::new and cached replacements for volatile strings"},
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "warn on regex compilation failure"}
+      ]
+    }
+  }
+}

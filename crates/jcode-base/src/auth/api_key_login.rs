@@ -1,3 +1,20 @@
+// Purpose: Probe provider-specific endpoints and save credentials in the selected provider configuration.
+// Invariants: Reject blank keys and explicit denials, distinguish unverifiable responses and invalidate status after saving.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/api_key_login.rs
+// ├── crates/jcode-base/src/auth/cursor.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/api_key_login.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// └── crates/jcode-tui/src/tui/app/auth/key_detection.rs
 use crate::provider_catalog::{
     LoginProviderDescriptor, LoginProviderTarget, OpenAiCompatibleProfile,
 };

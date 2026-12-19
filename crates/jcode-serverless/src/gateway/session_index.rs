@@ -1,3 +1,18 @@
+// Purpose: Index saved gateway sessions with clipped previews for the operator resume menu.
+// Invariants: Validate both key components and reuse cached summaries only for matching file metadata.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/session_index.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/session_index.rs
+// ├── crates/jcode-serverless-tui/src/history.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// └── crates/jcode-serverless/src/gateway/admin_reads.rs
 //! Purpose: Operator "resume menu": a summary of every saved gateway transcript.
 //!
 //! Parsing a transcript is expensive (the full provider history is stored), so

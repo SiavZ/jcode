@@ -1,3 +1,11 @@
+// Purpose: Wrap speech input for the model and strip complete transcription tags from display text.
+// Invariants: Preserve surrounding typed text and return the borrowed input when no complete pair is found.
+// Outbound module/file tree:
+// crates/jcode-session-types/src/transcription.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-session-types/src/transcription.rs
+// └── crates/jcode-session-types/src/lib.rs
 //! Speech-to-text output is marked so the model knows the words were
 //! transcribed (and may contain recognition errors), not typed. Same format as
 //! Jcode Desktop, so sessions render identically in every client.

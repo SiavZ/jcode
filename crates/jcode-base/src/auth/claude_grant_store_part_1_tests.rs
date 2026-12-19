@@ -1,3 +1,18 @@
+// Purpose: Inject a conflict between a primary source binding and its grant record.
+// Invariants: Refuse ambiguous authority without modifying the external credential file.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_grant_store_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_native_selection.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: uuid [test]
 //! Purpose: Regress saved Claude source authority and refresh continuity.
 use super::*;
 

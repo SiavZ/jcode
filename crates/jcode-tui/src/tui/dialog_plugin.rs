@@ -1,3 +1,22 @@
+// Purpose: Run plugin operations on a worker and construct live registry, marketplace and confirmation views.
+// Invariants: Allow one operation at a time, resolve local marketplace paths against the project and publish errors with the snapshot.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_plugin.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog_plugin_tests.rs
+// ├── crates/jcode-tui/src/tui/plugin_command.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/dialog_plugin.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// ├── crates/jcode-tui/src/tui/dialog_plugin_tests.rs
+// └── crates/jcode-tui/src/tui/dialog_rendering.rs
 //! Native plugin lifecycle UI. Disk/network work never runs on the input thread.
 //! Tab names follow Claude 2.1.310 shipped-source REA evidence
 //! ev_01dddda9cb5d5fd60df3fe79003b6d5c81575993d8c64119ac4329d73cad84f8.
@@ -8,23 +27,8 @@ mod tests;
 use super::*;
 use crate::plugin::{PluginManager, PluginScope};
 use crate::tui::plugin_command::PluginCommand;
-use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
-#[derive(Default, Clone)]
-struct Snapshot {
-    installed: Vec<Value>,
-    available: Vec<Value>,
-    marketplaces: Vec<Value>,
-    errors: Vec<String>,
-    busy: bool,
-    message: String,
-}
-
-pub(super) struct PluginState {
-    directory: PathBuf,
-    snapshot: Arc<Mutex<Snapshot>>,
-}
+use std::path::{Component, Path};
 
 impl PluginState {
     pub(super) fn start(&self, args: Vec<String>) -> bool {
@@ -184,60 +188,6 @@ fn operation(label: &str, args: Vec<String>, busy: bool, confirm: bool) -> Item 
 }
 
 impl Dialog {
-    pub(crate) fn paste_plugin_source(&mut self, text: &str) -> bool {
-        let Some(view) = self
-            .stack
-            .last_mut()
-            .filter(|view| view.route == Route::PluginAddMarketplace)
-        else {
-            return false;
-        };
-        view.filter.push_str(&tasks::single_line(text));
-        true
-    }
-
-    pub(super) fn handle_plugin_key(&mut self, code: KeyCode) -> bool {
-        let Some(view) = self.stack.last_mut() else {
-            return false;
-        };
-        if matches!(&view.route, Route::Plugin(tab) if tab == "errors") {
-            let next = match code {
-                KeyCode::Up | KeyCode::BackTab => Some(view.body_scroll.saturating_sub(1)),
-                KeyCode::Down | KeyCode::Tab => Some(view.body_scroll.saturating_add(1)),
-                KeyCode::PageUp => Some(view.body_scroll.saturating_sub(10)),
-                KeyCode::PageDown => Some(view.body_scroll.saturating_add(10)),
-                KeyCode::Home => Some(0),
-                KeyCode::End => Some(view.body.len()),
-                _ => None,
-            };
-            if let Some(next) = next {
-                view.body_scroll = next.min(view.body.len().saturating_sub(1));
-                return true;
-            }
-        }
-        if let Route::Plugin(tab) = &view.route
-            && matches!(code, KeyCode::Left | KeyCode::Right)
-        {
-            let tabs = ["discover", "installed", "marketplaces", "errors"];
-            let index = tabs.iter().position(|key| key == tab).unwrap_or(0);
-            let index = (index + if code == KeyCode::Left { 3 } else { 1 }) % 4;
-            self.stack = vec![self.plugin_view(&Route::Plugin(tabs[index].into()))];
-            return true;
-        }
-        if view.route == Route::PluginAddMarketplace && code == KeyCode::Enter {
-            let source = view.filter.trim().to_string();
-            if !source.is_empty() {
-                self.run(Some(ItemAction::Plugin(vec![
-                    "marketplace".into(),
-                    "add".into(),
-                    source,
-                ])));
-            }
-            return true;
-        }
-        false
-    }
-
     pub(crate) fn plugins(directory: PathBuf, command: PluginCommand) -> Self {
         let (tab, args) = match command {
             PluginCommand::Browse(tab) => (tab, Vec::new()),

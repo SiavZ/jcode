@@ -1,3 +1,14 @@
+// Purpose: Check fingerprint stability, stale misses, changed catalogs, pruning and disk round trips.
+// Invariants: Ignore map insertion order while invalidating changes to URLs, headers, environment and external file state.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/schema_cache_tests.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/schema_cache.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Tests for the MCP tool-schema disk cache.
 
 use super::*;

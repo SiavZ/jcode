@@ -1,4 +1,22 @@
-use super::*;
+// Purpose: Construct commands for supported multiplexers and terminal emulators.
+// Invariants: Target the requesting pane where available, export spawn metadata and skip unknown terminals.
+// Outbound module/file tree:
+// crates/jcode-terminal-launch/src/lib_spawn_command.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/candidates.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-terminal-launch/src/lib_spawn_command.rs
+// ├── crates/jcode-terminal-launch/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/lib_tests/part_01.rs
+// ├── crates/jcode-terminal-launch/src/lib_tests/part_02.rs
+// └── crates/jcode-terminal-launch/src/windows_portable_tests.rs
+#[cfg(unix)]
+use super::candidates::terminal_env_value;
+use super::command::*;
+use std::path::Path;
+use std::process::{Command, Stdio};
 
 pub(super) fn build_spawn_command(
     term: &str,

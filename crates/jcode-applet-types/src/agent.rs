@@ -1,3 +1,18 @@
+// Purpose: Describe the built-in agent provider and look up its mounted instances by session-local ID.
+// Invariants: Keep mount order and default missing instance lists to empty. The manifest grants HTML but omits file reads.
+// Outbound module/file tree:
+// crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/src/validate.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-base/src/applets.rs
+// └── crates/jcode-base/src/subscription_notice.rs
 //! The built-in agent applet: instances mounted by the agent's `applet` tool
 //! (and by the MCP-UI bridge) inside one session.
 use crate::manifest::{Capability, Manifest};

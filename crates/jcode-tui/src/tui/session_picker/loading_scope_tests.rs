@@ -1,3 +1,24 @@
+// Purpose: Exercise in-flight invalidation, onboarding scope, hidden and empty session budgets and token conjunction.
+// Invariants: Synchronize the invalidation race and reject disk snapshots written under the opposite external setting.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/loading_scope_tests.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-config-types/src/display.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/disk_cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 //! Focused loading scope regression tests.
 use super::*;
 

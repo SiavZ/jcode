@@ -1,3 +1,14 @@
+// Purpose: Check command reports against public, installed and Jcode registry evidence.
+// Invariants: Validate local targets and source lines before optional matrix regeneration.
+// Outbound module/file tree:
+// docs/audits/slashcommands/evidence/validate-audit.mjs
+// ├── docs/audits/slashcommands/claude-artifact-evidence/bundled-skills.json
+// ├── docs/audits/slashcommands/claude-artifact-evidence/registry-members.json
+// ├── docs/audits/slashcommands/evidence/claude-public-catalog.json
+// ├── docs/audits/slashcommands/jcode-evidence/registry.json
+// ├── external: node:fs [test]
+// ├── external: node:path [test]
+// └── external: node:url [test]
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,3 +1,22 @@
+// Purpose: Run isolated provider fixtures to test duplicate transcripts, retries and blocked extraction.
+// Invariants: One blocked checkpoint cannot stall another project and failed work must remain eligible for retry.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory/extraction_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/extraction.rs
+// ├── crates/jcode-base/src/memory/retrieval.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: test subprocess [test]
+// └── external: tokio [test]
 //! Purpose: Verify extraction dedupe and independent checkpoint concurrency with isolated sidecars.
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

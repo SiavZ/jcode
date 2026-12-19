@@ -1,3 +1,26 @@
+// Purpose: Exercise panel shortcuts, agent popouts, return routing and SSH-aware launch arguments.
+// Invariants: Pass through ordinary typing and unrelated modifiers and preserve the selected agent and local runtime.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/swarm_plan_core.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation/actions.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_terminal_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── external: crossterm [test]
+// └── external: tempfile [test]
 use super::{
     SwarmPanelAction, swarm_agent_shortcut_index, swarm_panel_action_for_key,
     swarm_popout_launch_context,

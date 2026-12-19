@@ -1,3 +1,20 @@
+// Purpose: Exercise session existence, provider identity, title overrides and provider cache accounting.
+// Invariants: Keep generated titles recoverable and rebuild released provider history from canonical messages.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/cases_additional_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/message_helpers.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/session_tests/mod.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

@@ -1,3 +1,16 @@
+// Purpose: Estimate the footprint of backing sessions, visible indices, search data and preview caches.
+// Invariants: Account for allocated capacity and report parked previews separately from the active frame.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/memory.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/memory.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// └── crates/jcode-tui/src/tui/session_picker/performance_tests.rs
 use super::{
     PickerItem, PreviewMessage, ResumeTarget, ServerGroup, SessionInfo, SessionPicker, SessionRef,
 };
@@ -166,5 +179,11 @@ fn estimate_picker_item_bytes(item: &PickerItem) -> usize {
             ..
         } => name.capacity() + icon.capacity() + version.capacity(),
         PickerItem::Session | PickerItem::OrphanHeader { .. } | PickerItem::SavedHeader { .. } => 0,
+    }
+}
+
+impl SessionPicker {
+    pub fn debug_memory_profile(&self) -> serde_json::Value {
+        debug_memory_profile(self)
     }
 }

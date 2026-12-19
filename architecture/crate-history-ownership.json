@@ -1,0 +1,497 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-compaction-core/src/image_rejection_tests.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "invalid image regressions", "build_identity": "jcode-compaction-core", "reusable": false,
+      "purpose": "Check deterministic invalid image errors and replacement of every inline image in a retry.",
+      "invariants": "Require a client rejection signal and preserve adjacent text and original media type in replacement notes.",
+      "public_api": [],
+      "tests": ["crates/jcode-compaction-core/src/image_rejection_tests.rs"], "registrations": ["lib.rs cfg(test) mod image_rejection_tests"],
+      "outbound": [
+        {"target": "crates/jcode-compaction-core/src/recovery.rs", "kind": "static", "usage": "test", "evidence": "is_image_rejection_error and strip_all_images_in_contents"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ContentBlock image and text fixtures"}
+      ]
+    },
+    "crates/jcode-compaction-core/src/lib.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "compaction policy and token accounting", "build_identity": "jcode-compaction-core", "reusable": true,
+      "purpose": "Estimate active context, reconcile provider cache counters and build semantic excerpts for compaction.",
+      "invariants": "Charge flat costs for images and encrypted summaries. Add cache counters only for disjoint accounting.",
+      "public_api": ["DEFAULT_TOKEN_BUDGET", "COMPACTION_THRESHOLD", "CRITICAL_THRESHOLD", "MANUAL_COMPACT_MIN_THRESHOLD", "RECENT_TURNS_TO_KEEP", "MIN_TURNS_TO_KEEP", "EMERGENCY_TOOL_RESULT_MAX_CHARS", "EMERGENCY_IMAGE_MAX_CHARS", "PAYLOAD_IMAGE_CHAR_BUDGET", "CHARS_PER_TOKEN", "IMAGE_TOKEN_COST", "OPENAI_COMPACTION_TOKEN_COST", "SYSTEM_OVERHEAD_TOKENS", "TOKEN_HISTORY_WINDOW", "EMBED_MAX_CHARS_PER_MSG", "EMBEDDING_HISTORY_WINDOW", "SEMANTIC_EMBED_CACHE_CAPACITY", "SUMMARY_PROMPT", "Summary", "CompactionEvent", "CompactionAction", "CompactionStats", "truncate_str_boundary", "mean_embedding", "message_char_count", "content_char_count", "summary_payload_char_count", "estimate_compaction_tokens", "effective_context_tokens_from_usage", "uncached_input_tokens_from_usage", "reusable_cache_tokens_from_usage", "estimate_compaction_tokens_from_chars", "semantic_goal_text", "semantic_message_text", "push_semantic_excerpt", "semantic_cache_key", "prompt::*", "recovery::*"],
+      "tests": ["crates/jcode-compaction-core/src/tests/prompt.rs", "crates/jcode-compaction-core/src/tests.rs", "crates/jcode-compaction-core/src/image_rejection_tests.rs"], "registrations": ["jcode-compaction-core library root"],
+      "outbound": [
+        {"target": "crates/jcode-compaction-core/src/prompt.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod prompt", "relation": "module-declaration"},
+        {"target": "crates/jcode-compaction-core/src/recovery.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod recovery", "relation": "module-declaration"},
+        {"target": "crates/jcode-compaction-core/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-compaction-core/src/image_rejection_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod image_rejection_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Message and ContentBlock in content_char_count and semantic_goal_text"},
+        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "InputTokenAccounting::for_native_usage and uncached_input"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc<str> encrypted summaries and DefaultHasher for semantic_cache_key"}
+      ]
+    },
+    "crates/jcode-compaction-core/src/prompt.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "summary prompt construction", "build_identity": "jcode-compaction-core", "reusable": true,
+      "purpose": "Build bounded conversation prefixes and emergency summaries with tool names and file references.",
+      "invariants": "Reserve space for instructions and focus before selecting complete messages. Move the cutoff back to retain matching tool calls.",
+      "public_api": ["compacted_summary_text_block", "build_compaction_prompt", "build_compaction_prompt_with_coverage", "build_compaction_conversation_text", "safe_compaction_cutoff", "build_emergency_summary_text", "extract_file_mentions", "looks_like_file_reference", "clean_file_reference"],
+      "tests": ["crates/jcode-compaction-core/src/tests/prompt.rs", "crates/jcode-compaction-core/src/tests.rs"], "registrations": ["lib.rs mod prompt and pub use prompt::*"],
+      "outbound": [
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Summary, SUMMARY_PROMPT and truncate_str_boundary"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Role and ContentBlock for transcript rendering and paired tool IDs"},
+        {"target": "crates/jcode-message-types/src/provider_native.rs", "kind": "static", "usage": "runtime", "evidence": "provider_native_display and provider_native_text_fallback for search results"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value for native call inputs by ID"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap of call inputs and HashSet of missing tool IDs"}
+      ]
+    },
+    "crates/jcode-compaction-core/src/recovery.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "provider error classification and payload recovery", "build_identity": "jcode-compaction-core", "reusable": true,
+      "purpose": "Distinguish context overflow, oversized requests and rejected images, then trim tool results or replace image blocks.",
+      "invariants": "Exclude rate limits from context recovery. Inspect shared blocks before mutating them and retain the newest tool image during decay.",
+      "public_api": ["emergency_truncate_tool_results", "emergency_truncate_large_payloads", "is_image_rejection_error", "strip_all_images_in_contents", "is_context_limit_error", "is_request_payload_too_large_error", "emergency_strip_large_images", "strip_large_images_in_contents", "TOOL_IMAGE_DECAY_TRIGGER_CHARS", "TOOL_IMAGE_DECAY_KEEP_CHARS", "decay_old_tool_images_in_contents", "emergency_truncated_tool_result", "tail_str_boundary"],
+      "tests": ["crates/jcode-compaction-core/src/tests.rs", "crates/jcode-compaction-core/src/image_rejection_tests.rs"], "registrations": ["lib.rs mod recovery and pub use recovery::*"],
+      "outbound": [
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "truncate_str_boundary keeps the tool result head valid UTF-8"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Message and ContentBlock mutations in emergency_truncate_large_payloads"},
+        {"target": "crates/jcode-message-types/src/shared_content.rs", "kind": "static", "usage": "runtime", "evidence": "Message.content indexed writes detach shared storage only on change"}
+      ]
+    },
+    "crates/jcode-compaction-core/src/tests.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "emergency recovery regressions", "build_identity": "jcode-compaction-core", "reusable": false,
+      "purpose": "Exercise tool truncation, rejection routing and image removal at payload boundaries.",
+      "invariants": "Compare unchanged bodies and storage identity against canonical messages and distinguish pasted images from tool screenshots.",
+      "public_api": [],
+      "tests": ["crates/jcode-compaction-core/src/tests.rs"], "registrations": ["lib.rs cfg(test) mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-compaction-core/src/tests/prompt.rs", "kind": "declaration", "usage": "test", "evidence": "mod prompt", "relation": "module-declaration"},
+        {"target": "crates/jcode-compaction-core/src/recovery.rs", "kind": "static", "usage": "test", "evidence": "emergency_truncate_tool_results, decay_old_tool_images_in_contents and error classifiers"},
+        {"target": "crates/jcode-compaction-core/src/prompt.rs", "kind": "static", "usage": "test", "evidence": "build_emergency_summary_text with tools, paths and provider rejection"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message, Role and ContentBlock fixtures"},
+        {"target": "crates/jcode-message-types/src/shared_content.rs", "kind": "static", "usage": "test", "evidence": "SharedContent::shares_storage_with checks detachment"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "to_vec and json! compare original transcripts and build tool input"}
+      ]
+    },
+    "crates/jcode-compaction-core/src/tests/prompt.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "prompt and usage regressions", "build_identity": "jcode-compaction-core", "reusable": false,
+      "purpose": "Check summary coverage, tool pairing, token estimates, semantic selection and native search output.",
+      "invariants": "Keep split and inclusive cache accounting distinct and verify encrypted summary clones share storage.",
+      "public_api": [],
+      "tests": ["crates/jcode-compaction-core/src/tests/prompt.rs"], "registrations": ["tests.rs mod prompt under cfg(test)"],
+      "outbound": [
+        {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Summary, effective_context_tokens_from_usage, mean_embedding and semantic_cache_key"},
+        {"target": "crates/jcode-compaction-core/src/prompt.rs", "kind": "static", "usage": "test", "evidence": "build_compaction_prompt_with_coverage and safe_compaction_cutoff"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message and Role with native search and tool blocks"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json! for provider and tool payloads"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc::ptr_eq on encrypted summaries"}
+      ]
+    },
+    "crates/jcode-embedding/src/lib.rs": {
+      "owner": "phase00-crate-jcode-embedding", "kind": "first-party", "role": "local ONNX inference and artifact cache", "build_identity": "jcode-embedding", "reusable": true,
+      "purpose": "Load sentence and cross encoders, generate normalized embeddings and rank similar candidates.",
+      "invariants": "Bind inputs by model role and dtype. Only repair managed artifacts and parse temporary downloads before publishing them.",
+      "public_api": ["MODEL_NAME", "EmbeddingVec", "Embedder", "CrossEncoder", "embedding_dim", "cosine_similarity", "batch_cosine_similarity", "find_similar", "is_model_available"],
+      "tests": ["crates/jcode-embedding/src/tests.rs", "crates/jcode-embedding/tests/embed_latency_probe.rs"], "registrations": ["jcode-embedding library root"],
+      "outbound": [
+        {"target": "crates/jcode-embedding/src/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-memory-types/src/ranking.rs", "kind": "static", "usage": "runtime", "evidence": "find_similar calls top_k_by_score after threshold filtering"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, Context and ensure! for inference and cache errors"},
+        {"target": "external: tokenizers", "kind": "static", "usage": "runtime", "evidence": "Tokenizer::from_file and encode"},
+        {"target": "external: tract-hir", "kind": "static", "usage": "runtime", "evidence": "Factoid, input tensors, tvec! and runnable plans"},
+        {"target": "external: tract-onnx", "kind": "static", "usage": "runtime", "evidence": "onnx model parsing for both encoders"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "blocking Client and response.copy_to in download"},
+        {"target": "external: tempfile", "kind": "static", "usage": "runtime", "evidence": "NamedTempFile::persist and persist_noclobber"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "File reads and thread::scope for blocking downloads"},
+        {"target": "external: huggingface.co", "kind": "host-service", "usage": "runtime", "evidence": "Managed MiniLM model.onnx and tokenizer.json URLs in download"}
+      ]
+    },
+    "crates/jcode-embedding/src/tests.rs": {
+      "owner": "phase00-crate-jcode-embedding", "kind": "first-party", "role": "cache and similarity regressions", "build_identity": "jcode-embedding", "reusable": false,
+      "purpose": "Simulate interrupted cache repairs, compare cosine scores and check available model outputs.",
+      "invariants": "Keep explicit directories read-only and skip inference checks when local model files are absent.",
+      "public_api": [],
+      "tests": ["crates/jcode-embedding/src/tests.rs"], "registrations": ["lib.rs cfg(test) mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-embedding/src/lib.rs", "kind": "static", "usage": "test", "evidence": "load_artifact, Embedder, CrossEncoder and find_similar"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os for HOME model paths"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for corrupt cache and explicit directory fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Write::write_all and fs::read to verify atomic publication"},
+        {"target": "external: anyhow", "kind": "macro", "usage": "test", "evidence": "ensure! and bail! simulate invalid and interrupted downloads"}
+      ]
+    },
+    "crates/jcode-embedding/tests/embed_latency_probe.rs": {
+      "owner": "phase00-crate-jcode-embedding", "kind": "first-party", "role": "ignored embedding latency probe", "build_identity": "jcode-embedding", "reusable": false,
+      "purpose": "Measure warmed MiniLM inference separately from model loading across ten synthetic sentences.",
+      "invariants": "Skip missing models, load only from the installed directory and check both output width and mean latency.",
+      "public_api": [],
+      "tests": ["crates/jcode-embedding/tests/embed_latency_probe.rs"], "registrations": ["Cargo integration test embed_latency_probe, ignored by default"],
+      "outbound": [
+        {"target": "crates/jcode-embedding/src/lib.rs", "kind": "static", "usage": "test", "evidence": "MODEL_NAME and Embedder::load_from_dir followed by embed"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os for HOME lookup"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "PathBuf and Instant measure installed model latency"}
+      ]
+    },
+    "crates/jcode-import-core/src/claude.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "Claude Code transcript reconstruction", "build_identity": "jcode-import-core", "reusable": true,
+      "purpose": "Deserialize Claude Code indexes and messages, flatten tool result content and reconstruct message order from parent UUIDs.",
+      "invariants": "Skip sidechains and nonconversation entries, bound parent walks with visited UUIDs and keep unknown blocks from dropping sibling text.",
+      "public_api": ["SessionIndexEntry", "SessionsIndex", "ClaudeCodeSessionInfo", "ClaudeCodeEntry", "ClaudeCodeMessage", "ClaudeCodeContent", "ClaudeCodeContentBlock", "resolve_claude_session_path", "claude_code_session_info_from_index", "claude_text_from_content", "ordered_claude_code_message_entries"],
+      "tests": ["crates/jcode-import-core/src/lib_tests.rs", "crates/jcode-import-core/tests/claude_adversarial.rs"], "registrations": ["lib.rs mod claude and pub use claude::*"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "clean_optional_text, parse_rfc3339_string and extract_external_text_from_json"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> for index metadata"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Deserialize derives and custom tool result deserializer"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value::deserialize for heterogeneous tool results"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Path existence checks, HashMap UUID index and HashSet of visited messages"}
+      ]
+    },
+    "crates/jcode-import-core/src/cursor.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "Cursor transcript discovery and loading", "build_identity": "jcode-import-core", "reusable": true,
+      "purpose": "Decode Cursor project paths and turn top-level transcript lines into searchable external sessions.",
+      "invariants": "Omit nested subagent transcripts, keep valid UUID stems and hash the path when no UUID is available.",
+      "public_api": ["cursor_session_id_from_path", "is_cursor_subagent_transcript", "cursor_cwd_from_project_dir", "cursor_cwd_from_transcript_path", "load_cursor_external_session"],
+      "tests": ["crates/jcode-import-core/src/lib_tests.rs"], "registrations": ["lib.rs mod cursor and pub use cursor::*"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ExternalSessionRecord and message, text, file time and title helpers"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc::now fallback for missing file time"},
+        {"target": "external: sha2", "kind": "static", "usage": "runtime", "evidence": "Sha256 of non-UUID paths"},
+        {"target": "external: hex", "kind": "static", "usage": "runtime", "evidence": "encode path digest prefix"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str for each transcript line"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "BufReader over File and project directory checks"}
+      ]
+    },
+    "crates/jcode-import-core/src/lib.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "shared transcript import records and helpers", "build_identity": "jcode-import-core", "reusable": true,
+      "purpose": "Define common session records, scan transcript files and derive display text, titles and stable import identifiers.",
+      "invariants": "Break recent-file ties by descending path, honor tool inclusion during text extraction and keep byte truncation on UTF-8 boundaries.",
+      "public_api": ["repo_ranking", "staging", "ImportCoreResult", "parse_rfc3339_string", "clean_optional_text", "collect_files_recursive", "collect_recent_files_recursive", "parse_rfc3339_json", "extract_external_text_from_json", "extract_opencode_part_text", "file_modified_datetime", "ExternalMessageRecord", "ExternalSessionRecord", "truncate_title_text", "extract_text_from_json_value", "truncate_title", "codex_title_candidate", "claude_title_candidate", "imported_claude_code_session_id", "imported_codex_session_id", "imported_opencode_session_id", "imported_pi_session_id", "imported_cursor_session_id", "claude::*", "cursor::*", "loaders::*"],
+      "tests": ["crates/jcode-import-core/src/lib_tests.rs", "crates/jcode-import-core/tests/claude_adversarial.rs"], "registrations": ["jcode-import-core library root"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/claude.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod claude", "relation": "module-declaration"},
+        {"target": "crates/jcode-import-core/src/cursor.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod cursor", "relation": "module-declaration"},
+        {"target": "crates/jcode-import-core/src/loaders.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod loaders", "relation": "module-declaration"},
+        {"target": "crates/jcode-import-core/src/repo_ranking.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod repo_ranking", "relation": "module-declaration"},
+        {"target": "crates/jcode-import-core/src/staging.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod staging", "relation": "module-declaration"},
+        {"target": "crates/jcode-import-core/src/lib_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime and Utc for RFC 3339 and file modification times"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value traversal and OpenCode part decoding"},
+        {"target": "external: sha2", "kind": "static", "usage": "runtime", "evidence": "Sha256 digest of Pi session path"},
+        {"target": "external: hex", "kind": "static", "usage": "runtime", "evidence": "encode the first eight digest bytes for imported_pi_session_id"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "read_dir, File and BinaryHeap for bounded recent file selection"}
+      ]
+    },
+    "crates/jcode-import-core/src/lib_tests.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "import helper and transcript regressions", "build_identity": "jcode-import-core", "reusable": false,
+      "purpose": "Verify Cursor paths, Claude parent ordering and block conversion, JSONL recovery, OpenCode part fallback, titles and recent file selection.",
+      "invariants": "Check equal modification times at the selection limit and ensure inline image data stays out of flattened tool results.",
+      "public_api": [],
+      "tests": ["crates/jcode-import-core/src/lib_tests.rs"], "registrations": ["lib.rs cfg(test) mod tests via lib_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "collect_recent_files_recursive, imported_pi_session_id, title and JSON extraction helpers"},
+        {"target": "crates/jcode-import-core/src/claude.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeEntry, ClaudeCodeContentBlock and ordered_claude_code_message_entries"},
+        {"target": "crates/jcode-import-core/src/cursor.rs", "kind": "static", "usage": "test", "evidence": "cursor_cwd_from_project_dir and load_cursor_external_session"},
+        {"target": "crates/jcode-import-core/src/loaders.rs", "kind": "static", "usage": "test", "evidence": "Claude, Codex and Pi JSONL readers and load_opencode_external_session part fallback"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "from_str and json! for transcript fixtures"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for tied file modification times"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "File::create, set_modified and temporary Cursor directories"}
+      ]
+    },
+    "crates/jcode-import-core/src/loaders.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "external history readers", "build_identity": "jcode-import-core", "reusable": true,
+      "purpose": "Read Claude message lines and load Codex, Pi and OpenCode histories into the shared external session format.",
+      "invariants": "Respect tool inclusion and source-specific role filters. Prefer OpenCode part files with inline text as the fallback.",
+      "public_api": ["load_claude_external_messages", "load_codex_external_session", "load_pi_external_session", "load_opencode_external_session"],
+      "tests": ["crates/jcode-import-core/src/lib_tests.rs"], "registrations": ["lib.rs mod loaders and pub use loaders::*"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ExternalSessionRecord, collect_recent_files_recursive, extract_opencode_part_text, timestamp and title helpers"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime::from_timestamp_millis and Utc::now"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str and from_reader for transcripts and message files"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "File and BufReader::lines for session inputs"}
+      ]
+    },
+    "crates/jcode-import-core/src/repo_ranking.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "repository ranking and launch key planning", "build_identity": "jcode-import-core", "reusable": true,
+      "purpose": "Aggregate session locations by repository and propose launch shortcuts from recency-weighted activity.",
+      "invariants": "Normalize paths before exclusions, resolve activity ties deterministically and reserve a home entry in the launch plan.",
+      "public_api": ["SessionLocation", "RankedRepo", "RankOptions", "resolve_git_root", "rank_repositories_with", "rank_repositories", "most_recent_repository_with", "most_recent_repository", "half_life_from_duration", "PlannedHotkey", "DEFAULT_LAUNCH_HOTKEY_CHORDS", "build_launch_hotkey_plan", "collect_jcode_session_locations", "plan_launch_hotkeys_from_sessions"],
+      "tests": ["crates/jcode-import-core/src/repo_ranking/tests.rs"], "registrations": ["lib.rs pub mod repo_ranking"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/repo_ranking/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> observations and Duration half-life conversion"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "collect_jcode_session_locations reads working_dir from session JSON"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Filesystem repository discovery and HashMap aggregation by root"}
+      ]
+    },
+    "crates/jcode-import-core/src/repo_ranking/tests.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "repository selection regressions", "build_identity": "jcode-import-core", "reusable": false,
+      "purpose": "Compare frequency and recency ranking, root resolution, most recent repository selection and launch key assignments.",
+      "invariants": "Use fixed UTC dates for scoring and temporary directories for real repository and session file discovery.",
+      "public_api": [],
+      "tests": ["crates/jcode-import-core/src/repo_ranking/tests.rs"], "registrations": ["repo_ranking.rs cfg(test) mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/repo_ranking.rs", "kind": "static", "usage": "test", "evidence": "rank_repositories_with, most_recent_repository_with, build_launch_hotkey_plan and collect_jcode_session_locations"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "TimeZone::with_ymd_and_hms for reproducible observations"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir for Git markers and session fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "fs::create_dir_all and write for repository and JSON fixtures"}
+      ]
+    },
+    "crates/jcode-import-core/src/staging.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "read-only import planning", "build_identity": "jcode-import-core", "reusable": true,
+      "purpose": "Stage selected file bytes and record source and destination digests for a later consistency check.",
+      "invariants": "Reject traversal, symlinks, duplicate paths and oversized inputs. Leave authorization and destination writes to the caller.",
+      "public_api": ["MAX_STAGED_FILE_BYTES", "StagedFile", "ImportPlan", "StageError", "stage_import", "ImportPlan::validate_unchanged"],
+      "tests": ["crates/jcode-import-core/src/staging.rs"], "registrations": ["lib.rs pub mod staging", "Inline cfg(test) staging tests"],
+      "outbound": [
+        {"target": "external: sha2", "kind": "static", "usage": "runtime", "evidence": "Sha256 digests in stage_import and ImportPlan::validate_unchanged"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Component validation, symlink_metadata and bounded Read::take on source and destination files"}
+      ]
+    },
+    "crates/jcode-import-core/tests/claude_adversarial.rs": {
+      "owner": "phase00-crate-jcode-import-core", "kind": "first-party", "role": "adversarial Claude parser tests", "build_identity": "jcode-import-core", "reusable": false,
+      "purpose": "Exercise heterogeneous Claude blocks, damaged parent chains, repeated UUIDs and long message histories.",
+      "invariants": "Check that valid siblings survive unknown variants, images become placeholders and cycles terminate without losing distinct entries.",
+      "public_api": [],
+      "tests": ["crates/jcode-import-core/tests/claude_adversarial.rs"], "registrations": ["Cargo integration test claude_adversarial"],
+      "outbound": [
+        {"target": "crates/jcode-import-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_import_core root reexports Claude transcript APIs"},
+        {"target": "crates/jcode-import-core/src/claude.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeEntry parsing, claude_text_from_content and ordered_claude_code_message_entries"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "from_str parses each JSONL fixture separately"}
+      ]
+    },
+    "crates/jcode-memory-types/src/entry.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "persistent memory entries and search normalization", "build_identity": "jcode-memory-types", "reusable": true,
+      "purpose": "Manage entry provenance, confidence, embedding identity and searchable text derived from content and tags.",
+      "invariants": "Treat untagged embeddings as legacy MiniLM and preserve contextual Unicode lowercasing across each normalized component.",
+      "public_api": ["TrustLevel", "Reinforcement", "MemoryEntry", "LEGACY_EMBEDDING_MODEL", "MemoryCategory", "normalize_search_text", "is_skill_memory", "collect_skill_query_terms", "skill_retrieval_bonus", "normalize_memory_search_text", "memory_matches_search"],
+      "tests": ["crates/jcode-memory-types/src/graph/graph_tests.rs", "crates/jcode-memory-types/tests/normalization.rs"], "registrations": ["lib.rs mod entry and pub use entry::*"],
+      "outbound": [
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc::now and DateTime for entry age, access and reinforcement timestamps"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize with defaults for persisted entries"},
+        {"target": "external: rand", "kind": "static", "usage": "runtime", "evidence": "random suffix in new_memory_id"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Cow for cached search text and HashSet for skill terms"}
+      ]
+    },
+    "crates/jcode-memory-types/src/graph.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "memory graph operations and retrieval", "build_identity": "jcode-memory-types", "reusable": true,
+      "purpose": "Maintain memory, tag and relationship indexes, migrate flat stores and retrieve related memories by breadth-first traversal.",
+      "invariants": "Track forward and reverse edges during graph updates and bound cascade traversal by depth and result count.",
+      "public_api": ["MemoryGraph", "nodes::*", "MemoryGraph::cascade_retrieve", "MemoryGraph::from_legacy_store"],
+      "tests": ["crates/jcode-memory-types/src/graph/graph_tests.rs"], "registrations": ["lib.rs pub mod graph"],
+      "outbound": [
+        {"target": "crates/jcode-memory-types/src/graph/graph_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod graph_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-memory-types/src/graph/nodes.rs", "kind": "static", "usage": "runtime", "evidence": "mod nodes and calls to Edge::new, TagEntry::new and EdgeKind::traversal_weight"},
+        {"target": "crates/jcode-memory-types/src/entry.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry::refresh_search_text on insertion and tag changes"},
+        {"target": "crates/jcode-memory-types/src/store.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryGraph::from_legacy_store consumes MemoryStore.entries"},
+        {"target": "crates/jcode-memory-types/src/ranking.rs", "kind": "static", "usage": "runtime", "evidence": "cascade_retrieve calls top_k_by_score"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize on MemoryGraph"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap adjacency indexes, HashSet visits and VecDeque traversal"}
+      ]
+    },
+    "crates/jcode-memory-types/src/graph/graph_tests.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "memory graph regressions", "build_identity": "jcode-memory-types", "reusable": false,
+      "purpose": "Exercise memory mutation, tagging, directed links, legacy migration, cascade scoring and graph persistence.",
+      "invariants": "Check depth and result limits, supersession state and graph structure after JSON round trips.",
+      "public_api": [],
+      "tests": ["crates/jcode-memory-types/src/graph/graph_tests.rs"], "registrations": ["graph.rs cfg(test) mod graph_tests"],
+      "outbound": [
+        {"target": "crates/jcode-memory-types/src/graph.rs", "kind": "static", "usage": "test", "evidence": "MemoryGraph mutations, from_legacy_store and cascade_retrieve"},
+        {"target": "crates/jcode-memory-types/src/graph/nodes.rs", "kind": "static", "usage": "test", "evidence": "EdgeKind and GRAPH_VERSION checks"},
+        {"target": "crates/jcode-memory-types/src/entry.rs", "kind": "static", "usage": "test", "evidence": "MemoryEntry and MemoryCategory fixtures"},
+        {"target": "crates/jcode-memory-types/src/store.rs", "kind": "static", "usage": "test", "evidence": "MemoryStore legacy migration fixture"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "to_string_pretty and from_str for graph round trips"}
+      ]
+    },
+    "crates/jcode-memory-types/src/graph/nodes.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "graph record formats and edge weights", "build_identity": "jcode-memory-types", "reusable": true,
+      "purpose": "Define versioned graph metadata, edge kinds, traversal weights and tag and cluster records.",
+      "invariants": "Keep snake-case edge tags and flattened edge kinds, default missing relation weights to one and namespace tag and cluster IDs.",
+      "public_api": ["GRAPH_VERSION", "EdgeKind", "Edge", "TagEntry", "ClusterEntry", "GraphMetadata"],
+      "tests": ["crates/jcode-memory-types/src/graph/graph_tests.rs"], "registrations": ["graph.rs mod nodes and pub use nodes::*"],
+      "outbound": [
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc::now for new tags and clusters"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Tagged EdgeKind, flattened Edge and metadata defaults"}
+      ]
+    },
+    "crates/jcode-memory-types/src/lib.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "memory activity and pipeline events", "build_identity": "jcode-memory-types", "reusable": true,
+      "purpose": "Represent memory processing steps, pipeline progress, injection details and maintenance events for consumers.",
+      "invariants": "A pipeline completes only when each step is done, skipped or failed. Track elapsed activity with monotonic instants.",
+      "public_api": ["ranking", "graph", "MemoryActivity", "StepStatus", "StepResult", "PipelineState", "MemoryState", "MemoryEvent", "InjectedMemoryItem", "MemoryEventKind", "entry::*", "store::*", "ClusterEntry", "Edge", "EdgeKind", "GRAPH_VERSION", "GraphMetadata", "MemoryGraph", "TagEntry"],
+      "tests": ["crates/jcode-memory-types/src/graph/graph_tests.rs", "crates/jcode-memory-types/src/ranking.rs", "crates/jcode-memory-types/tests/normalization.rs"], "registrations": ["jcode-memory-types library root"],
+      "outbound": [
+        {"target": "crates/jcode-memory-types/src/entry.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod entry", "relation": "module-declaration"},
+        {"target": "crates/jcode-memory-types/src/graph.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod graph", "relation": "module-declaration"},
+        {"target": "crates/jcode-memory-types/src/store.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod store", "relation": "module-declaration"},
+        {"target": "crates/jcode-memory-types/src/ranking.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod ranking", "relation": "module-declaration"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Instant timestamps for pipeline and event state"}
+      ]
+    },
+    "crates/jcode-memory-types/src/ranking.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "bounded top-k selection", "build_identity": "jcode-memory-types", "reusable": true,
+      "purpose": "Select the highest scored or ordered items with a bounded heap and return them in descending order.",
+      "invariants": "Return immediately for a zero limit. Use input ordinals to order ties and total_cmp to sort floating scores.",
+      "public_api": ["top_k_by_score", "top_k_by_ord"],
+      "tests": ["crates/jcode-memory-types/src/ranking.rs", "crates/jcode-memory-types/src/graph/graph_tests.rs"], "registrations": ["lib.rs pub mod ranking", "Inline cfg(test) heap ordering tests"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Reverse, BinaryHeap and Ordering in TopKItem and TopKOrdItem"}
+      ]
+    },
+    "crates/jcode-memory-types/src/store.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "flat memory store and prompt formatting", "build_identity": "jcode-memory-types", "reusable": true,
+      "purpose": "Search stored entries, score relevance and format selected memories into ordered prompt sections.",
+      "invariants": "Skip inactive memories when ranking, deduplicate normalized prompt content and sort custom sections by name.",
+      "public_api": ["MemoryScope", "MemoryStore", "memory_score", "format_entries_for_prompt", "format_relevant_prompt", "format_relevant_display_prompt"],
+      "tests": ["crates/jcode-memory-types/src/graph/graph_tests.rs"], "registrations": ["lib.rs mod store and pub use store::*"],
+      "outbound": [
+        {"target": "crates/jcode-memory-types/src/entry.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryEntry, MemoryCategory, TrustLevel and normalized search predicates"},
+        {"target": "crates/jcode-memory-types/src/ranking.rs", "kind": "static", "usage": "runtime", "evidence": "MemoryStore::get_relevant uses top_k_by_score"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc::now for age in memory_score"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize for MemoryStore"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashSet for duplicate suppression and BTreeMap for custom section order"}
+      ]
+    },
+    "crates/jcode-memory-types/tests/normalization.rs": {
+      "owner": "phase00-crate-jcode-memory-types", "kind": "first-party", "role": "Unicode normalization equivalence tests", "build_identity": "jcode-memory-types", "reusable": false,
+      "purpose": "Compare memory search normalization with reference implementations over Unicode scalars and tagged text.",
+      "invariants": "Keep component boundaries and context-sensitive case conversions observable and leave timing comparisons opt-in.",
+      "public_api": [],
+      "tests": ["crates/jcode-memory-types/tests/normalization.rs"], "registrations": ["Cargo integration test normalization", "Ignored paired_memory_normalization_microbenchmark"],
+      "outbound": [
+        {"target": "crates/jcode-memory-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_memory_types root normalization exports"},
+        {"target": "crates/jcode-memory-types/src/entry.rs", "kind": "static", "usage": "test", "evidence": "normalize_search_text and normalize_memory_search_text"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "black_box and Instant for the ignored paired benchmark"}
+      ]
+    },
+    "crates/jcode-session-types/src/lib.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "session persistence and presentation types", "build_identity": "jcode-session-types", "reusable": true,
+      "purpose": "Expose resume targets, rendered history, stored messages, usage snapshots and session status to session clients.",
+      "invariants": "Preserve optional fields for older records and keep display provenance separate from the conversation role.",
+      "public_api": ["ResumeTarget", "ResponseStats", "RenderedMessage", "RenderedCompactedHistoryInfo", "RenderedImageSource", "RenderedImageAnchor", "RenderedImage", "SessionStatus", "SessionImproveMode", "GitState", "EnvSnapshot", "StoredMemoryInjection", "StoredMessage", "StoredDisplayRole", "StoredTokenUsage", "StoredCompactionState", "TurnStopReason", "search::*", "search_results::*", "RewindCheckpoint", "RewindMode", "RewindResult", "RewindTargetKind", "prompt_title", "wrap_transcription", "strip_transcription", "TRANSCRIPTION_OPEN", "TRANSCRIPTION_CLOSE"],
+      "tests": ["crates/jcode-session-types/src/session_search_tests.rs", "crates/jcode-session-types/src/prelowercased_tokenization_tests.rs", "crates/jcode-session-types/src/rewind.rs", "crates/jcode-session-types/src/title.rs", "crates/jcode-session-types/src/transcription.rs", "crates/jcode-session-types/tests/search_traversals.rs"], "registrations": ["jcode-session-types library root"],
+      "outbound": [
+        {"target": "crates/jcode-session-types/src/search.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod search", "relation": "module-declaration"},
+        {"target": "crates/jcode-session-types/src/search_results.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod search_results", "relation": "module-declaration"},
+        {"target": "crates/jcode-session-types/src/rewind.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod rewind", "relation": "module-declaration"},
+        {"target": "crates/jcode-session-types/src/title.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod title", "relation": "module-declaration"},
+        {"target": "crates/jcode-session-types/src/transcription.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod transcription", "relation": "module-declaration"},
+        {"target": "crates/jcode-session-types/src/prelowercased_tokenization_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod prelowercased_tokenization_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-session-types/src/session_search_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod session_search_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StoredMessage::to_message, Role, ContentBlock and rendered ToolCall"},
+        {"target": "crates/jcode-message-types/src/shared_content.rs", "kind": "static", "usage": "runtime", "evidence": "SharedContent in StoredMessage and to_message clones"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> for snapshots and message timestamps"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize on session records"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc<str> for encrypted compaction payloads"}
+      ]
+    },
+    "crates/jcode-session-types/src/prelowercased_tokenization_probe.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "ignored Linux tokenizer probe", "build_identity": "jcode-session-types", "reusable": false,
+      "purpose": "Measure CPU time and allocations for legacy and prelowercased tokenization over synthetic workloads.",
+      "invariants": "Require optimized Linux execution for timing and compare output tokens before collecting measurements.",
+      "public_api": [],
+      "tests": ["crates/jcode-session-types/src/prelowercased_tokenization_probe.rs"], "registrations": ["prelowercased_tokenization_tests.rs mod probe", "Unit test global allocator", "Ignored Linux tokenization_probe"],
+      "outbound": [
+        {"target": "crates/jcode-session-types/src/prelowercased_tokenization_tests.rs", "kind": "conditional", "usage": "test", "evidence": "legacy reference tokenizer via super::*"},
+        {"target": "crates/jcode-session-types/src/search.rs", "kind": "conditional", "usage": "test", "evidence": "optimized calls tokenize_prelowercased_session_search_text"},
+        {"target": "crates/jcode-alloc-counter/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CountingAllocator and count_thread"},
+        {"target": "crates/jcode-sys/src/unix_io.rs", "kind": "conditional", "usage": "test", "evidence": "Linux thread_cpu_time for per-thread nanoseconds"},
+        {"target": "external: std", "kind": "conditional", "usage": "test", "evidence": "Instant and black_box protect timing samples"}
+      ]
+    },
+    "crates/jcode-session-types/src/prelowercased_tokenization_tests.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "index normalization regressions", "build_identity": "jcode-session-types", "reusable": false,
+      "purpose": "Compare prelowercased index tokens with the historical query tokenizer over Unicode scalars and contextual text.",
+      "invariants": "Lowercase the whole string for the index reference and independently check the ordinary query splitting order.",
+      "public_api": [],
+      "tests": ["crates/jcode-session-types/src/prelowercased_tokenization_tests.rs"], "registrations": ["lib.rs cfg(test) mod prelowercased_tokenization_tests"],
+      "outbound": [
+        {"target": "crates/jcode-session-types/src/prelowercased_tokenization_probe.rs", "kind": "declaration", "usage": "test", "evidence": "mod probe", "relation": "module-declaration"},
+        {"target": "crates/jcode-session-types/src/search.rs", "kind": "static", "usage": "test", "evidence": "tokenize_session_search_query and tokenize_prelowercased_session_search_text"}
+      ]
+    },
+    "crates/jcode-session-types/src/rewind.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "rewind checkpoint contracts", "build_identity": "jcode-session-types", "reusable": true,
+      "purpose": "Describe the selected rewind boundary, restoration scope and editor content returned to a client.",
+      "invariants": "Default legacy checkpoints to user prompts, preserve assistant boundaries and omit empty image lists in serialized results.",
+      "public_api": ["RewindMode", "RewindTargetKind", "RewindCheckpoint", "RewindResult"],
+      "tests": ["crates/jcode-session-types/src/rewind.rs"], "registrations": ["lib.rs mod rewind and named reexports", "Inline cfg(test) rewind tests"],
+      "outbound": [
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize with default target_kind and optional image tuples"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json!, from_value and to_value exercise legacy round trips"}
+      ]
+    },
+    "crates/jcode-session-types/src/search.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "session query processing", "build_identity": "jcode-session-types", "reusable": true,
+      "purpose": "Tokenize session search text, score matches, filter paths and dates and extract snippets around matching terms.",
+      "invariants": "Preserve split-then-lowercase query semantics, reject invalid UTF-8 on the Unicode path and align snippet cuts to character boundaries.",
+      "public_api": ["SessionSearchQueryProfile", "SessionSearchMatchScore", "score_session_search_text_match", "session_search_raw_matches_query", "session_search_path_matches_query", "normalized_session_search_text_matches", "tokenize_session_search_query", "tokenize_prelowercased_session_search_text", "is_session_search_stop_word", "minimum_session_search_term_matches", "contains_case_insensitive_bytes", "session_search_working_dir_matches", "session_search_field_filter_matches", "session_search_datetime_matches", "normalize_path_for_session_search_match", "extract_session_search_snippet"],
+      "tests": ["crates/jcode-session-types/src/session_search_tests.rs", "crates/jcode-session-types/src/prelowercased_tokenization_tests.rs", "crates/jcode-session-types/src/prelowercased_tokenization_probe.rs", "crates/jcode-session-types/tests/search_traversals.rs"], "registrations": ["lib.rs mod search and pub use search::*"],
+      "outbound": [
+        {"target": "external: memchr", "kind": "static", "usage": "runtime", "evidence": "memchr and memchr2 locate ASCII byte candidates"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> range checks in session_search_datetime_matches"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashSet deduplication and str::from_utf8 for Unicode fallback"}
+      ]
+    },
+    "crates/jcode-session-types/src/search_results.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "session search reports", "build_identity": "jcode-session-types", "reusable": true,
+      "purpose": "Describe session matches and render Markdown results, scan counts, contextual excerpts and retry hints.",
+      "invariants": "Fence excerpts beyond the longest embedded backtick run and display message numbers starting at one.",
+      "public_api": ["session_search_truncate_title_text", "session_search_format_matched_terms", "session_search_markdown_code_block", "SessionSearchResultKind", "SessionSearchContextLine", "SessionSearchResult", "SessionSearchReport", "SessionSearchRenderOptions", "format_session_search_results", "format_session_search_no_results", "session_search_format_datetime", "longest_repeated_char_run"],
+      "tests": ["crates/jcode-session-types/src/session_search_tests.rs"], "registrations": ["lib.rs mod search_results and pub use search_results::*"],
+      "outbound": [
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "DateTime<Utc> and SecondsFormat::Secs for report timestamps"}
+      ]
+    },
+    "crates/jcode-session-types/src/session_search_tests.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "search matching and rendering regressions", "build_identity": "jcode-session-types", "reusable": false,
+      "purpose": "Check stop words, phrase and term scoring, path filters, snippet boundaries and Markdown helpers.",
+      "invariants": "Compare fast byte searches with a naive reference and exercise mixed case, multibyte text and embedded backticks.",
+      "public_api": [],
+      "tests": ["crates/jcode-session-types/src/session_search_tests.rs"], "registrations": ["lib.rs cfg(test) mod session_search_tests"],
+      "outbound": [
+        {"target": "crates/jcode-session-types/src/search.rs", "kind": "static", "usage": "test", "evidence": "SessionSearchQueryProfile, contains_case_insensitive_bytes, scoring and directory filters"},
+        {"target": "crates/jcode-session-types/src/search_results.rs", "kind": "static", "usage": "test", "evidence": "session_search_format_matched_terms and session_search_markdown_code_block"}
+      ]
+    },
+    "crates/jcode-session-types/src/title.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "fallback session naming", "build_identity": "jcode-session-types", "reusable": true,
+      "purpose": "Derive a compact one-line title from a user prompt after removing reminders and transcription wrappers.",
+      "invariants": "Ignore empty prompts, slash commands and scheduled tasks. Retain transcription text and truncate by Unicode character count.",
+      "public_api": ["prompt_title"],
+      "tests": ["crates/jcode-session-types/src/title.rs"], "registrations": ["lib.rs mod title and pub use title::prompt_title", "Inline cfg(test) title tests"],
+      "outbound": []
+    },
+    "crates/jcode-session-types/src/transcription.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "speech transcript markup", "build_identity": "jcode-session-types", "reusable": true,
+      "purpose": "Wrap speech input for the model and strip complete transcription tags from display text.",
+      "invariants": "Preserve surrounding typed text and return the borrowed input when no complete pair is found.",
+      "public_api": ["TRANSCRIPTION_OPEN", "TRANSCRIPTION_CLOSE", "wrap_transcription", "strip_transcription"],
+      "tests": ["crates/jcode-session-types/src/transcription.rs"], "registrations": ["lib.rs mod transcription and named reexports", "Inline cfg(test) transcription tests"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "borrow::Cow in strip_transcription"}
+      ]
+    },
+    "crates/jcode-session-types/tests/search_traversals.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "search traversal equivalence and profiling", "build_identity": "jcode-session-types", "reusable": false,
+      "purpose": "Compare current search scores and match decisions against a frozen implementation using custom query profiles.",
+      "invariants": "Check score bits, snippets and terms with duplicate or empty terms and invalid bytes. Restrict CPU profiling to an ignored optimized Linux run.",
+      "public_api": [],
+      "tests": ["crates/jcode-session-types/tests/search_traversals.rs"], "registrations": ["Cargo integration test search_traversals", "Integration test global allocator", "Ignored Linux search_traversal_probe"],
+      "outbound": [
+        {"target": "crates/jcode-session-types/tests/search_traversals/legacy.rs", "kind": "include", "usage": "test", "evidence": "include! inside mod legacy for verbatim reference functions"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "use jcode_session_types::* for the public search surface"},
+        {"target": "crates/jcode-session-types/src/search.rs", "kind": "static", "usage": "test", "evidence": "Current score_session_search_text_match and normalized and raw match predicates"},
+        {"target": "crates/jcode-alloc-counter/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CountingAllocator and count_thread in isolated test binary"},
+        {"target": "crates/jcode-sys/src/unix_io.rs", "kind": "conditional", "usage": "test", "evidence": "Linux cpu calls thread_cpu_time"},
+        {"target": "external: std", "kind": "conditional", "usage": "test", "evidence": "hint::black_box for optimized comparison samples"}
+      ]
+    },
+    "crates/jcode-session-types/tests/search_traversals/legacy.rs": {
+      "owner": "phase02-sessions", "kind": "first-party", "role": "frozen traversal reference", "build_identity": "jcode-session-types", "reusable": false,
+      "purpose": "Supply the original scoring and match traversals from revision 0fd761c3c for differential search tests.",
+      "invariants": "Keep the three reference bodies verbatim and use the shared byte-search and snippet helpers from the enclosing module.",
+      "public_api": [],
+      "tests": ["crates/jcode-session-types/tests/search_traversals.rs"], "registrations": ["search_traversals.rs mod legacy include!"],
+      "outbound": [
+        {"target": "crates/jcode-session-types/src/search.rs", "kind": "static", "usage": "test", "evidence": "SessionSearchQueryProfile, SessionSearchMatchScore, contains_case_insensitive_bytes and extract_session_search_snippet via super::*"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "str::from_utf8 for non-ASCII raw text"}
+      ]
+    }
+  }
+}

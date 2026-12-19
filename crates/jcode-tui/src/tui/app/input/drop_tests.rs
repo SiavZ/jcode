@@ -1,3 +1,20 @@
+// Purpose: Check path-only submissions and bracketed drops with escaped names and image bytes.
+// Invariants: Keep ordinary prose and existing clean paths unchanged and avoid extra undo entries.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/drop_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input/drops.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_guard.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── external: base64 [test]
+// ├── external: tempfile [test]
+// └── external: url [test]
 use super::*;
 use crate::tui::app::tests::create_test_app;
 

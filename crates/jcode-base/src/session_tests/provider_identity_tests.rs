@@ -1,3 +1,12 @@
+// Purpose: Check runtime provider identity and title precedence after save and rename operations.
+// Invariants: Ignore unrelated native pins and preserve the generated title when a custom title is cleared.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/provider_identity_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/message_helpers.rs
+// └── crates/jcode-base/src/session_tests/mod.rs
 use super::*;
 
 #[test]

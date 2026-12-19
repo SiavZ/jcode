@@ -1,3 +1,41 @@
+// Purpose: Record quota windows from Anthropic response headers and classify refresh failures.
+// Invariants: Require complete unexpired windows and preserve independent endpoint backoff.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_tokens.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/disk_cache.rs
+// ├── crates/jcode-base/src/usage/flight.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_part_1_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests/aliases.rs
+// ├── crates/jcode-base/src/auth/claude_usage_rotation_tests.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/account_fetch.rs
+// └── crates/jcode-base/src/usage/anthropic_fetch.rs
 //! Quota telemetry already returned by subscription model requests.
 //! This must not clear the usage endpoint's independent polling backoff.
 use super::*;
@@ -55,32 +93,8 @@ pub(super) fn credential_error(error: anyhow::Error) -> anyhow::Error {
     }
 }
 
-/// A newly saved credential can repair authentication immediately, but must
-/// never bypass a usage lookup's 429/Retry-After deadline.
-pub(crate) fn invalidate_auth_failure(label: &str) {
-    let Some(key) = super::credential_keys::current_key_for_label(label) else {
-        return;
-    };
-    invalidate_auth_failure_for_key(&key);
-}
-
-pub(super) fn invalidate_auth_failure_for_key(key: &str) {
-    disk_cache::clear_auth_failure(key);
-    if let Ok(mut cache) = cache::anthropic_usage_cache().lock()
-        && cache
-            .get(key)
-            .is_some_and(|data| data.last_error.as_deref().is_some_and(is_auth_failure))
-    {
-        cache.remove(key);
-    }
-}
-
-pub(super) fn is_auth_failure(error: &str) -> bool {
-    error.contains("401")
-        || error.contains("OAuth token expired")
-        || error.contains("previously rejected")
-        || auth::refresh_state::error_is_permanent_rejection(error)
-}
+#[cfg(test)]
+use super::credential_keys::invalidate_auth_failure;
 
 #[cfg(test)]
 mod tests {

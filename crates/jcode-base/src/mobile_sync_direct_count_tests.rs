@@ -1,3 +1,11 @@
+// Purpose: Compare direct wire byte counting with the prior counting writer.
+// Invariants: Exercise escaped strings, large integers and errors after a partially serialized value.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_direct_count_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/tools.rs
+// ├── external: serde [test]
+// └── external: serde_json [test]
 use super::*;
 
 // Frozen before-round counting sink, including default partial-write loop.

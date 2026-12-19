@@ -1,16 +1,61 @@
+// Purpose: Describe model and endpoint metadata, normalize provider pins and rank eligible routes.
+// Invariants: Respect explicit provider choices, distinguish automatic routing and prefer cache-capable endpoints when available.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-openrouter/src/cache.rs
+// ├── crates/jcode-provider-openrouter/src/request.rs
+// ├── crates/jcode-provider-openrouter/src/stream.rs
+// ├── crates/jcode-provider-openrouter/src/tests.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter/src/lib.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/ranking.rs
+// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/profile_tests.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_tests.rs
+// ├── crates/jcode-base/src/provider/direct_profile_routes.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-base/src/provider/tests/environment.rs
+// ├── crates/jcode-base/src/provider_catalog/model_ranking.rs
+// ├── crates/jcode-base/src/provider_catalog_tests.rs
+// ├── crates/jcode-base/src/provider_catalog_tests/models.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/background_refresh.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_cache.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_retry.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/endpoints.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/model_catalog.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/models_catalog_parse.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/ollama_context.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_catalog_merge_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_input_modalities_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/model_switching.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/provider_routing.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/profile_refresh.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/provider_routing.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/request_options.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
+// ├── crates/jcode-provider-openrouter/src/cache.rs
+// ├── crates/jcode-provider-openrouter/src/stream.rs
+// └── crates/jcode-provider-openrouter/src/tests.rs
 #![deny(unsafe_code)]
 pub mod request;
 pub mod stream;
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{LazyLock, Mutex};
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 
-const CACHE_TTL_SECS: u64 = 24 * 60 * 60;
-const ENDPOINTS_CACHE_TTL_SECS: u64 = 60 * 60;
-const DEFAULT_CACHE_NAMESPACE: &str = "openrouter";
+mod cache;
+pub use cache::*;
 
 /// Default provider order for Kimi models when no local stats exist yet.
 /// Ordered for practical coding use: speed first, then cache quality, then cost.
@@ -183,38 +228,6 @@ impl EndpointInfo {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DiskCache {
-    pub cached_at: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_api_base: Option<String>,
-    pub models: Vec<ModelInfo>,
-}
-
-#[derive(Debug, Clone)]
-struct DiskCacheMemoEntry {
-    modified_at: Option<SystemTime>,
-    cache: Option<DiskCache>,
-}
-
-static DISK_CACHE_MEMO: LazyLock<Mutex<HashMap<PathBuf, DiskCacheMemoEntry>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct EndpointsDiskCache {
-    cached_at: u64,
-    endpoints: Vec<EndpointInfo>,
-}
-
-#[derive(Debug, Clone)]
-struct EndpointsDiskCacheMemoEntry {
-    modified_at: Option<SystemTime>,
-    cache: Option<EndpointsDiskCache>,
-}
-
-static ENDPOINTS_DISK_CACHE_MEMO: LazyLock<Mutex<HashMap<PathBuf, EndpointsDiskCacheMemoEntry>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
 #[derive(Debug, Default, Clone)]
 pub struct ModelsCache {
     pub models: Vec<ModelInfo>,
@@ -319,340 +332,6 @@ pub fn parse_model_spec(raw: &str) -> (String, Option<ParsedProvider>) {
     }
 
     (trimmed.to_string(), None)
-}
-
-pub fn current_unix_secs() -> Option<u64> {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .map(|d| d.as_secs())
-}
-
-fn sanitize_cache_namespace(raw: &str) -> String {
-    let sanitized: String = raw
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .collect();
-    if sanitized.is_empty() {
-        DEFAULT_CACHE_NAMESPACE.to_string()
-    } else {
-        sanitized
-    }
-}
-
-fn configured_cache_namespace() -> String {
-    let raw = jcode_env::var("JCODE_OPENROUTER_CACHE_NAMESPACE")
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| DEFAULT_CACHE_NAMESPACE.to_string());
-
-    sanitize_cache_namespace(&raw)
-}
-
-fn cache_path_for_namespace(namespace: &str) -> PathBuf {
-    let namespace = sanitize_cache_namespace(namespace);
-    jcode_cache_dir().join(format!("{}_models.json", namespace))
-}
-
-fn jcode_cache_dir() -> PathBuf {
-    jcode_storage::jcode_dir()
-        .unwrap_or_else(|_| PathBuf::from(".jcode"))
-        .join("cache")
-}
-
-fn cache_path() -> PathBuf {
-    cache_path_for_namespace(&configured_cache_namespace())
-}
-
-fn disk_cache_modified_at(path: &PathBuf) -> Option<SystemTime> {
-    std::fs::metadata(path).ok()?.modified().ok()
-}
-
-fn fresh_disk_cache(cache: Option<DiskCache>) -> Option<DiskCache> {
-    let now = current_unix_secs()?;
-    let cache = cache?;
-    if now.saturating_sub(cache.cached_at) < CACHE_TTL_SECS {
-        Some(cache)
-    } else {
-        None
-    }
-}
-
-fn load_disk_cache_entry_from_path(path: PathBuf) -> Option<DiskCache> {
-    let modified_at = disk_cache_modified_at(&path);
-
-    if let Ok(memo) = DISK_CACHE_MEMO.lock()
-        && let Some(entry) = memo.get(&path)
-        && entry.modified_at == modified_at
-    {
-        return fresh_disk_cache(entry.cache.clone());
-    }
-
-    let loaded = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|content| serde_json::from_str::<DiskCache>(&content).ok());
-
-    if let Ok(mut memo) = DISK_CACHE_MEMO.lock() {
-        memo.insert(
-            path,
-            DiskCacheMemoEntry {
-                modified_at,
-                cache: loaded.clone(),
-            },
-        );
-    }
-
-    fresh_disk_cache(loaded)
-}
-
-pub fn load_disk_cache_entry() -> Option<DiskCache> {
-    load_disk_cache_entry_from_path(cache_path())
-}
-
-pub fn load_disk_cache_entry_for_namespace(namespace: &str) -> Option<DiskCache> {
-    load_disk_cache_entry_from_path(cache_path_for_namespace(namespace))
-}
-
-pub fn load_disk_cache() -> Option<Vec<ModelInfo>> {
-    load_disk_cache_entry().map(|cache| cache.models)
-}
-
-pub fn load_model_pricing_disk_cache_public(model_id: &str) -> Option<ModelPricing> {
-    load_disk_cache()?
-        .into_iter()
-        .find(|model| model.id == model_id)
-        .map(|model| model.pricing)
-}
-
-pub type ModelTimestampIndex = HashMap<String, u64>;
-
-pub fn model_created_timestamp(model_id: &str) -> Option<u64> {
-    let timestamps = load_model_timestamp_index();
-    model_created_timestamp_from_index(model_id, &timestamps)
-}
-
-pub fn model_created_timestamp_from_index(
-    model_id: &str,
-    timestamps: &ModelTimestampIndex,
-) -> Option<u64> {
-    if let Some(ts) = timestamps.get(model_id).copied() {
-        return Some(ts);
-    }
-
-    let candidates = openrouter_id_candidates(model_id);
-    for candidate in &candidates {
-        if let Some(ts) = timestamps.get(candidate).copied() {
-            return Some(ts);
-        }
-    }
-
-    None
-}
-
-fn openrouter_id_candidates(model: &str) -> Vec<String> {
-    let mut candidates = Vec::new();
-    if model.starts_with("claude-") || model.starts_with("claude_") {
-        candidates.push(format!("anthropic/{}", model));
-        if let Some(pos) = model.rfind('-') {
-            let mut dotted = model.to_string();
-            dotted.replace_range(pos..pos + 1, ".");
-            candidates.push(format!("anthropic/{}", dotted));
-        }
-    } else if model.starts_with("gpt-")
-        || model.starts_with("codex-")
-        || model.starts_with("o1")
-        || model.starts_with("o3")
-        || model.starts_with("o4")
-    {
-        candidates.push(format!("openai/{}", model));
-    }
-    candidates
-}
-
-pub fn load_model_timestamp_index() -> ModelTimestampIndex {
-    all_model_timestamps().into_iter().collect()
-}
-
-pub fn all_model_timestamps() -> Vec<(String, u64)> {
-    load_disk_cache_entry()
-        .into_iter()
-        .flat_map(|cache| cache.models)
-        .filter_map(|m| normalize_model_created_timestamp(m.created).map(|t| (m.id, t)))
-        .collect()
-}
-
-fn normalize_model_created_timestamp(created: Option<u64>) -> Option<u64> {
-    let ts = created?;
-    // Model providers occasionally return malformed `created` values. Avoid
-    // rendering obviously bogus dates such as "Apr 1993" in the model picker.
-    const FIRST_PLAUSIBLE_MODEL_RELEASE_SECS: u64 = 1_577_836_800; // 2020-01-01
-    const ONE_YEAR_SECS: u64 = 365 * 24 * 60 * 60;
-    let now_plus_slack = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs().saturating_add(ONE_YEAR_SECS))
-        .unwrap_or(u64::MAX);
-
-    (FIRST_PLAUSIBLE_MODEL_RELEASE_SECS..=now_plus_slack)
-        .contains(&ts)
-        .then_some(ts)
-}
-
-pub fn save_disk_cache(models: &[ModelInfo]) {
-    save_disk_cache_with_source(models, None);
-}
-
-pub fn save_disk_cache_with_source(models: &[ModelInfo], source_api_base: Option<&str>) {
-    save_disk_cache_with_source_to_path(cache_path(), models, source_api_base);
-}
-
-pub fn save_disk_cache_with_source_for_namespace(
-    namespace: &str,
-    models: &[ModelInfo],
-    source_api_base: Option<&str>,
-) {
-    save_disk_cache_with_source_to_path(
-        cache_path_for_namespace(namespace),
-        models,
-        source_api_base,
-    );
-}
-
-fn save_disk_cache_with_source_to_path(
-    path: PathBuf,
-    models: &[ModelInfo],
-    source_api_base: Option<&str>,
-) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-
-    let cache = DiskCache {
-        cached_at: now,
-        source_api_base: source_api_base.map(ToString::to_string),
-        models: models.to_vec(),
-    };
-
-    if let Ok(content) = serde_json::to_string(&cache) {
-        let _ = std::fs::write(&path, content);
-    }
-
-    if let Ok(mut memo) = DISK_CACHE_MEMO.lock() {
-        memo.insert(
-            path.clone(),
-            DiskCacheMemoEntry {
-                modified_at: disk_cache_modified_at(&path),
-                cache: Some(cache),
-            },
-        );
-    }
-}
-
-fn endpoints_cache_path(model: &str) -> PathBuf {
-    let safe_name = model.replace('/', "__");
-    let namespace = configured_cache_namespace();
-    jcode_cache_dir().join(format!("{}_endpoints_{}.json", namespace, safe_name))
-}
-
-pub fn load_endpoints_disk_cache_public(model: &str) -> Option<(Vec<EndpointInfo>, u64)> {
-    let path = endpoints_cache_path(model);
-    let modified_at = disk_cache_modified_at(&path);
-    let cache = if let Ok(memo) = ENDPOINTS_DISK_CACHE_MEMO.lock()
-        && let Some(entry) = memo.get(&path)
-        && entry.modified_at == modified_at
-    {
-        entry.cache.clone()?
-    } else {
-        let loaded = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|content| serde_json::from_str::<EndpointsDiskCache>(&content).ok());
-        if let Ok(mut memo) = ENDPOINTS_DISK_CACHE_MEMO.lock() {
-            memo.insert(
-                path.clone(),
-                EndpointsDiskCacheMemoEntry {
-                    modified_at,
-                    cache: loaded.clone(),
-                },
-            );
-        }
-        loaded?
-    };
-    if cache.endpoints.is_empty() {
-        return None;
-    }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
-    let age = now.saturating_sub(cache.cached_at);
-    Some((cache.endpoints, age))
-}
-
-pub fn load_endpoints_disk_cache(model: &str) -> Option<Vec<EndpointInfo>> {
-    let path = endpoints_cache_path(model);
-    let modified_at = disk_cache_modified_at(&path);
-    let cache = if let Ok(memo) = ENDPOINTS_DISK_CACHE_MEMO.lock()
-        && let Some(entry) = memo.get(&path)
-        && entry.modified_at == modified_at
-    {
-        entry.cache.clone()?
-    } else {
-        let loaded = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|content| serde_json::from_str::<EndpointsDiskCache>(&content).ok());
-        if let Ok(mut memo) = ENDPOINTS_DISK_CACHE_MEMO.lock() {
-            memo.insert(
-                path.clone(),
-                EndpointsDiskCacheMemoEntry {
-                    modified_at,
-                    cache: loaded.clone(),
-                },
-            );
-        }
-        loaded?
-    };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
-    if now - cache.cached_at < ENDPOINTS_CACHE_TTL_SECS {
-        Some(cache.endpoints)
-    } else {
-        None
-    }
-}
-
-pub fn save_endpoints_disk_cache(model: &str, endpoints: &[EndpointInfo]) {
-    let path = endpoints_cache_path(model);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let cache = EndpointsDiskCache {
-        cached_at: now,
-        endpoints: endpoints.to_vec(),
-    };
-    if let Ok(content) = serde_json::to_string(&cache) {
-        let _ = std::fs::write(&path, content);
-    }
-
-    if let Ok(mut memo) = ENDPOINTS_DISK_CACHE_MEMO.lock() {
-        memo.insert(
-            path.clone(),
-            EndpointsDiskCacheMemoEntry {
-                modified_at: disk_cache_modified_at(&path),
-                cache: Some(cache),
-            },
-        );
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -797,137 +476,4 @@ pub fn rank_providers_from_endpoints(endpoints: &[EndpointInfo]) -> Vec<String> 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_model_spec_handles_provider_aliases_and_auto() {
-        let (model, provider) = parse_model_spec("anthropic/claude-sonnet-4@Fireworks");
-        assert_eq!(model, "anthropic/claude-sonnet-4");
-        let provider = provider.expect("provider");
-        assert_eq!(provider.name, "Fireworks");
-        assert!(!provider.allow_fallbacks);
-
-        let (model, provider) = parse_model_spec("anthropic/claude-sonnet-4@Fireworks!");
-        assert_eq!(model, "anthropic/claude-sonnet-4");
-        let provider = provider.expect("provider");
-        assert_eq!(provider.name, "Fireworks");
-        assert!(!provider.allow_fallbacks);
-
-        let (model, provider) = parse_model_spec("moonshotai/kimi-k2.5@moonshot");
-        assert_eq!(model, "moonshotai/kimi-k2.5");
-        let provider = provider.expect("provider");
-        assert_eq!(provider.name, "Moonshot AI");
-
-        let (model, provider) = parse_model_spec("anthropic/claude-sonnet-4@auto");
-        assert_eq!(model, "anthropic/claude-sonnet-4");
-        assert!(provider.is_none());
-    }
-
-    #[test]
-    fn model_created_timestamp_from_index_handles_provider_aliases() {
-        let timestamps = ModelTimestampIndex::from([
-            ("anthropic/claude-opus-4.7".to_string(), 100),
-            ("openai/gpt-5.4".to_string(), 200),
-            ("moonshotai/kimi-k2.6".to_string(), 300),
-        ]);
-
-        assert_eq!(
-            model_created_timestamp_from_index("claude-opus-4-7", &timestamps),
-            Some(100)
-        );
-        assert_eq!(
-            model_created_timestamp_from_index("gpt-5.4", &timestamps),
-            Some(200)
-        );
-        assert_eq!(
-            model_created_timestamp_from_index("moonshotai/kimi-k2.6", &timestamps),
-            Some(300)
-        );
-        assert_eq!(
-            model_created_timestamp_from_index("unknown-model", &timestamps),
-            None
-        );
-    }
-
-    fn make_endpoint(
-        name: &str,
-        throughput: f64,
-        uptime: f64,
-        cache: bool,
-        cost: f64,
-    ) -> EndpointInfo {
-        EndpointInfo {
-            provider_name: name.to_string(),
-            tag: None,
-            pricing: ModelPricing {
-                prompt: Some(format!("{:.10}", cost)),
-                completion: None,
-                input_cache_read: if cache {
-                    Some("0.00000007".to_string())
-                } else {
-                    None
-                },
-                input_cache_write: None,
-            },
-            context_length: None,
-            max_completion_tokens: None,
-            quantization: None,
-            uptime_last_30m: Some(uptime),
-            latency_last_30m: None,
-            throughput_last_30m: Some(serde_json::json!({"p50": throughput})),
-            supports_implicit_caching: Some(cache),
-            status: Some(0),
-        }
-    }
-
-    #[test]
-    fn rank_providers_prioritizes_cache_then_speed() {
-        let endpoints = vec![
-            make_endpoint("FastCache", 50.0, 99.0, true, 0.0000002),
-            make_endpoint("FasterNoCache", 60.0, 99.0, false, 0.0000001),
-        ];
-
-        let ranked = rank_providers_from_endpoints(&endpoints);
-        assert_eq!(ranked.first().map(|s| s.as_str()), Some("FastCache"));
-    }
-
-    #[test]
-    fn endpoint_detail_string_formats_common_fields() {
-        let ep = EndpointInfo {
-            provider_name: "TestProvider".to_string(),
-            tag: None,
-            pricing: ModelPricing {
-                prompt: Some("0.00000045".to_string()),
-                completion: Some("0.00000225".to_string()),
-                input_cache_read: Some("0.00000007".to_string()),
-                input_cache_write: None,
-            },
-            context_length: Some(131072),
-            max_completion_tokens: Some(16384),
-            quantization: Some("fp8".to_string()),
-            uptime_last_30m: Some(99.2),
-            latency_last_30m: None,
-            throughput_last_30m: Some(serde_json::json!({"p50": 14.2})),
-            supports_implicit_caching: Some(true),
-            status: Some(0),
-        };
-
-        let detail = ep.detail_string();
-        assert!(detail.contains("$0.45/M"));
-        assert!(detail.contains("99%"));
-        assert!(detail.contains("14tps"));
-        assert!(detail.contains("cache"));
-        assert!(detail.contains("fp8"));
-    }
-
-    #[test]
-    fn normalize_model_created_timestamp_rejects_implausible_dates() {
-        assert_eq!(normalize_model_created_timestamp(Some(734_658_000)), None);
-        assert_eq!(normalize_model_created_timestamp(Some(1_577_836_799)), None);
-        assert_eq!(
-            normalize_model_created_timestamp(Some(1_735_689_600)),
-            Some(1_735_689_600)
-        );
-    }
-}
+mod tests;

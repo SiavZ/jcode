@@ -1,3 +1,24 @@
+// Purpose: Route workspace movement, enablement and split requests through the current connection.
+// Invariants: Do not switch focus during active work and require a valid neighboring target.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/workspace.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/split.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-tui/src/tui/workspace_client.rs
+// ├── external: anyhow [runtime]
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/workspace.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
 use super::{App, DisplayMessage, begin_remote_split_launch};
 use crate::tui::backend::RemoteConnection;
 use crate::tui::keybind::WorkspaceNavigationDirection;

@@ -1,3 +1,17 @@
+// Purpose: Debounce worktree and Git metadata changes into refresh callbacks using inotify.
+// Invariants: Ignore irrelevant paths and permit polling fallback whenever the watcher is unhealthy.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/helpers/git_watch.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: Git [runtime]
+// ├── external: libc [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/helpers/git_watch.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// └── crates/jcode-tui/src/tui/app/helpers/git_cache.rs
 //! Event-driven git status refresh (Linux inotify).
 //!
 //! Watches the repository's `.git` metadata (HEAD, index, refs) plus every

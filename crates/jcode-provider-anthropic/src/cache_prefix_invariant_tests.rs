@@ -1,4 +1,14 @@
-//! Purpose: Deterministic proof that injecting a trailing memory message can never move
+// Purpose: Compare assistant cache anchors across trailing memory injections and check OAuth tool breakpoints.
+// Invariants: Keep the cached prefix byte-identical across memory suffixes and mark only the last eager tool.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/cache_prefix_invariant_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/cache_markers.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/lib_tool_schema.rs
+// ├── crates/jcode-provider-anthropic/src/messages.rs
+// └── external: serde_json [test]
+//! Deterministic proof that injecting a trailing memory message can never move
 //! the Anthropic prefix-cache breakpoints off the stable assistant prefix.
 //!
 //! Anthropic caching is strict-prefix: a `cache_control` breakpoint caches every

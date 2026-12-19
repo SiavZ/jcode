@@ -1,3 +1,42 @@
+// Purpose: Resolve CLI binaries, instance profiles, transport choices and saved account tokens for Claude Code.
+// Invariants: Keep configured instance pins distinct from saved records and refresh only the requested account.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_code/access.rs
+// ├── crates/jcode-base/src/auth/commands.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── external: anyhow [runtime]
+// ├── external: jcode_env [runtime]
+// ├── external: jcode_provider_core [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-app-core/src/agent/provider/accounts.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_selector_tests.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/auth_change.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_switch.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
+// ├── crates/jcode-base/src/provider/tests/claude_code.rs
+// ├── crates/jcode-base/src/usage/claude_code.rs
+// ├── crates/jcode-base/src/usage/tasks.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/parser.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/providers.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/management.rs
+// ├── crates/jcode-tui/src/tui/app/auth_provider_settings.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// ├── crates/jcode-tui/src/tui/app/window_account/local.rs
+// └── crates/jcode-tui/src/tui/app/window_account/tests.rs
 //! Claude Code CLI mode helpers.
 //!
 //! In this mode the official `claude` binary owns login, token storage and
@@ -219,20 +258,8 @@ pub fn login_hint(instance: &ClaudeCodeInstanceConfig) -> String {
     }
 }
 
-/// Access token of saved account `label`, refreshed (and saved) when it
-/// expires within 5 minutes. Used to hand the token to the Claude Code CLI.
-pub async fn fresh_access_token_for_account(label: &str) -> Result<String> {
-    let creds = crate::auth::claude::load_credentials_for_account(label)?;
-    let now = chrono::Utc::now().timestamp_millis();
-    if creds.expires_at > now + 300_000 || creds.refresh_token.is_empty() {
-        return Ok(creds.access_token);
-    }
-    Ok(
-        crate::auth::oauth::refresh_claude_tokens_for_account(&creds.refresh_token, label)
-            .await?
-            .access_token,
-    )
-}
+mod access;
+pub use access::fresh_access_token_for_account;
 
 #[cfg(test)]
 mod tests {

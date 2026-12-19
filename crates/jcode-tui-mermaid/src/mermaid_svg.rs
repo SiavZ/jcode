@@ -1,3 +1,20 @@
+// Purpose: Estimate diagram dimensions, retarget legacy SVGs and rasterize with the shared font database.
+// Invariants: Quantize widths, retain valid view boxes and select available font families before PNG output.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/mermaid_svg.rs
+// ├── crates/jcode-tui-mermaid/build.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_cache_render.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
+// ├── external: anyhow [runtime]
+// ├── external: mermaid-rs-renderer [runtime]
+// ├── external: resvg [runtime]
+// └── external: usvg [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-mermaid/src/mermaid_svg.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// └── crates/jcode-tui-mermaid/src/svg_size.rs
 use super::{
     DEFAULT_RENDER_HEIGHT, DEFAULT_RENDER_WIDTH, RENDER_SUPERSAMPLE, RENDER_WIDTH_BUCKET_CELLS,
     get_font_size,
@@ -66,7 +83,7 @@ pub(super) fn calculate_render_size(
     (width, height)
 }
 
-pub(super) fn normalize_render_target_width(width: f64) -> u32 {
+fn normalize_render_target_width(width: f64) -> u32 {
     let width = width.max(1.0).round() as u32;
     let font_width = get_font_size()
         .map(|(w, _)| u32::from(w))
@@ -83,7 +100,7 @@ pub(super) fn normalize_render_target_width(width: f64) -> u32 {
     feature = "renderer",
     not(all(feature = "mmdr-size-api", mmdr_size_api_available))
 ))]
-pub(super) fn extract_xml_attribute<'a>(tag: &'a str, attr: &str) -> Option<&'a str> {
+fn extract_xml_attribute<'a>(tag: &'a str, attr: &str) -> Option<&'a str> {
     let pattern = format!(" {attr}=\"");
     let start = tag.find(&pattern)? + pattern.len();
     let end = tag[start..].find('"')? + start;
@@ -94,7 +111,7 @@ pub(super) fn extract_xml_attribute<'a>(tag: &'a str, attr: &str) -> Option<&'a 
     feature = "renderer",
     not(all(feature = "mmdr-size-api", mmdr_size_api_available))
 ))]
-pub(super) fn parse_svg_length(value: &str) -> Option<f32> {
+fn parse_svg_length(value: &str) -> Option<f32> {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.ends_with('%') {
         return None;
@@ -155,7 +172,7 @@ fn format_svg_length(value: f32) -> String {
     feature = "renderer",
     not(all(feature = "mmdr-size-api", mmdr_size_api_available))
 ))]
-pub(super) fn set_xml_attribute(tag: &str, attr: &str, value: &str) -> String {
+fn set_xml_attribute(tag: &str, attr: &str, value: &str) -> String {
     let pattern = format!(" {attr}=\"");
     if let Some(start) = tag.find(&pattern) {
         let value_start = start + pattern.len();

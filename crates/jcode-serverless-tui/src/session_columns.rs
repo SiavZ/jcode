@@ -1,23 +1,33 @@
-// Purpose: Preserve the session columns implementation in bounded source parts.
+// Purpose: Budget display cells across activity, account and environment pages and style each session column.
+// Invariants: Fit rows to the viewport while preserving separate input, output, age and route colors.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/session_columns.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_01.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: ratatui [runtime]
+// └── external: unicode-width [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/session_columns.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/session_columns_part_01.rs
+// └── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 //! One row per session, with the accounting columns kept visible on small terminals.
 use super::*;
 use unicode_width::UnicodeWidthStr;
 
-pub(super) fn account_age(now: u64, created: Option<u64>) -> String {
-    match created
-        .filter(|&t| t > 0)
-        .and_then(|t| now.checked_sub(t))
-        .map(|s| s / 86400)
-    {
-        None => "-".into(),
-        Some(0) => "<1d".into(),
-        Some(days) if days >= 1000 => format!("{}y", days / 365),
-        Some(days) => format!("{days}d"),
-    }
-}
+#[path = "session_columns_part_01.rs"]
+mod cells;
+#[path = "session_columns_part_02.rs"]
+mod rows;
+use cells::*;
+pub(super) use rows::{SessionPage, render_session_rows, selected_session};
+#[cfg(test)]
+pub(super) use rows::{account_lines, session_lines};
 
-/// Color for a tenant email/age label: red for brand-new accounts, warming
-/// through orange and yellow to green as the account matures.
 /// Newest flagship generation per big-three vendor as (prefix, major, minor).
 /// Bump these when a new generation ships.
 const LATEST_MODEL_VERSIONS: [(&str, u32, u32); 3] =
@@ -67,6 +77,8 @@ pub(super) fn model_color(model: &str) -> ratatui::style::Color {
     }
 }
 
+/// Color for a tenant email/age label: red for brand-new accounts, warming
+/// through orange and yellow to green as the account matures.
 pub(super) fn age_color(age: &str) -> ratatui::style::Color {
     use ratatui::style::Color;
     let days = match age.trim() {
@@ -89,8 +101,6 @@ pub(super) fn age_color(age: &str) -> ratatui::style::Color {
     }
 }
 
-/// Closed sessions are gray when they ended normally, red when the last turn
-/// failed or prompts were accepted but no turn ever completed.
 pub(super) fn is_onboarding_session(
     snap: &GatewayStatusSnapshot,
     tenant: &str,
@@ -101,6 +111,8 @@ pub(super) fn is_onboarding_session(
         .any(|o| o.tenant_id == tenant && o.onboarding_sessions.iter().any(|s| s == session))
 }
 
+/// Closed sessions are gray when they ended normally, red when the last turn
+/// failed or prompts were accepted but no turn ever completed.
 pub(super) fn closed_status_color(
     usage: Option<&jcode_serverless::gateway::SessionUsageSnapshot>,
 ) -> ratatui::style::Color {
@@ -260,6 +272,8 @@ impl Columns {
             0,
         ])
     }
+    // Each argument is a distinct per-row render input; a params struct would only rename them.
+    #[allow(clippy::too_many_arguments)]
     fn row(
         &self,
         age: &str,
@@ -413,78 +427,44 @@ impl Columns {
     }
 }
 
-pub(super) fn semver_label(raw: &str) -> Option<&str> {
-    let raw = raw.trim();
-    let value = raw.strip_prefix('v').unwrap_or(raw);
-    if semver::Version::parse(value).is_err() {
-        return None;
-    }
-    Some(value.split_once('+').map_or(value, |(core, _)| core))
-}
-
-/// Self-reported build provenance carried as semver build metadata on the
-/// client version: `release.<hash>`, `<hash>` (clean source), `<hash>.dirty`.
-/// Display only. A modified client can claim anything.
-fn build_label(client_version: Option<&str>) -> String {
-    let Some(raw) = client_version else {
-        return "-".into();
-    };
-    let Some((_, meta)) = raw.split_once('+') else {
-        return "?".into();
-    };
-    let parts: Vec<&str> = meta
-        .split('.')
-        .filter(|p| !FLAGS.iter().any(|(y, n)| p == y || p == n))
-        .collect();
-    let short = |h: &str| h.chars().take(7).collect::<String>();
-    match parts.as_slice() {
-        ["release", hash] => format!("rel {}", short(hash)),
-        [hash, "dirty"] => format!("mod {}", short(hash)),
-        [hash] if !hash.is_empty() => format!("src {}", short(hash)),
-        _ => "?".into(),
-    }
-}
-
-/// Client flags appended to provenance metadata (see `jcode_build_meta`).
-/// Each flag is always sent as a positive or negative marker.
-const FLAGS: [(&str, &str); 2] = [("main", "branch"), ("au", "noau")];
-
-/// `yes`/`no` for a client flag, `-` when unknown (no client version, or an
-/// older client that predates flag reporting).
-fn client_flag(client_version: Option<&str>, flag: &str) -> &'static str {
-    let Some((_, meta)) = client_version.and_then(|v| v.split_once('+')) else {
-        return "-";
-    };
-    let parts: Vec<&str> = meta.split('.').collect();
-    if flag == "main" && parts.contains(&"dirty") {
-        // Uncommitted changes: not an unmodified main build.
-        return "no";
-    }
-    let negative = FLAGS
-        .iter()
-        .find(|(y, _)| *y == flag)
-        .map_or("", |(_, n)| n);
-    if parts.contains(&flag) {
-        "yes"
-    } else if parts.contains(&negative) {
-        "no"
-    } else if flag == "main" && parts.first() == Some(&"release") {
-        // Release builds always come from main.
-        "yes"
-    } else {
-        // Older clients that predate flag reporting.
-        "?"
-    }
-}
-
-fn flag_color(value: &str) -> ratatui::style::Color {
-    match value {
-        "yes" => GOOD,
-        "no" => WARN,
+fn resource_color(value: &str) -> ratatui::style::Color {
+    match value.split_once('%').and_then(|(c, _)| {
+        let Ok(cost) = c.parse::<f64>() else {
+            return None;
+        };
+        (cost >= 0.0 && cost.is_finite()).then_some(cost)
+    }) {
+        Some(c) if c >= 25.0 => BAD,
+        Some(c) if c >= 5.0 => WARN,
+        Some(c) if c > 0.0 => GOOD,
         _ => MUTED,
     }
 }
 
-include!("session_columns_part_01.rs");
+#[cfg(test)]
+mod model_color_tests {
+    use super::*;
 
-include!("session_columns_part_02.rs");
+    #[test]
+    fn latest_big_three_models_are_green() {
+        for m in [
+            "claude-opus-5-5",
+            "gpt-6.1-sol",
+            "gemini-4-neon-low",
+            "openai/gpt-6.1-sol",
+        ] {
+            assert_eq!(model_color(m), GOOD, "{m}");
+        }
+        for m in [
+            "claude-opus-4-8",
+            "claude-sonnet-4-20250514",
+            "gpt-5.6-luna",
+            "gemini-3.1-pro",
+        ] {
+            assert_eq!(model_color(m), WARN, "{m}");
+        }
+        for m in ["llama3.2", "-", "sonnet"] {
+            assert_eq!(model_color(m), INK, "{m}");
+        }
+    }
+}

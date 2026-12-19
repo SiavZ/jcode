@@ -1,4 +1,21 @@
-// Purpose: Implement turn types behavior for Jcode.
+// Purpose: Define request context, exact route and result types shared with executors.
+// Invariants: Default absent legacy context fields and keep account failover opt-in.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/turn_types.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/turn_types.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/client_identity.rs
+// ├── crates/jcode-serverless/src/gateway/handoff.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/turns.rs
+// ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
+// └── crates/jcode-serverless/src/gateway/turns_tests.rs
 use super::{TurnUsage, default_provider};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]

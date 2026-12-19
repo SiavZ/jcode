@@ -1,4 +1,19 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise lazy tool calls, disabled servers, cancellation and concurrent connection attempts.
+// Invariants: A cancelled leader must notify waiters and clear its entry. Concurrent starts must create one child.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/manager_part_01_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/manager/tools.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 
 use super::*;
 use std::time::Duration;

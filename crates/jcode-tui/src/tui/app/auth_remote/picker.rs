@@ -1,5 +1,24 @@
+// Purpose: Present host-specific login and import choices and apply remote status updates.
+// Invariants: Keep unsupported actions explicit and derive credential status solely from the daemon reply.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_remote/picker.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command/reply.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_remote/picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/poll.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/private_input.rs
+// └── crates/jcode-tui/src/tui/app/auth_remote/start.rs
 //! Shared inline picker presentation, populated only from the SSH host's status.
-use super::{App, Phase, command};
+use super::super::App;
+use super::{Phase, command};
 use crate::provider_catalog::{self, LoginProviderDescriptor, LoginProviderTarget};
 use crate::tui::{InlineInteractiveState, PickerAction, PickerEntry, PickerKind, PickerOption};
 

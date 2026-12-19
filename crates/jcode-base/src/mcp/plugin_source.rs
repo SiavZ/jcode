@@ -1,12 +1,30 @@
+// Purpose: Read enabled plugin dotfiles and manifest declarations into namespaced server definitions with source provenance.
+// Invariants: Confine files to the installed root, escape identity separators and leave plugin data creation to child startup.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/plugin_source.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/plugin_source_tests.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin/activation.rs
+// ├── crates/jcode-base/src/plugin/data.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/plugin_source.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/plugin_source_tests.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// └── crates/jcode-base/src/mcp/trust.rs
 //! Read-only MCP discovery from enabled plugins. Never starts plugin processes.
 
-use super::protocol::{McpConfig, McpServerConfig};
+use super::protocol::{
+    LOCAL_SOURCE_PREFIX, McpConfig, McpServerConfig, PROJECT_SOURCE_PREFIX, USER_SOURCE_PREFIX,
+};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-
-pub(super) const PROJECT_SOURCE_PREFIX: &str = "plugin:project:";
-pub(super) const USER_SOURCE_PREFIX: &str = "plugin:user:";
-pub(super) const LOCAL_SOURCE_PREFIX: &str = "plugin:local:";
 
 /// The plugin manager resolves enablement and scope; this adapter only reads files.
 pub(super) struct PluginMcpSource {
@@ -153,56 +171,6 @@ pub(super) fn load_for_dir(project_dir: Option<&Path>) -> McpConfig {
         scope: plugin.scope,
         plugin: Some(plugin),
     }))
-}
-
-/// Resolve current enabled identity rather than trusting a config environment
-/// variable. Discovery remains read-only; this is called only by child startup.
-pub(super) fn prepare_for_execution(
-    name: &str,
-    config: &McpServerConfig,
-    project_dir: Option<&Path>,
-) -> anyhow::Result<()> {
-    let effective = McpConfig::load_for_dir(project_dir);
-    let expected = effective.servers.get(name).ok_or_else(|| {
-        anyhow::anyhow!("Plugin MCP source is no longer enabled; reload plugin sources")
-    })?;
-    anyhow::ensure!(
-        effective
-            .sources
-            .get(name)
-            .is_some_and(|source| super::is_plugin_mcp_source(source)),
-        "MCP source is no longer a plugin"
-    );
-    anyhow::ensure!(
-        !effective.pending_approval.contains(name),
-        "Plugin MCP source requires project approval"
-    );
-    anyhow::ensure!(
-        serde_json::to_value(expected)? == serde_json::to_value(config)?,
-        "Plugin MCP configuration changed; reload plugin sources before connecting"
-    );
-    let roots = match project_dir {
-        Some(dir) => crate::plugin::enabled_plugins_for_dir(dir),
-        None => crate::plugin::enabled_user_plugins(),
-    };
-    for plugin in roots {
-        let source = PluginMcpSource {
-            id: format!("{}@{}", plugin.name, plugin.marketplace),
-            root: plugin.root.clone(),
-            scope: plugin.scope,
-            plugin: Some(plugin.clone()),
-        };
-        let discovered = load_sources([source]);
-        if discovered.servers.contains_key(name)
-            && discovered.sources.get(name) == effective.sources.get(name)
-        {
-            if !config.is_remote() {
-                crate::plugin::prepare_data_dir(&plugin)?;
-            }
-            return Ok(());
-        }
-    }
-    anyhow::bail!("Plugin MCP source is no longer enabled; reload plugin sources")
 }
 
 pub(super) fn load_sources(sources: impl IntoIterator<Item = PluginMcpSource>) -> McpConfig {

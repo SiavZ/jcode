@@ -1,3 +1,18 @@
+// Purpose: Maintain the window’s session map, split direction and pending resume target.
+// Invariants: Import the initial server row once and retain independent navigation state for each client.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/workspace_client.rs
+// ├── crates/jcode-base/src/session.rs
+// └── crates/jcode-tui-workspace/src/workspace_map.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/workspace_client.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/actions.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/remote/workspace.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// ├── crates/jcode-tui/src/tui/app/window_fields.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 use crate::session::{Session, SessionStatus};
 use crate::tui::workspace_map::{
     VisibleWorkspaceRow, WorkspaceMapModel, WorkspaceSessionTile, WorkspaceSessionVisualState,

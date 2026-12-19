@@ -1,3 +1,11 @@
+// Purpose: Check Claude model-specific quota decoding, round trips and exhaustion matching.
+// Invariants: Preserve model scope separately from ordinary account limits.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/model_scoped_tests.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

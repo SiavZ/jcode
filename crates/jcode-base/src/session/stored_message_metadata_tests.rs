@@ -1,3 +1,14 @@
+// Purpose: Compare metadata and snapshot sizes against legacy serialization across optional field combinations.
+// Invariants: Account for content changes exactly and keep the component benchmark opt-in.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/stored_message_metadata_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/session/stored_message_metadata.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 fn message() -> StoredMessage {

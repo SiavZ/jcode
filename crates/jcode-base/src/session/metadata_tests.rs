@@ -1,3 +1,21 @@
+// Purpose: Exercise bookmark, title and planning updates across failed writes and journal checkpoints.
+// Invariants: Restore state on precommit failure and preserve committed changes when later maintenance fails.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/metadata_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/metadata.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Metadata commit regressions through actual snapshot/journal storage.
 //! Inbound: session::metadata tests. Outbound: isolated home -> failed save -> reload/retry.
 use super::*;

@@ -1,3 +1,11 @@
+// Purpose: Represent the session indicator switch in the menubar configuration section.
+// Invariants: Default the indicator to enabled while retaining an explicit false value.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/menubar.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/menubar.rs
+// └── crates/jcode-config-types/src/lib.rs
 //! `[menubar]` section of the config: the macOS menu bar session indicator.
 
 use serde::{Deserialize, Serialize};

@@ -27,7 +27,10 @@
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/auth/status_probes.rs
 //! ├── crates/jcode-base/src/auth/mod.rs
-//! └── crates/jcode-base/src/auth/status_cache.rs
+//! ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
+//! ├── crates/jcode-base/src/auth/status_cache.rs
+//! ├── crates/jcode-base/src/auth/tests.rs
+//! └── crates/jcode-base/src/auth/tests/provider_status.rs
 use super::{
     AuthState, AuthStatus, ProviderAuth, antigravity, claude, claude_code, codex, copilot, cursor,
     gemini, google, grok_build,

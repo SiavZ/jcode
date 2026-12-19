@@ -1,3 +1,17 @@
+// Purpose: Check Linux login session ownership, activity and lock state before background capture.
+// Invariants: Deny failed or late Linux checks within 200 ms and rely on host hotkey delivery elsewhere.
+// Outbound module/file tree:
+// crates/jcode-voice/src/global/session.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/unix.rs
+// ├── external: async-io [runtime]
+// ├── external: logind [runtime]
+// └── external: zbus [runtime]
+// Inbound consuming file tree:
+// crates/jcode-voice/src/global/session.rs
+// ├── crates/jcode-companion/src/voice/capture.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// └── crates/jcode-voice/src/global.rs
 //! Fresh, fail-closed permission checks for explicit background microphone use.
 //!
 //! logind's LockedHint is cooperative: a locker must publish its state. This

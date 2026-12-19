@@ -1,3 +1,16 @@
+// Purpose: Exercise receipt cancellation, record recreation and activation under a held lock.
+// Invariants: A cancelled attempt or a replacement with the same label and tokens cannot activate the old receipt.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_cli_completion_tests.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/claude_replacement.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Purpose: Regress one-use CLI receipts and rejection of recreated saved login records.
 use super::*;
 

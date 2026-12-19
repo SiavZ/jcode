@@ -1,3 +1,13 @@
+// Purpose: Parse plugin browsing, marketplace and scoped lifecycle commands.
+// Invariants: Match the exact slash command and reject unsupported scopes, operations and argument counts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/plugin_command.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/plugin_command.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+// ├── crates/jcode-tui/src/tui/dialog_plugin.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! `/plugin` command grammar, shared by the interactive dialog and slash arguments.
 
 #[derive(Debug, Clone, PartialEq, Eq)]

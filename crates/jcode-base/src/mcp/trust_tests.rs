@@ -1,4 +1,17 @@
-// Purpose: Regress exact MCP snapshot approval, revocation, redaction, and scope isolation.
+// Purpose: Check executable snapshots, environment changes, overlays, revocation and terminal review redaction.
+// Invariants: Invalidate changed command inputs and keep the shared trust digest isolated from other scopes.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/trust_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── crates/jcode-base/src/mcp/trust.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 #[cfg(test)]
 mod tests {
     use super::*;

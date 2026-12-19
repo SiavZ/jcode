@@ -1,7 +1,24 @@
+// Purpose: Run bounded grep, find, outline and relationship searches with cancellable blocking workers.
+// Invariants: Require a session root or absolute target, transfer slow searches once and retain the true match count when clipping excerpts.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/agentgrep.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/args.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/context.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/history.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep/trace.rs
+// ├── crates/jcode-app-core/src/tool/agentgrep_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: agentgrep [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 use super::{Tool, ToolContext, ToolOutput};
-use crate::message::{ContentBlock, ToolCall};
-use crate::session::Session;
-use crate::storage;
 use crate::{logging, util};
 use ::agentgrep::cli::{FindArgs, FullRegionMode, GrepArgs, OutlineArgs, SmartArgs};
 use ::agentgrep::control::{SearchControl, SearchLimits, with_search_control};
@@ -13,12 +30,9 @@ use ::agentgrep::smart_engine::{SmartResult, run_smart};
 use anyhow::Result;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use regex::Regex;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -66,60 +80,21 @@ fn spawn_cancellable_search(
 
 mod args;
 mod context;
+mod history;
+mod trace;
 
 #[cfg(test)]
 use self::args::trace_or_smart_terms_owned;
 use self::args::{
-    build_find_args, build_grep_args, build_outline_args, build_smart_args_and_query,
-    resolve_search_root, summarize_agentgrep_request,
+    AgentGrepInput, build_find_args, build_grep_args, build_outline_args,
+    build_smart_args_and_query, resolve_path_arg, resolve_search_root, summarize_agentgrep_request,
 };
-use self::context::maybe_write_context_json;
+use self::history::maybe_write_context_json;
 #[cfg(test)]
-use self::context::{
-    collect_bash_exposure, collect_trace_exposure, tune_known_file, tune_known_region,
-};
+use self::{context::*, history::collect_bash_exposure, trace::collect_trace_exposure};
 use ::agentgrep::render::{
     render_find_output, render_grep_output, render_outline_output, render_smart_output,
 };
-
-#[derive(Debug, Deserialize)]
-struct AgentGrepInput {
-    #[serde(default = "default_agentgrep_mode")]
-    mode: String,
-    // `pattern` accepted for legacy grep-tool calls aliased to agentgrep.
-    #[serde(default, alias = "pattern")]
-    query: Option<String>,
-    // `file_path` accepted because agents frequently pass it instead of `file`.
-    #[serde(default, alias = "file_path")]
-    file: Option<String>,
-    #[serde(default)]
-    terms: Option<Vec<String>>,
-    #[serde(default)]
-    regex: Option<bool>,
-    #[serde(default)]
-    path: Option<String>,
-    // `include` accepted for legacy grep-tool calls aliased to agentgrep.
-    #[serde(default, alias = "include")]
-    glob: Option<String>,
-    #[serde(rename = "type", default)]
-    file_type: Option<String>,
-    #[serde(default)]
-    hidden: Option<bool>,
-    #[serde(default)]
-    no_ignore: Option<bool>,
-    #[serde(default)]
-    max_files: Option<usize>,
-    #[serde(default)]
-    max_regions: Option<usize>,
-    #[serde(default)]
-    full_region: Option<String>,
-    #[serde(default)]
-    debug_plan: Option<bool>,
-    #[serde(default)]
-    debug_score: Option<bool>,
-    #[serde(default)]
-    paths_only: Option<bool>,
-}
 
 /// Default cap on rendered grep matches.
 ///
@@ -128,92 +103,6 @@ struct AgentGrepInput {
 /// data files. The match header always reports the true total, so a caller who
 /// needs more can raise `max_regions` knowing what they are asking for.
 const DEFAULT_GREP_MAX_REGIONS: usize = 200;
-
-fn default_agentgrep_mode() -> String {
-    "grep".to_string()
-}
-
-#[derive(Debug, Serialize, Default)]
-struct AgentGrepHarnessContext {
-    version: u32,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    known_regions: Vec<AgentGrepKnownRegion>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    known_files: Vec<AgentGrepKnownFile>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    known_symbols: Vec<AgentGrepKnownSymbol>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    focus_files: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-struct AgentGrepKnownRegion {
-    path: String,
-    start_line: usize,
-    end_line: usize,
-    body_confidence: f32,
-    current_version_confidence: f32,
-    prune_confidence: f32,
-    source_strength: &'static str,
-    reasons: Vec<&'static str>,
-}
-
-#[derive(Debug, Serialize)]
-struct AgentGrepKnownFile {
-    path: String,
-    structure_confidence: f32,
-    body_confidence: f32,
-    current_version_confidence: f32,
-    prune_confidence: f32,
-    source_strength: &'static str,
-    reasons: Vec<&'static str>,
-}
-
-#[derive(Debug, Serialize)]
-struct AgentGrepKnownSymbol {
-    path: String,
-    symbol: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    kind: Option<&'static str>,
-    structure_confidence: f32,
-    body_confidence: f32,
-    current_version_confidence: f32,
-    prune_confidence: f32,
-    source_strength: &'static str,
-    reasons: Vec<&'static str>,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct RegionConfidenceProfile {
-    body_confidence: f32,
-    current_version_confidence: f32,
-    prune_confidence: f32,
-    source_strength: &'static str,
-}
-
-#[derive(Debug, Clone)]
-struct PendingTraceRegion {
-    path: String,
-    kind: Option<&'static str>,
-    start_line: usize,
-    end_line: usize,
-}
-
-#[derive(Debug, Clone)]
-struct ToolExposureObservation {
-    tool: ToolCall,
-    content: String,
-    timestamp: Option<DateTime<Utc>>,
-    message_index: usize,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct ExposureDescriptor {
-    timestamp: Option<DateTime<Utc>>,
-    message_index: usize,
-    total_messages: usize,
-    compaction_cutoff: Option<usize>,
-}
 
 pub struct AgentGrepTool;
 
@@ -496,10 +385,6 @@ fn execute_linked_agentgrep(
     }
 }
 
-fn resolve_path_arg(ctx: &ToolContext, path: &str) -> PathBuf {
-    ctx.resolve_path(Path::new(path))
-}
-
 fn exact_search_file_path(ctx: &ToolContext, path: Option<&str>) -> Option<String> {
     let path = path?;
     let resolved = resolve_path_arg(ctx, path);
@@ -550,27 +435,6 @@ fn filter_smart_result_to_exact_file(
     result.summary.total_regions = result.files.iter().map(|file| file.regions.len()).sum();
     result.summary.best_file = result.files.first().map(|file| file.path.clone());
     result
-}
-
-fn normalized_agentgrep_glob(glob: Option<&str>) -> Option<&str> {
-    let glob = glob?.trim();
-    if glob.is_empty() {
-        return None;
-    }
-
-    if is_match_all_glob(glob) {
-        return None;
-    }
-
-    Some(glob)
-}
-
-fn normalized_agentgrep_glob_owned(glob: Option<&str>) -> Option<String> {
-    normalized_agentgrep_glob(glob).map(ToOwned::to_owned)
-}
-
-fn is_match_all_glob(glob: &str) -> bool {
-    matches!(glob, "*" | "**" | "**/*" | "./*" | "./**" | "./**/*")
 }
 
 #[cfg(test)]

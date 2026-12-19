@@ -1,3 +1,18 @@
+// Purpose: Assign request IDs, negotiate a hello and send and receive typed frames on buffered streams.
+// Invariants: Bound lines at 256 MiB and distinguish EOF, interrupted transport and malformed complete JSON.
+// Outbound module/file tree:
+// crates/jcode-harness-api/src/client.rs
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-harness-api/src/requests.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api/src/client.rs
+// ├── crates/jcode-harness-api/examples/harness_repl.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs
+// └── crates/jcode-harness-api/src/lib.rs
 //! NDJSON framing helpers and a minimal blocking client.
 
 use crate::{API_VERSION_MAJOR, ApiEvent, ApiRequest, ClientFrame, ServerFrame};

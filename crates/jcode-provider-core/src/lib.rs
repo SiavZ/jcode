@@ -1,6 +1,190 @@
+// Purpose: Expose the provider contract and shared model, account, pricing and transport policies to adapters and clients.
+// Invariants: Public module and root import paths remain stable. Production code denies unsafe operations.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/account_routing.rs
+// ├── crates/jcode-provider-core/src/anthropic.rs
+// ├── crates/jcode-provider-core/src/attempt_tracker.rs
+// ├── crates/jcode-provider-core/src/auth_mode.rs
+// ├── crates/jcode-provider-core/src/catalog_metadata.rs
+// ├── crates/jcode-provider-core/src/catalog_refresh.rs
+// ├── crates/jcode-provider-core/src/catalog_snapshot_tests.rs
+// ├── crates/jcode-provider-core/src/chat_tool_calls.rs
+// ├── crates/jcode-provider-core/src/cli_usage.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-provider-core/src/failover.rs
+// ├── crates/jcode-provider-core/src/fallback_pick.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-provider-core/src/lib_tests.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/model_id.rs
+// ├── crates/jcode-provider-core/src/model_names.rs
+// ├── crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-provider-core/src/native_tool.rs
+// ├── crates/jcode-provider-core/src/openai_schema.rs
+// ├── crates/jcode-provider-core/src/pricing.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-provider-core/src/provider_ports.rs
+// ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-core/src/request_compression.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-core/src/route_labels.rs
+// ├── crates/jcode-provider-core/src/route_method.rs
+// ├── crates/jcode-provider-core/src/route_pricing.rs
+// ├── crates/jcode-provider-core/src/route_selection.rs
+// ├── crates/jcode-provider-core/src/route_tests.rs
+// ├── crates/jcode-provider-core/src/saved_account_route_tests.rs
+// ├── crates/jcode-provider-core/src/selection.rs
+// ├── crates/jcode-provider-core/src/service_tier.rs
+// ├── crates/jcode-provider-core/src/session_launch.rs
+// ├── crates/jcode-provider-core/src/simple_completion.rs
+// ├── crates/jcode-provider-core/src/tasks.rs
+// ├── crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-provider-core/src/usage_limit.rs
+// ├── crates/jcode-provider-core/src/usage_limit_resume.rs
+// ├── crates/jcode-provider-core/src/ws_deflate.rs
+// └── crates/jcode-usage-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/lib.rs
+// ├── ./crates/jcode-app-core/src/agent/provider/{accounts.rs, settings.rs} ./crates/jcode-app-core/src/agent/{status.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_execution/{tool_definitions.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/session_accounts/{api_routes.rs}
+// ├── ./crates/jcode-app-core/src/ambient/{scheduler.rs} ./crates/jcode-app-core/src/server/account_startup/{identity.rs}
+// ├── ./crates/jcode-app-core/src/server/account_startup/{pin_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_command_exec/{diagnostics.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{failover.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs}
+// ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{policy.rs, tickets.rs}
+// ├── ./crates/jcode-app-core/src/{serverless_runtime.rs} ./crates/jcode-app-core/src/serverless_runtime/{byok.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/byok/{completion.rs}
+// ├── ./crates/jcode-app-core/src/tool/{client_approval.rs, edit_tests.rs, tests_part_05.rs}
+// ├── ./crates/jcode-app-core/src/tool/communicate/{output.rs} ./crates/jcode-app-core/src/tool/tests/{mcp_collision.rs}
+// ├── ./crates/jcode-base/src/auth/{account_pool.rs, account_selectors.rs, account_store.rs, active_method.rs, lifecycle.rs}
+// ├── ./crates/jcode-base/src/auth/{oauth_source_refresh.rs, refresh_coordinator.rs, status_types.rs}
+// ├── ./crates/jcode-base/src/auth/account_pool/{routes.rs} ./crates/jcode-base/src/auth/lifecycle/{frontier.rs}
+// ├── ./crates/jcode-base/src/auth/lifecycle/{preferences.rs, ranking.rs, selection.rs}
+// ├── ./crates/jcode-base/src/auth/lifecycle_tests/{mod.rs, selection.rs}
+// ├── ./crates/jcode-base/src/auth/oauth/{claude_records.rs} ./crates/jcode-base/src/{browser_update.rs}
+// ├── ./crates/jcode-base/src/{compaction_native_usage_tests.rs, compaction_tests.rs, model_usage.rs, session.rs}
+// ├── ./crates/jcode-base/src/{session_telemetry.rs, sidecar.rs, sidecar_part_01_tests.rs}
+// ├── ./crates/jcode-base/src/bus/{payloads.rs} ./crates/jcode-base/src/model_usage/{serving_route_tests.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/{accessors.rs, account_failover.rs, account_selection.rs, activation.rs, anthropic.rs}
+// ├── ./crates/jcode-base/src/provider/{auth_change.rs, bedrock_placeholder_default_tests.rs, cache_retention.rs}
+// ├── ./crates/jcode-base/src/provider/{catalog_memo.rs, catalog_refresh.rs, catalog_remote_routes.rs, catalog_routes.rs}
+// ├── ./crates/jcode-base/src/provider/{catalog_routes_claude_code.rs, catalog_routes_tests.rs, chatgpt_web.rs}
+// ├── ./crates/jcode-base/src/provider/{chatgpt_web_tests.rs, compaction.rs, completion.rs, config_default.rs}
+// ├── ./crates/jcode-base/src/provider/{conversation_lifecycle.rs, copilot.rs, credit_failover.rs, direct_profile_routes.rs}
+// ├── ./crates/jcode-base/src/provider/{dispatch.rs, exports.rs, external.rs, failover.rs, fork.rs, jcode.rs, mod.rs}
+// ├── ./crates/jcode-base/src/provider/{model_picker_routes.rs, model_provider_availability.rs, model_reasoning.rs, models.rs}
+// ├── ./crates/jcode-base/src/provider/{models_catalog.rs, models_helpers_01.rs, multi_provider.rs, openai.rs, pricing.rs}
+// ├── ./crates/jcode-base/src/provider/{profile_switch.rs, provider_defaults.rs, provider_impl.rs, registry.rs, request.rs}
+// ├── ./crates/jcode-base/src/provider/{route_builders.rs, route_switch.rs, runtime_catalog.rs, runtime_features.rs}
+// ├── ./crates/jcode-base/src/provider/{runtime_identity.rs, runtime_options.rs, runtime_switch.rs, selection.rs}
+// ├── ./crates/jcode-base/src/provider/{session_restore.rs, startup.rs, startup_account_pins.rs, state.rs, stream_peek.rs}
+// ├── ./crates/jcode-base/src/provider/{stream_start.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/account_failover/{exhaustion.rs, session.rs}
+// ├── ./crates/jcode-base/src/provider/catalog_routes/{full.rs, native.rs, openrouter.rs, picker.rs, profile_tests.rs}
+// ├── ./crates/jcode-base/src/provider/chatgpt_web/{catalog.rs} ./crates/jcode-base/src/provider/models/{availability.rs}
+// ├── ./crates/jcode-base/src/provider/models/{catalog_scope_tests.rs, catalog_updates.rs, model_catalog_state.rs}
+// ├── ./crates/jcode-base/src/provider/multi_provider/{pool.rs, retry.rs}
+// ├── ./crates/jcode-base/src/provider/pricing/{auth_memo.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/selection/{session.rs, tests.rs}
+// ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, refresh.rs, session_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_exhaustion.rs, account_failover.rs, account_failover_api_pin.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_pins.rs, account_rotation.rs, account_routing_pool.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{agent_failover.rs, agent_pool_priority.rs, auth_refresh.rs, automatic_reset.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{billing_failover.rs, billing_siblings.rs, catalog_discovery.rs, catalog_memo.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{catalog_subscription.rs, claude_code.rs, compatible_identity.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{context_budget.rs, credential_defaults.rs, external_auth_refresh.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{failover_cases_1_tests.rs, fallback_failover.rs, fork_identity.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{issue_534_profile_preservation.rs, model_resolution.rs, named_defaults.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{openai_credentials.rs, pool_billing.rs, pool_targets.rs, profile_catalog.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{quota_recheck.rs, quota_snapshot.rs, resolution_cases_1_tests.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{route_transitions.rs, runtime_delegation.rs, saved_account_selection.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{session_binding.rs, startup_pool.rs, subscription_policy.rs}
+// ├── ./crates/jcode-base/src/provider/tests/startup_pool/{defaults.rs} ./crates/jcode-base/src/session/{journal.rs}
+// ├── ./crates/jcode-base/src/session/{message_helpers.rs, record.rs, remote_startup_snapshot.rs}
+// ├── ./crates/jcode-base/src/sidecar/{response_helpers.rs, transport.rs}
+// ├── ./crates/jcode-base/src/subscription_catalog/{tests.rs} ./crates/jcode-base/src/usage/{antigravity.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{account_failover_tests.rs, anthropic_tests_additional_tests.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{canonical_input_tests.rs, context_window.rs, credentials.rs, effort.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{error_classification.rs, instance.rs, lib.rs, lib_stream_retries.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{message_cases_1_tests.rs, messages.rs, oauth_credentials.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{oauth_credentials_tests.rs, provider.rs, reasoning_request.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{sse_event_processing.rs, transport.rs, usage_limit_reset_tests.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{usage_recording.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/account_failover_tests/{wire.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/anthropic_tests/{accounts.rs, endpoint.rs, quota.rs, reasoning_tests.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/anthropic_tests/{stream.rs, thinking.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/tests/{tenant_wire.rs} ./crates/jcode-provider-bedrock/src/{lib.rs, models.rs}
+// ├── ./crates/jcode-provider-bedrock/src/{provider.rs, tests.rs} ./crates/jcode-provider-bedrock/src/tests/{inference.rs}
+// ├── ./crates/jcode-provider-bedrock/src/tests/{routes.rs} ./crates/jcode-provider-claude-code-runtime/src/{control.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/{control_tests.rs, lib.rs, lifecycle.rs, process.rs, provider.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/{session_turn.rs, settings.rs, tasks.rs, turn.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/process/{launch.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/translate/{limits.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/turn/{protocol.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{account_refresh.rs, catalog.rs, file_routing.rs, follow_up.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{harness.rs, native_cases_1_tests.rs, native_cases_2_tests.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{profile_sources.rs, rewind.rs, usage_lifecycle.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/history_continuity/{mod.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{catalog.rs, copilot_tests.rs, enterprise_tests.rs, lib.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{lib_provider_impl.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/copilot_tests/{effort.rs, routing_tests.rs}
+// ├── ./crates/jcode-provider-copilot/src/{lib.rs} ./crates/jcode-provider-core/src/{catalog_snapshot_tests.rs, lib_tests.rs}
+// ├── ./crates/jcode-provider-core/src/{route_tests.rs, saved_account_route_tests.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/{agent_transport.rs, command.rs, cursor_tests.rs, lib.rs, multiplexer.rs}
+// ├── ./crates/jcode-provider-grok-build-runtime/src/{lib.rs, tests.rs}
+// ├── ./crates/jcode-provider-grok-build-runtime/src/tests/{chat_proxy.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{account_binding.rs, account_binding_tests.rs, lib.rs, model_selection.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{native_compaction.rs, openai_catalog_prefetch.rs, openai_credentials.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_credentials_tests.rs, openai_prewarm_request.rs, openai_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{provider_setup.rs, response_request.rs, tenant.rs, tenant_native_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{tenant_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/account_binding_tests/{catalog_binding.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/chatgpt_web/{turn.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_provider_impl/{completion.rs, provider.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{cache_affinity.rs, reasoning_payloads.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{web_catalog_notification.rs}
+// ├── ./crates/jcode-provider-openai-runtime/tests/{chatgpt_web_live.rs, tenant_wire.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{azure_responses.rs, chat_completion.rs, issue_1056_tests.rs, lib.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{muse_native_tests.rs, named_chat_tests.rs, ollama_context_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_catalog_merge_tests.rs, openrouter_input_modalities_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_provider_impl.rs, openrouter_stream_options_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_tests_additional_tests.rs, openrouter_wire_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{wire_cases_1_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{azure_wire.rs, catalog_refresh.rs, context_limits.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{effort_requests.rs, effort_selection.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{image_input.rs, model_switching.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{named_capabilities.rs, profile_options.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{reasoning_history.rs, reasoning_wire.rs}
+// ├── ./crates/jcode-serverless/src/auth_proxy/{persistence.rs, routing.rs, vault.rs}
+// ├── ./crates/jcode-serverless/src/{gateway.rs} ./crates/jcode-serverless/src/gateway/{turns.rs}
+// ├── ./crates/jcode-serverless/src/gateway/turns/{client_error_body_tests.rs, errors.rs}
+// ├── ./crates/jcode-telemetry-core/src/{http.rs, usage.rs} ./crates/jcode-telemetry-core/src/tests/{reports.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth.rs, auth_account_picker.rs, auth_claude_cli.rs, auth_types.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive.rs, inline_interactive_catalog_validation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options.rs, inline_interactive_model_options_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{oauth_telemetry.rs, remote_header_hint.rs, session_fields.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{parser.rs, settings.rs, targets.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_management/{actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{credentials.rs, cycle.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands/{poke.rs} ./crates/jcode-tui/src/tui/app/inline_interactive/{catalog_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{entries.rs, helpers.rs, remote_catalog.rs, route_matching.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{route_tests.rs} ./crates/jcode-tui/src/tui/app/local/{usage.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{catalog.rs, errors.rs, history.rs, model_changed.rs, terminal.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{cache_retention_routes.rs, local_account_route_pins.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_events_reload_04_helpers_01.rs, remote_failover_routes_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_header_hint_facts.rs, usage_limit_resume.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/{part_01.rs} ./crates/jcode-tui/src/tui/{app_helpers_01.rs}
+// ├── ./crates/jcode-tui/src/tui/{backend_tests.rs, dialog.rs, dialog_tasks.rs, dialog_tasks_tests.rs, panel_state.rs}
+// └── ./crates/jcode-tui/src/tui/{render_state.rs} ./src/cli/commands/tests/{session_routing.rs}
 #![cfg_attr(not(test), deny(unsafe_code))]
 mod model_catalog;
-pub use model_catalog::ModelCatalogSnapshot;
+pub use model_catalog::{ModelCatalogSnapshot, ModelRoute};
 
 pub mod account_pin;
 pub mod account_routing;
@@ -11,6 +195,8 @@ pub mod catalog_metadata;
 pub mod catalog_refresh;
 pub mod chat_tool_calls;
 pub mod cli_usage;
+mod credentials;
+pub use credentials::{CredentialMode, PremiumMode, ResolvedCredential};
 pub mod failover;
 pub mod fallback_pick;
 pub mod fingerprint;
@@ -30,7 +216,12 @@ pub use native_tool::{NativeToolResult, NativeToolResultPayload, NativeToolResul
 mod session_launch;
 pub use session_launch::{SessionLaunchContext, ToolApprovalBinding, ToolApprover};
 mod simple_completion;
-pub use simple_completion::collect_simple_completion;
+pub use simple_completion::{
+    NativeCompactionResult, SimpleCompletionError, SimpleCompletionUsage, is_guardrail_stop_reason,
+    nonempty_response_model,
+};
+mod provider;
+pub use provider::{EventStream, Provider, collect_simple_completion};
 pub mod transport;
 pub mod usage_limit;
 pub mod ws_deflate;
@@ -99,1304 +290,22 @@ pub use selection::{
 /// When to resume a turn that stopped on a subscription usage limit.
 pub mod usage_limit_resume;
 
-use anyhow::Result;
-use async_trait::async_trait;
-use futures::Stream;
-use jcode_message_types::{
-    Message, StreamEvent, ToolDefinition, messages_with_dynamic_system_context,
-};
-use serde::{Deserialize, Serialize};
-use std::pin::Pin;
-use std::sync::Arc;
-use std::time::Duration;
-
-/// Stream of events from a provider.
-pub type EventStream = Pin<Box<dyn Stream<Item = Result<StreamEvent>> + Send>>;
-
 mod tasks;
 pub use tasks::ProviderTask;
 
-/// Provider trait for LLM backends.
-#[async_trait]
-pub trait Provider: Send + Sync {
-    /// Bind requests to a stable application session for provider-side affinity.
-    /// This is distinct from a provider response id used to resume a stream.
-    /// Backends without session-affinity support can retain the default no-op.
-    fn set_session_id(&self, _session_id: &str) {}
-
-    /// Set the workspace for a provider-owned agent runtime (for example ACP).
-    /// Inference-only providers may ignore this hint.
-    fn set_working_dir(&self, _dir: &std::path::Path) {}
-
-    /// Whether the official provider runtime owns task planning and tool execution.
-    /// Such backends receive user conversation input, not Jcode's inference
-    /// prompt, tools, memory injections, or synthetic continuation requests.
-    fn owns_agent_loop(&self) -> bool {
-        false
-    }
-
-    /// Whether streamed reasoning and tool events only mirror a remote agent
-    /// loop for display. The remote side keeps the authoritative transcript,
-    /// so Jcode must render them but persist only the final assistant text.
-    fn relays_remote_agent_activity(&self) -> bool {
-        false
-    }
-
-    /// Hand the agent's soft interrupt queue to a provider that owns the
-    /// agent loop, so messages the user sends mid-turn can be forwarded into
-    /// the remote loop instead of waiting for the whole turn to finish.
-    fn set_soft_interrupt_queue(&self, _queue: jcode_agent_runtime::SoftInterruptQueue) {}
-
-    /// Prepare provider-specific request state before the foreground completion.
-    ///
-    /// The default is intentionally a no-op. Implementations must not send user
-    /// input through this hook or wait for a network warmup to finish.
-    async fn prewarm(&self, _tools: &[ToolDefinition], _system_static: &str) {}
-
-    /// Discard continuation state after the caller replaces conversation history.
-    ///
-    /// The caller must first finish or cancel the foreground stream, then await
-    /// this hook before requesting another completion. Stateful providers must
-    /// discard live conversation handles, resume cursors and seeded-history flags,
-    /// including stale resume hints supplied by the caller. Model selection,
-    /// credentials, account pins and other user settings must remain unchanged.
-    /// Orchestrators must reset every instantiated runtime, including inactive
-    /// ones that could otherwise resume the discarded history after a switch.
-    /// A failing implementation must not permit stale continuation on a later
-    /// completion. Stateless providers need no special handling.
-    async fn reset_conversation_state(&self) -> Result<()> {
-        Ok(())
-    }
-
-    /// Send messages and get a streaming response.
-    /// resume_session_id: Optional session ID to resume a previous conversation (provider-specific).
-    async fn complete(
-        &self,
-        messages: &[Message],
-        tools: &[ToolDefinition],
-        system: &str,
-        resume_session_id: Option<&str>,
-    ) -> Result<EventStream>;
-
-    /// Send messages with split system prompt for better caching.
-    async fn complete_split(
-        &self,
-        messages: &[Message],
-        tools: &[ToolDefinition],
-        system_static: &str,
-        system_dynamic: &str,
-        resume_session_id: Option<&str>,
-    ) -> Result<EventStream> {
-        let dynamic_messages = messages_with_dynamic_system_context(messages, system_dynamic);
-        self.complete(&dynamic_messages, tools, system_static, resume_session_id)
-            .await
-    }
-
-    /// Get the provider name.
-    ///
-    /// This is the stable, machine-facing identifier (e.g. `"openrouter"`,
-    /// `"claude"`). Several surfaces key billing and routing decisions off this
-    /// value, so it must stay constant for a given provider class even when the
-    /// underlying runtime is a specific OpenAI-compatible profile. Use
-    /// [`Provider::display_name`] for anything shown to the user.
-    fn name(&self) -> &str;
-
-    /// Human-facing provider label for the *current runtime selection*.
-    ///
-    /// Defaults to [`Provider::name`]. Provider orchestrators that multiplex
-    /// several backends behind one `name()` (notably the OpenRouter slot, which
-    /// also serves direct OpenAI-compatible profiles such as NVIDIA NIM or
-    /// DeepSeek) override this so the UI reflects the profile the user actually
-    /// selected at runtime instead of a fixed aggregator label.
-    fn display_name(&self) -> String {
-        self.name().to_string()
-    }
-
-    /// Opaque process-local identity for safely sharing a complete catalog.
-    ///
-    /// Equal identities must imply equal catalog rows, availability, display
-    /// names and active selection. Include configuration scope and every auth,
-    /// account and catalog revision affecting those values. Never include raw
-    /// credentials. Consumers must still bound reuse by a short TTL and account
-    /// for their own enrichment revisions. Arbitrary providers opt out by default.
-    fn catalog_sharing_identity(&self) -> Option<String> {
-        None
-    }
-
-    /// Get the model identifier being used.
-    fn model(&self) -> String {
-        "unknown".to_string()
-    }
-
-    /// Human-readable description of the auth method the active provider will
-    /// actually use for the next request (e.g. "OAuth" or "API key"), or `None`
-    /// when there is no meaningful OAuth-vs-API-key distinction. UI surfaces use
-    /// this to report the auth method accurately instead of inferring it from
-    /// which credentials happen to be configured.
-    fn active_auth_method_label(&self) -> Option<&'static str> {
-        self.active_resolved_credential()
-            .map(ResolvedCredential::auth_method_label)
-    }
-
-    /// The credential the active provider will actually use for the next
-    /// request, when the provider supports both OAuth and API-key auth
-    /// (Anthropic, OpenAI and Gemini). Returns `None` for providers with no
-    /// OAuth-vs-API-key ambiguity.
-    ///
-    /// This is the authoritative, server-side answer to "subscription or
-    /// cost-based billing?". It is computed from the provider's live credential
-    /// mode rather than re-derived from credential probes or env strings, so
-    /// every surface (header tag, info-widget usage, model-switch line) and
-    /// every transport (local or remote) agrees. Remote clients receive the
-    /// resolved value over the wire instead of guessing from a provider name.
-    fn active_resolved_credential(&self) -> Option<ResolvedCredential> {
-        None
-    }
-
-    /// The credential the active dual-auth provider (Anthropic / OpenAI) will
-    /// use *when the user has explicitly pinned one* (OAuth or API key), without
-    /// resolving "auto".
-    ///
-    /// Unlike [`Provider::active_resolved_credential`], this never touches disk
-    /// or env to resolve an auto/default choice: it returns `Some` only for an
-    /// explicit in-memory pin and `None` for auto mode (or providers with no
-    /// OAuth-vs-API-key ambiguity). UI surfaces that rebuild every frame (the
-    /// info widget) use it to reflect an explicit OAuth<->API switch instantly
-    /// while leaving the cheap cached heuristic to handle the auto case.
-    fn active_explicit_credential(&self) -> Option<ResolvedCredential> {
-        None
-    }
-
-    /// Bind this runtime to a saved OAuth account without changing the global login.
-    /// Implementations must preserve the binding through credential refresh and forks.
-    fn set_oauth_account(&self, label: Option<&str>) -> Result<()> {
-        if label.is_some() {
-            anyhow::bail!("This provider does not support named OAuth accounts");
-        }
-        Ok(())
-    }
-
-    /// Authoritative API method for relay or dual-auth runtimes whose display
-    /// name does not identify the selected upstream. Never infer a billing
-    /// identity from a generic relay name or another account's global login.
-    fn active_route_api_method(&self) -> Option<String> {
-        None
-    }
-
-    /// Stable account-pool key of the credential that served the most recent
-    /// request (e.g. `claude:work`, `anthropic-api`), when the runtime rotates
-    /// across several accounts. Display and usage attribution only.
-    fn serving_account_key(&self) -> Option<String> {
-        None
-    }
-
-    /// The explicitly bound OAuth account, independent of the global active login.
-    fn oauth_account_label(&self) -> Option<String> {
-        None
-    }
-
-    /// Saved OAuth account this runtime's cached credential actually belongs
-    /// to, bound or not. For display and usage attribution only; an unbound
-    /// session keeps the login it loaded even after the global account moves.
-    fn serving_oauth_account_label(&self) -> Option<String> {
-        self.oauth_account_label()
-    }
-
-    /// Email belonging to this runtime's actual cached OAuth credential.
-    /// Return `None` for API keys, unknown credentials, or unknown identity.
-    /// Implementations must not fall back to the globally active saved account.
-    fn active_oauth_account_email(&self) -> Option<String> {
-        None
-    }
-
-    /// Whether this provider path can safely receive `ContentBlock::Image` inputs.
-    fn supports_image_input(&self) -> bool {
-        false
-    }
-
-    /// Whether this provider path natively supports deferred tool definitions
-    /// (`ToolDefinition::defer_loading`) loaded by `ContentBlock::ToolReference`
-    /// without invalidating the prompt cache. Providers that return false must
-    /// tolerate (and drop) deferred definitions and reference blocks.
-    fn supports_deferred_tools(&self) -> bool {
-        false
-    }
-
-    /// Set the model to use (returns error if model not supported).
-    fn set_model(&self, _model: &str) -> Result<()> {
-        Err(anyhow::anyhow!(
-            "This provider does not support model switching"
-        ))
-    }
-
-    /// Select a structured model route.
-    ///
-    /// Most single-runtime providers can treat this as `set_model(model)`. Provider
-    /// orchestrators should override this to activate the exact runtime identified
-    /// by [`RouteSelection::runtime_key`] instead of reparsing a lossy model string.
-    fn set_route_selection(&self, selection: &RouteSelection) -> Result<()> {
-        self.set_model(&selection.routed_model_spec())
-    }
-
-    /// Allow consented account rotation for an automatically selected source route.
-    fn set_automatic_account_failover(&self, _enabled: bool) {}
-
-    /// List available models for this provider.
-    fn available_models(&self) -> Vec<&'static str> {
-        vec![]
-    }
-
-    /// List available models for display/autocomplete (may be dynamic).
-    fn available_models_display(&self) -> Vec<String> {
-        self.available_models()
-            .iter()
-            .map(|m| (*m).to_string())
-            .filter(|model| is_listable_model_name(model))
-            .collect()
-    }
-
-    /// List models that should participate in cycle-model switching.
-    fn available_models_for_switching(&self) -> Vec<String> {
-        self.available_models()
-            .iter()
-            .map(|m| (*m).to_string())
-            .collect()
-    }
-
-    /// List known providers for a model (OpenRouter-style @provider autocomplete).
-    fn available_providers_for_model(&self, _model: &str) -> Vec<String> {
-        Vec::new()
-    }
-
-    /// Provider details for model picker: Vec<(provider_name, detail_string)>.
-    fn provider_details_for_model(&self, _model: &str) -> Vec<(String, String)> {
-        Vec::new()
-    }
-
-    /// Return the currently preferred upstream provider.
-    fn preferred_provider(&self) -> Option<String> {
-        None
-    }
-
-    /// Get all model routes for the unified picker.
-    fn model_routes(&self) -> Vec<ModelRoute> {
-        Vec::new()
-    }
-
-    /// Capture the owned catalog at a single provider boundary. Providers with
-    /// shared catalog storage can override this to reuse one memo lookup.
-    fn model_catalog_snapshot(&self) -> ModelCatalogSnapshot {
-        ModelCatalogSnapshot::new(
-            Some(self.display_name()),
-            Some(self.model()),
-            self.available_models_display(),
-            self.model_routes(),
-        )
-    }
-
-    /// Prefetch any dynamic model lists (default: no-op).
-    async fn prefetch_models(&self) -> Result<()> {
-        Ok(())
-    }
-
-    /// Whether cached model names lack capabilities needed by this provider.
-    /// Allows startup to refresh legacy snapshots without fetching every
-    /// provider's catalog unconditionally. Implementations must not block on
-    /// async locks from this synchronous UI-facing probe.
-    fn model_capabilities_need_refresh(&self) -> bool {
-        false
-    }
-
-    /// Force-refresh model catalog data and return a before/after summary.
-    async fn refresh_model_catalog(&self) -> Result<ModelCatalogRefreshSummary> {
-        let before_models = self.available_models_display();
-        let before_routes = self.model_routes();
-        self.prefetch_models().await?;
-        let after_models = self.available_models_display();
-        let after_routes = self.model_routes();
-        Ok(summarize_model_catalog_refresh(
-            before_models,
-            after_models,
-            before_routes,
-            after_routes,
-        ))
-    }
-
-    /// Called when auth credentials change (e.g., after login).
-    fn on_auth_changed(&self) {}
-
-    /// Called when auth credentials change for an already-open session that
-    /// should learn about refreshed credentials without being silently moved to
-    /// a newly activated provider/profile.
-    fn on_auth_changed_preserve_current_provider(&self) {
-        self.on_auth_changed();
-    }
-
-    /// Whether asynchronous model-catalog work started by [`Provider::on_auth_changed`]
-    /// is still running. Providers that only reload credentials synchronously can
-    /// keep the default `false`; orchestrators should override this so callers can
-    /// finish auth without an arbitrary debounce delay.
-    fn auth_model_refresh_pending(&self) -> bool {
-        false
-    }
-
-    /// Get the reasoning effort level (if applicable).
-    fn reasoning_effort(&self) -> Option<String> {
-        None
-    }
-
-    /// Set the reasoning effort level (if applicable).
-    fn set_reasoning_effort(&self, _effort: &str) -> Result<()> {
-        Err(anyhow::anyhow!(
-            "This provider does not support reasoning effort"
-        ))
-    }
-
-    /// Get ordered list of available reasoning effort levels.
-    fn available_efforts(&self) -> Vec<&'static str> {
-        vec![]
-    }
-
-    /// Metadata advertised by the active provider's model catalog.
-    fn model_metadata(&self, _model: &str) -> Option<ModelMetadata> {
-        None
-    }
-
-    /// Prompt budget, distinct from the combined input/output context window.
-    fn input_token_limit(&self) -> usize {
-        self.model_metadata(&self.model())
-            .and_then(|metadata| metadata.max_input_tokens)
-            .filter(|limit| *limit > 0)
-            .unwrap_or_else(|| self.context_window())
-            .min(self.context_window())
-    }
-
-    /// Get the active service tier override (if applicable).
-    fn service_tier(&self) -> Option<String> {
-        None
-    }
-
-    /// Set the active service tier override (if applicable).
-    fn set_service_tier(&self, _service_tier: &str) -> Result<()> {
-        Err(anyhow::anyhow!(
-            "This provider does not support service tier switching"
-        ))
-    }
-
-    /// Get ordered list of available service tiers.
-    fn available_service_tiers(&self) -> Vec<&'static str> {
-        vec![]
-    }
-
-    /// Get the native compaction mode for the active provider, if any.
-    fn native_compaction_mode(&self) -> Option<String> {
-        None
-    }
-
-    /// Get the native compaction threshold in tokens for the active provider, if any.
-    fn native_compaction_threshold_tokens(&self) -> Option<usize> {
-        None
-    }
-
-    fn transport(&self) -> Option<String> {
-        None
-    }
-
-    fn set_transport(&self, _transport: &str) -> Result<()> {
-        Err(anyhow::anyhow!(
-            "This provider does not support transport switching"
-        ))
-    }
-
-    fn available_transports(&self) -> Vec<&'static str> {
-        vec![]
-    }
-
-    /// Returns true if the provider executes tools internally.
-    fn handles_tools_internally(&self) -> bool {
-        false
-    }
-
-    /// Returns true if the provider runs its own agent loop and system prompt
-    /// (Claude Code). jcode then sends only the session's custom system prompt
-    /// and working directory instead of its own prompt.
-    fn uses_own_system_prompt(&self) -> bool {
-        false
-    }
-
-    /// Invalidate any cached credentials.
-    async fn invalidate_credentials(&self) {}
-
-    /// Set Copilot premium request conservation mode.
-    fn set_premium_mode(&self, _mode: PremiumMode) {}
-
-    /// Get the current Copilot premium mode.
-    fn premium_mode(&self) -> PremiumMode {
-        PremiumMode::Normal
-    }
-
-    /// Current OAuth-vs-API-key credential pin for dual-auth providers.
-    /// Non-dual-auth providers report `Auto`.
-    fn credential_mode(&self) -> CredentialMode {
-        CredentialMode::Auto
-    }
-
-    /// Pin the OAuth-vs-API-key credential route for dual-auth providers.
-    fn set_credential_mode(&self, _mode: CredentialMode) -> Result<()> {
-        Ok(())
-    }
-
-    /// Re-read credentials from disk immediately (e.g. after an OAuth refresh
-    /// by another process). Providers with in-memory credential caches override
-    /// this; the default is a no-op.
-    fn reload_credentials(&self) {}
-
-    /// Account pin for this provider instance (one per session fork).
-    /// `None` means the instance follows the default account.
-    fn account_pin(&self, _kind: AccountProviderKind) -> Option<AccountPin> {
-        None
-    }
-
-    /// Pin (or unpin with `None`) this instance to one stored account. Affects
-    /// only this instance, never other sessions or the stored default.
-    fn set_account_pin(&self, _kind: AccountProviderKind, _pin: Option<AccountPin>) -> Result<()> {
-        Ok(())
-    }
-
-    /// Account label the last request used (the pin, or the default account).
-    fn resolved_account_label(&self, _kind: AccountProviderKind) -> Option<String> {
-        None
-    }
-
-    /// Per-session same-provider account failover toggle. None = config default.
-    fn set_account_failover(&self, _enabled: Option<bool>) {}
-
-    /// Preferred pin to return to after an automatic failover move.
-    fn account_failover_home(&self, _kind: AccountProviderKind) -> Option<AccountPin> {
-        None
-    }
-
-    /// Restore the home pin (from the session on resume, or None to clear it).
-    fn set_account_failover_home(&self, _kind: AccountProviderKind, _home: Option<AccountPin>) {}
-
-    /// Called by the agent at turn start. When a home account's recorded reset
-    /// has passed (local check, config account_failover_return_home), re-pin
-    /// it, clear the home, and return the kinds that moved.
-    fn return_account_home_if_reset(&self) -> Vec<AccountProviderKind> {
-        Vec::new()
-    }
-
-    /// Human-facing label for the runtime backing this provider instance.
-    /// Unlike `display_name`, this reflects instance state (e.g. which
-    /// OpenAI-compatible profile an aggregator runtime currently serves).
-    fn runtime_display_name(&self) -> String {
-        self.display_name()
-    }
-
-    /// Whether this runtime speaks the real OpenRouter aggregator API with
-    /// provider-routing features (provider pins, per-provider endpoints), as
-    /// opposed to a plain OpenAI-compatible endpoint.
-    fn supports_provider_routing_features(&self) -> bool {
-        false
-    }
-
-    /// For direct OpenAI-compatible endpoints: the (provider label,
-    /// api_method, detail) triple used to build the route entry. `None` for
-    /// everything else (including the real OpenRouter aggregator).
-    fn direct_openai_compatible_route_parts(&self) -> Option<(String, String, String)> {
-        None
-    }
-
-    /// The explicit upstream-provider pin for the current model, when the
-    /// user pinned one on an aggregator runtime.
-    fn explicit_provider_pin_for_current_model(&self) -> Option<String> {
-        None
-    }
-
-    /// Give aggregator runtimes a chance to refresh per-model endpoint data
-    /// used by display surfaces. Returns true when a refresh was scheduled.
-    fn maybe_schedule_endpoint_refresh_for_display(
-        &self,
-        _model: &str,
-        _cache_age_secs: Option<u64>,
-        _context: &'static str,
-    ) -> bool {
-        false
-    }
-
-    /// Human-readable freshness note for this provider's model catalog, shown
-    /// as route detail in the model picker (e.g. "cached live catalog" or
-    /// "catalog still loading"). Empty when the catalog is live/authoritative.
-    fn model_catalog_detail(&self) -> String {
-        String::new()
-    }
-
-    /// Returns true if jcode should use its own compaction for this provider.
-    fn supports_compaction(&self) -> bool {
-        false
-    }
-
-    /// Returns true if jcode should proactively run its own summary-based compaction.
-    fn uses_jcode_compaction(&self) -> bool {
-        self.supports_compaction()
-    }
-
-    /// Ask the provider to produce a native compaction artifact.
-    async fn native_compact(
-        &self,
-        _messages: &[Message],
-        _existing_summary_text: Option<&str>,
-        _existing_openai_encrypted_content: Option<&str>,
-    ) -> Result<NativeCompactionResult> {
-        Err(anyhow::anyhow!(
-            "This provider does not support native compaction"
-        ))
-    }
-
-    /// Return the context window size (in tokens) for the current model.
-    fn context_window(&self) -> usize {
-        context_limit_for_model_with_provider(&self.model(), Some(self.name()))
-            .unwrap_or(DEFAULT_CONTEXT_LIMIT)
-    }
-
-    /// Create a new provider instance with independent mutable state.
-    fn fork(&self) -> Arc<dyn Provider>;
-
-    /// Create an independent provider for a brand-new user session.
-    ///
-    /// The default preserves the current runtime selection, matching [`Self::fork`].
-    /// Provider orchestrators backed by reloadable configuration may override this
-    /// to reapply the latest persisted defaults without changing ordinary forks
-    /// used by compaction, resumed sessions, and other in-flight work.
-    fn fork_for_new_session(&self) -> Arc<dyn Provider> {
-        self.fork()
-    }
-
-    /// Tell the provider which jcode session it serves, before each turn.
-    /// Providers that report activity outside a turn (Claude Code background
-    /// tasks) need it to address the session; the default ignores it.
-    fn bind_session(&self, _session_id: &str) {}
-
-    /// Session-scoped launch context (client MCP servers, tool env), before
-    /// each turn. Only providers that run their own tool processes (Claude
-    /// Code) use it; the default ignores it.
-    fn bind_session_context(&self, _context: &SessionLaunchContext) {}
-
-    /// Approval and planning state for tools the provider runs itself, before
-    /// each turn. Providers whose tools all run through jcode ignore it.
-    fn bind_tool_approval(&self, _binding: ToolApprovalBinding) {}
-
-    /// Whether the provider enforces planning mode on the tools it runs itself.
-    fn enforces_planning_mode(&self) -> bool {
-        false
-    }
-
-    /// Whether the model can call jcode's `todo` tool. False when the provider
-    /// withholds it as a duplicate of its own (Claude Code's TodoWrite).
-    fn offers_todo_tool(&self) -> bool {
-        true
-    }
-
-    /// Tasks owned by this runtime, including recent results. This must remain
-    /// available while a foreground turn is running.
-    async fn native_tasks(&self) -> Result<Vec<ProviderTask>> {
-        Ok(Vec::new())
-    }
-
-    /// Stop one task in this runtime without interrupting the parent turn.
-    async fn stop_native_task(&self, _task_id: &str, _run_id: &str) -> Result<()> {
-        anyhow::bail!("This provider does not expose task controls")
-    }
-
-    /// Whether queued input `text` is only provider wakes with nothing left to
-    /// show, to drop instead of running as a turn. Only Claude Code sends
-    /// wakes and answers for its own; any other provider would read one as a
-    /// prompt, so drops them all.
-    fn is_stale_wake(&self, text: &str) -> bool {
-        jcode_message_types::is_provider_wake(text)
-    }
-
-    /// Get a sender for native tool results (if the provider supports it).
-    fn native_result_sender(&self) -> Option<NativeToolResultSender> {
-        None
-    }
-
-    /// Whether the caller will execute NativeToolCall events and deliver results.
-    /// Defaults to false in runtimes. Set before completing, never during a turn.
-    fn set_host_tool_executor_available(&self, _available: bool) {}
-
-    /// Drain any startup notices.
-    fn drain_startup_notices(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    /// Switch the active provider for the current session when supported.
-    fn switch_active_provider_to(&self, _provider: &str) -> Result<()> {
-        Err(anyhow::anyhow!(
-            "This provider does not support active provider switching"
-        ))
-    }
-
-    /// Simple completion that returns text directly (no streaming).
-    async fn complete_simple(&self, prompt: &str, system: &str) -> Result<String> {
-        collect_simple_completion(self, prompt, system)
-            .await
-            .map(|(text, _)| text)
-    }
-
-    /// Like [`Provider::complete_simple`], but also returns the provider-reported
-    /// token usage so side calls (compaction summaries, memory sidecar) can be
-    /// accounted for.
-    ///
-    /// Internal callers use this method, so a provider that customizes simple
-    /// completion must override this method (and may override `complete_simple`
-    /// to match). The default streams through `complete`.
-    async fn complete_simple_with_usage(
-        &self,
-        prompt: &str,
-        system: &str,
-    ) -> Result<(String, SimpleCompletionUsage)> {
-        collect_simple_completion(self, prompt, system).await
-    }
-}
-
-/// True when a provider stop reason is a model-side refusal, safety, or
-/// content-filter stop rather than a normal end of turn or truncation.
-pub fn is_guardrail_stop_reason(stop_reason: Option<&str>) -> bool {
-    let Some(reason) = stop_reason else {
-        return false;
-    };
-    let reason = reason.trim().to_ascii_lowercase();
-    matches!(reason.as_str(), "refusal" | "content_filter" | "safety")
-        || reason.contains("guardrail")
-        || reason.contains("policy_violation")
-}
-
-/// Failed simple completion with the usage already observed before failure.
-/// Dropping the completion future (for example on timeout) cannot return this
-/// snapshot. Cancellation accounting requires a separate observer lifecycle.
-#[derive(Debug)]
-pub struct SimpleCompletionError {
-    pub usage: SimpleCompletionUsage,
-    /// Request API transport, retained for correct usage/cache normalization.
-    /// This is not the upstream compute vendor returned by a gateway.
-    pub provider: String,
-    pub model: String,
-    source: anyhow::Error,
-}
-
-impl SimpleCompletionError {
-    pub fn new(
-        source: anyhow::Error,
-        usage: SimpleCompletionUsage,
-        provider: String,
-        model: String,
-    ) -> Self {
-        Self {
-            usage,
-            provider,
-            model,
-            source,
-        }
-    }
-}
-
-impl std::fmt::Display for SimpleCompletionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(&self.source, f)
-    }
-}
-
-impl std::error::Error for SimpleCompletionError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.source.as_ref())
-    }
-}
-
-/// Provider-reported usage for a non-agent completion.
-///
-/// Streams may report usage more than once (for example a start event with
-/// input tokens and a final event with output tokens). Each field keeps the
-/// latest value reported, matching how the agent turn loop treats repeated
-/// `TokenUsage` events (they are cumulative snapshots, not deltas).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SimpleCompletionUsage {
-    /// Model requested before the call, including private routing aliases.
-    pub requested_model: Option<String>,
-    /// Actual model explicitly reported by this response, never inferred.
-    pub resolved_model: Option<String>,
-    pub input_tokens: Option<u64>,
-    pub output_tokens: Option<u64>,
-    pub cache_read_input_tokens: Option<u64>,
-    pub cache_creation_input_tokens: Option<u64>,
-}
-
-/// Normalize optional response metadata without falling back to a configured ID.
-pub fn nonempty_response_model(model: Option<&str>) -> Option<&str> {
-    model.map(str::trim).filter(|model| !model.is_empty())
-}
-
-impl SimpleCompletionUsage {
-    pub fn observe(
-        &mut self,
-        input: Option<u64>,
-        output: Option<u64>,
-        cache_read: Option<u64>,
-        cache_creation: Option<u64>,
-    ) {
-        if input.is_some() {
-            self.input_tokens = input;
-        }
-        if output.is_some() {
-            self.output_tokens = output;
-        }
-        if cache_read.is_some() {
-            self.cache_read_input_tokens = cache_read;
-        }
-        if cache_creation.is_some() {
-            self.cache_creation_input_tokens = cache_creation;
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.input_tokens.is_none()
-            && self.output_tokens.is_none()
-            && self.cache_read_input_tokens.is_none()
-            && self.cache_creation_input_tokens.is_none()
-    }
-}
-
-/// Premium request conservation mode for Copilot-compatible providers.
-/// 0 = normal (every user message is premium)
-/// 1 = one premium per session (first user message only, rest are agent)
-/// 2 = zero premium (all requests sent as agent)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum PremiumMode {
-    Normal = 0,
-    OnePerSession = 1,
-    Zero = 2,
-}
-
-/// Explicit OAuth-vs-API-key credential pin for dual-auth providers
-/// (Anthropic and OpenAI). `Auto` means "prefer OAuth when present, fall back
-/// to an API key"; the explicit variants pin one route for the session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CredentialMode {
-    #[default]
-    Auto,
-    OAuth,
-    ApiKey,
-}
-
-impl CredentialMode {
-    /// Resolve the runtime-env pin (JCODE_*_AUTH / route aliases) for a
-    /// dual-auth provider through the canonical auth_mode vocabulary.
-    pub fn from_runtime_env(provider: DualAuthProvider) -> Self {
-        match runtime_env_pinned_mode(provider) {
-            Some(AuthMode::ApiKey) => Self::ApiKey,
-            Some(AuthMode::Oauth) => Self::OAuth,
-            None => Self::Auto,
-        }
-    }
-
-    /// The canonical dual-auth route this explicit mode pins, if any.
-    /// `Auto` has no explicit pin and returns `None`.
-    pub fn auth_route(self, provider: DualAuthProvider) -> Option<AuthRoute> {
-        match (self, provider) {
-            (Self::Auto, _) => None,
-            (Self::OAuth, DualAuthProvider::Anthropic) => {
-                Some(AuthRoute::anthropic(AuthMode::Oauth))
-            }
-            (Self::ApiKey, DualAuthProvider::Anthropic) => {
-                Some(AuthRoute::anthropic(AuthMode::ApiKey))
-            }
-            (Self::OAuth, DualAuthProvider::OpenAI) => Some(AuthRoute::openai(AuthMode::Oauth)),
-            (Self::ApiKey, DualAuthProvider::OpenAI) => Some(AuthRoute::openai(AuthMode::ApiKey)),
-        }
-    }
-}
-
-/// Canonical User-Agent for generic outbound Jcode HTTP requests.
-pub const JCODE_USER_AGENT: &str = concat!("jcode/", env!("CARGO_PKG_VERSION"));
 #[path = "lib_http_client.rs"]
 mod http_client;
-pub use http_client::http_error_body;
 pub use http_client::shared_http_client;
+pub use http_client::{JCODE_USER_AGENT, http_error_body};
 pub use http_client::{fresh_http1_transport_client, fresh_transport_client};
 
-#[derive(Debug, Clone)]
-pub struct NativeCompactionResult {
-    pub summary_text: Option<String>,
-    pub openai_encrypted_content: Option<String>,
-    /// Provider counters for this separately billed compaction request.
-    pub usage: Option<SimpleCompletionUsage>,
-}
-
-/// A single route to access a model: model + provider + API method
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ModelRoute {
-    pub model: String,
-    pub provider: String,
-    pub api_method: String,
-    pub available: bool,
-    pub detail: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub catalog_metadata: Option<ModelMetadata>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cheapness: Option<RouteCheapnessEstimate>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage: Option<jcode_usage_types::ModelUsage>,
-}
-
-/// Exact runtime identity for a selected model route.
-///
-/// A runtime key identifies the concrete endpoint/auth/account slot that will
-/// send requests. It is intentionally more precise than a display provider
-/// label: for example, OpenRouter and NVIDIA NIM both speak an OpenAI-compatible
-/// protocol, but they must have different runtime keys because they use
-/// different endpoints, auth, catalogs, and routing semantics.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum RuntimeKey {
-    JcodeSubscription,
-    ClaudeOAuth,
-    AnthropicApiKey,
-    OpenAIOAuth,
-    OpenAIApiKey,
-    OpenRouter,
-    OpenAiCompatible {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        profile_id: Option<String>,
-    },
-    Copilot,
-    Gemini,
-    Cursor,
-    Bedrock,
-    Antigravity,
-    CodeAssistOAuth,
-    RemoteCatalog,
-    Current,
-    GrokBuild,
-    /// Claude through the local Claude Code CLI. `instance` is `None` for the
-    /// configured default instance (`claude-code`), else `claude-code:<id>`.
-    ClaudeCode {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        instance: Option<String>,
-    },
-    /// Catch-all for unrecognized `api_method` strings.
-    ///
-    /// This must be a struct variant, not `Other(String)`. Serde's internally
-    /// tagged representation (`tag = "kind"`) cannot serialize a newtype
-    /// variant that contains a string, which made `/model` switches onto
-    /// Grok Build (and any other unknown ACP method) fail with
-    /// `cannot serialize tagged newtype variant RuntimeKey::Other containing a string`.
-    Other {
-        method: String,
-    },
-}
-
-impl RuntimeKey {
-    pub fn from_api_method(api_method: &ModelRouteApiMethod, provider_label: &str) -> Self {
-        match api_method {
-            ModelRouteApiMethod::JcodeSubscription => Self::JcodeSubscription,
-            ModelRouteApiMethod::ClaudeOAuth => Self::ClaudeOAuth,
-            ModelRouteApiMethod::AnthropicApiKey => Self::AnthropicApiKey,
-            ModelRouteApiMethod::OpenAIOAuth => Self::OpenAIOAuth,
-            ModelRouteApiMethod::OpenAIApiKey => Self::OpenAIApiKey,
-            ModelRouteApiMethod::OpenRouter => Self::OpenRouter,
-            ModelRouteApiMethod::OpenAiCompatible { profile_id } => Self::OpenAiCompatible {
-                profile_id: profile_id.clone(),
-            },
-            ModelRouteApiMethod::Copilot => Self::Copilot,
-            ModelRouteApiMethod::Cursor => Self::Cursor,
-            ModelRouteApiMethod::Bedrock => Self::Bedrock,
-            ModelRouteApiMethod::GeminiApiKey => Self::Gemini,
-            ModelRouteApiMethod::CodeAssistOAuth => Self::CodeAssistOAuth,
-            ModelRouteApiMethod::Antigravity => Self::Antigravity,
-            ModelRouteApiMethod::RemoteCatalog => Self::RemoteCatalog,
-            ModelRouteApiMethod::Current => Self::Current,
-            ModelRouteApiMethod::GrokBuild => Self::GrokBuild,
-            ModelRouteApiMethod::ClaudeCode { instance } => Self::ClaudeCode {
-                instance: instance.clone(),
-            },
-            ModelRouteApiMethod::Other(method) => {
-                match ModelRouteApiMethod::parse_for_provider(method, provider_label) {
-                    ModelRouteApiMethod::Antigravity => Self::Antigravity,
-                    _ => Self::Other {
-                        method: method.clone(),
-                    },
-                }
-            }
-        }
-    }
-
-    pub fn stable_id(&self) -> String {
-        match self {
-            Self::JcodeSubscription => "jcode-subscription".to_string(),
-            Self::ClaudeOAuth => "claude-oauth".to_string(),
-            Self::AnthropicApiKey => "anthropic-api-key".to_string(),
-            Self::OpenAIOAuth => "openai-oauth".to_string(),
-            Self::OpenAIApiKey => "openai-api-key".to_string(),
-            Self::OpenRouter => "openrouter".to_string(),
-            Self::OpenAiCompatible { profile_id } => profile_id
-                .as_deref()
-                .map(|profile_id| format!("openai-compatible:{profile_id}"))
-                .unwrap_or_else(|| "openai-compatible".to_string()),
-            Self::Copilot => "copilot".to_string(),
-            Self::Gemini => "gemini".to_string(),
-            Self::Cursor => "cursor".to_string(),
-            Self::Bedrock => "bedrock".to_string(),
-            Self::Antigravity => "antigravity".to_string(),
-            Self::CodeAssistOAuth => "code-assist-oauth".to_string(),
-            Self::RemoteCatalog => "remote-catalog".to_string(),
-            Self::Current => "current".to_string(),
-            Self::GrokBuild => "grok-build".to_string(),
-            Self::ClaudeCode { instance } => claude_code_api_method(instance.as_deref()),
-            Self::Other { method } => method.clone(),
-        }
-    }
-}
-
-/// Structured model route selection.
-///
-/// This is the internal source of truth for picker/RPC driven model selection.
-/// Human string specs such as `openai-api:gpt-5` should be parsed into this type
-/// at the command boundary instead of being used as the runtime identity.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct RouteSelection {
-    pub model: String,
-    pub runtime_key: RuntimeKey,
-    pub api_method: String,
-    pub provider_label: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub detail: String,
-}
-
-impl RouteSelection {
-    pub fn from_model_route(route: &ModelRoute) -> Self {
-        let api_method = route.api_method_kind();
-        Self {
-            model: route.model.clone(),
-            runtime_key: RuntimeKey::from_api_method(&api_method, &route.provider),
-            api_method: route.api_method.clone(),
-            provider_label: route.provider.clone(),
-            detail: route.detail.clone(),
-        }
-    }
-
-    /// Exact saved OAuth account encoded in the wire API method, if pinned.
-    pub fn account_label(&self) -> Option<&str> {
-        oauth_account_label(&self.api_method)
-    }
-
-    /// The string model spec that applies this route selection, including any
-    /// provider routing prefix/suffix (`openai-oauth:`, `claude-api:`,
-    /// `openai/gpt-5@OpenAI`, `copilot:`, ...).
-    ///
-    /// This is the single source of truth for translating a structured
-    /// [`RouteSelection`] back into the `set_model` spec string. Both the
-    /// trait-default `set_route_selection` and `MultiProvider`'s override use
-    /// it so the routing-prefix policy is never duplicated or allowed to
-    /// drift between provider implementations.
-    pub fn routed_model_spec(&self) -> String {
-        let model = self.model.trim();
-        if let Some(label) = self.account_label() {
-            let prefix = match self.runtime_key {
-                RuntimeKey::ClaudeOAuth => Some("claude-oauth"),
-                RuntimeKey::OpenAIOAuth => Some("openai-oauth"),
-                _ => None,
-            };
-            if let Some(prefix) = prefix {
-                return format!("{prefix}@{label}:{model}");
-            }
-        }
-        match &self.runtime_key {
-            RuntimeKey::JcodeSubscription => model.to_string(),
-            RuntimeKey::ClaudeOAuth => format!("claude-oauth:{model}"),
-            RuntimeKey::AnthropicApiKey => format!("claude-api:{model}"),
-            RuntimeKey::OpenAIOAuth => format!("openai-oauth:{model}"),
-            RuntimeKey::OpenAIApiKey => format!("openai-api:{model}"),
-            RuntimeKey::OpenAiCompatible {
-                profile_id: Some(profile_id),
-            } => format!("{}:{model}", profile_id.trim()),
-            RuntimeKey::OpenAiCompatible { profile_id: None } => model.to_string(),
-            RuntimeKey::OpenRouter => {
-                let provider = self.provider_label.trim();
-                let catalog_id = openrouter_catalog_model_id(model);
-                if provider.is_empty()
-                    || provider.eq_ignore_ascii_case("auto")
-                    || model.contains('@')
-                {
-                    catalog_id
-                } else {
-                    format!("{catalog_id}@{provider}")
-                }
-            }
-            RuntimeKey::Copilot => format!("copilot:{model}"),
-            RuntimeKey::Cursor => format!("cursor:{model}"),
-            RuntimeKey::Bedrock => format!("bedrock:{model}"),
-            RuntimeKey::Antigravity => format!("antigravity:{model}"),
-            RuntimeKey::GrokBuild => grok_build_model_spec(model),
-            RuntimeKey::ClaudeCode { .. } => claude_code_model_spec(model),
-            RuntimeKey::Gemini | RuntimeKey::CodeAssistOAuth => format!("gemini:{model}"),
-            RuntimeKey::RemoteCatalog | RuntimeKey::Current | RuntimeKey::Other { .. } => {
-                model.to_string()
-            }
-        }
-    }
-}
-
-/// Grok Build routing spec: `grok-4.6` and `grok-build:grok-4.6` both become
-/// `grok-build:grok-4.6` so `MultiProvider::set_model` dispatches to the Grok
-/// Build runtime instead of treating the bare id as the active provider's model.
-pub fn grok_build_model_spec(model: &str) -> String {
-    let bare = model.strip_prefix("grok-build:").unwrap_or(model).trim();
-    format!("grok-build:{bare}")
-}
-
-/// Claude Code routing spec: `claude-opus-4-8` and `claude-code:claude-opus-4-8`
-/// both become `claude-code:claude-opus-4-8`, so `MultiProvider::set_model`
-/// dispatches to the Claude Code runtime and never to native Claude.
-pub fn claude_code_model_spec(model: &str) -> String {
-    let bare = model.trim();
-    let bare = bare.strip_prefix("claude-code:").unwrap_or(bare).trim();
-    format!("claude-code:{bare}")
-}
-
-/// Route api_method for a Claude Code instance: bare `claude-code` for the
-/// default instance, `claude-code:<id>` otherwise.
-pub fn claude_code_api_method(instance: Option<&str>) -> String {
-    match instance.map(str::trim).filter(|id| !id.is_empty()) {
-        Some(id) => format!("claude-code:{id}"),
-        None => "claude-code".to_string(),
-    }
-}
-
-/// OpenRouter catalog id for a bare model: claude models gain an `anthropic/`
-/// prefix, OpenAI models an `openai/` prefix, already-qualified ids pass
-/// through. Mirrors `jcode_base::provider::openrouter_catalog_model_id` but
-/// lives here so [`RouteSelection::routed_model_spec`] has no upward dep.
-fn openrouter_catalog_model_id(model: &str) -> String {
-    let trimmed = model.trim();
-    match crate::models::provider_for_model(trimmed) {
-        Some("claude") => format!("anthropic/{trimmed}"),
-        Some("openai") => format!("openai/{trimmed}"),
-        _ => trimmed.to_string(),
-    }
-}
-
-/// Typed view of [`ModelRoute::api_method`].
-///
-/// The wire format intentionally remains a string so older clients and saved
-/// catalogs continue to round-trip, but routing/picker code should parse it at
-/// module boundaries instead of scattering string comparisons everywhere.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModelRouteApiMethod {
-    JcodeSubscription,
-    ClaudeOAuth,
-    AnthropicApiKey,
-    OpenAIOAuth,
-    OpenAIApiKey,
-    OpenRouter,
-    OpenAiCompatible {
-        profile_id: Option<String>,
-    },
-    Copilot,
-    Cursor,
-    Bedrock,
-    CodeAssistOAuth,
-    GeminiApiKey,
-    /// Antigravity's own transport. Legacy catalogs spell it `https`; the
-    /// official agy runtime reports `acp` (and older builds `cli`). The latter
-    /// two are generic words, so they only resolve here through
-    /// [`ModelRouteApiMethod::parse_for_provider`] with an Antigravity label.
-    Antigravity,
-    RemoteCatalog,
-    Current,
-    GrokBuild,
-    /// Claude Code CLI route. `instance` is `None` for the default instance.
-    ClaudeCode {
-        instance: Option<String>,
-    },
-    Other(String),
-}
-
-/// Account-qualified OAuth method, preserving the case-sensitive saved label.
-pub fn oauth_account_label(method: &str) -> Option<&str> {
-    let (base, label) = method.trim().split_once('@')?;
-    if !matches!(base, "claude-oauth" | "openai-oauth")
-        || label.is_empty()
-        || label.contains([':', '@'])
-        || label.chars().any(char::is_control)
-    {
-        return None;
-    }
-    Some(label)
-}
-
-impl ModelRouteApiMethod {
-    /// The route-vocabulary api_method for a canonical dual-auth route.
-    pub fn from_auth_route(route: crate::auth_mode::AuthRoute) -> Self {
-        use crate::auth_mode::{AuthMode, DualAuthProvider};
-        match (route.provider, route.mode) {
-            (DualAuthProvider::Anthropic, AuthMode::Oauth) => Self::ClaudeOAuth,
-            (DualAuthProvider::Anthropic, AuthMode::ApiKey) => Self::AnthropicApiKey,
-            (DualAuthProvider::OpenAI, AuthMode::Oauth) => Self::OpenAIOAuth,
-            (DualAuthProvider::OpenAI, AuthMode::ApiKey) => Self::OpenAIApiKey,
-        }
-    }
-
-    pub fn parse(value: &str) -> Self {
-        let trimmed = value.trim();
-        let trimmed = match (oauth_account_label(trimmed), trimmed.split_once('@')) {
-            (Some(_), Some((base, _))) => base,
-            _ => trimmed,
-        };
-        let lower = trimmed.to_ascii_lowercase();
-        // Claude Code routes are checked first so the Claude auth alias table
-        // can never swallow them as native Claude OAuth.
-        if lower == "claude-code" {
-            return Self::ClaudeCode { instance: None };
-        }
-        if lower.starts_with("claude-code:") {
-            // Instance ids are case-sensitive slugs: keep the original casing.
-            let instance = trimmed["claude-code:".len()..].trim();
-            return Self::ClaudeCode {
-                instance: (!instance.is_empty()).then(|| instance.to_string()),
-            };
-        }
-        // Dual-auth (Anthropic/OpenAI OAuth-vs-API) tokens share one canonical
-        // alias table so the route vocabulary never drifts from the runtime/CLI
-        // vocabularies. Anything else falls through to the route-only methods.
-        if let Some(route) = crate::auth_mode::AuthRoute::parse(&lower) {
-            return Self::from_auth_route(route);
-        }
-        match lower.as_str() {
-            "jcode-subscription" => Self::JcodeSubscription,
-            "grok-build" | "grok-build-acp" => Self::GrokBuild,
-            "openrouter" => Self::OpenRouter,
-            "openai-compatible" => Self::OpenAiCompatible { profile_id: None },
-            "copilot" => Self::Copilot,
-            "cursor" => Self::Cursor,
-            "bedrock" => Self::Bedrock,
-            "code-assist-oauth" => Self::CodeAssistOAuth,
-            "gemini-api-key" => Self::GeminiApiKey,
-            "https" => Self::Antigravity,
-            "remote-catalog" => Self::RemoteCatalog,
-            "current" => Self::Current,
-            _ => {
-                if let Some(("openai-compatible", profile_id)) = lower.split_once(':') {
-                    let profile_id = profile_id.trim();
-                    Self::OpenAiCompatible {
-                        profile_id: (!profile_id.is_empty()).then(|| profile_id.to_string()),
-                    }
-                } else {
-                    Self::Other(trimmed.to_string())
-                }
-            }
-        }
-    }
-
-    /// Parse a route's api_method in the context of the provider that emitted
-    /// it. Antigravity's official ACP transport reports the generic `acp`
-    /// (older agy builds: `cli`), which must keep Antigravity's runtime, pool
-    /// and catalog identity instead of degrading to [`Self::Other`]. Without
-    /// the provider label those words stay generic so another ACP agent is
-    /// never mistaken for Antigravity.
-    pub fn parse_for_provider(value: &str, provider_label: &str) -> Self {
-        match Self::parse(value) {
-            Self::Other(method)
-                if matches!(method.to_ascii_lowercase().as_str(), "acp" | "cli")
-                    && parse_provider_hint(provider_label) == Some(ActiveProvider::Antigravity) =>
-            {
-                Self::Antigravity
-            }
-            parsed => parsed,
-        }
-    }
-
-    pub fn profile_id(&self) -> Option<&str> {
-        match self {
-            Self::OpenAiCompatible {
-                profile_id: Some(profile_id),
-            } => Some(profile_id.as_str()),
-            _ => None,
-        }
-    }
-
-    pub fn is_openai_compatible(&self) -> bool {
-        matches!(self, Self::OpenAiCompatible { .. })
-    }
-
-    pub fn is_openrouter(&self) -> bool {
-        matches!(self, Self::OpenRouter)
-    }
-
-    pub fn is_copilot(&self) -> bool {
-        matches!(self, Self::Copilot)
-    }
-
-    pub fn is_cursor(&self) -> bool {
-        matches!(self, Self::Cursor)
-    }
-
-    pub fn is_bedrock(&self) -> bool {
-        matches!(self, Self::Bedrock)
-    }
-
-    pub fn is_claude_code(&self) -> bool {
-        matches!(self, Self::ClaudeCode { .. })
-    }
-
-    /// Instance id of a non-default Claude Code route.
-    pub fn claude_code_instance(&self) -> Option<&str> {
-        match self {
-            Self::ClaudeCode {
-                instance: Some(instance),
-            } => Some(instance.as_str()),
-            _ => None,
-        }
-    }
-
-    pub fn matches_openai_compatible_profile(&self, provider_id: &str) -> bool {
-        self.profile_id()
-            .is_some_and(|profile_id| profile_id.eq_ignore_ascii_case(provider_id))
-    }
-
-    pub fn is_anthropic_credential_route(&self) -> bool {
-        matches!(self, Self::ClaudeOAuth | Self::AnthropicApiKey)
-    }
-
-    pub fn is_openai_credential_route(&self) -> bool {
-        matches!(self, Self::OpenAIOAuth | Self::OpenAIApiKey)
-    }
-
-    pub fn display_label(&self) -> String {
-        match self {
-            Self::JcodeSubscription => "subscription".to_string(),
-            Self::ClaudeOAuth | Self::OpenAIOAuth | Self::CodeAssistOAuth => "oauth".to_string(),
-            Self::AnthropicApiKey
-            | Self::OpenAIApiKey
-            | Self::GeminiApiKey
-            | Self::OpenAiCompatible { .. } => "api key".to_string(),
-            Self::OpenRouter => "openrouter".to_string(),
-            Self::Copilot => "copilot".to_string(),
-            Self::Cursor => "cursor".to_string(),
-            Self::Bedrock => "bedrock".to_string(),
-            Self::Antigravity => "https".to_string(),
-            Self::RemoteCatalog => "remote-catalog".to_string(),
-            Self::Current => "current".to_string(),
-            Self::GrokBuild => "grok-build-acp".to_string(),
-            Self::ClaudeCode { .. } => "claude-code".to_string(),
-            Self::Other(method) => method
-                .split_once(':')
-                .map(|(method, _)| method)
-                .unwrap_or(method)
-                .to_string(),
-        }
-    }
-}
+mod route_method;
+pub use route_method::{ModelRouteApiMethod, oauth_account_label};
+mod route_selection;
+pub use route_selection::{
+    RouteSelection, RuntimeKey, claude_code_api_method, claude_code_model_spec,
+    grok_build_model_spec,
+};
 
 mod route_labels;
 pub use route_labels::{
@@ -1405,50 +314,11 @@ pub use route_labels::{
     normalize_model_route_provider_label,
 };
 
-pub const CHEAPNESS_REFERENCE_INPUT_TOKENS: u64 = 25_000;
-pub const CHEAPNESS_REFERENCE_OUTPUT_TOKENS: u64 = 5_000;
-
-/// The credential a dual-auth provider will actually use
-/// for the next request. This is the authoritative billing identity: `Oauth`
-/// means subscription usage, `ApiKey` means cost-based usage. It is resolved
-/// once, server-side, from the provider's live credential mode and shipped to
-/// remote clients so they never have to re-derive it from a provider name.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ResolvedCredential {
-    /// OAuth / subscription login (Claude subscription, Codex login, ...).
-    Oauth,
-    /// Direct provider API key (cost-based billing).
-    ApiKey,
-}
-
-impl ResolvedCredential {
-    pub fn gemini_api_method(self) -> &'static str {
-        match self {
-            Self::ApiKey => "gemini-api-key",
-            Self::Oauth => "code-assist-oauth",
-        }
-    }
-
-    /// Human-readable label used by header/auth surfaces.
-    pub fn auth_method_label(self) -> &'static str {
-        match self {
-            Self::Oauth => "OAuth",
-            Self::ApiKey => "API key",
-        }
-    }
-
-    /// True when requests bill against a subscription (OAuth) rather than a
-    /// metered API key.
-    pub fn is_subscription(self) -> bool {
-        matches!(self, Self::Oauth)
-    }
-}
-
 #[path = "route_pricing.rs"]
 mod route_pricing;
 pub use route_pricing::{
-    RouteBillingKind, RouteCheapnessEstimate, RouteCostConfidence, RouteCostSource,
+    CHEAPNESS_REFERENCE_INPUT_TOKENS, CHEAPNESS_REFERENCE_OUTPUT_TOKENS, RouteBillingKind,
+    RouteCheapnessEstimate, RouteCostConfidence, RouteCostSource,
 };
 
 #[cfg(test)]
@@ -1461,3 +331,6 @@ mod tests;
 
 #[cfg(test)]
 mod catalog_snapshot_tests;
+
+#[cfg(test)]
+mod route_tests;

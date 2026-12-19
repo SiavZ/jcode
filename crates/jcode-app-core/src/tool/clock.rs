@@ -1,4 +1,15 @@
-//! Purpose: Local clock for Codex Persistent. The direct API uses a hosted tool instead.
+// Purpose: Read UTC or wait briefly before returning an RFC 3339 timestamp.
+// Invariants: Keep the clock hidden from ordinary model listings, accept 1 to 60000 milliseconds and interrupt sleep on graceful shutdown.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/clock.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+//! Local clock for Codex Persistent. The direct API uses a hosted tool instead.
 use super::{Tool, ToolContext, ToolOutput};
 use anyhow::{Result, bail, ensure};
 use async_trait::async_trait;

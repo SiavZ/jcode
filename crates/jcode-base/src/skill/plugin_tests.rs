@@ -1,3 +1,15 @@
+// Purpose: Check active plugin commands, profiles and skills across scope changes and reloads.
+// Invariants: Drop disabled contributions, retain explicit overrides and refuse paths escaping the plugin root.
+// Outbound module/file tree:
+// crates/jcode-base/src/skill/plugin_tests.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin_components.rs
+// ├── crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-base/src/skill/loading.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use crate::plugin::PluginScope;
 use crate::plugin_components::fixture::{Fixture, write};

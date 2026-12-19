@@ -1,3 +1,9 @@
+// Purpose: Render minimal and styled plan flowcharts through the public renderer.
+// Invariants: Avoid active registration and fail the process when a sample fails.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/examples/plan_graph_probe.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// └── crates/jcode-tui-mermaid/src/render_pipeline.rs
 //! Probe: render a swarm-plan-style flowchart (the exact shape
 //! `jcode-tui`'s `swarm_plan_graph` emits) through the real mermaid pipeline
 //! and report success/error. Useful when iterating on the renderer:

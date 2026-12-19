@@ -1,3 +1,15 @@
+// Purpose: Drive a fresh test process through live color queries, fragmented responses and normal keys.
+// Invariants: Use a private controlling terminal and terminate the child on timeout.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/terminal_events_pty_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui/src/tui/terminal_events.rs
+// ├── external: Unix [test]
+// ├── external: crossterm [test]
+// ├── external: futures [test]
+// ├── external: libc [test]
+// └── external: tokio [test]
 //! End-to-end PTY check, in a fresh process so crossterm's process-global
 //! terminal reader cannot race other unit tests or inherit locked mutexes.
 
@@ -71,20 +83,19 @@ fn live_queries_and_fragmented_color_replies_work_through_crossterm() {
         ws_ypixel: 0,
     };
     // SAFETY: openpty initializes both descriptors, with no name or termios.
-    assert_eq!(
-        unsafe {
-            libc::openpty(
-                &mut master,
-                &mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                &mut size,
-            )
-        },
-        0
-    );
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut size,
+        )
+    };
+    assert_eq!(opened, 0);
     // SAFETY: these descriptors are newly allocated and exclusively owned.
     let mut master = unsafe { std::fs::File::from_raw_fd(master) };
+    // SAFETY: as above, the follower descriptor is newly allocated and owned here.
     let slave = unsafe { std::fs::File::from_raw_fd(slave) };
     let mut command = jcode_env::command(std::env::current_exe().unwrap());
     command
@@ -99,15 +110,17 @@ fn live_queries_and_fragmented_color_replies_work_through_crossterm() {
         .stdin(Stdio::from(slave.try_clone().unwrap()))
         .stdout(Stdio::from(slave.try_clone().unwrap()))
         .stderr(Stdio::from(slave));
+    let adopt_controlling_terminal = || {
+        // SAFETY: runs in the forked child just before exec, where stdin is the PTY follower.
+        if unsafe { libc::login_tty(libc::STDIN_FILENO) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    };
     // SAFETY: child-only controlling-terminal setup immediately before exec.
     // No allocation, locks, or runtime activity occurs in this closure.
     unsafe {
-        command.pre_exec(|| {
-            if libc::login_tty(libc::STDIN_FILENO) != 0 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
+        command.pre_exec(adopt_controlling_terminal);
     }
     let mut child = command.spawn().unwrap();
     let deadline = Instant::now() + Duration::from_secs(20);

@@ -1,4 +1,12 @@
-//! Purpose: Model-facing sync-wait signal: how much recent working time the agent spent
+// Purpose: Classify waiting tools and report high wait time with optional advice about lane imbalance.
+// Invariants: Require 30 seconds active and 20 seconds waiting, clamp wait to active time and warn at 60 percent.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/sync_wait.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-todo-policy/src/sync_wait.rs
+// └── crates/jcode-todo-policy/src/lib.rs
+//! Model-facing sync-wait signal: how much recent working time the agent spent
 //! blocked on tools (foreground bash, `bg wait`, swarm awaits, builds) instead
 //! of thinking and editing. Thresholds match the TUI's sync-wait row so the
 //! model is told exactly when the user sees the warning.

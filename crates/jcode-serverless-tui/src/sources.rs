@@ -12,7 +12,11 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-serverless-tui/src/sources.rs
-//! └── crates/jcode-serverless-tui/src/main.rs
+//! ├── crates/jcode-serverless-tui/src/cost.rs
+//! ├── crates/jcode-serverless-tui/src/main.rs
+//! ├── crates/jcode-serverless-tui/src/runtime.rs
+//! ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
+//! └── crates/jcode-serverless-tui/src/transcript.rs
 use super::*;
 
 #[derive(Debug, Clone)]

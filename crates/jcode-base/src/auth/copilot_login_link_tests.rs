@@ -1,3 +1,13 @@
+// Purpose: Exercise login while a config writer holds the lock or a symbolic link changes targets.
+// Invariants: Preserve the link and reject stale or unsafe targets before replacing credentials.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/copilot_login_link_tests.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot_login.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: std [test]
+// └── external: toml [test]
 //! Purpose: Copilot login commits against held config writers and linked config files.
 //! Invariants: A login never replaces a newer config choice, a link, or its target's credentials.
 

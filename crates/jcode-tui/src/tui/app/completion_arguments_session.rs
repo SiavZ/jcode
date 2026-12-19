@@ -8,7 +8,8 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-tui/src/tui/app/completion_arguments_session.rs
-//! └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+//! ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+//! └── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_catalog.rs
 use crate::tui::app::App;
 impl App {
     pub(in crate::tui::app) fn session_argument_suggestions(

@@ -1,3 +1,17 @@
+// Purpose: Exercise scrolling, fitting and removing synthetic images in a terminal frame.
+// Invariants: Pair frame setup with completion and release terminal allocations on teardown.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/examples/image_lifecycle.rs
+// ├── crates/jcode-tui-mermaid/src/image_registration.rs
+// ├── crates/jcode-tui-mermaid/src/inline_fit.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_cleanup.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_runtime.rs
+// ├── crates/jcode-tui-mermaid/src/pinned_viewport.rs
+// ├── external: crossterm [test]
+// ├── external: image [test]
+// └── external: ratatui [test]
 //! Exercise the real image widget pipeline without a daemon, model, or network.
 //!
 //! Run inside a graphics-capable terminal or Zellij 0.46+:

@@ -1,3 +1,28 @@
+// Purpose: Exercise cancelled, replaced, stale and matching device approvals against temporary credentials.
+// Invariants: Restore home overrides and verify redacted diagnostics and preservation of later model choices.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth/auth_copilot_tests.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 //! Purpose: Tests for attempt-scoped TUI Copilot login handoff and cancellation.
 //! Invariants: A cancelled, replaced, or foreign attempt never persists credentials.
 

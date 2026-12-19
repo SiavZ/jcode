@@ -1,3 +1,17 @@
+// Purpose: Verify native permissions, tool dispatch, account-labelled limits and crash recovery.
+// Invariants: Keep the auth gate test selectable and require restrictive behavior for invalid modes.
+// Outbound module/file tree:
+// crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/control.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/provider.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
 

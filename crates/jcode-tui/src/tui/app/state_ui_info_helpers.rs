@@ -1,4 +1,20 @@
-fn handle_skills_or_mcp_info_command(app: &mut App, trimmed: &str) -> bool {
+// Purpose: Handle the loaded skill list and connected MCP server summaries.
+// Invariants: Refresh skills before listing them and explain the empty server state.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_info_helpers.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_skills_report.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/state_ui_info_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_info.rs
+use super::*;
+
+pub(super) fn handle_skills_or_mcp_info_command(app: &mut App, trimmed: &str) -> bool {
     if trimmed == "/skills list" {
         // Sync from disk first so skills added by agent-side `skill_manage
         // reload_all` (which only updates the server process registry) show up

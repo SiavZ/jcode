@@ -1,99 +1,77 @@
+// Purpose: Maintain owned image spans, paste labels and undo snapshots through draft edits.
+// Invariants: Never infer ownership from literal marker text and expand surviving pastes on label collisions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/terminal_replies.rs
+// ├── crates/jcode-tui/src/tui/app/input/word_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// └── crates/jcode-tui/src/tui/app/input_images/draft_types.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/history.rs
+// ├── crates/jcode-tui/src/tui/app/input/modal.rs
+// ├── crates/jcode-tui/src/tui/app/input/newline.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input/queue.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
+// ├── crates/jcode-tui/src/tui/app/retained_contract_tests.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/rewind/drafts.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_reload_followup_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_04.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/checkpoint_composer.rs
+// ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_retry_tests.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_terminal_retry_tests.rs
 //! Explicit ownership of composer attachment markers, independent of literal text.
-use super::{App, ContentBlock, DisplayMessage, Message, Role};
+use super::App;
 use std::sync::Arc;
 
-impl super::input::PreparedInput {
-    pub(super) fn routing_input(&self) -> &str {
-        self.routing_input.as_deref().unwrap_or(&self.raw_input)
-    }
-}
-
-pub(super) fn take_prepared_input(app: &mut App) -> super::input::PreparedInput {
-    app.terminal_reply_filter.reset();
-    // Implicit restore markers must not change the user's command intent.
-    let mut routing_input =
-        super::input::expand_paste_placeholders_with(&app.pasted_contents, &app.input);
-    if super::input::promote_dropped_images(app) {
-        routing_input =
-            super::input::expand_paste_placeholders_with(&app.pasted_contents, &app.input);
-    }
-    app.ensure_input_image_markers();
-    let transport_text = app.input_without_owned_image_markers();
-    let image_markers = std::mem::take(&mut app.input_image_markers);
-    let raw_input = std::mem::take(&mut app.input);
-    app.record_prompt_history(&raw_input);
-    let expanded = super::input::expand_paste_placeholders(app, &transport_text);
-    let routing_input = Some(routing_input);
-    let pasted_contents = std::mem::take(&mut app.pasted_contents);
-    let images = std::mem::take(&mut app.pending_images);
-    app.cursor_pos = 0;
-    app.clear_input_undo_history();
-    super::input::PreparedInput {
-        raw_input,
-        expanded,
-        images,
-        image_markers,
-        routing_input,
-        pasted_contents,
-    }
-}
-
-pub(super) fn attach_image(app: &mut App, media_type: String, base64_data: String) {
-    app.cancel_prompt_history_search();
-    app.rewind_ui.last_empty_escape = None;
-    let size_kb = base64_data.len() / 1024;
-    app.ensure_input_image_markers();
-    // Selection replacement records one undo step for the entire paste.
-    if !app.replace_input_selection_for_insert() {
-        app.remember_input_undo_state();
-    }
-    app.pending_images.push((media_type.clone(), base64_data));
-    let placeholder = format!("[image {}]", app.pending_images.len());
-    let at = app.cursor_pos;
-    app.input.insert_str(at, &placeholder);
-    app.cursor_pos += placeholder.len();
-    app.input_images_inserted(at, placeholder.len(), Some(app.pending_images.len()));
-    app.sync_model_picker_preview_from_input();
-    app.set_status_notice(format!("Pasted {} ({} KB)", media_type, size_kb));
-}
-
-/// A span is owned only when created by attachment insertion or restored with
-/// this metadata. Matching `[image N]` text never establishes ownership.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct InputImageMarkers {
-    text: String,
-    spans: Vec<(usize, usize, usize)>,
-}
+mod attachment;
+mod draft;
+pub(super) use attachment::attach_image;
+pub(super) use draft::take_prepared_input;
+mod draft_types;
+pub(super) use draft_types::{InputImageMarkers, InputUndoSnapshot, PreparedInput};
 
 fn owned_marker_matches(text: Option<&str>, number: usize) -> bool {
     let marker = format!("[image {number}]");
     text.is_some_and(|text| text == marker || text.strip_prefix(' ') == Some(marker.as_str()))
 }
-
-impl InputImageMarkers {
-    pub(super) fn from_saved(value: &serde_json::Value) -> Self {
-        match value.get("image_markers") {
-            None => Self::default(),
-            Some(value) => match serde_json::from_value(value.clone()) {
-                Ok(markers) => markers,
-                Err(error) => {
-                    crate::logging::warn(&format!(
-                        "Invalid saved image marker provenance: {error}"
-                    ));
-                    Self::default()
-                }
-            },
-        }
-    }
-}
-
-pub(super) type InputUndoSnapshot = (
-    String,
-    usize,
-    Arc<Vec<(String, String)>>,
-    InputImageMarkers,
-    Arc<Vec<String>>,
-);
 
 /// Recovered payloads have no span metadata. Prefix fresh owned markers so an
 /// image prompt starting with a slash or bang remains a prompt on resubmission.
@@ -119,34 +97,6 @@ impl App {
         self.ensure_input_image_markers();
         self.input_image_markers = Default::default();
         std::mem::take(&mut self.pending_images)
-    }
-
-    pub(super) fn undo_input_change(&mut self) {
-        self.terminal_reply_filter.reset();
-        let depth = self.input_undo_stack.len();
-        self.input_selection_anchor = None;
-        self.input_typing_undo = None;
-        if let Some(mut draft) = self.input_undo_stack.pop() {
-            let image_count = self.input_undo_image_counts.pop();
-            // A history jump's saved draft is stale after restoring an edit.
-            self.history_draft = None;
-            if self
-                .cleared_draft_images
-                .last()
-                .is_some_and(|(at, _)| *at == depth)
-                && let Some((_, images)) = self.cleared_draft_images.pop()
-            {
-                draft.2 = Arc::new(images);
-            } else if let Some(count) = image_count {
-                Arc::make_mut(&mut draft.2).truncate(count);
-            }
-            self.restore_input_draft(draft);
-            self.reset_tab_completion();
-            self.sync_model_picker_preview_from_input();
-            self.set_status_notice("↶ Input restored");
-        } else {
-            self.set_status_notice("Nothing to undo");
-        }
     }
 
     pub(super) fn input_draft_snapshot(&self) -> InputUndoSnapshot {
@@ -281,7 +231,7 @@ impl App {
                 end = end.max(marker_end);
             }
         }
-        let spans = super::input::paste_placeholder_spans(&self.pasted_contents, &self.input);
+        let spans = paste_placeholder_spans(&self.pasted_contents, &self.input);
         let mut retained = vec![false; self.pasted_contents.len()];
         for &(at, label_end, index) in &spans {
             retained[index] = at >= end || label_end <= start;
@@ -309,7 +259,7 @@ impl App {
                         end = end - (label_end - at) + self.pasted_contents[index].len();
                     }
                 }
-                super::input::expand_paste_spans(self, &surviving, start);
+                expand_paste_spans(self, &surviving, start);
                 start = self.cursor_pos;
             }
         }
@@ -414,50 +364,54 @@ impl App {
         }
         text
     }
-
-    /// Commit the combined queued user turn at the real provider/session boundary.
-    /// Taking attachments here keeps them out of unrelated composer submissions.
-    pub(super) fn append_queued_user_payload(&mut self, combined: &str) {
-        let rewind_checkpoint_id = match crate::session::is_authentic_user_input(
-            combined,
-            !self.queued_message_images.is_empty(),
-        )
-        .then(|| self.session.create_rewind_checkpoint(combined))
-        .transpose()
-        {
-            Ok(checkpoint) => checkpoint.map(|checkpoint| checkpoint.id),
-            Err(error) => {
-                self.push_display_message(DisplayMessage::error(format!(
-                    "Could not create rewind checkpoint: {error}"
-                )));
-                None
-            }
-        };
-        let images = std::mem::take(&mut self.queued_message_images);
-        self.add_provider_message(Message::user_with_images(combined, images.clone()));
-        let mut blocks: Vec<ContentBlock> = images
-            .into_iter()
-            .map(|(media_type, data)| ContentBlock::Image { media_type, data })
-            .collect();
-        blocks.push(ContentBlock::Text {
-            text: combined.to_string(),
-            cache_control: None,
-        });
-        self.session.add_message(Role::User, blocks);
-        self.bind_local_rewind_checkpoint(rewind_checkpoint_id);
-    }
 }
 
-impl super::input::PreparedInput {
-    pub(super) fn expanded_raw_input(&self) -> String {
-        let mut text = self.raw_input.clone();
-        if self.image_markers.text == text {
-            for &(start, end, _) in self.image_markers.spans.iter().rev() {
-                if text.get(start..end).is_some() {
-                    text.replace_range(start..end, "");
-                }
-            }
+pub(in crate::tui::app) fn paste_placeholder_spans(
+    pasted_contents: &[String],
+    input: &str,
+) -> Vec<(usize, usize, usize)> {
+    let mut search_ends = std::collections::HashMap::new();
+    let mut spans: Vec<_> = pasted_contents
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(|(index, content)| {
+            let label = paste_placeholder(content);
+            let search_end = search_ends.entry(label.clone()).or_insert(input.len());
+            let start = input[..*search_end].rfind(&label)?;
+            *search_end = start;
+            Some((start, start + label.len(), index))
+        })
+        .collect();
+    spans.sort_unstable_by_key(|&(start, _, _)| std::cmp::Reverse(start));
+    spans
+}
+
+pub(in crate::tui::app) fn expand_paste_spans(
+    app: &mut App,
+    spans: &[(usize, usize, usize)],
+    mut cursor: usize,
+) {
+    let contents = std::mem::take(&mut app.pasted_contents);
+    for &(start, end, index) in spans {
+        let content = &contents[index];
+        app.remove_input_range(start, end);
+        app.input.insert_str(start, content);
+        app.input_images_inserted(start, content.len(), None);
+        if cursor >= end {
+            cursor = cursor - (end - start) + content.len();
+        } else if cursor > start {
+            cursor = start + content.len();
         }
-        super::input::expand_paste_placeholders_with(&self.pasted_contents, &text)
     }
+    app.cursor_pos = cursor;
+}
+
+pub(super) fn paste_placeholder(content: &str) -> String {
+    let line_count = content.lines().count().max(1);
+    format!(
+        "[pasted {} line{}]",
+        line_count,
+        if line_count == 1 { "" } else { "s" }
+    )
 }

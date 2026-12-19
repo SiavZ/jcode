@@ -1,3 +1,134 @@
+// Purpose: Describe pending credentials, command variants, Claude route snapshots and cancellable provider handoffs.
+// Invariants: Redact approved Copilot credentials in debug output and prevent cancellation from undoing a claimed commit.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/external_auth.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+// ├── crates/jcode-tui/src/tui/app/auth/azure.rs
+// ├── crates/jcode-tui/src/tui/app/auth/claude_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/external_import.rs
+// ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/grok_build.rs
+// ├── crates/jcode-tui/src/tui/app/auth/key_detection.rs
+// ├── crates/jcode-tui/src/tui/app/auth/key_prompts.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/muse_stale_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/muse_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/openai_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/profile_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/providers.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_command_unit_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/parser.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/ssh.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/targets.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/auth_antigravity_cli.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_progress.rs
+// ├── crates/jcode-tui/src/tui/app/auth_provider_settings.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/start.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/tests/imports.rs
+// ├── crates/jcode-tui/src/tui/app/auth_tests.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_fixtures.rs
+// ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/tests/command_suggestions_cache.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_actions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_496_input_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_cross_session.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/login_and_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_preview.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_responses.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_activity.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// ├── crates/jcode-tui/src/tui/app/window_account/local.rs
+// ├── crates/jcode-tui/src/tui/app/window_account/remote.rs
+// └── crates/jcode-tui/src/tui/app/window_fields.rs
+use crate::auth::copilot::CopilotLogin;
+use std::sync::atomic::Ordering;
+
+#[derive(Default)]
+pub(crate) struct Controls {
+    pub(crate) revision: u64,
+    pub(super) cancellations: std::collections::VecDeque<String>,
+    pub(super) cancel_requests: std::collections::HashSet<u64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Activation {
+    CaptureQueued,
+    ResumeQueued,
+    Capturing(u64),
+    Waiting,
+    ApplyQueued,
+    Applying(u64),
+    HistoryQueued,
+    History(u64),
+    Confirmed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Route {
+    pub(super) provider: String,
+    pub(super) model: String,
+    pub(super) credential: Option<jcode_provider_core::ResolvedCredential>,
+    pub(super) pin: Option<jcode_provider_core::AccountPin>,
+    pub(super) revision: u64,
+}
+
+pub(in crate::tui::app) struct ApprovedCopilotLogin {
+    pub(super) login: CopilotLogin,
+    pub(super) token: String,
+    pub(super) username: String,
+}
+
+impl std::fmt::Debug for ApprovedCopilotLogin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ApprovedCopilotLogin([redacted])")
+    }
+}
+
+impl PendingLogin {
+    pub(super) fn cancel_copilot(&self) {
+        if let Self::Copilot {
+            cancelled,
+            approved,
+            ..
+        } = self
+        {
+            cancelled.store(true, Ordering::Release);
+            if let Ok(mut slot) = approved.lock() {
+                *slot = None;
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum PendingLogin {
     /// Credentials are exchanging asynchronously. Keep input out of AI prompts/history.
@@ -9,9 +140,9 @@ pub(crate) enum PendingLogin {
     ClaudeCli {
         flow: std::sync::Arc<crate::auth::claude_cli_completion::LoginFlow>,
         cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
-        activation: super::claude_cli::Activation,
+        activation: Activation,
         expected_override: Option<String>,
-        expected_route: super::claude_cli::Route,
+        expected_route: Route,
         captured_session: Option<String>,
         launched: bool,
     },
@@ -85,8 +216,7 @@ pub(crate) enum PendingLogin {
     Copilot {
         attempt: String,
         cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
-        approved:
-            std::sync::Arc<std::sync::Mutex<Option<super::auth_copilot::ApprovedCopilotLogin>>>,
+        approved: std::sync::Arc<std::sync::Mutex<Option<ApprovedCopilotLogin>>>,
     },
     /// Native Muse subscription device flow in progress (polling in background).
     ///
@@ -121,7 +251,6 @@ pub(crate) enum PendingLogin {
 
 impl PendingLogin {
     pub(crate) fn cancel_saved_attempt(&self) -> bool {
-        use std::sync::atomic::Ordering;
         match self {
             Self::ClaudeAccount { attempt, .. } | Self::OpenAiAccount { attempt, .. } => loop {
                 let state = attempt.load(Ordering::Acquire);

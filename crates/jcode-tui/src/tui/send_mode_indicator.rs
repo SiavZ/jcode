@@ -1,3 +1,15 @@
+// Purpose: Choose a status glyph and color for shell, new-session, queued or connected input.
+// Invariants: Apply shell precedence and avoid drawing outside an empty rectangle.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/send_mode_indicator.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui/src/tui/color_support.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/send_mode_indicator.rs
+// └── none
 // Purpose: Implement send mode indicator behavior for Jcode.
 use super::*;
 

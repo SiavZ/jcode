@@ -1,3 +1,12 @@
+// Purpose: Check Kimi, Cursor and regional Z.ai quota schemas and timestamp conversions.
+// Invariants: Prefer explicit windows and retain membership when usage fields are absent.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/provider_quota_tests.rs
+// ├── crates/jcode-base/src/usage/compatible_reports.rs
+// ├── crates/jcode-base/src/usage/key_quotas.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── external: chrono [test]
+// └── external: serde_json [test]
 use super::*;
 
 #[test]
@@ -12,7 +21,7 @@ fn kimi_usage_limits_shape_parses_windowed_quotas() {
              "detail": {"limit": 100.0, "used": 45.0, "resetTime": "2026-11-01T00:00:00Z"}}
         ]
     });
-    let limits = api_keys::parse_kimi_usage_limits(&json);
+    let limits = key_quotas::parse_kimi_usage_limits(&json);
     assert_eq!(limits.len(), 3);
     // Windows rank 5-hour < Weekly < Monthly regardless of response order.
     assert_eq!(limits[0].name, "5-hour");
@@ -34,7 +43,7 @@ fn kimi_usage_legacy_usages_map_shape() {
             "limit_30d": {"used_ratio": 0.10}
         }
     });
-    let limits = api_keys::parse_kimi_usage_limits(&json);
+    let limits = key_quotas::parse_kimi_usage_limits(&json);
     assert_eq!(limits.len(), 3);
     assert_eq!(limits[0].name, "5-hour");
     assert!((limits[0].usage_percent - 8.0).abs() < 0.01);
@@ -50,7 +59,7 @@ fn kimi_usage_summary_row_falls_back_to_weekly_label() {
     let json = serde_json::json!({
         "usage": {"limit": 100.0, "used": 72.0, "resetTime": "2026-10-08T00:00:00Z"}
     });
-    let limits = api_keys::parse_kimi_usage_limits(&json);
+    let limits = key_quotas::parse_kimi_usage_limits(&json);
     assert_eq!(limits.len(), 1);
     assert_eq!(limits[0].name, "Weekly");
     assert!((limits[0].usage_percent - 72.0).abs() < 0.01);
@@ -67,7 +76,7 @@ fn cursor_plan_usage_report_builds_named_limits() {
             "apiPercentUsed": 150.0
         }
     });
-    let report = provider_fetch::cursor_plan_usage_report(&json);
+    let report = compatible_reports::cursor_plan_usage_report(&json);
     assert_eq!(report.provider_name, "Cursor Pro");
     assert_eq!(report.limits.len(), 3);
     assert_eq!(report.limits[0].name, "Included");
@@ -90,7 +99,7 @@ fn cursor_plan_usage_report_prefers_team_spend_limit() {
         "spendLimitUsage": {"limitType": "team"},
         "planUsage": {"totalPercentUsed": 40.0}
     });
-    let report = provider_fetch::cursor_plan_usage_report(&json);
+    let report = compatible_reports::cursor_plan_usage_report(&json);
     assert_eq!(report.provider_name, "Cursor Team");
     assert_eq!(report.limits.len(), 1);
 }
@@ -131,7 +140,7 @@ fn zai_coding_plan_limits_parse_token_and_time_windows() {
             ]
         }
     });
-    let limits = api_keys::parse_zai_coding_plan_limits(&json);
+    let limits = key_quotas::parse_zai_coding_plan_limits(&json);
     assert_eq!(limits.len(), 3);
     // 5-hour ranks before Weekly before MCP monthly.
     assert_eq!(limits[0].name, "5-hour");
@@ -151,13 +160,13 @@ fn zai_coding_plan_limits_tolerate_unwrapped_payload() {
             {"type": "TOKENS_LIMIT", "unit": 6, "percentage": 10.0}
         ]
     });
-    let limits = api_keys::parse_zai_coding_plan_limits(&json);
+    let limits = key_quotas::parse_zai_coding_plan_limits(&json);
     assert_eq!(limits.len(), 1);
     assert_eq!(limits[0].name, "Weekly");
     assert_eq!(limits[0].resets_at, None);
     // Unknown rows and empty payloads yield no limits (caller falls back).
     let empty =
-        api_keys::parse_zai_coding_plan_limits(&serde_json::json!({"data": {"limits": []}}));
+        key_quotas::parse_zai_coding_plan_limits(&serde_json::json!({"data": {"limits": []}}));
     assert!(empty.is_empty());
 }
 
@@ -170,7 +179,7 @@ fn kimi_usage_explicit_weekly_window_beats_summary() {
              "detail": {"limit": 100.0, "used": 72.0, "resetTime": "2026-10-09T00:00:00Z"}}
         ]
     });
-    let limits = api_keys::parse_kimi_usage_limits(&json);
+    let limits = key_quotas::parse_kimi_usage_limits(&json);
     assert_eq!(limits.len(), 1);
     assert_eq!(limits[0].name, "Weekly");
     assert!((limits[0].usage_percent - 72.0).abs() < 0.01);
@@ -183,7 +192,7 @@ fn cursor_plan_usage_report_keeps_membership_without_usage_fields() {
     // the plan label is still reported instead of falling back to the
     // API-key probe.
     let json = serde_json::json!({"membershipType": "pro"});
-    let report = provider_fetch::cursor_plan_usage_report(&json);
+    let report = compatible_reports::cursor_plan_usage_report(&json);
     assert_eq!(report.provider_name, "Cursor Pro");
     assert!(report.limits.is_empty());
     assert!(report.error.is_none());
@@ -192,20 +201,20 @@ fn cursor_plan_usage_report_keeps_membership_without_usage_fields() {
 #[test]
 fn zai_quota_url_follows_profile_region() {
     assert_eq!(
-        api_keys::zai_quota_url("https://api.z.ai/api/coding/paas/v4"),
+        key_quotas::zai_quota_url("https://api.z.ai/api/coding/paas/v4"),
         "https://api.z.ai/api/monitor/usage/quota/limit"
     );
     assert_eq!(
-        api_keys::zai_quota_url("https://open.bigmodel.cn/api/coding/paas/v4"),
+        key_quotas::zai_quota_url("https://open.bigmodel.cn/api/coding/paas/v4"),
         "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
     );
     // Custom proxies and unparsable bases default to the international host.
     assert_eq!(
-        api_keys::zai_quota_url("https://proxy.example.com/v1"),
+        key_quotas::zai_quota_url("https://proxy.example.com/v1"),
         "https://api.z.ai/api/monitor/usage/quota/limit"
     );
     assert_eq!(
-        api_keys::zai_quota_url("not a url"),
+        key_quotas::zai_quota_url("not a url"),
         "https://api.z.ai/api/monitor/usage/quota/limit"
     );
 }

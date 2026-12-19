@@ -10,7 +10,10 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/provider_env.rs
-// └── none
+// ├── crates/jcode-tui/src/tui/app/auth_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_route_priority.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 // Test-only provider isolation. Callers must hold storage::lock_test_env().
 pub(super) struct ProviderEnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
 

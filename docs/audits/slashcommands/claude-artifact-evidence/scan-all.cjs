@@ -1,3 +1,10 @@
+// Purpose: Collect command object candidates from embedded JavaScript chunks.
+// Invariants: Retain the binary digest, chunk count and individual parse failures.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/scan-all.cjs
+// ├── external: @babel/parser [runtime]
+// ├── external: node:crypto [runtime]
+// └── external: node:fs [runtime]
 const fs=require('node:fs'),crypto=require('node:crypto');
 const parser=require(process.env.REA_AUDIT_BABEL_PARSER || '@babel/parser');
 const b=fs.readFileSync(process.argv[2]),rows=[],chunks=[],errors=[];let at=-1;

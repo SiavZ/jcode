@@ -1,3 +1,10 @@
+// Purpose: Compare bounded tool input serialization with complete JSON across byte limits.
+// Invariants: Preserve UTF-8 boundaries and permit a deliberately incomplete JSON prefix.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks_json_prefix_tests.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// └── external: serde_json [test]
 use super::{
     TOOL_INPUT_ENV_LIMIT, json_prefix, tool_input_json_prefix, truncate_bytes, truncate_tool_input,
 };

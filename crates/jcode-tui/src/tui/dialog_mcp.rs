@@ -1,3 +1,16 @@
+// Purpose: Translate server inspection JSON into approval, server, tool and parameter pages.
+// Invariants: Preserve daemon server names in action arguments and cap tool and parameter descriptions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_mcp.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/text.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/dialog_mcp.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/body.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// └── crates/jcode-tui/src/tui/dialog_tests.rs
 //! `/mcp` dialog pages: the server, approval, tools and tool views, built
 //! from the daemon's `inspect` JSON.
 

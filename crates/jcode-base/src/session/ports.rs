@@ -11,6 +11,7 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/session/ports.rs
+//! ├── crates/jcode-base/src/session.rs
 //! ├── crates/jcode-base/src/session/ports/context.rs
 //! ├── crates/jcode-base/src/session/ports/tests.rs
 //! └── crates/jcode-base/src/session/ports/transition.rs

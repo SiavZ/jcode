@@ -1,8 +1,8 @@
-// Purpose: Preserve remote transcript pairing and request-start account and cache telemetry.
+use super::*;
 /// Split off the remote tool round that has finished: the assistant text and
 /// tool_use blocks whose results arrived, plus the matching tool_result
 /// message. Tools still running stay in `tool_calls`.
-pub(super) fn take_relayed_round(
+pub(in crate::agent) fn take_relayed_round(
     text: &mut String,
     tool_calls: &mut Vec<ToolCall>,
     results: &mut std::collections::HashMap<String, (String, bool)>,
@@ -35,16 +35,19 @@ pub(super) fn take_relayed_round(
     Some((assistant, user))
 }
 
-
 impl Agent {
-    fn publish_starting_account_notices(&mut self, event_tx: &mpsc::UnboundedSender<ServerEvent>) {
+    pub(super) fn publish_starting_account_notices(
+        &mut self,
+        event_tx: &mpsc::UnboundedSender<ServerEvent>,
+    ) {
         // Pins restore dropped (account removed or relabeled) not yet announced.
         for notice in self.take_account_notices() {
-            if event_tx.send(notice).is_err() { logging::debug("Account notice receiver disconnected"); }
+            if event_tx.send(notice).is_err() {
+                logging::debug("Account notice receiver disconnected");
+            }
         }
         // Return to the preferred account after its reset, at turn start only.
         self.return_account_home_at_turn_start(Some(event_tx));
-
     }
 }
 
@@ -55,7 +58,10 @@ impl Agent {
 // These vectors are only needed to build the cache telemetry event.
 // Explicitly release their deeply cloned transcript strings before
 // waiting for the provider stream.
-fn cache_system_signature<'a>(static_part: &'a str, dynamic_part: &str) -> std::borrow::Cow<'a, str> {
+pub(super) fn cache_system_signature<'a>(
+    static_part: &'a str,
+    dynamic_part: &str,
+) -> std::borrow::Cow<'a, str> {
     if dynamic_part.is_empty() {
         std::borrow::Cow::Borrowed(static_part)
     } else {
@@ -64,9 +70,13 @@ fn cache_system_signature<'a>(static_part: &'a str, dynamic_part: &str) -> std::
 }
 
 impl Agent {
-    fn record_relayed_rounds(&mut self, text_content: &mut String, tool_calls: &mut Vec<ToolCall>,
+    pub(super) fn record_relayed_rounds(
+        &mut self,
+        text_content: &mut String,
+        tool_calls: &mut Vec<ToolCall>,
         sdk_tool_results: &mut std::collections::HashMap<String, (String, bool)>,
-        relayed_rounds: &mut Vec<(Vec<ContentBlock>, Vec<ContentBlock>)>) {
+        relayed_rounds: &mut Vec<(Vec<ContentBlock>, Vec<ContentBlock>)>,
+    ) {
         if let Some(round) = take_relayed_round(text_content, tool_calls, sdk_tool_results) {
             relayed_rounds.push(round);
         }
@@ -74,5 +84,30 @@ impl Agent {
             self.add_message(Role::Assistant, assistant);
             self.add_message(Role::User, results);
         }
+    }
+}
+
+pub(super) struct RequestRoute {
+    pub(super) model_at_request_start: String,
+    pub(super) provider_at_request_start: String,
+    pub(super) credential_at_request_start: Option<jcode_provider_core::ResolvedCredential>,
+    pub(super) oauth_email_at_request_start: Option<crate::protocol::ProviderOAuthEmail>,
+    pub(super) oauth_account_label_at_request_start: Option<String>,
+}
+
+impl Agent {
+    pub(super) fn sync_request_route(
+        &mut self,
+        event_tx: &crate::stream_batching::BatchingSender,
+        route: &RequestRoute,
+    ) {
+        self.sync_route_change_after_stream(
+            event_tx.raw(),
+            &route.model_at_request_start,
+            &route.provider_at_request_start,
+            &route.credential_at_request_start,
+            &route.oauth_email_at_request_start,
+            &route.oauth_account_label_at_request_start,
+        );
     }
 }

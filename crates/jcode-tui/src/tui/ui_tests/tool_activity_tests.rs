@@ -1,3 +1,10 @@
+// Purpose: Check that the tool activity line prefers the model intent and falls back to the input intent or the plain summary.
+// Invariants: Enable tool call details through the test override before reading the activity line.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/tool_activity_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-tui/src/tui/ui_tools.rs
+// └── external: serde_json [test]
 //! Focused activity regression tests.
 use super::*;
 

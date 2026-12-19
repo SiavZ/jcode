@@ -1,4 +1,12 @@
-//! Purpose: Translate the legacy user command into the shared swarm lifecycle.
+// Purpose: Translate legacy manual subagent commands into spawn or wake messages.
+// Invariants: Address an existing session directly and omit generic agent kinds when spawning.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/manual_subagent.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/manual_subagent.rs
+// └── crates/jcode-app-core/src/tool/mod.rs
+//! Translate the legacy user command into the shared swarm lifecycle.
 
 use serde_json::{Value, json};
 

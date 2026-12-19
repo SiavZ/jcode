@@ -1,3 +1,17 @@
+// Purpose: Carry confirmed and unfocused state across an in-place client restart.
+// Invariants: Accept only the current PID’s markers so child processes ignore inherited focus.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/focus_carryover.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── crates/jcode-env/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/focus_carryover.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/terminal_events.rs
 //! Carry the terminal focus state across a client re-exec.
 //!
 //! A client replaces itself in place on reload, update and resume. The new

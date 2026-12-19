@@ -1,3 +1,26 @@
+// Purpose: Classify visible messages, convert stored history and infer stable provider keys.
+// Invariants: Exclude context and scheduler prompts and prevent a foreign native route pin from relabeling another provider.
+// Outbound module/file tree:
+// crates/jcode-base/src/session/message_helpers.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── crates/jcode-session-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/session/message_helpers.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/initial_context.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// ├── crates/jcode-base/src/session/render.rs
+// ├── crates/jcode-base/src/session/render/final_text_original.rs
+// ├── crates/jcode-base/src/session/render/history.rs
+// ├── crates/jcode-base/src/session/render/image_context_original.rs
+// ├── crates/jcode-base/src/session_tests/cases_additional_tests.rs
+// ├── crates/jcode-base/src/session_tests/provider_identity_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs
 use super::*;
 
 pub(super) fn stored_messages_to_messages(messages: &[StoredMessage]) -> Vec<Message> {

@@ -1,3 +1,12 @@
+// Purpose: Exercise detached sessions, process group termination, liveness and environment overlay precedence.
+// Invariants: Keep OS-specific fixtures gated and verify explicit command variables survive environment overlay application.
+// Outbound module/file tree:
+// crates/jcode-base/src/platform_tests.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[cfg(target_os = "linux")]
@@ -45,7 +54,7 @@ fn spawn_detached_creates_new_session() {
 
     const OUTPUT_ENV: &str = "JCODE_TEST_DETACHED_SESSION_OUTPUT";
     if let Some(output_path) = jcode_env::var_os(OUTPUT_ENV) {
-        let sid = unsafe { libc::getsid(0) };
+        let sid = jcode_sys::getsid_self();
         assert!(sid > 0, "read detached child session id");
         std::fs::write(output_path, sid.to_string()).expect("write child session id");
         return;

@@ -1,3 +1,16 @@
+// Purpose: Package host-executed tool successes, failures and images for provider bridges.
+// Invariants: Images stay in process and the serialized result contains the request ID, error flag and text payload only.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/native_tool.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/native_tool.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 use jcode_tool_types::{ToolImage, ToolOutput};
 use serde::Serialize;
 

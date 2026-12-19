@@ -1,3 +1,18 @@
+// Purpose: Exercise tab navigation, scope, confirmation, marketplace paths and asynchronous snapshot refresh.
+// Invariants: Use synthetic plugin registries, keep busy mutations disabled and preserve selected scope.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_plugin_tests.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// ├── crates/jcode-tui/src/tui/dialog_plugin.rs
+// ├── crates/jcode-tui/src/tui/dialog_rendering.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 use super::*;
 use serde_json::json;
 

@@ -1,3 +1,21 @@
+// Purpose: Assemble the basic UI regression fragments in one module and import the frame metric and copy badge hooks they share.
+// Invariants: Fragments share this module's namespace, so helpers they define must stay unique across all included files.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/basic.rs
+// ├── crates/jcode-tui/src/tui/ui_animations.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/body_cache.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/idle_animation_partial.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/image_regions.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/input_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/interaction_links.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/reload_render.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_copy_badge_layout.rs
+// └── crates/jcode-tui/src/tui/ui_viewport_text.rs
 use super::*;
 use crate::tui::ui::{
     FlickerFrameSample, FramePerfStats, SlowFrameSample, clear_flicker_frame_history_for_tests,

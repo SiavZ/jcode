@@ -1,3 +1,19 @@
+// Purpose: Insert a newline for modified Enter or a trailing continuation backslash.
+// Invariants: Remove only the unescaped continuation marker and keep literal doubled backslashes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/newline.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/newline.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
 //! Newline insertion in the composer, including a keymap-independent fallback.
 //!
 //! Shift+Enter needs the terminal to disambiguate a modified Enter, which in

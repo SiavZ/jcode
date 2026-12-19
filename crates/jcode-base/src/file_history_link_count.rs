@@ -1,4 +1,19 @@
-//! Purpose: Reject aliased checkpoint targets while preserving normal hardlink edits.
+// Purpose: Detect symlink and hardlink targets that cannot safely be restored through replacement.
+// Invariants: Treat unverifiable link counts as unsafe while preserving ordinary edits through aliases.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_link_count.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/transactions.rs
+// ├── crates/jcode-base/src/file_history_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: windows_sys [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/file_history_link_count.rs
+// ├── crates/jcode-base/src/file_history.rs
+// └── crates/jcode-base/src/file_history/transactions.rs
 use super::*;
 
 pub(super) fn aliased_target(path: &Path) -> bool {

@@ -1,3 +1,138 @@
+// Purpose: Expose the message API, stream stable hashes over serialized messages and project provider cache keys.
+// Invariants: Keep stable hashes sensitive to metadata. Exclude timestamps, tool duration, history-only traces and text breakpoints from cache projections.
+// Outbound module/file tree:
+// crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/ask_user.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/content_capacity.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/lib_tests.rs
+// ├── crates/jcode-message-types/src/message_hash_tests.rs
+// ├── crates/jcode-message-types/src/message_metadata.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-message-types/src/shared_content.rs
+// ├── crates/jcode-message-types/src/stream.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-message-types/src/tool_use_block_tests.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-message-types/src/lib.rs
+// ├── ./crates/jcode-app-core/src/agent/response_recovery/{continuation.rs} ./crates/jcode-app-core/src/agent/{status.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{events.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{interrupt_delivery.rs, response_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_tests.rs, client_lifecycle_turns.rs}
+// ├── ./crates/jcode-app-core/src/tool/{load_tools.rs, mod.rs, sdk.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{guard_tests.rs} ./crates/jcode-base/src/{cache_tracker.rs, message.rs}
+// ├── ./crates/jcode-base/src/{mobile_runner.rs, mobile_sync.rs, mobile_sync_backoff_tests.rs}
+// ├── ./crates/jcode-base/src/{mobile_sync_byte_count_tests.rs, mobile_sync_incremental_cache.rs}
+// ├── ./crates/jcode-base/src/{mobile_sync_incremental_cache_tests.rs, mobile_sync_tests.rs}
+// ├── ./crates/jcode-base/src/{mobile_sync_tests_additional_tests.rs, mobile_sync_thumbnail_cache.rs}
+// ├── ./crates/jcode-base/src/{sidecar_part_02_tests.rs} ./crates/jcode-base/src/message/{tests.rs}
+// ├── ./crates/jcode-base/src/message/tests/{tools.rs} ./crates/jcode-base/src/mobile_runner/{tests.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/{tools.rs, wire_payload.rs}
+// ├── ./crates/jcode-base/src/mobile_sync_tests/{bounded_wire_tests.rs, images.rs, notifications.rs, structured.rs}
+// ├── ./crates/jcode-base/src/provider/{image_clamp.rs, runtime_features.rs}
+// ├── ./crates/jcode-base/src/provider/image_clamp/{tests.rs} ./crates/jcode-base/src/session/{prewarm.rs, profile.rs}
+// ├── ./crates/jcode-base/src/session/{render.rs} ./crates/jcode-base/src/session/render/{final_text_original.rs}
+// ├── ./crates/jcode-base/src/session/render/{image_context_original.rs} ./crates/jcode-batch-types/src/{lib.rs}
+// ├── ./crates/jcode-compaction-core/src/{image_rejection_tests.rs, lib.rs, prompt.rs, recovery.rs, tests.rs}
+// ├── ./crates/jcode-compaction-core/src/tests/{prompt.rs} ./crates/jcode-message-types/src/{lib_tests.rs}
+// ├── ./crates/jcode-message-types/src/{message_hash_tests.rs, message_metadata_tests.rs, shared_content.rs}
+// ├── ./crates/jcode-protocol/src/{history.rs, lib.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{account_failover_tests.rs, anthropic_tests.rs, late_tool_result_tests.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{lib_stream_retries.rs, messages.rs, native_web_search.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{native_web_search_sse_tests.rs, provider.rs, sse_event_processing.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{tenant_native_tests.rs, tenant_tests.rs, transport.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{usage_recording.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/account_failover_tests/{wire.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/anthropic_tests/{attachments.rs, cache.rs, endpoint.rs, repairs.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/anthropic_tests/{stream.rs, thinking.rs}
+// ├── ./crates/jcode-provider-anthropic/src/{cache_prefix_invariant_tests.rs, content.rs, deferred_tools_tests.rs}
+// ├── ./crates/jcode-provider-anthropic/src/{duplicate_tool_result_tests.rs, history_repair.rs, lib.rs, lib_tool_schema.rs}
+// ├── ./crates/jcode-provider-anthropic/src/{messages.rs, native_display_accepted.rs, native_display_legacy.rs}
+// ├── ./crates/jcode-provider-anthropic/src/{native_display_probe.rs, native_web_search_repair_tests.rs}
+// ├── ./crates/jcode-provider-anthropic/src/{oauth_tool_schema_tests.rs, repair_cow_probe.rs, repair_cow_tests.rs}
+// ├── ./crates/jcode-provider-anthropic/src/{repair_cpu_probe.rs, repair_efficiency_tests.rs, tool_results.rs}
+// ├── ./crates/jcode-provider-anthropic/src/{trailing_assistant_repair_tests.rs, wedge_fixture_check.rs}
+// ├── ./crates/jcode-provider-antigravity-runtime/src/{antigravity_tests.rs, lib.rs, rpc.rs, session_restore_tests.rs}
+// ├── ./crates/jcode-provider-antigravity-runtime/src/{transport.rs} ./crates/jcode-provider-bedrock/src/{lib.rs, provider.rs}
+// ├── ./crates/jcode-provider-bedrock/src/{request.rs} ./crates/jcode-provider-bedrock/src/tests/{inference.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/{control.rs, control_tests.rs, file_tool_routing.rs, history_tests.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/{lifecycle.rs, process.rs, prompt.rs, provider.rs, self_turn.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/{session_turn.rs, tasks_process_tests.rs, translate.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/{translate_tests.rs, turn.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/process/{launch.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/src/translate/{events.rs, limits.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{account_refresh.rs, catalog.rs, file_routing.rs, follow_up.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{harness.rs, native_cases_1_tests.rs, native_cases_2_tests.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{profile_sources.rs, rewind.rs, usage_lifecycle.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/history_continuity/{mod.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{canonical_payload_tests.rs, copilot_tests.rs, enterprise_tests.rs, lib.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{lib_provider_impl.rs, transport.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/copilot_tests/{messages.rs} ./crates/jcode-provider-copilot/src/{lib.rs}
+// ├── ./crates/jcode-provider-core/src/{attempt_tracker.rs, catalog_snapshot_tests.rs, chat_tool_calls.rs, lib_tests.rs}
+// ├── ./crates/jcode-provider-core/src/{provider.rs} ./crates/jcode-provider-cursor-runtime/src/{agent_transport.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/{command.rs, cursor_tests.rs, lib.rs, prompt.rs, wire.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/agent_transport/{exec.rs, request.rs, tests.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/cursor_tests/{mcp.rs}
+// ├── ./crates/jcode-provider-gemini-runtime/src/{developer_api_tests.rs, generate.rs, interactions.rs, lib.rs}
+// ├── ./crates/jcode-provider-gemini-runtime/src/{lib_provider_impl.rs, wire_tests.rs}
+// ├── ./crates/jcode-provider-gemini-runtime/tests/{every_provider_sends_clean_schemas.rs, mcp_schema_end_to_end.rs}
+// ├── ./crates/jcode-provider-gemini/src/{contents.rs, gemini_tests.rs, interactions.rs, interactions_tests.rs, lib.rs}
+// ├── ./crates/jcode-provider-gemini/src/{stream.rs} ./crates/jcode-provider-gemini/src/stream/{tests.rs}
+// ├── ./crates/jcode-provider-grok-build-runtime/src/{lib.rs, tests.rs}
+// ├── ./crates/jcode-provider-grok-build-runtime/src/tests/{chat_proxy.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{chatgpt_web.rs, lib.rs, native_compaction.rs, native_web_search.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_prewarm_request.rs, openai_provider_impl.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_stream_cancellation.rs, openai_stream_diagnostics.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_stream_http.rs, openai_stream_runtime.rs, openai_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_usage_recording.rs, response_request.rs, tenant.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{tenant_native_tests.rs, tenant_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/chatgpt_web/{network.rs, page.rs, protocol.rs, tests.rs, turn.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_provider_impl/{completion.rs, provider.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{continuation.rs, continuation_response.rs, fresh.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{handshake.rs, http_recovery.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{cancelled_replay.rs, http_idle.rs, opaque_recovery.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{overload_retry.rs, parsing_tools.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{persistent_cancellation.rs, persistent_prefix.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{reasoning_payloads.rs, responses_input.rs, socket_identity.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{terminal_recovery.rs, tool_schemas.rs, transport_activity.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{websocket_prewarm.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm/{tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/tests/{chatgpt_web_live.rs, tenant_wire.rs}
+// ├── ./crates/jcode-provider-openai/src/{request.rs, resolved_model_tests.rs, stream.rs, stream_benchmarks.rs}
+// ├── ./crates/jcode-provider-openai/src/{stream_citation_tests.rs, stream_tests.rs, stream_tool_tests.rs}
+// ├── ./crates/jcode-provider-openai/src/{text_framing_tests.rs, websocket_health.rs}
+// ├── ./crates/jcode-provider-openai/src/request/{tests.rs, tools.rs} ./crates/jcode-provider-openai/src/stream/{metadata.rs}
+// ├── ./crates/jcode-provider-openai/src/stream/{output.rs, tools.rs}
+// ├── ./crates/jcode-provider-openai/src/stream_tests/{usage.rs}
+// ├── ./crates/jcode-provider-openai/src/stream_tool_tests/{identity.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{azure_responses.rs, azure_retry_tests.rs, chat_completion.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{issue_1056_tests.rs, lib.rs, lib_cache_breakpoints.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{muse_native_tests.rs, opencode_go_request.rs, opencode_go_responses.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_provider_impl.rs, openrouter_retry_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_sse_stream.rs, openrouter_stream_options_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{openrouter_tests_additional_tests.rs, openrouter_wire_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{wire_cases_1_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/opencode_go_responses/{tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{azure_wire.rs, effort_requests.rs, image_input.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{model_switching.rs, reasoning_history.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{reasoning_wire.rs, stream_recovery.rs}
+// ├── ./crates/jcode-provider-openrouter/src/{request.rs, stream.rs, stream_tests.rs}
+// ├── ./crates/jcode-provider-openrouter/src/request/{request_tests.rs}
+// ├── ./crates/jcode-provider-openrouter/src/stream_tests/{reasoning.rs, tool_calls.rs}
+// ├── ./crates/jcode-session-types/src/{lib.rs} ./crates/jcode-tool-core/src/{lib.rs}
+// ├── ./crates/jcode-tui-messages/src/{message.rs} ./crates/jcode-tui-messages/src/message/{tests.rs}
+// ├── ./crates/jcode-tui-session-picker/src/{lib.rs} ./crates/jcode-tui/src/tui/app/{cache_fingerprints.rs, cache_request.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_tests.rs, input.rs, input_helpers_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{drop_tests.rs, submission.rs, terminal_control_sequence_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/{benchmark_io.rs, benchmark_matrix.rs, live_chrome_parity_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/{preview_telemetry_tests.rs, session_view.rs}
+// ├── ./crates/jcode-tui/src/tui/{session_picker_scope_tests.rs} ./crates/jcode-tui/src/tui/session_picker_tests/{ranking.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker_tests/{resume_canvas.rs, scrolling.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{prepare.rs} ./crates/jcode-tui/src/tui/ui_tests/prepare/{batch_tools.rs}
+// └── ./crates/jcode-tui/src/tui/ui_tests/prepare/{frame_layout.rs, swarm.rs, thinking.rs}
 #![cfg_attr(not(test), deny(unsafe_code))]
 pub mod ask_user;
 pub mod content_capacity;
@@ -5,384 +140,14 @@ pub mod provider_native;
 mod shared_content;
 pub use shared_content::SharedContent;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ToolCall {
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub input: serde_json::Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub intent: Option<String>,
-    /// Gemini 3 thought signature attached to this tool call, replayed on
-    /// later turns so the Cloud Code backend accepts the function call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thought_signature: Option<String>,
-}
-
+mod blocks;
+mod conversation;
+mod stream;
 mod tool_prompt_size;
-
-/// Tool definition advertised to model providers.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ToolDefinition {
-    pub name: String,
-    /// Prompt-visible text sent to the model by provider adapters.
-    /// Approximate prompt cost: description.len() / 4. Use
-    /// ToolDefinition::description_token_estimate() when reviewing tool bloat.
-    pub description: String,
-    pub input_schema: serde_json::Value,
-    /// Provider-native deferred loading. A deferred definition is sent in the
-    /// request's tool catalog but stays out of the cached system-prompt prefix;
-    /// it becomes callable only once a [`ContentBlock::ToolReference`] for it
-    /// appears in the conversation. Adding or removing deferred definitions
-    /// therefore never invalidates the provider prompt cache. Providers without
-    /// native support drop deferred definitions and reference blocks.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub defer_loading: bool,
-}
-
-impl ToolDefinition {
-    /// Construct an eagerly loaded definition.
-    pub fn new(
-        name: impl Into<String>,
-        description: impl Into<String>,
-        input_schema: serde_json::Value,
-    ) -> Self {
-        Self {
-            name: name.into(),
-            description: description.into(),
-            input_schema,
-            defer_loading: false,
-        }
-    }
-
-    /// Mark this definition as deferred (see [`ToolDefinition::defer_loading`]).
-    pub fn deferred(mut self) -> Self {
-        self.defer_loading = true;
-        self
-    }
-
-    /// Eager definitions only: what enters the cached prompt prefix.
-    pub fn eager(defs: &[ToolDefinition]) -> Vec<ToolDefinition> {
-        defs.iter().filter(|d| !d.defer_loading).cloned().collect()
-    }
-
-    /// Serialized size of the full tool definition payload sent to providers.
-    pub fn prompt_chars(&self) -> usize {
-        tool_prompt_size::prompt_chars(self)
-    }
-
-    /// Approximate prompt-token cost of this tool's top-level description.
-    ///
-    /// This uses jcode's standard chars/4 heuristic, matching other token
-    /// budget estimates in the codebase.
-    pub fn description_token_estimate(&self) -> usize {
-        estimate_tokens(&self.description)
-    }
-
-    /// Approximate prompt-token cost of the full tool definition payload.
-    pub fn prompt_token_estimate(&self) -> usize {
-        self.prompt_chars() / 4
-    }
-
-    pub fn aggregate_prompt_chars(defs: &[ToolDefinition]) -> usize {
-        defs.iter().map(Self::prompt_chars).sum()
-    }
-
-    pub fn aggregate_prompt_token_estimate(defs: &[ToolDefinition]) -> usize {
-        defs.iter().map(Self::prompt_token_estimate).sum()
-    }
-}
-
-fn estimate_tokens(s: &str) -> usize {
-    const APPROX_CHARS_PER_TOKEN: usize = 4;
-    s.len() / APPROX_CHARS_PER_TOKEN
-}
-
-/// Role in conversation
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum Role {
-    User,
-    Assistant,
-}
-
-/// A message in the conversation
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Message {
-    pub role: Role,
-    pub content: SharedContent,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timestamp: Option<chrono::DateTime<chrono::Utc>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_duration_ms: Option<u64>,
-}
-
-/// Cache control metadata for prompt caching
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct CacheControl {
-    #[serde(rename = "type")]
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ttl: Option<String>,
-}
-
-impl CacheControl {
-    pub fn ephemeral(ttl: Option<String>) -> Self {
-        Self {
-            kind: "ephemeral".to_string(),
-            ttl,
-        }
-    }
-}
-
-/// Content block within a message
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum ContentBlock {
-    Text {
-        text: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        cache_control: Option<CacheControl>,
-    },
-    /// Hidden reasoning content used for providers that require it (not displayed)
-    Reasoning {
-        text: String,
-    },
-    /// History-only reasoning trace. Captured purely so the model's thinking is
-    /// preserved in the transcript for later recall/debugging. Unlike
-    /// `Reasoning`/`AnthropicThinking`/`OpenAIReasoning`, this block is never
-    /// replayed back to any provider, so it carries no token cost on later turns
-    /// and cannot trigger provider-side "unsigned thinking" rejections.
-    ReasoningTrace {
-        text: String,
-    },
-    /// Anthropic signed thinking content. Anthropic requires the signature when
-    /// replaying thinking blocks in future request context.
-    AnthropicThinking {
-        thinking: String,
-        signature: String,
-    },
-    /// OpenAI Responses reasoning item. When `store=false`, OpenAI returns
-    /// encrypted reasoning content so clients can replay reasoning state in
-    /// future turns by sending the native reasoning item back in `input`.
-    OpenAIReasoning {
-        id: String,
-        summary: Vec<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        encrypted_content: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        status: Option<String>,
-    },
-    ToolUse {
-        id: String,
-        name: String,
-        input: serde_json::Value,
-        /// Gemini 3 "thought signature" for this function call. The Antigravity
-        /// / Cloud Code backend requires the original signature to be replayed
-        /// on the matching `functionCall` part in subsequent turns, otherwise it
-        /// rejects the request ("Function call is missing a thought_signature").
-        /// Empty/None for providers that do not use thought signatures.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        thought_signature: Option<String>,
-    },
-    ToolResult {
-        tool_use_id: String,
-        content: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        is_error: Option<bool>,
-    },
-    Image {
-        media_type: String,
-        data: String,
-    },
-    /// Hidden OpenAI Responses compaction item used to preserve native
-    /// compaction state across turns/saves when jcode explicitly triggers it.
-    OpenAICompaction {
-        encrypted_content: String,
-    },
-    /// Loads a deferred tool definition into the model's context at this
-    /// point in the conversation, without touching the cached prompt prefix.
-    ///
-    /// Carried in the user message holding the `ToolResult` it belongs to
-    /// (`tool_use_id`). Anthropic renders it as a `tool_reference` inside that
-    /// tool_result; OpenAI Responses renders an `additional_tools` input item.
-    /// Other providers ignore it.
-    ToolReference {
-        tool_use_id: String,
-        tool_name: String,
-    },
-    /// Provider-native (server-side) tool item, stored verbatim.
-    ///
-    /// Examples: Anthropic `server_tool_use` / `web_search_tool_result`
-    /// blocks, OpenAI Responses `web_search_call` items. These can carry
-    /// encrypted payloads that the provider requires back unmodified on later
-    /// turns, so jcode never rewrites `item`. Only the provider named by
-    /// `provider` replays it; others ignore it. See [`provider_native`].
-    ProviderNative {
-        provider: String,
-        item: serde_json::Value,
-    },
-}
-
-impl Message {
-    pub fn user(text: &str) -> Self {
-        Self {
-            role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: text.to_string(),
-                cache_control: None,
-            }]
-            .into(),
-            timestamp: Some(chrono::Utc::now()),
-            tool_duration_ms: None,
-        }
-    }
-
-    pub fn user_with_images(text: &str, images: Vec<(String, String)>) -> Self {
-        let mut content: Vec<ContentBlock> = images
-            .into_iter()
-            .map(|(media_type, data)| ContentBlock::Image { media_type, data })
-            .collect();
-        content.push(ContentBlock::Text {
-            text: text.to_string(),
-            cache_control: None,
-        });
-        Self {
-            role: Role::User,
-            content: content.into(),
-            timestamp: Some(chrono::Utc::now()),
-            tool_duration_ms: None,
-        }
-    }
-
-    pub fn assistant_text(text: &str) -> Self {
-        Self {
-            role: Role::Assistant,
-            content: vec![ContentBlock::Text {
-                text: text.to_string(),
-                cache_control: None,
-            }]
-            .into(),
-            timestamp: Some(chrono::Utc::now()),
-            tool_duration_ms: None,
-        }
-    }
-
-    pub fn tool_result(tool_use_id: &str, content: &str, is_error: bool) -> Self {
-        Self::tool_result_with_duration(tool_use_id, content, is_error, None)
-    }
-
-    pub fn tool_result_with_duration(
-        tool_use_id: &str,
-        content: &str,
-        is_error: bool,
-        tool_duration_ms: Option<u64>,
-    ) -> Self {
-        Self {
-            role: Role::User,
-            content: vec![ContentBlock::ToolResult {
-                tool_use_id: tool_use_id.to_string(),
-                content: content.to_string(),
-                is_error: if is_error { Some(true) } else { None },
-            }]
-            .into(),
-            timestamp: Some(chrono::Utc::now()),
-            tool_duration_ms,
-        }
-    }
-
-    /// Format a timestamp deterministically in UTC for injection into model-visible content.
-    pub fn format_timestamp(ts: &chrono::DateTime<chrono::Utc>) -> String {
-        ts.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-    }
-
-    pub fn format_duration(duration_ms: u64) -> String {
-        match duration_ms {
-            0..=999 => format!("{}ms", duration_ms),
-            1_000..=9_999 => format!("{:.1}s", duration_ms as f64 / 1000.0),
-            10_000..=59_999 => format!("{}s", duration_ms / 1000),
-            _ => {
-                let total_seconds = duration_ms / 1000;
-                let minutes = total_seconds / 60;
-                let seconds = total_seconds % 60;
-                if seconds == 0 {
-                    format!("{}m", minutes)
-                } else {
-                    format!("{}m {}s", minutes, seconds)
-                }
-            }
-        }
-    }
-
-    pub fn is_internal_system_reminder(&self) -> bool {
-        self.content
-            .iter()
-            .find_map(|block| match block {
-                ContentBlock::Text { text, .. } => Some(text.trim_start()),
-                _ => None,
-            })
-            .is_some_and(|text| text.starts_with("<system-reminder>"))
-    }
-
-    fn should_skip_timestamp_injection(&self) -> bool {
-        self.is_internal_system_reminder()
-    }
-
-    fn tool_result_tag(&self, ts: &chrono::DateTime<chrono::Utc>) -> String {
-        match self.tool_duration_ms {
-            Some(duration_ms) => {
-                let duration_ms_i64 = i64::try_from(duration_ms).unwrap_or(i64::MAX);
-                let start_ts = ts
-                    .checked_sub_signed(chrono::Duration::milliseconds(duration_ms_i64))
-                    .unwrap_or(*ts);
-                format!(
-                    "[tool timing: start={} finish={} duration={}]",
-                    Self::format_timestamp(&start_ts),
-                    Self::format_timestamp(ts),
-                    Self::format_duration(duration_ms)
-                )
-            }
-            None => format!("[{}]", Self::format_timestamp(ts)),
-        }
-    }
-
-    /// Return a copy of messages with timestamps injected into user-role text content.
-    /// Tool results get a stable UTC timing header prepended to content.
-    /// User text messages get a stable UTC timestamp prepended to the first text block.
-    pub fn with_timestamps(messages: &[Message]) -> Vec<Message> {
-        messages
-            .iter()
-            .map(|msg| {
-                let Some(ts) = msg.timestamp else {
-                    return msg.clone();
-                };
-                if msg.role != Role::User || msg.should_skip_timestamp_injection() {
-                    return msg.clone();
-                }
-                let text_tag = format!("[{}]", Self::format_timestamp(&ts));
-                let tool_result_tag = msg.tool_result_tag(&ts);
-                let mut msg = msg.clone();
-                let mut tagged = false;
-                for block in &mut msg.content {
-                    match block {
-                        ContentBlock::Text { text, .. } if !tagged => {
-                            *text = format!("{} {}", text_tag, text);
-                            tagged = true;
-                        }
-                        ContentBlock::ToolResult { content, .. } if !tagged => {
-                            *content = format!("{} {}", tool_result_tag, content);
-                            tagged = true;
-                        }
-                        _ => {}
-                    }
-                }
-                msg
-            })
-            .collect()
-    }
-}
+pub use blocks::*;
+pub use conversation::*;
+pub use stream::*;
+pub use tool_prompt_size::ToolDefinition;
 
 pub const TOOL_OUTPUT_MISSING_TEXT: &str =
     "Tool output missing (session interrupted before tool execution completed)";
@@ -538,444 +303,6 @@ pub fn cache_relevant_message_hashes(messages: &[Message]) -> Vec<u64> {
             std::hash::Hasher::finish(&hasher)
         })
         .collect()
-}
-
-pub fn ends_with_fresh_user_turn(messages: &[Message]) -> bool {
-    for msg in messages.iter().rev() {
-        if msg.role != Role::User {
-            return false;
-        }
-
-        if msg
-            .content
-            .iter()
-            .any(|block| matches!(block, ContentBlock::ToolResult { .. }))
-        {
-            return false;
-        }
-
-        if msg.content.is_empty() {
-            return false;
-        }
-
-        let mut saw_user_text = false;
-        for block in &msg.content {
-            match block {
-                ContentBlock::Text { text, .. } => {
-                    let trimmed = text.trim();
-                    if !trimmed.is_empty() && !trimmed.starts_with("<system-reminder>") {
-                        saw_user_text = true;
-                    }
-                }
-                _ => return false,
-            }
-        }
-
-        if saw_user_text {
-            return true;
-        }
-
-        if msg.is_internal_system_reminder() {
-            continue;
-        }
-
-        return false;
-    }
-
-    false
-}
-
-fn is_fresh_user_text_message(message: &Message) -> bool {
-    if message.role != Role::User {
-        return false;
-    }
-
-    let mut saw_user_text = false;
-    for block in &message.content {
-        match block {
-            ContentBlock::Text { text, .. } => {
-                let trimmed = text.trim();
-                if !trimmed.is_empty() && !trimmed.starts_with("<system-reminder>") {
-                    saw_user_text = true;
-                }
-            }
-            ContentBlock::Image { .. } => {}
-            _ => return false,
-        }
-    }
-
-    saw_user_text
-}
-
-fn dynamic_system_context_message(system_dynamic: &str) -> Option<Message> {
-    let trimmed = system_dynamic.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    Some(Message::user(&format!(
-        "<system-reminder>\n{}\n</system-reminder>",
-        trimmed
-    )))
-}
-
-/// Insert dynamic system context after the latest user turn or compaction boundary
-/// without disturbing the stable cached history prefix or moving on tool rounds.
-pub fn messages_with_dynamic_system_context(
-    messages: &[Message],
-    system_dynamic: &str,
-) -> Vec<Message> {
-    let Some(dynamic_message) = dynamic_system_context_message(system_dynamic) else {
-        return messages.to_vec();
-    };
-
-    let mut out = messages.to_vec();
-    let insert_at = out
-        .iter()
-        .rposition(|message| {
-            is_fresh_user_text_message(message)
-                || message
-                    .content
-                    .iter()
-                    .any(|block| matches!(block, ContentBlock::OpenAICompaction { .. }))
-        })
-        .map(|idx| idx + 1)
-        .unwrap_or(0);
-    out.insert(insert_at, dynamic_message);
-    out
-}
-
-/// Sanitize a tool ID so it matches the pattern `^[a-zA-Z0-9_-]+$`.
-///
-/// Different providers generate tool IDs in different formats. When switching
-/// from one provider to another mid-conversation, the historical tool IDs may
-/// contain characters that the new provider rejects (e.g., dots in Copilot IDs
-/// sent to Anthropic). This function replaces any invalid characters with
-/// underscores.
-pub fn sanitize_tool_id(id: &str) -> String {
-    if id.is_empty() {
-        return "unknown".to_string();
-    }
-    let sanitized: String = id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if sanitized.is_empty() {
-        "unknown".to_string()
-    } else {
-        sanitized
-    }
-}
-
-impl ToolCall {
-    /// Build the persisted [`ContentBlock::ToolUse`] for this call.
-    ///
-    /// Every turn loop stores its completed tool calls this way. Doing it by
-    /// hand at each site is how `thought_signature` came to be dropped in three
-    /// of four copies: the field was captured off the stream, then hardcoded to
-    /// `None` when the assistant message was built, so Gemini-3 saw a
-    /// fully-unsigned history on the next turn and rejected it with
-    /// `Function call is missing a thought_signature in functionCall parts`.
-    /// Keep the construction here so a new field cannot be silently lost again.
-    pub fn to_tool_use_block(&self) -> ContentBlock {
-        ContentBlock::ToolUse {
-            id: self.id.clone(),
-            name: self.name.clone(),
-            input: self.input.clone(),
-            thought_signature: self.thought_signature.clone(),
-        }
-    }
-
-    pub fn normalize_input_to_object(input: serde_json::Value) -> serde_json::Value {
-        match input {
-            serde_json::Value::Object(_) => input,
-            _ => serde_json::Value::Object(serde_json::Map::new()),
-        }
-    }
-
-    pub fn input_as_object(input: &serde_json::Value) -> serde_json::Value {
-        Self::normalize_input_to_object(input.clone())
-    }
-
-    pub fn parse_streamed_input_to_object(input: &str) -> serde_json::Value {
-        let trimmed = input.trim();
-        // No argument text at all is how providers stream a no-argument call.
-        if trimmed.is_empty() {
-            return serde_json::Value::Object(serde_json::Map::new());
-        }
-
-        // Keep explicit non-object arguments (`null`, numbers, arrays,
-        // strings) and unparseable JSON as-is. Coercing them to `{}` ran the
-        // tool with missing arguments and hid the malformed call from
-        // `validation_error`, so the model never got a schema correction and
-        // could repeat the same bad call indefinitely.
-        serde_json::from_str::<serde_json::Value>(trimmed).unwrap_or(serde_json::Value::Null)
-    }
-
-    pub fn validation_error(&self) -> Option<String> {
-        if self.name.trim().is_empty() {
-            return Some("Invalid tool call: tool name must not be empty.".to_string());
-        }
-
-        if !self.input.is_object() {
-            return Some(format!(
-                "Invalid tool call for '{}': arguments must be a JSON object, got {}.",
-                self.name,
-                json_value_kind(&self.input)
-            ));
-        }
-
-        None
-    }
-
-    pub fn intent_from_input(input: &serde_json::Value) -> Option<String> {
-        input
-            .get("intent")
-            .and_then(|value| value.as_str())
-            .map(str::trim)
-            .filter(|intent| !intent.is_empty())
-            .map(ToString::to_string)
-    }
-
-    pub fn refresh_intent_from_input(&mut self) {
-        self.intent = Self::intent_from_input(&self.input);
-    }
-}
-
-fn json_value_kind(value: &serde_json::Value) -> &'static str {
-    match value {
-        serde_json::Value::Null => "null",
-        serde_json::Value::Bool(_) => "boolean",
-        serde_json::Value::Number(_) => "number",
-        serde_json::Value::String(_) => "string",
-        serde_json::Value::Array(_) => "array",
-        serde_json::Value::Object(_) => "object",
-    }
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
-pub struct InputShellResult {
-    pub command: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
-    pub output: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exit_code: Option<i32>,
-    pub duration_ms: u64,
-    #[serde(default)]
-    pub truncated: bool,
-    #[serde(default)]
-    pub failed_to_start: bool,
-}
-
-/// Connection phase for status bar transparency.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ConnectionPhase {
-    /// Refreshing OAuth token
-    Authenticating,
-    /// TCP + TLS / websocket transport setup to the API
-    Connecting,
-    /// Uploading the request (context) and waiting for response headers
-    SendingRequest,
-    /// Request accepted, waiting for the model's first output byte
-    WaitingForResponse,
-    /// First byte received, stream is active
-    Streaming,
-    /// Retrying after a transient error
-    Retrying { attempt: u32, max: u32 },
-}
-
-impl std::fmt::Display for ConnectionPhase {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ConnectionPhase::Authenticating => write!(f, "authenticating"),
-            ConnectionPhase::Connecting => write!(f, "connecting"),
-            ConnectionPhase::SendingRequest => write!(f, "sending request"),
-            ConnectionPhase::WaitingForResponse => write!(f, "waiting for response"),
-            ConnectionPhase::Streaming => write!(f, "streaming"),
-            ConnectionPhase::Retrying { attempt, max } => {
-                write!(f, "retrying ({}/{})", attempt, max)
-            }
-        }
-    }
-}
-
-/// `MessageEnd` stop reason of a provider turn that deliberately has nothing
-/// to say (e.g. a Claude Code wake whose output was already shown). Its empty
-/// reply is final, never an upstream failure to retry.
-pub const NO_REPLY_STOP_REASON: &str = "no_reply";
-
-/// Text of the input that wakes a jcode session to show a turn Claude Code
-/// started on its own. Followed by ` (wake <token>)`.
-pub const PROVIDER_WAKE_MESSAGE: &str =
-    "Claude Code continued on its own after a background task event.";
-
-/// The token of `part` when it is one provider wake, alone or behind one
-/// `[...]` tag such as a client's timestamp.
-pub fn provider_wake_token(part: &str) -> Option<&str> {
-    let part = part.trim();
-    let start = part.find(PROVIDER_WAKE_MESSAGE)?;
-    let prefix = part[..start].trim_end();
-    let tagged =
-        prefix.starts_with('[') && prefix.ends_with(']') && prefix.matches('[').count() == 1;
-    if !prefix.is_empty() && !tagged {
-        return None;
-    }
-    let token = part[start + PROVIDER_WAKE_MESSAGE.len()..]
-        .strip_prefix(" (wake ")?
-        .strip_suffix(')')?;
-    (!token.is_empty() && token.chars().all(|c| c.is_ascii_alphanumeric())).then_some(token)
-}
-
-/// Whether `text` is only provider wakes; queued ones arrive joined by blank lines.
-pub fn is_provider_wake(text: &str) -> bool {
-    let mut parts = text
-        .split("\n\n")
-        .filter(|part| !part.trim().is_empty())
-        .peekable();
-    parts.peek().is_some() && parts.all(|part| provider_wake_token(part).is_some())
-}
-
-/// Streaming event from provider.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum StreamEvent {
-    /// Text content delta
-    TextDelta(String),
-    /// A queued user message was injected into a remote agent loop mid-turn.
-    SoftInterruptRelayed {
-        content: String,
-        client_ids: Vec<String>,
-    },
-    /// Correct a completed message using late provider metadata. Only replace
-    /// an exact trailing match, preserving earlier messages in the response.
-    TextSuffixReplace { old_text: String, new_text: String },
-    /// An assistant text message ended within a provider response.
-    TextDone,
-    /// Tool use started
-    ToolUseStart { id: String, name: String },
-    /// Tool input delta (JSON fragment)
-    ToolInputDelta(String),
-    /// Keyed JSON fragment, allowing parallel calls to stream independently.
-    ToolInputDeltaFor { id: String, delta: String },
-    /// Tool use complete
-    ToolUseEnd,
-    /// Completion of a specific parallel call.
-    ToolUseEndFor { id: String },
-    /// Gemini 3 thought signature for the most recent tool call. Emitted right
-    /// after the matching `ToolUseStart`/`ToolUseEnd` so the agent loop can
-    /// persist it on the `ToolUse` block and replay it on later turns.
-    ToolUseSignature(String),
-    /// Thought signature for a specific call, including interleaved calls.
-    ToolUseSignatureFor { id: String, signature: String },
-    /// Tool result from provider (provider already executed the tool)
-    ToolResult {
-        tool_use_id: String,
-        content: String,
-        is_error: bool,
-    },
-    /// Image generated by a provider-native image generation tool.
-    GeneratedImage {
-        id: String,
-        path: String,
-        metadata_path: Option<String>,
-        output_format: String,
-        revised_prompt: Option<String>,
-    },
-    /// Extended thinking started
-    ThinkingStart,
-    /// Extended thinking delta (reasoning content)
-    ThinkingDelta(String),
-    /// Provider signature for the current thinking block.
-    ThinkingSignatureDelta(String),
-    /// Native OpenAI Responses reasoning item for future-turn replay.
-    OpenAIReasoning {
-        id: String,
-        summary: Vec<String>,
-        encrypted_content: Option<String>,
-        status: Option<String>,
-    },
-    /// Extended thinking ended
-    ThinkingEnd,
-    /// Extended thinking completed with duration
-    ThinkingDone { duration_secs: f64 },
-    /// Message complete (may have stop reason)
-    MessageEnd { stop_reason: Option<String> },
-    /// A transient transport fault interrupted the stream and the provider is
-    /// about to retry the same request from the top. Consumers must discard
-    /// any partial output accumulated for the current attempt (text, tool
-    /// calls, reasoning) so the replayed stream renders cleanly instead of
-    /// duplicating. Safe for jcode HTTP providers because tools only execute
-    /// after the stream completes, so a partial attempt has no side effects.
-    RetryRollback { attempt: u32, max: u32 },
-    /// Token usage update
-    TokenUsage {
-        input_tokens: Option<u64>,
-        output_tokens: Option<u64>,
-        cache_read_input_tokens: Option<u64>,
-        cache_creation_input_tokens: Option<u64>,
-    },
-    /// Active transport/connection type for this stream
-    ConnectionType { connection: String },
-    /// Connection phase update (for status bar transparency)
-    ConnectionPhase { phase: ConnectionPhase },
-    /// Provider-supplied human-readable transport detail for the status line
-    StatusDetail { detail: String },
-    /// Effective tier reported by the provider, never inferred from configuration.
-    ServiceTier {
-        tier: String,
-        requested: Option<String>,
-    },
-    /// Error occurred
-    Error {
-        message: String,
-        /// Seconds until rate limit resets (if this is a rate limit error)
-        retry_after_secs: Option<u64>,
-    },
-    /// Provider session ID (for conversation resume)
-    SessionId(String),
-    /// Compaction occurred (context was summarized)
-    Compaction {
-        trigger: String,
-        pre_tokens: Option<u64>,
-        /// Provider-native compaction artifact, if one was emitted.
-        openai_encrypted_content: Option<String>,
-    },
-    /// Actual model identifier reported by the upstream response. This is
-    /// attribution metadata, not a request to change the selected model.
-    ResolvedModel { model: String },
-    /// Upstream provider info (e.g., which provider OpenRouter routed to)
-    UpstreamProvider { provider: String },
-    /// Native tool call from a provider bridge that needs execution by jcode
-    NativeToolCall {
-        request_id: String,
-        tool_name: String,
-        input: serde_json::Value,
-    },
-    /// A complete provider-native (server-side) tool item, e.g. an Anthropic
-    /// `server_tool_use` or `web_search_tool_result` block. The provider has
-    /// already run the tool; consumers store it verbatim as
-    /// [`ContentBlock::ProviderNative`] for replay and render it for display.
-    ProviderNative {
-        provider: String,
-        item: serde_json::Value,
-    },
-}
-
-/// Apply a provider's late text correction only to an exact trailing match.
-/// Returns the replaced byte offset, or None for stale/mismatched snapshots.
-pub fn replace_text_suffix(text: &mut String, old_text: &str, new_text: &str) -> Option<usize> {
-    if old_text.is_empty() || !text.ends_with(old_text) {
-        return None;
-    }
-    let start = text.len() - old_text.len();
-    text.truncate(start);
-    text.push_str(new_text);
-    Some(start)
 }
 
 #[cfg(test)]

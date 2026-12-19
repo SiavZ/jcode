@@ -1,4 +1,23 @@
-// Purpose: Test that turn persistence failures keep transcripts, checkpoints and active counts intact.
+// Purpose: Test replay, checkpoint failures, quota denial and streamed terminal results.
+// Invariants: Verify transcript safety, executor call counts and settled metrics across failure paths.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/turns_tests.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/handoff.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/metrics/host.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage.rs
+// ├── crates/jcode-serverless/src/gateway/startup.rs
+// ├── crates/jcode-serverless/src/gateway/turn_types.rs
+// ├── crates/jcode-serverless/src/gateway/turns.rs
+// ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
+// ├── crates/jcode-serverless/src/gateway/usage.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Persistence failures must not erase transcripts, lose checkpoints, or leak active counts.
 
 use super::*;

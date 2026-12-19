@@ -1,3 +1,19 @@
+// Purpose: Resolve independent telemetry category markers and map events to their consent checks.
+// Invariants: Respect master opt-out, require explicit account and content consent and allow the outgoing opt-out notice.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/categories.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-telemetry-core/src/categories.rs
+// ├── crates/jcode-telemetry-core/src/delivery.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/oauth_account.rs
+// ├── crates/jcode-telemetry-core/src/preferences.rs
+// └── crates/jcode-telemetry-core/src/tests/account_consent.rs
 //! Granular telemetry consent. Each category can be switched off on its own.
 //!
 //! The master `no_telemetry` marker (and the `JCODE_NO_TELEMETRY` /
@@ -115,7 +131,7 @@ impl TelemetryCategory {
     }
 
     /// Persist one category, ignoring the master switch.
-    fn persist_raw(self, enabled: bool) {
+    pub(super) fn persist_raw(self, enabled: bool) {
         if self == TelemetryCategory::Content {
             set_content_sharing_enabled(enabled);
             return;
@@ -166,22 +182,6 @@ impl TelemetryCategory {
 /// Current per-category state, in [`TelemetryCategory::ALL`] order.
 pub fn category_settings() -> [bool; 6] {
     TelemetryCategory::ALL.map(TelemetryCategory::enabled)
-}
-
-/// Persist a full set of category choices (in [`TelemetryCategory::ALL`]
-/// order). Everything off writes the master opt-out marker.
-pub fn set_category_settings(settings: [bool; 6]) {
-    if settings.iter().all(|on| !on) {
-        for category in TelemetryCategory::ALL {
-            category.persist_raw(false);
-        }
-        super::set_usage_telemetry_enabled(false);
-        return;
-    }
-    super::set_usage_telemetry_enabled(true);
-    for (category, on) in TelemetryCategory::ALL.into_iter().zip(settings) {
-        category.persist_raw(on);
-    }
 }
 
 /// Whether a payload may be delivered under the current category choices.

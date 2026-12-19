@@ -1,3 +1,10 @@
+// Purpose: Resolve the dfl command registry into named entries and unresolved expressions.
+// Invariants: Keep both conditional branches and their conditions distinct from runtime enablement.
+// Outbound module/file tree:
+// docs/audits/slashcommands/claude-artifact-evidence/registry-members.cjs
+// ├── docs/audits/slashcommands/claude-artifact-evidence/command-objects.json
+// ├── external: @babel/parser [runtime]
+// └── external: node:fs [runtime]
 const fs=require('fs'),parser=require(process.env.REA_AUDIT_BABEL_PARSER || '@babel/parser');
 const s=fs.readFileSync(process.argv[2],'utf8'),ast=parser.parse(s,{sourceType:'module'}),objects=JSON.parse(fs.readFileSync(__dirname+'/command-objects.json')).rows;
 const vars=new Map,fn=new Map;function walk(n){if(!n||typeof n!=='object')return;if(n.type==='VariableDeclarator'&&n.id.type==='Identifier')vars.set(n.id.name,n.init);if(n.type==='FunctionDeclaration')fn.set(n.id.name,n);for(const[k,v]of Object.entries(n)){if(['loc','start','end','extra'].includes(k))continue;if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v)}}walk(ast);

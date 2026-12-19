@@ -1,3 +1,17 @@
+// Purpose: Notify the daemon of changed credentials or explicit account switches.
+// Invariants: Preserve provider hints and use the detached writer only for fire-and-forget notifications.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend_auth.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/writer.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend_auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/poll.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── crates/jcode-tui/src/tui/backend_tests.rs
 //! Remote account and authentication state notifications.
 use super::*;
 

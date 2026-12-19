@@ -1,3 +1,23 @@
+// Purpose: Verify metadata, retained history, row ownership and SQL work for large text parts.
+// Invariants: Filter invalid rows before applying retention and borrow the full part without per-chunk SQL work.
+// Outbound module/file tree:
+// crates/jcode-base/src/opencode_db_tests.rs
+// ├── crates/jcode-base/src/import.rs
+// ├── crates/jcode-base/src/import/opencode.rs
+// ├── crates/jcode-base/src/opencode_db.rs
+// ├── crates/jcode-base/src/opencode_db/messages.rs
+// ├── crates/jcode-base/src/opencode_db/retention.rs
+// ├── crates/jcode-base/src/opencode_db/search_tests.rs
+// ├── crates/jcode-base/src/opencode_db/wal_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: rusqlite [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/opencode_db_tests.rs
+// ├── crates/jcode-base/src/opencode_db.rs
+// ├── crates/jcode-base/src/opencode_db/search_tests.rs
+// └── crates/jcode-base/src/opencode_db/wal_tests.rs
 use super::*;
 
 fn fixture_path(dir: &tempfile::TempDir) -> PathBuf {
@@ -159,70 +179,6 @@ fn opencode_db_part_ownership_precedes_history_and_import_caps() {
 }
 
 #[test]
-fn opencode_db_prefilter_preserves_unicode_case_matches() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let path = fixture_path(&dir);
-    let f = fixture::Fixture::create(&path);
-    for (id, text) in [
-        ("ses_unicode", "Kubernetes deployment"),
-        ("ses_ascii", "unrelated chatter"),
-    ] {
-        f.session(id, None, "Chat", "/tmp/c", "p", "m", 3_000_000, None)
-            .message(id, id, "user", 100)
-            .text(id, id, id, text);
-    }
-    drop(f);
-    let ids = vec!["ses_unicode".to_string(), "ses_ascii".to_string()];
-    let terms = vec!["kubernetes".to_string(), "deployment".to_string()];
-    for include_tools in [false, true] {
-        let matched = sessions_matching_terms(&path, &ids, &terms, 2, include_tools).unwrap();
-        assert!(
-            matched.contains("ses_unicode"),
-            "Unicode case matches must survive the prefilter"
-        );
-        assert!(
-            !matched.contains("ses_ascii"),
-            "ASCII-only nonmatches should still be filtered"
-        );
-    }
-}
-
-#[test]
-fn opencode_db_prefilter_preserves_escaped_unicode_tool_output() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let path = fixture_path(&dir);
-    let f = fixture::Fixture::create(&path);
-    f.session(
-        "ses_tool", None, "Chat", "/tmp/c", "p", "m", 3_000_000, None,
-    )
-    .message("ses_tool", "msg", "assistant", 100)
-    .part(
-        "ses_tool",
-        "msg",
-        "prt",
-        serde_json::json!({"type": "tool", "state": {"output": "Kubernetes"}}),
-    );
-    f.0.execute(
-        "UPDATE part SET data = replace(data, ?1, ?2)",
-        rusqlite::params!["K", r"\u212a"],
-    )
-    .unwrap();
-    drop(f);
-    let ids = vec!["ses_tool".to_string()];
-    let terms = vec!["kubernetes".to_string()];
-    assert!(
-        sessions_matching_terms(&path, &ids, &terms, 1, true)
-            .unwrap()
-            .contains("ses_tool")
-    );
-    assert!(
-        sessions_matching_terms(&path, &ids, &terms, 1, false)
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
 fn opencode_db_lists_top_level_unarchived_by_recency() {
     let dir = tempfile::TempDir::new().unwrap();
     let path = fixture_path(&dir);
@@ -261,176 +217,6 @@ fn opencode_db_messages_keep_only_real_text_parts_in_order() {
     assert_eq!(preview.len(), 1);
     assert!(load_session(&path, "ses_main").unwrap().is_some());
     assert!(load_session(&path, "nope").unwrap().is_none());
-}
-
-#[test]
-fn opencode_db_opens_wal_db_without_shm() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let path = fixture_path(&dir);
-    {
-        let f = fixture::standard(&path);
-        f.0.pragma_update(None, "journal_mode", "WAL").unwrap();
-    }
-    let shm = dir.path().join("opencode.db-shm");
-    let _ = std::fs::remove_file(&shm);
-    let _ = std::fs::remove_file(dir.path().join("opencode.db-wal"));
-    assert!(!shm.exists());
-    let sessions = list_sessions(&path, 50).unwrap();
-    assert_eq!(sessions.len(), 2);
-    assert!(!shm.exists(), "reader must not create -shm");
-}
-
-// Copy only a checkpointed main file and its subsequently committed WAL.
-// The detached owner directory has no live connection and deliberately no SHM.
-fn committed_wal_without_shm(dir: &tempfile::TempDir) -> PathBuf {
-    let source = dir.path().join("writer.db");
-    let f = fixture::Fixture::create(&source);
-    f.0.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;")
-        .unwrap();
-    f.0.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
-        .unwrap();
-    f.0.execute_batch("BEGIN;").unwrap();
-    f.session("ses_wal", None, "WAL task", "/tmp/c", "p", "m", 3000, None)
-        .message("ses_wal", "msg_wal", "user", 100)
-        .text("ses_wal", "msg_wal", "prt_wal", "committed WAL text");
-    f.0.execute_batch("COMMIT;").unwrap();
-    let owner = dir.path().join("owner %?# 日本語");
-    std::fs::create_dir(&owner).unwrap();
-    let path = owner.join(DB_FILE_NAME);
-    std::fs::copy(&source, &path).unwrap();
-    std::fs::copy(
-        dir.path().join("writer.db-wal"),
-        owner.join("opencode.db-wal"),
-    )
-    .unwrap();
-    assert!(
-        std::fs::metadata(owner.join("opencode.db-wal"))
-            .unwrap()
-            .len()
-            > 0
-    );
-    assert!(!owner.join("opencode.db-shm").exists());
-    // Baseline witness: the old immutable path succeeds but silently loses data.
-    let stale = Connection::open_with_flags(
-        format!("file:{}?mode=ro&immutable=1", uri_escape(&path)),
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
-    )
-    .unwrap();
-    assert_eq!(
-        stale
-            .query_row("SELECT COUNT(*) FROM session", [], |r| r.get::<_, i64>(0))
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        stale
-            .query_row("SELECT COUNT(*) FROM message", [], |r| r.get::<_, i64>(0))
-            .unwrap(),
-        0
-    );
-    path
-}
-
-fn owner_files(path: &Path) -> Vec<(std::ffi::OsString, Vec<u8>)> {
-    let mut files: Vec<_> = std::fs::read_dir(path.parent().unwrap())
-        .unwrap()
-        .map(|entry| {
-            let entry = entry.unwrap();
-            (entry.file_name(), std::fs::read(entry.path()).unwrap())
-        })
-        .collect();
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-    files
-}
-
-#[test]
-fn opencode_db_public_readers_reject_committed_wal_without_shm() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let path = committed_wal_without_shm(&dir);
-    let errors = [
-        list_sessions(&path, 50).unwrap_err(),
-        load_session(&path, "ses_wal").unwrap_err(),
-        load_messages(&path, "ses_wal", None).unwrap_err(),
-        load_search_messages(&path, "ses_wal", true).unwrap_err(),
-        sessions_matching_terms(&path, &["ses_wal".into()], &["committed".into()], 1, false)
-            .unwrap_err(),
-    ];
-    for error in errors {
-        assert!(
-            error
-                .to_string()
-                .contains("nonempty WAL prevents immutable reading"),
-            "{error}"
-        );
-    }
-}
-
-#[test]
-fn opencode_db_rejected_wal_read_leaves_owner_files_unchanged() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let path = committed_wal_without_shm(&dir);
-    let before = owner_files(&path);
-    let _ = list_sessions(&path, 50);
-    let _ = load_session(&path, "ses_wal");
-    let _ = load_messages(&path, "ses_wal", None);
-    assert_eq!(owner_files(&path), before);
-}
-
-#[test]
-fn opencode_db_checkpointed_wal_accepts_empty_sidecar_with_escaped_unicode_path() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let path = dir.path().join("opencode %?# 日本語.db");
-    let f = fixture::standard(&path);
-    f.0.pragma_update(None, "journal_mode", "WAL").unwrap();
-    drop(f);
-    let mut wal = path.as_os_str().to_owned();
-    wal.push("-wal");
-    std::fs::write(Path::new(&wal), []).unwrap();
-    let before = owner_files(&path);
-    assert_eq!(list_sessions(&path, 50).unwrap().len(), 2);
-    assert_eq!(load_messages(&path, "ses_main", None).unwrap().len(), 2);
-    assert_eq!(owner_files(&path), before);
-}
-
-#[test]
-fn opencode_db_public_importers_propagate_committed_wal_error_without_saving() {
-    let _guard = crate::storage::lock_test_env();
-    let dir = tempfile::TempDir::new().unwrap();
-    struct HomeGuard(Option<std::ffi::OsString>);
-    impl Drop for HomeGuard {
-        fn drop(&mut self) {
-            match self.0.take() {
-                Some(value) => crate::env::set_var("JCODE_HOME", value),
-                None => crate::env::remove_var("JCODE_HOME"),
-            }
-        }
-    }
-    let _home = HomeGuard(jcode_env::var_os("JCODE_HOME"));
-    crate::env::set_var("JCODE_HOME", dir.path());
-    let snapshot = committed_wal_without_shm(&dir);
-    let path = db_path().unwrap();
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::copy(&snapshot, &path).unwrap();
-    std::fs::copy(
-        snapshot.parent().unwrap().join("opencode.db-wal"),
-        path.parent().unwrap().join("opencode.db-wal"),
-    )
-    .unwrap();
-    let before = owner_files(&path);
-
-    for error in [
-        crate::import::import_opencode_session("ses_wal").unwrap_err(),
-        crate::import::import_external_resume_id("ses_wal").unwrap_err(),
-    ] {
-        assert!(
-            error
-                .to_string()
-                .contains("nonempty WAL prevents immutable reading"),
-            "{error}"
-        );
-    }
-    assert_eq!(owner_files(&path), before);
-    assert!(crate::session::Session::load("imported_opencode_ses_wal").is_err());
 }
 
 /// Live check against a copy of a real OpenCode database. Run with
@@ -503,153 +289,6 @@ fn large_part_scan_uses_constant_sql_work_and_borrows_the_full_payload() {
 }
 
 #[test]
-fn opencode_stream_is_session_scoped_filters_synthetic_and_stops_early() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = fixture_path(&dir);
-    let f = fixture::Fixture::create(&path);
-    for id in ["one", "two"] {
-        f.session(
-            id,
-            None,
-            "Conversation",
-            "/tmp/sqlite",
-            "p",
-            "m",
-            3000,
-            None,
-        );
-        f.message(id, id, "user", 100);
-    }
-    f.text("one", "one", "a_text", "owned-text")
-     .part("one", "one", "b_reasoning", serde_json::json!({"type":"reasoning", "text":"owned-reasoning"}))
-     .part("one", "one", "c_tool", serde_json::json!({"type":"tool", "state":{"input":{"q":"owned-input"},"output":"owned-output"}}))
-     .text("two", "two", "d_foreign", "foreign-text")
-     .text("two", "one", "e_mismatched", "misowned-text")
-     .part("one", "one", "f_synthetic", serde_json::json!({"type":"text", "text":"synthetic-text", "synthetic":true}));
-    f.0.execute("INSERT INTO part (id,message_id,session_id,time_created,time_updated,data) VALUES ('g_malformed','one','one',0,0,'broken-json')", []).unwrap();
-    let mut kinds = Vec::new();
-    visit_search_parts(
-        &path,
-        "one",
-        || false,
-        |role, kind, json| {
-            assert_eq!(role, "user");
-            assert!(
-                !json.contains("foreign-text")
-                    && !json.contains("misowned-text")
-                    && !json.contains("synthetic-text")
-            );
-            kinds.push(kind.to_owned());
-            true
-        },
-    )
-    .unwrap();
-    assert_eq!(kinds, ["text", "reasoning", "tool"]);
-    // Malformed parts are recoverable; retain the failure control with an unreadable schema.
-    f.0.execute("ALTER TABLE part RENAME COLUMN id TO unreadable_id", [])
-        .unwrap();
-    assert!(load_preview_messages(&path, "one").is_err());
-    f.0.execute("ALTER TABLE part RENAME COLUMN unreadable_id TO id", [])
-        .unwrap();
-    f.0.execute("DELETE FROM part WHERE id='g_malformed'", [])
-        .unwrap();
-    let preview = load_preview_messages(&path, "one").unwrap();
-    assert_eq!(preview.len(), 1);
-    assert_eq!(preview[0].text, "owned-text");
-
-    let mut calls = 0;
-    visit_search_parts(
-        &path,
-        "one",
-        || false,
-        |_, _, _| {
-            calls += 1;
-            false
-        },
-    )
-    .unwrap();
-    assert_eq!(calls, 1);
-    let cancelled = std::cell::Cell::new(false);
-    calls = 0;
-    visit_search_parts(
-        &path,
-        "one",
-        || cancelled.get(),
-        |_, _, _| {
-            calls += 1;
-            cancelled.set(true);
-            true
-        },
-    )
-    .unwrap();
-    assert_eq!(calls, 1);
-    let absent = dir.path().join("absent.db");
-    visit_search_parts(
-        &absent,
-        "one",
-        || true,
-        |_, _, _| panic!("cancelled scan visited a row"),
-    )
-    .unwrap();
-    assert!(!absent.exists());
-}
-
-#[test]
-fn opencode_db_prefilter_skips_malformed_parts_without_hiding_other_sessions() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = fixture_path(&dir);
-    let db = fixture::Fixture::create(&path);
-    for (id, text) in [
-        ("healthy", "needle"),
-        ("mixed", "needle"),
-        ("damaged", "unused"),
-        ("missing", "unused"),
-        ("null_text", "unused"),
-        ("unrelated", "ordinary text"),
-    ] {
-        db.session(id, None, "Chat", "/fixture", "p", "m", 3_000_000, None)
-            .message(id, id, "user", 100)
-            .text(id, id, id, text);
-    }
-    db.text("mixed", "mixed", "mixed_bad", "unused");
-    for (id, data) in [
-        ("damaged", "not-json needle"),
-        ("mixed_bad", "not-json needle"),
-        ("missing", r#"{"type":"text"}"#),
-        ("null_text", r#"{"type":"text","text":null}"#),
-    ] {
-        db.0.execute("UPDATE part SET data = ?1 WHERE id = ?2", [data, id])
-            .unwrap();
-    }
-    drop(db);
-    let before = std::fs::read(&path).unwrap();
-    let ids = [
-        "healthy",
-        "mixed",
-        "damaged",
-        "missing",
-        "null_text",
-        "unrelated",
-    ]
-    .map(str::to_string);
-    for include_tools in [false, true] {
-        let matched = sessions_matching_terms(&path, &ids, &["needle".into()], 1, include_tools)
-            .expect("damaged JSON must not discard the rest of the batch");
-        assert_eq!(
-            matched,
-            std::collections::HashSet::from(["healthy".to_string(), "mixed".to_string()])
-        );
-        for id in matched {
-            let messages = load_search_messages(&path, &id, include_tools)
-                .expect("a malformed neighboring part must not hide valid messages");
-            assert_eq!(messages.len(), 1);
-            assert_eq!(messages[0].text, "needle");
-        }
-    }
-    assert_eq!(std::fs::read(path).unwrap(), before);
-}
-
-#[test]
 fn opencode_db_preview_skips_malformed_messages_before_applying_limit() {
     let dir = tempfile::tempdir().unwrap();
     let path = fixture_path(&dir);
@@ -716,29 +355,7 @@ fn opencode_db_optional_metadata_requires_strings_without_losing_history() {
     }
 }
 
-#[test]
-fn opencode_db_prefilter_keeps_decoded_json_escapes_for_tool_search() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = fixture_path(&dir);
-    let db = fixture::Fixture::create(&path);
-    db.session("one", None, "Chat", "/fixture", "p", "m", 3_000_000, None)
-        .message("one", "one", "assistant", 100)
-        .part(
-            "one",
-            "one",
-            "one",
-            serde_json::json!({
-                "type":"tool", "state":{"output":"C:\\repo\nnext\t\"quoted\""}
-            }),
-        );
-    drop(db);
-    let messages = load_search_messages(&path, "one", true).unwrap();
-    for term in [r"C:\repo", "repo\nnext", "next\t\"quoted\""] {
-        assert!(messages[0].text.contains(term));
-        assert!(
-            sessions_matching_terms(&path, &["one".into()], &[term.into()], 1, true)
-                .unwrap()
-                .contains("one")
-        );
-    }
-}
+#[path = "opencode_db/search_tests.rs"]
+mod search_tests;
+#[path = "opencode_db/wal_tests.rs"]
+mod wal_tests;

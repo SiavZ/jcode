@@ -5,9 +5,24 @@ This is intentionally a broad guardrail. It tracks production occurrences of
 patterns that commonly hide failures and should either be removed, logged,
 propagated, or explicitly accepted as best-effort:
 
-- `let _ = ...`
+- `let _ = ...` that discards the result of a call or an `.await`
 - `.ok()`
 - `.unwrap_or_default()`
+
+Comments and string/char literals are masked by `rust_safety_scan.code_only`,
+and `#[cfg(test)]` items plus test-only modules by `production_lines`, so prose
+and test code are not counted.
+
+Known limits -- this is a text scan with no type information:
+
+- `.ok()` is counted everywhere. `Option` has no `ok()` method, so in code that
+  compiles this is a `Result` -> `Option` conversion that drops the error. An
+  inherent `ok()` on a local type would be a false positive.
+- `.unwrap_or_default()` cannot be split by receiver type. On a `Result` it
+  swallows an error; on an `Option` it is an ordinary default and a false
+  positive. Both are counted and no attempt is made to tell them apart.
+- Counting is per line, so a second occurrence of the same pattern on one line
+  is not counted twice.
 
 Policy:
 - Existing files may not increase their count.
@@ -31,7 +46,17 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_FILE = REPO_ROOT / "scripts" / "swallowed_error_budget.json"
 SCAN_ROOTS = (REPO_ROOT / "src", REPO_ROOT / "crates")
 PATTERNS = {
-    "let_underscore": re.compile(r"\blet\s+_\s*="),
+    # A complete `let _ = name;` statement -- no call, no `.await` -- only
+    # silences an unused binding, so there is no error in flight to swallow.
+    # Calls, `.await`, and lines that continue a chain onto the next line stay
+    # counted.
+    "let_underscore": re.compile(
+        r"""\blet\s+_\s*=(?!            # a discard, unless the whole right side
+              (?:(?!\.await\b)[^;()])*  # is call-free and await-free text
+              ;                         # terminated on this same line
+            )""",
+        re.VERBOSE,
+    ),
     "dot_ok": re.compile(r"\.ok\(\)"),
     "unwrap_or_default": re.compile(r"\.unwrap_or_default\(\)"),
 }

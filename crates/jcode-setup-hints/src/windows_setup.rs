@@ -1,11 +1,44 @@
-use super::{SetupHintsState, StartupHints, read_choice};
-use crate::windows_hotkeys::{self, WindowsHotkey};
+// Purpose: Manage startup and desktop shortcuts, optional terminal installation and listener cleanup.
+// Invariants: Preserve user choices and exclude the current process when retiring stale listeners.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/windows_setup.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-setup-hints/src/cli_launch_hints.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-setup-hints/src/notices.rs
+// ├── crates/jcode-setup-hints/src/windows_bindings.rs
+// ├── crates/jcode-setup-hints/src/windows_hotkeys.rs
+// ├── crates/jcode-setup-hints/src/windows_setup/tests.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: Windows-shell [runtime]
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/windows_setup.rs
+// ├── crates/jcode-setup-hints/src/commands.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-setup-hints/src/startup.rs
+// └── crates/jcode-setup-hints/src/windows_setup/tests.rs
+use super::{SetupHintsState, StartupHints};
+use crate::windows_hotkeys;
 use anyhow::{Context, Result};
-use jcode_config_types::{LaunchHotkeyEntry, LaunchHotkeysConfig};
 use jcode_core::{terminal_eprint as eprint, terminal_eprintln as eprintln};
 use jcode_storage as storage;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+
+use super::notices::{LaunchHotkeyRow, compact_launch_hotkey_notice, launch_hotkey_notice_lines};
+#[cfg(test)]
+use super::windows_bindings::default_windows_launch_entries;
+use super::windows_bindings::{effective_windows_launch_hotkeys_config, resolve_windows_hotkeys};
+/// Read a single-character choice from the user.
+#[cfg(windows)]
+fn read_choice() -> String {
+    let mut input = String::new();
+    let _ = io::stdin().read_line(&mut input);
+    input.trim().to_lowercase()
+}
 
 fn detect_terminal() -> &'static str {
     if jcode_env::var("WT_SESSION").is_ok() {
@@ -67,69 +100,6 @@ pub(super) fn find_alacritty_path() -> Option<String> {
         }
     }
     None
-}
-
-/// Resolve the `[launch_hotkeys]` config into Windows listener entries.
-/// Empty config keeps the shared macOS/Linux launch layout (mapped to Alt on
-/// Windows) and adds the native Copilot-key chord (Win+Shift+F23).
-fn resolve_windows_hotkeys() -> Vec<WindowsHotkey> {
-    let config = effective_windows_launch_hotkeys_config();
-    if config.enabled == Some(false) {
-        return Vec::new();
-    }
-    let exe_path = std::env::current_exe()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "jcode".to_string());
-    let last_dir = super::mac_hotkey_last_dir_file()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let last_repo = super::mac_hotkey_last_repo_file()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    crate::launch_hotkeys::resolve_launch_hotkeys(&config, &exe_path, &last_dir, &last_repo)
-        .into_iter()
-        .filter_map(|entry| {
-            let chord = crate::keymap::KeyChord::parse(&entry.chord)?;
-            let win_modifier = windows_hotkeys::raw_chord_uses_win_modifier(&entry.chord);
-            Some(WindowsHotkey {
-                chord,
-                win_modifier,
-                dir: entry.dir,
-                self_dev: entry.args.iter().any(|a| a == "self-dev"),
-                label: entry.label,
-            })
-        })
-        .collect()
-}
-
-pub(super) fn primary_hotkey_display() -> Option<(String, String)> {
-    resolve_windows_hotkeys()
-        .into_iter()
-        .find(|entry| !entry.self_dev && windows_hotkeys::hotkey_to_win32(entry).is_some())
-        .map(|entry| {
-            (
-                entry.chord.canonical(),
-                windows_hotkeys::display_windows_hotkey(&entry),
-            )
-        })
-}
-
-fn default_windows_launch_entries() -> Vec<LaunchHotkeyEntry> {
-    let mut entries = crate::launch_hotkeys::default_launch_entries();
-    entries.push(LaunchHotkeyEntry {
-        chord: "win+shift+f23".to_string(),
-        dir: "$HOME".to_string(),
-        label: "home".to_string(),
-        self_dev: false,
-    });
-    entries
-}
-fn effective_windows_launch_hotkeys_config() -> LaunchHotkeysConfig {
-    let mut config = super::load_launch_hotkeys_config();
-    if config.entries.is_empty() {
-        config.entries = default_windows_launch_entries();
-    }
-    config
 }
 
 fn startup_dir() -> PathBuf {
@@ -297,155 +267,6 @@ fn create_hotkey_shortcut(_use_alacritty: bool) -> Result<()> {
     Ok(())
 }
 
-fn launch_windows_hotkey(entry: &WindowsHotkey) -> Result<()> {
-    let exe = std::env::current_exe()?;
-    let last_dir = super::mac_hotkey_last_dir_file()?
-        .to_string_lossy()
-        .into_owned();
-    let last_repo = super::mac_hotkey_last_repo_file()?
-        .to_string_lossy()
-        .into_owned();
-    let cwd = crate::launch_hotkeys::resolve_target_dir(&entry.dir, &last_dir, &last_repo);
-    let mut args = Vec::new();
-    if entry.self_dev {
-        args.push("self-dev".to_string());
-    }
-    let command = jcode_terminal_launch::TerminalCommand::new(exe, args)
-        .title("jcode")
-        .fresh_spawn()
-        .kind("launch-hotkey");
-
-    let launched =
-        jcode_terminal_launch::spawn_command_in_new_terminal_with(&command, &cwd, |cmd| {
-            cmd.spawn().map(|_| ())
-        })?;
-    if !launched {
-        anyhow::bail!("no terminal found to launch jcode");
-    }
-    Ok(())
-}
-
-fn prewarm_windows_server() -> Option<std::process::Child> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-    let Ok(exe) = std::env::current_exe() else {
-        return None;
-    };
-    // The listener is launched at interactive login and remains resident, so
-    // it is the natural place to pay the daemon's cold-start cost before the
-    // user opens a terminal. The child keeps one lightweight server connection
-    // open using stdin as a lifetime pipe. Killing or uninstalling this listener
-    // closes the pipe, so the helper exits and normal server idle shutdown resumes.
-    jcode_env::command(exe)
-        .args(["--provider", "auto", "server", "keepalive"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .ok()
-}
-
-pub(super) fn run_windows_hotkey_listener() -> Result<()> {
-    let entries: Vec<WindowsHotkey> = resolve_windows_hotkeys()
-        .into_iter()
-        .filter(|entry| windows_hotkeys::hotkey_to_win32(entry).is_some())
-        .collect();
-    if entries.is_empty() {
-        return Ok(());
-    }
-    let _server_keepalive = prewarm_windows_server();
-    windows_native_hotkey_loop(entries)
-}
-
-#[cfg(windows)]
-fn windows_native_hotkey_loop(entries: Vec<WindowsHotkey>) -> Result<()> {
-    use jcode_sys::windows::hotkey::{CopilotHook, Message, NamedMutex, Registration};
-
-    const MUTEX_NAME: &str = "Local\\JcodeLaunchHotkeyListener";
-
-    let mut retry_count = 0;
-    let _mutex = loop {
-        if let Some(mutex) =
-            NamedMutex::create_unique(MUTEX_NAME).context("failed to create hotkey mutex")?
-        {
-            break mutex;
-        }
-        if retry_count >= 40 {
-            jcode_logging::warn("previous Windows launch-hotkey listener is still exiting");
-            return Ok(());
-        }
-        retry_count += 1;
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    };
-
-    let mut registered: Vec<(Registration, WindowsHotkey)> = Vec::new();
-    let mut copilot_entry: Option<WindowsHotkey> = None;
-    for (index, entry) in entries.into_iter().enumerate() {
-        let Some((mods, vk)) = windows_hotkeys::hotkey_to_win32(&entry) else {
-            continue;
-        };
-        let id = 0x4A00_i32 + index as i32;
-        if windows_hotkeys::is_copilot_hotkey(&entry) {
-            copilot_entry = Some(entry);
-            continue;
-        }
-        match Registration::register(id, mods, vk) {
-            Ok(registration) => registered.push((registration, entry)),
-            Err(_) => jcode_logging::warn(&format!(
-                "failed to register Windows launch hotkey {}",
-                windows_hotkeys::display_windows_hotkey(&entry)
-            )),
-        }
-    }
-
-    let mut _copilot_hook = None;
-    if copilot_entry.is_some() {
-        match CopilotHook::install() {
-            Ok(hook) => _copilot_hook = Some(hook),
-            Err(error) => {
-                jcode_logging::warn(&format!(
-                    "failed to install Windows Copilot-key hook: {error}"
-                ));
-                copilot_entry = None;
-            }
-        }
-    }
-
-    if registered.is_empty() && copilot_entry.is_none() {
-        anyhow::bail!("no Windows launch hotkeys could be registered");
-    }
-
-    while let Some(message) =
-        jcode_sys::windows::hotkey::next_message().context("GetMessageW failed")?
-    {
-        let entry = match message {
-            Message::Hotkey(id) => registered
-                .iter()
-                .find(|(registration, _)| registration.id() == id)
-                .map(|(_, entry)| entry),
-            Message::Copilot => copilot_entry.as_ref(),
-            Message::Other => None,
-        };
-        if let Some(entry) = entry.cloned() {
-            std::thread::spawn(move || {
-                if let Err(err) = launch_windows_hotkey(&entry) {
-                    jcode_logging::warn(&format!(
-                        "failed to launch jcode from Windows hotkey: {err}"
-                    ));
-                }
-            });
-        }
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn windows_native_hotkey_loop(_entries: Vec<WindowsHotkey>) -> Result<()> {
-    Ok(())
-}
-
 /// Build the TUI startup notice for the Windows launch hotkeys (or `None` when
 /// there is nothing to show). Mirrors the macOS/Linux notices with Windows-native
 /// display labels. Only shown once the listener is configured, since Windows needs the
@@ -459,10 +280,10 @@ pub(super) fn windows_launch_hotkeys_notice(state: &SetupHintsState) -> Option<S
         return None;
     }
 
-    let rows: Vec<super::LaunchHotkeyRow> = resolve_windows_hotkeys()
+    let rows: Vec<LaunchHotkeyRow> = resolve_windows_hotkeys()
         .into_iter()
         .filter(|hk| windows_hotkeys::hotkey_to_win32(hk).is_some())
-        .map(|hk| super::LaunchHotkeyRow {
+        .map(|hk| LaunchHotkeyRow {
             chord: hk.chord.canonical(),
             display: windows_hotkeys::display_windows_hotkey(&hk),
             label: hk.label.clone(),
@@ -470,13 +291,12 @@ pub(super) fn windows_launch_hotkeys_notice(state: &SetupHintsState) -> Option<S
         })
         .collect();
 
-    let lines =
-        super::launch_hotkey_notice_lines(&rows, &state.launch_hotkey_usage, state.launch_count)?;
+    let lines = launch_hotkey_notice_lines(&rows, &state.launch_hotkey_usage, state.launch_count)?;
 
     Some(StartupHints::with_status_and_display(
         "Launch hotkeys available".to_string(),
         "Launch hotkeys",
-        super::compact_launch_hotkey_notice(&lines),
+        compact_launch_hotkey_notice(&lines),
     ))
 }
 
@@ -519,77 +339,6 @@ fn install_alacritty() -> Result<()> {
         Ok(())
     } else {
         anyhow::bail!("winget install failed (exit code: {:?})", status.code())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_windows_hotkeys_are_shared_defaults_plus_copilot_key() {
-        let entries = default_windows_launch_entries();
-        let shared = crate::launch_hotkeys::default_launch_entries();
-        assert_eq!(entries.len(), shared.len() + 1);
-        assert_eq!(&entries[..shared.len()], shared.as_slice());
-        let copilot = entries.last().unwrap();
-        assert_eq!(copilot.chord, "win+shift+f23");
-        assert_eq!(copilot.dir, "$HOME");
-        assert_eq!(copilot.label, "home");
-    }
-
-    #[test]
-    fn startup_lifecycle_paths_are_stable_for_upgrade_and_uninstall_cleanup() {
-        assert_eq!(
-            startup_shortcut_path()
-                .file_name()
-                .unwrap()
-                .to_string_lossy(),
-            "jcode-hotkey.lnk"
-        );
-        assert_eq!(
-            hotkey_vbs_path()
-                .unwrap()
-                .file_name()
-                .unwrap()
-                .to_string_lossy(),
-            "jcode-hotkey-launcher.vbs"
-        );
-        assert_eq!(
-            legacy_hotkey_ps1_path()
-                .unwrap()
-                .file_name()
-                .unwrap()
-                .to_string_lossy(),
-            "jcode-hotkey.ps1"
-        );
-    }
-
-    #[test]
-    fn powershell_single_quote_escapes_embedded_quotes() {
-        assert_eq!(ps_single_quote(r"C:\O'Hara\jcode"), r"'C:\O''Hara\jcode'");
-    }
-
-    #[test]
-    fn listener_stop_sweep_excludes_jcode_and_powershell_processes_running_it() {
-        let script = render_stop_windows_hotkey_listeners_script(4242);
-        assert!(script.contains("($_.ProcessId -ne $current)"));
-        assert!(script.contains("($_.ProcessId -ne $PID)"));
-    }
-
-    #[test]
-    fn startup_shortcut_uses_native_listener_without_vbscript_or_bypass() {
-        let script = render_startup_shortcut_script(
-            Path::new(r"C:\Users\O'Hara\Startup\jcode-hotkey.lnk"),
-            Path::new(r"C:\Program Files\Jcode O'Hara\jcode.exe"),
-        );
-        assert!(script.contains("$shortcut.TargetPath = 'powershell.exe'"));
-        assert!(script.contains("-ExecutionPolicy RemoteSigned"));
-        assert!(script.contains("setup-hotkey --listen-windows-hotkey"));
-        assert!(script.contains("$shortcut.WindowStyle = 7\n$shortcut.Save()"));
-        assert!(!script.contains("ExecutionPolicy Bypass"));
-        assert!(!script.contains("wscript.exe"));
-        assert!(!script.contains(".vbs"));
     }
 }
 
@@ -676,7 +425,7 @@ pub(super) fn run_setup_hotkey_windows() -> Result<()> {
                 }
             }
             eprintln!();
-            super::install_cli_launch_hints_notice();
+            super::cli_launch_hints::install_cli_launch_hints_notice();
         }
         Err(e) => {
             eprintln!("  \x1b[31m✗\x1b[0m Failed: {}", e);
@@ -730,3 +479,6 @@ Write-Output "OK"
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

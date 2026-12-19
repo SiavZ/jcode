@@ -1,4 +1,16 @@
-//! Purpose: Verify atomic, bounded MCP catalog pagination against an offline peer.
+// Purpose: Drive tools/list pagination through an offline Python peer and inspect the published catalog.
+// Invariants: Preserve opaque cursors, use one deadline and replace prior tools only on complete success, including an empty result.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/client_pagination_tests.rs
+// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/client/handle.rs
+// ├── crates/jcode-base/src/mcp/pagination_fixture.py
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── external: jcode_env [test]
+// ├── external: python3 [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 fn config(mode: &str) -> Option<McpServerConfig> {

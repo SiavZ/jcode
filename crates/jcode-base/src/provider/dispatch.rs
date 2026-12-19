@@ -12,9 +12,16 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/completion.rs
 // ├── crates/jcode-base/src/provider/credit_failover.rs
 // ├── crates/jcode-base/src/provider/dispatch_estimation_tests.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/multi_provider/retry.rs
+// ├── crates/jcode-base/src/provider/provider_impl.rs
+// ├── crates/jcode-base/src/provider/request.rs
 // ├── crates/jcode-base/src/provider/stream_start.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
+// ├── crates/jcode-base/src/provider/tests/automatic_reset.rs
 // └── crates/jcode-base/src/provider/tests/session_binding.rs
 
 use super::*;

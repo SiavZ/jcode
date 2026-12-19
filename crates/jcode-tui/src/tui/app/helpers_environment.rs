@@ -1,7 +1,37 @@
+// Purpose: Collect Git state, clipboard images and scheduled reminders for the local UI.
+// Invariants: Disable Git optional locks, keep native paste separate from HTML fallback and filter inactive ambient schedules.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/helpers_environment.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// ├── crates/jcode-app-core/src/ambient/manager.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-core/src/util.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/git_line_cache.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/git_output.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── external: Git and clipboard utilities [runtime]
+// ├── external: arboard [runtime]
+// ├── external: base64 [runtime]
+// └── external: chrono [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/helpers_environment.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/git_cache.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/git_line_cache.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/widget_cache.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/widget_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/git_widgets.rs
 //! Ambient environment, git, and clipboard probes.
 
 use super::*;
 
+use crate::tui::info_widget::{AmbientWidgetData, GitInfo};
+use std::sync::Mutex;
+static GIT_LINE_CACHE: std::sync::LazyLock<Mutex<git_line_cache::GitLineCache>> =
+    std::sync::LazyLock::new(|| Mutex::new(git_line_cache::GitLineCache::default()));
 /// Git status for `dir` (or the process working directory when `None`).
 ///
 /// The probe gates the branch, dirty counts, and commit widgets on startup,
@@ -386,4 +416,28 @@ pub(super) fn gather_ambient_info_inner(ambient_enabled: bool) -> Option<Ambient
             .map(|item| format_countdown_until(item.scheduled_for)),
         budget_percent: None,
     })
+}
+pub(crate) fn format_countdown_until(target: chrono::DateTime<chrono::Utc>) -> String {
+    let secs = (target - chrono::Utc::now()).num_seconds().max(0);
+    match secs {
+        0..=59 => format!("in {}s", secs),
+        60..=3599 => {
+            let mins = secs / 60;
+            let rem = secs % 60;
+            if rem == 0 {
+                format!("in {}m", mins)
+            } else {
+                format!("in {}m {}s", mins, rem)
+            }
+        }
+        _ => {
+            let hours = secs / 3600;
+            let mins = (secs % 3600) / 60;
+            if mins == 0 {
+                format!("in {}h", hours)
+            } else {
+                format!("in {}h {}m", hours, mins)
+            }
+        }
+    }
 }

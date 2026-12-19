@@ -1,4 +1,10 @@
-// Purpose: Keep exhausted usage defaults independent of cross-provider failover mode.
+// Purpose: Check the independence of immediate exhaustion handling, recoverable retries and provider switching.
+// Invariants: Missing fields enable both recovery switches even when cross-provider failover is manual.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/exhausted_usage_failover_tests.rs
+// ├── crates/jcode-config-types/src/provider.rs
+// ├── crates/jcode-config-types/src/update_policy.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

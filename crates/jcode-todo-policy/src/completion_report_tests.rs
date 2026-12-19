@@ -1,3 +1,9 @@
+// Purpose: Exercise long reports, histories, missing assessments and hostile Markdown input.
+// Invariants: Keep prior problems visible after improvement and distinguish blocked acceptance from evidenced stops.
+// Outbound module/file tree:
+// crates/jcode-todo-policy/src/completion_report_tests.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// └── crates/jcode-todo-policy/src/completion_report.rs
 use super::*;
 
 #[test]

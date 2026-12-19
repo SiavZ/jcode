@@ -1,16 +1,20 @@
-//! Purpose: Qualify plugin hook identity, private data paths and literal argument boundaries.
-//! Invariants: Discovery never prepares data; unsafe data directories cannot spawn and user payload cannot replace captured identity.
-//! Outbound module/file tree:
-//! crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
-//! ├── crates/jcode-base/src/env.rs
-//! ├── crates/jcode-base/src/hooks.rs
-//! ├── crates/jcode-base/src/hooks/context.rs
-//! ├── crates/jcode-base/src/hooks/plugin_hooks.rs
-//! ├── crates/jcode-base/src/plugin.rs
-//! ├── crates/jcode-base/src/plugin_components/fixture.rs
-//! ├── external: serde_json [test]
-//! ├── external: std [test]
-//! └── external: tokio [test]
+// Purpose: Check captured swarm fields, plugin data preparation and literal argument expansion.
+// Invariants: Untrusted payload fields cannot replace the captured identity. Discovery and nonmatching hooks leave data untouched.
+// Outbound module/file tree:
+// crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/hooks/context.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/hooks/plugin_hooks.rs
+// ├── crates/jcode-base/src/hooks/types.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/plugin/activation.rs
+// ├── crates/jcode-base/src/plugin/data.rs
+// ├── crates/jcode-base/src/plugin_components_tests_fixture.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 use super::*;
 

@@ -1,4 +1,15 @@
-//! Purpose: Verify Safari document ownership and bounded navigation receipts.
+// Purpose: Verify consent boundaries, scoped window selection, script generation and control annotations.
+// Invariants: Do not target foreign tabs and redact sensitive form values in the controls fixture.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_safari/tests.rs
+// ├── crates/jcode-base/src/browser_safari.rs
+// ├── crates/jcode-base/src/browser_safari/actions.rs
+// ├── crates/jcode-base/testdata/browser_safari_controls.json
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 #[test]
 fn readiness_uses_exact_string_not_numeric_rendering() {

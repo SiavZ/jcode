@@ -1,3 +1,18 @@
+// Purpose: Build stateless Interactions requests with native tool search and decode ordered model response steps.
+// Invariants: Keep eager declarations first, eagerly load referenced tools and replay native search and thought signatures unchanged.
+// Outbound module/file tree:
+// crates/jcode-provider-gemini/src/interactions.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-gemini/src/interactions_tests.rs
+// ├── crates/jcode-provider-gemini/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-gemini/src/interactions.rs
+// ├── crates/jcode-provider-gemini-runtime/src/interactions.rs
+// ├── crates/jcode-provider-gemini/src/interactions_tests.rs
+// └── crates/jcode-provider-gemini/src/lib.rs
 //! Gemini Interactions API (`POST /v1beta/interactions`) request building and
 //! response decoding, used for native deferred tool loading.
 //!

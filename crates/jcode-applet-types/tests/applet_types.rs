@@ -1,3 +1,17 @@
+// Purpose: Exercise public wire round trips, validation failures, placement and patch behavior.
+// Invariants: Check unknown node preservation, rejection of malformed known nodes and unchanged source documents on failed updates.
+// Outbound module/file tree:
+// crates/jcode-applet-types/tests/applet_types.rs
+// ├── crates/jcode-applet-types/src/asset.rs
+// ├── crates/jcode-applet-types/src/document.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/src/patch.rs
+// ├── crates/jcode-applet-types/src/placement.rs
+// ├── crates/jcode-applet-types/src/validate.rs
+// ├── crates/jcode-applet-types/src/view.rs
+// └── external: serde_json [test]
 use jcode_applet_types::view::{NodeKind, host_action};
 use jcode_applet_types::*;
 use serde_json::json;

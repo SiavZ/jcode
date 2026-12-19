@@ -1,3 +1,15 @@
+// Purpose: Simulate question navigation, queueing, free-text entry and narrow rendering.
+// Invariants: Keep request IDs attached to answers and enforce cell limits even for long pasted text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_ask_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/answers.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog_ask.rs
+// ├── crates/jcode-tui/src/tui/dialog_rendering.rs
+// ├── external: crossterm [test]
+// └── external: ratatui [test]
 use super::*;
 use crate::protocol::{AskUserAnswer, AskUserOption, AskUserQuestion};
 use ratatui::backend::TestBackend;

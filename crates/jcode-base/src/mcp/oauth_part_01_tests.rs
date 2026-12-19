@@ -1,4 +1,25 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Build isolated OAuth storage and an HTTP test peer and verify serialized request ownership.
+// Invariants: Drop borrowed inputs before inspecting encoded form and registration bytes and restore the temporary home on teardown.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/oauth_part_01_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/mcp/oauth/login.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/oauth_part_01_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_login_race_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_03_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_04_tests.rs
+// └── crates/jcode-base/src/mcp/oauth_tests.rs
 use super::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};

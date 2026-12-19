@@ -1,3 +1,15 @@
+// Purpose: Expose memory activity, pipeline stages, results and elapsed times to protocol clients.
+// Invariants: Keep snake case state names and accept missing state age, progress and optional step results.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_memory.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-protocol/src/protocol_memory.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-protocol/src/protocol_tests/misc_events.rs
+// ├── crates/jcode-protocol/src/wire/events/session_events.rs
+// └── crates/jcode-tui/src/tui/app/remote_tests.rs
 use super::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

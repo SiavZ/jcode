@@ -1,3 +1,15 @@
+// Purpose: Check reported memory for shared and detached provider messages.
+// Invariants: Charge shared allocations once and count detached cache payloads separately.
+// Outbound module/file tree:
+// crates/jcode-base/src/session_tests/memory_profile_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/profile.rs
+// ├── crates/jcode-base/src/session/provider_cache.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

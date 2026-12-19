@@ -1,3 +1,19 @@
+// Purpose: Recognize complete color responses and buffer partial replies between input events.
+// Invariants: Bound pending sequences and release text that stops matching a color response.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/terminal_replies.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/terminal_replies.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input/terminal_reports.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
+// └── crates/jcode-tui/src/tui/app/window_fields.rs
 //! Strict, bounded OSC color response parsing, separate from composer text.
 use std::borrow::Cow;
 

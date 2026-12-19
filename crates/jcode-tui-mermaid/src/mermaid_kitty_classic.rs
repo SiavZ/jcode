@@ -1,3 +1,27 @@
+// Purpose: Accumulate clipped placements from nested panes and append terminal commands at frame completion.
+// Invariants: Keep uploads reusable across placements and remove obsolete placements without deleting shared pixels.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/src/mermaid_kitty_classic.rs
+// ├── crates/jcode-tui-mermaid/src/image_source.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_state.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_viewport.rs
+// ├── external: ratatui [runtime]
+// └── external: ratatui-image [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-mermaid/src/mermaid_kitty_classic.rs
+// ├── crates/jcode-tui-mermaid/examples/image_lifecycle.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_cleanup.rs
+// ├── crates/jcode-tui-mermaid/src/kitty_placeholders.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_widget.rs
+// ├── crates/jcode-tui-mermaid/src/pinned_viewport.rs
+// ├── crates/jcode-tui-mermaid/src/widget_fit.rs
+// ├── crates/jcode-tui/src/tui/app/replay.rs
+// ├── crates/jcode-tui/src/tui/app/replay/tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/session_view.rs
 //! Classic Kitty placements for multiplexers that cannot render Unicode placeholders.
 //!
 //! Uploads stay in the existing bounded Kitty cache. A frame owns placements,
@@ -64,17 +88,6 @@ pub fn with_image_frame_offset<T>(x: u16, y: u16, render: impl FnOnce() -> T) ->
     });
     let _restore = Restore(previous);
     render()
-}
-
-pub(super) fn state_hash(hash: u64, fit: Option<(u16, u16)>, font: (u16, u16)) -> u64 {
-    if !runtime::use_classic_kitty() {
-        return hash;
-    }
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    ("classic-kitty", fit, font).hash(&mut hasher);
-    // Keep the source hash recoverable from cached geometry, so invalidating
-    // one diagram can remove every variant without a second unbounded index.
-    hash ^ hasher.finish()
 }
 
 fn delete_placement(payload: &mut String, image: u32, placement: u32) {
@@ -232,7 +245,7 @@ pub fn finish_terminal_image_frame(buf: &mut Buffer) -> bool {
     }
     // Drain deletions before observing live ids. An eviction after this point
     // remains queued for the next frame, never before its deferred upload.
-    let pending_deletes = viewport_render::take_kitty_delete_payloads();
+    let pending_deletes = take_kitty_delete_payloads();
     let live_ids: std::collections::HashSet<_> = KITTY_VIEWPORT_STATE
         .lock()
         .map(|cache| {
@@ -353,16 +366,14 @@ pub(super) fn render_widget(
     let Some(picker) = PICKER.get().and_then(|picker| picker.as_ref()) else {
         return false;
     };
-    let Some(source) = viewport_render::load_source_image(hash, path) else {
+    let Some(source) = load_source_image(hash, path) else {
         return false;
     };
     let font = picker.font_size();
     let placement = match resize {
         Resize::Crop(options) => {
             let hash = state_hash(hash, None, font);
-            if viewport_render::ensure_kitty_viewport_state(hash, path, &source, 100, font)
-                .is_none()
-            {
+            if ensure_kitty_viewport_state(hash, path, &source, 100, font).is_none() {
                 return false;
             }
             let w = (area.width as u32 * font.0.max(1) as u32).min(source.width());
@@ -403,8 +414,7 @@ pub(super) fn render_widget(
             let cols = cols.min(area.width);
             let rows = rows.min(area.height);
             let hash = state_hash(hash, Some((cols, rows)), font);
-            let placement =
-                viewport_render::ensure_kitty_fit_state(hash, path, &source, cols, rows, font);
+            let placement = ensure_kitty_fit_state(hash, path, &source, cols, rows, font);
             placement.map(|(_, cols, rows)| (hash, cols, rows))
         }
     };

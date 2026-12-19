@@ -1,3 +1,14 @@
+// Purpose: Wake retry loops when stored credentials change.
+// Invariants: Register the waiter before comparing the observed generation so a concurrent bump cannot be missed.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/credential_signal.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/credential_signal.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 //! Process-wide "stored credentials changed" signal.
 //!
 //! Provider retry loops sleep between attempts (up to the Retry-After cap).

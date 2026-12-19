@@ -1,3 +1,14 @@
+// Purpose: Count active dispatch guards per tool call ID.
+// Invariants: Skip empty IDs and remove an entry only after the final guard drops.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/inflight.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/inflight.rs
+// ├── crates/jcode-app-core/src/agent/tool_history.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// └── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
 //! Process-global registry of tool calls that are currently executing.
 //!
 //! Why this exists: the "missing tool output" repair paths treat an assistant

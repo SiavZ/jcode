@@ -1,3 +1,22 @@
+// Purpose: Choose checkpoint selection or a numbered transcript rewind for the connected host.
+// Invariants: Only count user and assistant messages and validate the index before issuing a request.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling/rewind.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/key_handling/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
 use super::*;
 
 pub(super) fn remote_rewindable_messages(app: &App) -> Vec<&DisplayMessage> {

@@ -1,3 +1,21 @@
+// Purpose: Render account settings and doctor reports with provider-specific recovery steps.
+// Invariants: Report unknown providers explicitly and keep saved-account details scoped to the requested provider.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// ├── crates/jcode-base/src/auth/doctor.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/targets.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts/tables.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_command_unit_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_commands_tests.rs
 use super::*;
 
 pub(super) fn render_provider_settings_markdown(app: &App, provider_id: &str) -> String {

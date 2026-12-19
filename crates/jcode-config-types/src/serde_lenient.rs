@@ -1,3 +1,15 @@
+// Purpose: Decode string enums without discarding unrelated display settings on an unknown spelling.
+// Invariants: Return the enum default for unknown required strings and None for unknown optional strings. Propagate input type errors.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/serde_lenient.rs
+// ├── crates/jcode-config-types/src/display.rs
+// ├── crates/jcode-config-types/src/display_modes.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/serde_lenient.rs
+// ├── crates/jcode-config-types/src/display.rs
+// └── crates/jcode-config-types/src/lib.rs
 //! Lenient serde helpers for string-valued configuration enums.
 //!
 //! A single unrecognized enum value used to abort parsing of the *entire*

@@ -1,3 +1,23 @@
+// Purpose: Inspect remote navigation, fork and control requests using a dummy transport.
+// Invariants: Match exact command tokens and verify prompt delivery after host-side navigation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/ssh_sessions_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/latency.rs
+// ├── crates/jcode-tui/src/tui/app/remote/ssh_sessions.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_startup_input.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 use crate::protocol::Request;
 use tokio::io::{AsyncBufReadExt, BufReader};

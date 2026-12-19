@@ -11,6 +11,11 @@
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/failover.rs
+// ├── crates/jcode-base/src/provider/completion.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/multi_provider/pool.rs
+// ├── crates/jcode-base/src/provider/multi_provider/retry.rs
+// ├── crates/jcode-base/src/provider/provider_impl.rs
 // ├── crates/jcode-base/src/provider/stream_start.rs
 // └── crates/jcode-base/src/provider/tests/fallback_failover.rs
 

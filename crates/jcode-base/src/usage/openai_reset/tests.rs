@@ -1,3 +1,24 @@
+// Purpose: Check receipt recovery, credit selection, reset responses and stale generation rejection.
+// Invariants: Use local fixtures by default and leave live credit checks opt-in.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/openai_reset/tests.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage/active.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/openai_reset.rs
+// ├── crates/jcode-base/src/usage/openai_reset/automatic.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage/reports.rs
+// ├── crates/jcode-base/src/usage/snapshots.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
 use super::*;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

@@ -1,3 +1,30 @@
+// Purpose: Normalize Azure endpoints and configure the shared transport for API key or Entra authentication.
+// Invariants: Keep the OpenAI v1 suffix unique, reject insecure remote endpoints and clear dynamic bearer mode when switching to an API key.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/azure.rs
+// ├── crates/jcode-azure-auth/src/lib.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/azure.rs
+// ├── crates/jcode-base/src/auth/credential_sources.rs
+// ├── crates/jcode-base/src/auth/lifecycle_activation.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_assessment.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/auth/tests.rs
+// ├── crates/jcode-base/src/auth/tests/provider_status.rs
+// ├── crates/jcode-base/src/provider/activation.rs
+// ├── crates/jcode-base/src/provider/openrouter.rs
+// ├── crates/jcode-provider-doctor/src/provider_e2e/providers.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/azure_wire.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/profile_config.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/reasoning.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
+// ├── crates/jcode-tui/src/tui/app/auth/azure.rs
+// └── crates/jcode-tui/src/tui/app/auth/logout.rs
 use anyhow::Result;
 
 use crate::provider_catalog::{

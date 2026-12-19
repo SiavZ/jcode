@@ -1,5 +1,18 @@
-//! Purpose: Keep the quota windows a provider CLI reported about its own login, in the account-usage shape.
-//! Invariants: Only reported values are stored; one entry per CLI instance, replaced on each report.
+// Purpose: Track the latest quota windows reported by each provider CLI instance and login scope.
+// Invariants: Only live owner generations can publish. Changing login scope invalidates prior owners and clearing the last owner removes its report.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/cli_usage.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/cli_usage.rs
+// ├── crates/jcode-protocol/src/wire/events/stream_events.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset/state.rs
+//! Keep the quota windows a provider CLI reported about its own login, in the account-usage shape.
+//! Only reported values are stored; one entry per CLI instance, replaced on each report.
 //!
 //! Quota windows a provider CLI reported about its own login.
 //!

@@ -1,3 +1,20 @@
+// Purpose: Schedule bounded cancellable playback with a local eSpeak fallback and optional quiet authorization.
+// Invariants: Enforce text and queue limits, invalidate cancelled generations and release audio ownership on completion.
+// Outbound module/file tree:
+// crates/jcode-voice/src/speech.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-voice/src/speech/http.rs
+// ├── crates/jcode-voice/src/timing.rs
+// └── external: eSpeak [runtime]
+// Inbound consuming file tree:
+// crates/jcode-voice/src/speech.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
+// ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/jarvis.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/speech/http.rs
+// └── crates/jcode-voice/src/speech/http/tests.rs
 //! Cancellable client-side speech playback. Voice models remain external.
 //! Supports an explicitly configured speech HTTP API or local eSpeak fallback.
 use std::{
@@ -149,23 +166,6 @@ impl SpeechPlayer {
             }
         }
         Err(SpeechError::Unavailable)
-    }
-
-    #[cfg(feature = "desktop-config")]
-    pub fn with_endpoint(endpoint: &str) -> Result<Self, SpeechError> {
-        Self::with_http(endpoint, "piper-jarvis", "jarvis", None)
-    }
-
-    /// Use an external OpenAI-compatible speech endpoint. Secrets are kept out
-    /// of URLs, model context, logs, and error messages.
-    #[cfg(feature = "desktop-config")]
-    pub fn with_http(
-        endpoint: &str,
-        model: &str,
-        voice: &str,
-        api_key: Option<String>,
-    ) -> Result<Self, SpeechError> {
-        http::create(endpoint, model, voice, api_key)
     }
 
     fn with_backend(backend: Backend) -> Result<Self, SpeechError> {

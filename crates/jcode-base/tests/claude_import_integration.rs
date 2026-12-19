@@ -1,3 +1,14 @@
+// Purpose: Exercise eager and lazy session listing and import from synthetic Claude JSONL transcripts.
+// Invariants: Isolate home changes and preserve valid lines around malformed or null tool results without persisting image payloads.
+// Outbound module/file tree:
+// crates/jcode-base/tests/claude_import_integration.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/import.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-import-core/src/lib.rs
+// └── external: tempfile [test]
 //! End-to-end Claude Code import integration tests (swarm Worker C / dolphin).
 //!
 //! These drive the real `jcode_base::import` pipeline against synthetic

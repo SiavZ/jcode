@@ -1,12 +1,22 @@
-//! Purpose: resume a remote usage hold only after its own login has a newer daemon observation.
+// Purpose: Bind a held request to a daemon account cursor and consume fresh recovery events.
+// Invariants: Require the same route, account and hold with a newer observation before resuming.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/usage_remote_recovery.rs
+// ├── crates/jcode-base/src/usage/remote_accounts.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-provider-core/src/selection/identity.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset/state.rs
+// └── crates/jcode-tui/src/tui/ui_prepare.rs
+//! Resume a remote usage hold only after its own login has a newer daemon observation.
 use super::*;
 
-#[derive(Debug)]
-pub(super) struct RemoteUsageHold {
-    reset: Instant,
-    cursor: crate::protocol::UsageRecoveryCursor,
-    route: (jcode_provider_core::ActiveProvider, String),
-}
+use super::usage_reset::RemoteUsageHold;
 
 impl App {
     pub(super) fn apply_remote_account_usage(

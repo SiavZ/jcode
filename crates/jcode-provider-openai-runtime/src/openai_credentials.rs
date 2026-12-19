@@ -18,20 +18,24 @@
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 // ├── external: anyhow [runtime]
 // ├── external: chrono [runtime]
 // ├── external: std [runtime]
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_credentials.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
 // ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/account_binding_tests/catalog_binding.rs
+// ├── crates/jcode-provider-openai-runtime/src/model_options.rs
 // ├── crates/jcode-provider-openai-runtime/src/native_compaction.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_prewarm_request.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
@@ -460,18 +464,6 @@ pub(crate) fn reload_capabilities(
         }) {
             *selected = None;
         }
-    }
-}
-
-impl OpenAIProvider {
-    pub(crate) async fn sync_credentials(&self) -> Result<()> {
-        if self.is_browser_only() && is_chatgpt_web_model(&self.model()) {
-            return Ok(());
-        }
-        let mode = self.credential_mode.read().await;
-        sync_selected_credentials(*mode, &self.credentials, &self.account_pin).await?;
-        self.reload_cached_reasoning_efforts();
-        Ok(())
     }
 }
 

@@ -1,3 +1,15 @@
+// Purpose: Format catalog changes, unavailable routes and model switch errors and match usage filters.
+// Invariants: Summarize long model lists and distinguish remote login advice from local actions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/model_context_messages.rs
+// └── crates/jcode-provider-core/src/catalog_refresh.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/model_context_messages.rs
+// ├── crates/jcode-tui/src/tui/app/auth/compatible_activation.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_commands.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_helpers_01.rs
+// └── crates/jcode-tui/src/tui/app/model_context_usage_cards.rs
 //! User-facing status/error messages for model listing and switching.
 
 pub(in crate::tui::app) fn is_refresh_model_list_command(trimmed: &str) -> bool {

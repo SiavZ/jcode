@@ -1,3 +1,39 @@
+// Purpose: Route text to active prompts, files, image URLs or collapsed composer pastes.
+// Invariants: Handle SSH paths as text and keep mixed local drops in source order.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/private_input.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_guard.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// └── external: base64 [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch/tests.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/drop_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance/image_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_text_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_544_paste_enter.rs
+// ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
+// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
+// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 use super::*;
 
 pub(in crate::tui::app) fn handle_paste(app: &mut App, text: String) {
@@ -100,116 +136,4 @@ pub(in crate::tui::app) fn handle_text_paste(app: &mut App, text: String) {
 
     let placeholder = paste_placeholder(&text);
     insert_input_text_with_undo(app, &placeholder, false, Some(text));
-}
-
-fn expand_matching_paste(app: &mut App, text: &str) -> bool {
-    let Some(content_index) = app
-        .pasted_contents
-        .iter()
-        .rposition(|content| content == text)
-    else {
-        return false;
-    };
-    let Some((start, _, _)) = paste_placeholder_spans(&app.pasted_contents, &app.input)
-        .into_iter()
-        .find(|&(_, _, index)| index == content_index)
-    else {
-        return false;
-    };
-    app.follow_chat_bottom_for_typing();
-    app.remember_input_undo_state();
-    expand_paste_at(app, start, text);
-    true
-}
-
-pub(in crate::tui::app) fn paste_placeholder_spans(
-    pasted_contents: &[String],
-    input: &str,
-) -> Vec<(usize, usize, usize)> {
-    let mut search_ends = std::collections::HashMap::new();
-    let mut spans: Vec<_> = pasted_contents
-        .iter()
-        .enumerate()
-        .rev()
-        .filter_map(|(index, content)| {
-            let label = paste_placeholder(content);
-            let search_end = search_ends.entry(label.clone()).or_insert(input.len());
-            let start = input[..*search_end].rfind(&label)?;
-            *search_end = start;
-            Some((start, start + label.len(), index))
-        })
-        .collect();
-    spans.sort_unstable_by_key(|&(start, _, _)| std::cmp::Reverse(start));
-    spans
-}
-
-pub(in crate::tui::app) fn expand_paste_spans(
-    app: &mut App,
-    spans: &[(usize, usize, usize)],
-    mut cursor: usize,
-) {
-    let contents = std::mem::take(&mut app.pasted_contents);
-    for &(start, end, index) in spans {
-        let content = &contents[index];
-        app.remove_input_range(start, end);
-        app.input.insert_str(start, content);
-        app.input_images_inserted(start, content.len(), None);
-        if cursor >= end {
-            cursor = cursor - (end - start) + content.len();
-        } else if cursor > start {
-            cursor = start + content.len();
-        }
-    }
-    app.cursor_pos = cursor;
-}
-
-pub(in crate::tui::app) fn expand_paste_for_literal_insert(app: &mut App, text: &str) {
-    let spans = paste_placeholder_spans(&app.pasted_contents, &app.input);
-    if spans.is_empty() {
-        return;
-    }
-    let mut proposed = app.input.clone();
-    proposed.insert_str(app.cursor_pos, text);
-    let expected: Vec<_> = spans
-        .iter()
-        .map(|&(start, end, index)| {
-            let shift = if start >= app.cursor_pos {
-                text.len()
-            } else {
-                0
-            };
-            (start + shift, end + shift, index)
-        })
-        .collect();
-    if paste_placeholder_spans(&app.pasted_contents, &proposed) != expected {
-        expand_paste_spans(app, &spans, app.cursor_pos);
-    }
-}
-
-fn expand_paste_at(app: &mut App, start: usize, text: &str) {
-    let spans = paste_placeholder_spans(&app.pasted_contents, &app.input);
-    if spans.iter().any(|&(other, _, index)| {
-        other != start && text.contains(paste_placeholder(&app.pasted_contents[index]).as_str())
-    }) {
-        // Expose colliding payloads together, before literal labels can claim them.
-        expand_paste_spans(app, &spans, start + paste_placeholder(text).len());
-    } else {
-        app.remove_input_range(start, start + paste_placeholder(text).len());
-        let start = app.cursor_pos;
-        app.input.insert_str(start, text);
-        app.input_images_inserted(start, text.len(), None);
-        app.cursor_pos = start + text.len();
-    }
-    app.reset_tab_completion();
-    app.sync_model_picker_preview_from_input();
-}
-
-pub(in crate::tui::app) fn expand_paste_for_edit(app: &mut App) {
-    if let Some((start, _, index)) = paste_placeholder_spans(&app.pasted_contents, &app.input)
-        .into_iter()
-        .find(|&(start, end, _)| start < app.cursor_pos && app.cursor_pos < end)
-    {
-        let text = app.pasted_contents[index].clone();
-        expand_paste_at(app, start, &text);
-    }
 }

@@ -33,8 +33,17 @@
 //! ├── crates/jcode-app-core/src/ambient/runner_live_delivery_tests.rs
 //! ├── crates/jcode-app-core/src/ambient/runner_projection.rs
 //! ├── crates/jcode-app-core/src/lib.rs
+//! ├── crates/jcode-app-core/src/notifications/dispatch.rs
 //! ├── crates/jcode-app-core/src/tool/ambient.rs
-//! └── crates/jcode-app-core/src/tool/ambient/schedule.rs
+//! ├── crates/jcode-app-core/src/tool/ambient/schedule.rs
+//! ├── crates/jcode-app-core/src/tool/ambient/schedule_tests.rs
+//! ├── crates/jcode-tui/src/tui/app/helpers/widget_tests.rs
+//! ├── crates/jcode-tui/src/tui/app/helpers_environment.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_content.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_footer_tests.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_gallery_tests.rs
+//! ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+//! └── crates/jcode-tui/src/tui/tests.rs
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

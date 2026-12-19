@@ -1,3 +1,12 @@
+// Purpose: Compare stable message prefix hashes across turns to detect edits and removals.
+// Invariants: Accept append-only growth and keep streamed and materialized prefix histories equivalent.
+// Outbound module/file tree:
+// crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/cache_tracker.rs
+// └── crates/jcode-base/src/lib.rs
 //! Client-side cache tracking for append-only validation
 //!
 //! When providers don't report cache tokens, we can still detect cache violations

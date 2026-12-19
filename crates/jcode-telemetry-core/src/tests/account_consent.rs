@@ -1,4 +1,16 @@
-// Purpose: Test that telemetry categories gate events independently and account email needs explicit opt-in.
+// Purpose: Verify independent category switches and positive consent for provider email.
+// Invariants: Reject legacy marker removal as proof of consent and honor environment opt-out.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/src/tests/account_consent.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/categories.rs
+// ├── crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-telemetry-core/src/oauth_account.rs
+// ├── crates/jcode-telemetry-core/src/preferences.rs
+// ├── crates/jcode-telemetry-core/src/tests/fixtures.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

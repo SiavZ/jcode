@@ -1,4 +1,18 @@
+// Purpose: Exercise Markdown updates, linked refresh, PDF hydration, index compatibility and budget errors.
+// Invariants: Isolate session storage and verify rejected updates leave the persisted index and linked files intact.
+// Outbound module/file tree:
+// crates/jcode-base/src/side_panel_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-base/src/side_panel/document.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-side-panel-types/src/lib.rs
+// ├── external: base64 [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 use super::*;
+use base64::Engine as _;
 
 struct EnvVarGuard {
     key: &'static str,

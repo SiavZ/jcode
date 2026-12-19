@@ -1,12 +1,6 @@
-//! Purpose: Multiplex model events on a session's reverse connection, never a command worker.
 use super::*;
 use crate::message::{Message, StreamEvent, ToolDefinition};
 use crate::provider::EventStream;
-
-type Events = mpsc::UnboundedSender<Result<StreamEvent>>;
-
-#[derive(Clone, Default)]
-pub(super) struct PendingStreams(Arc<StdMutex<HashMap<u64, Events>>>);
 
 fn deliver(tx: &Events, event: Result<StreamEvent>) {
     if tx.send(event).is_err() {

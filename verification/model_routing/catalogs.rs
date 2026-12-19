@@ -1,4 +1,14 @@
-// Purpose: Independent expected labels: versions are fixed by the generated test data,
+// Purpose: Exercise production flagship ranking on ordered catalogs and specialized model distractors.
+// Invariants: Assign expected version labels independently and run the named profile assertion first.
+// Outbound module/file tree:
+// verification/model_routing/catalogs.rs
+// ├── crates/jcode-base/src/auth/lifecycle/frontier.rs
+// ├── crates/jcode-base/src/auth/lifecycle/ranking.rs
+// └── crates/jcode-provider-core/src/models/offline.rs
+// Inbound consuming file tree:
+// verification/model_routing/catalogs.rs
+// └── verification/model_routing/check.py
+// Independent expected labels: versions are fixed by the generated test data,
 // never computed using the production parser or comparison implementation.
 struct Candidate {
     id: String,
@@ -10,8 +20,12 @@ fn verify_catalog(provider: &str, pool: &[Candidate], catalog: &[usize]) {
     if let Some(expected) = expected {
         let selected = ranked_flagship_for_provider(provider, &models)
             .unwrap_or_else(|| panic!("no selection for {provider}: {models:?}"));
-        assert!(catalog.iter().any(|i| pool[*i].id == selected && pool[*i].release == Some(expected)),
-            "outdated or ineligible winner {selected} for {provider}: {models:?}, expected release {expected}");
+        assert!(
+            catalog
+                .iter()
+                .any(|i| pool[*i].id == selected && pool[*i].release == Some(expected)),
+            "outdated or ineligible winner {selected} for {provider}: {models:?}, expected release {expected}"
+        );
     }
 }
 fn main() {

@@ -1,4 +1,19 @@
-//! Purpose: drain owned journal writes and reconcile saved recall outside the input thread.
+// Purpose: Serialize journal updates off the input thread and reconcile durable revisions with pending recall.
+// Invariants: Retry failed writes in journal order and retire excess failures within retention limits.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_writer.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_failed_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// └── external: journal filesystem [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_writer.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/state.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_failed_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// └── crates/jcode-tui/src/tui/app/prompt_history_saved_tests.rs
+//! drain owned journal writes and reconcile saved recall outside the input thread.
 use super::{
     MAX_PERSISTED_PROMPTS, append_snapshot_locked, append_submission_locked, backfill_history,
     cap_history, load_from_path, read_history,

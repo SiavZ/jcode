@@ -1,8 +1,46 @@
-//! Purpose: Gate startup prompts on the owning daemon’s captured account receipt and apply acknowledgement.
+// Purpose: Capture a daemon receipt for startup account selectors and await its application before proceeding.
+// Invariants: Reuse the attempt across cancelled connections and bound deferred unrelated events while awaiting matching replies.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/startup_accounts.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_accounts_tests.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── external: anyhow [runtime]
+// ├── external: rand [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend/startup_accounts.rs
+// ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_accounts_tests.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
+// └── crates/jcode-tui/src/tui/backend_tests.rs
 //! A startup attempt survives cancelled connect futures without resolving a label twice.
 use super::*;
 use crate::auth::account_selectors::StartupAccountRequest;
 use anyhow::{Context, ensure};
+
+static STARTUP_ACCOUNTS: std::sync::Mutex<Option<Arc<StartupAccounts>>> =
+    std::sync::Mutex::new(None);
+pub fn set_startup_accounts(selectors: Vec<String>, model: Option<String>) {
+    *STARTUP_ACCOUNTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        (!selectors.is_empty()).then(|| Arc::new(StartupAccounts::new(selectors, model)));
+}
+pub fn set_startup_account_pins(pins: Vec<(String, String)>) {
+    set_startup_accounts(pins.into_iter().map(|(_, label)| label).collect(), None);
+}
+pub fn take_startup_accounts() -> Option<Arc<StartupAccounts>> {
+    STARTUP_ACCOUNTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+}
 
 #[derive(Debug)]
 struct Rejected(String);

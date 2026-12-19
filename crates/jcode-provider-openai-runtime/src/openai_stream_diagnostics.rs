@@ -11,8 +11,11 @@
 // └── external: tokio-tungstenite [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_full_replay_tests.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/handshake.rs
 
 //! Privacy-safe stream diagnostics (issue #1759).
 //!

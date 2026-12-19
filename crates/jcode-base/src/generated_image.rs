@@ -1,3 +1,16 @@
+// Purpose: Summarize optional generation metadata and publish a focused Markdown page for an image.
+// Invariants: Keep missing or invalid metadata optional and escape file labels and prompt text for Markdown.
+// Outbound module/file tree:
+// crates/jcode-base/src/generated_image.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-terminal-image/src/metadata.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/generated_image.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 use anyhow::Result;
 use serde_json::Value;
 use std::path::Path;

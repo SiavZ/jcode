@@ -1,4 +1,14 @@
-//! Purpose: validate optional Markdown URL suffixes without duplicating autolinks.
+// Purpose: Check full-render URL suffixes and local image eligibility.
+// Invariants: Keep autolinks single, reject remote image paths and preserve link styling.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_link_url_tests.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_links.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── external: ratatui [test]
+// └── external: tempfile [test]
+//! Validate optional Markdown URL suffixes without duplicating autolinks.
 use super::*;
 
 #[test]

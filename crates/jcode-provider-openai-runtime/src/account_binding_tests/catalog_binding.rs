@@ -12,7 +12,8 @@
 // ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
+// ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 // ├── external: chrono [test]
 // └── external: tokio [test]
 

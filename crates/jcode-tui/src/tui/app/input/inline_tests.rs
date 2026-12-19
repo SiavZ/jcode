@@ -1,3 +1,19 @@
+// Purpose: Exercise smart paste classification, path decoding and printable key translation.
+// Invariants: Use injected readers and isolated files to distinguish clipboard filenames from ordinary text.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/inline_tests.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_guard.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
+// ├── external: crossterm [test]
+// ├── external: image [test]
+// ├── external: tempfile [test]
+// └── external: url [test]
 #[test]
 fn ssh_clipboard_image_bytes_work_without_local_file_or_url_fetch() {
     if crate::tui::app::commands_dispatch::ssh_test_runs_in_child(

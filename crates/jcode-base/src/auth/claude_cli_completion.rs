@@ -1,158 +1,56 @@
-//! Purpose: Correlate and validate staged Claude CLI sign-in receipts.
+// Purpose: Correlate a terminal login with the requesting window and validate its completion receipt.
+// Invariants: Claim a receipt once and recheck the selected account, record ID and fingerprint while holding the store lock.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion_tests.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_external_refresh.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: hex [runtime]
+// ├── external: serde [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion_tests.rs
+// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
+// ├── crates/jcode-base/src/auth/claude_validation_refresh_tests.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth/claude_records.rs
+// ├── crates/jcode-base/src/auth/oauth_source_refresh.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
+// └── crates/jcode-tui/src/tui/app/auth_types.rs
 //! One-use completion receipts for a Claude sign-in in another terminal.
 use super::claude;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
-tokio::task_local! {
-    static VALIDATION_TOKENS: Arc<Mutex<ValidationGrant>>;
-}
+mod validation;
+pub(in crate::auth) use validation::{
+    follow_validation_refresh, validation_credentials, validation_refresh_label, validation_source,
+};
+pub use validation::{
+    inherit_validation_refreshes, with_validation_refreshes, with_validation_refreshes_from_source,
+};
 
-struct ValidationGrant {
-    tokens: claude::ClaudeCredentials,
-    source: Option<claude::ExternalClaudeRefreshSource>,
-}
-
-/// Follow successful refresh commits in this validation and its owned request tasks.
-pub async fn with_validation_refreshes(
-    credentials: claude::ClaudeCredentials,
-    validation: impl std::future::Future<Output = Result<()>>,
-) -> Result<claude::ClaudeCredentials> {
-    let source = claude::ExternalClaudeRefreshSource::capture_optional(
-        &credentials.access_token,
-        &credentials.refresh_token,
-    )?;
-    track_validation(credentials, source, validation).await
-}
-
-pub async fn with_validation_refreshes_from_source(
-    credentials: claude::ClaudeCredentials,
-    source: LoginSource,
-    validation: impl std::future::Future<Output = Result<()>>,
-) -> Result<claude::ClaudeCredentials> {
-    source_allowed(&source)?;
-    let proof = claude::ExternalClaudeRefreshSource::capture_login(&credentials, &source)?;
-    track_validation(credentials, proof, validation).await
-}
-
-async fn track_validation(
-    credentials: claude::ClaudeCredentials,
-    source: Option<claude::ExternalClaudeRefreshSource>,
-    validation: impl std::future::Future<Output = Result<()>>,
-) -> Result<claude::ClaudeCredentials> {
-    let credentials = match &source {
-        Some(source) => source.reload()?,
-        None => credentials,
-    };
-    VALIDATION_TOKENS
-        .scope(
-            Arc::new(Mutex::new(ValidationGrant {
-                tokens: credentials,
-                source,
-            })),
-            async {
-                validation.await?;
-                VALIDATION_TOKENS.with(|tokens| {
-                    tokens
-                        .lock()
-                        .map(|grant| grant.tokens.clone())
-                        .map_err(|_| {
-                            anyhow::anyhow!("Claude validation refresh proof lock poisoned")
-                        })
-                })
-            },
-        )
-        .await
-}
-
-/// Capture before spawning; unrelated background tasks must not join the login proof.
-pub fn inherit_validation_refreshes<F: std::future::Future>(
-    future: F,
-) -> impl std::future::Future<Output = F::Output> {
-    let tokens = VALIDATION_TOKENS.try_with(Arc::clone);
-    async move {
-        match tokens {
-            Ok(tokens) => VALIDATION_TOKENS.scope(tokens, future).await,
-            Err(_) => future.await,
-        }
-    }
-}
-
-pub(in crate::auth) fn validation_credentials() -> Result<Option<claude::ClaudeCredentials>> {
-    let Ok(tokens) = VALIDATION_TOKENS.try_with(Arc::clone) else {
-        return Ok(None);
-    };
-    let tokens = tokens
-        .lock()
-        .map_err(|_| anyhow::anyhow!("Claude validation refresh proof lock poisoned"))?
-        .tokens
-        .clone();
-    Ok(Some(tokens))
-}
-
-pub(in crate::auth) fn validation_source() -> Result<Option<claude::ExternalClaudeRefreshSource>> {
-    let Ok(grant) = VALIDATION_TOKENS.try_with(Arc::clone) else {
-        return Ok(None);
-    };
-    let source = grant
-        .lock()
-        .map_err(|_| anyhow::anyhow!("Claude validation refresh proof lock poisoned"))?
-        .source
-        .clone();
-    Ok(source)
-}
-
-pub(in crate::auth) fn validation_refresh_label() -> Result<Option<String>> {
-    let Some(tokens) = validation_credentials()? else {
-        return Ok(None);
-    };
-    let auth = claude::load_auth_file()?;
-    let mut matches = auth.anthropic_accounts.iter().filter(|account| {
-        account.access == tokens.access_token && account.refresh == tokens.refresh_token
-    });
-    let label = matches.next().map(|account| account.label.clone());
-    anyhow::ensure!(
-        matches.next().is_none(),
-        "Claude validation login matches more than one saved account"
-    );
-    // Allocate without saving; refresh CAS must still check approval before committing.
-    Ok(Some(match label {
-        Some(label) => label,
-        None => claude::next_account_label()?,
-    }))
-}
-
-pub(in crate::auth) fn follow_validation_refresh(
-    previous_refresh: &str,
-    access: &str,
-    refresh: &str,
-    expires: i64,
-) -> bool {
-    matches!(
-        VALIDATION_TOKENS.try_with(|tokens| {
-            let Ok(mut grant) = tokens.lock() else {
-                return false;
-            };
-            let tokens = &mut grant.tokens;
-            if previous_refresh.trim().is_empty() || tokens.refresh_token != previous_refresh {
-                return false;
-            }
-            tokens.access_token = access.into();
-            tokens.refresh_token = refresh.into();
-            tokens.expires_at = expires;
-            true
-        }),
-        Ok(true)
-    )
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LoginSource {
-    Native,
-    File(PathBuf),
-}
+pub use super::claude::external_refresh::LoginSource;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CompletedLogin {

@@ -1,3 +1,16 @@
+// Purpose: Rank normalized memory text with BM25 and cap the retained Jev candidate pool.
+// Invariants: Pass small pools through unchanged and exclude zero-overlap entries when ranking a large pool.
+// Outbound module/file tree:
+// crates/jcode-base/src/memory/ranking.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory_types.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/memory/ranking.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory/retrieval.rs
+// ├── crates/jcode-base/src/memory/similarity.rs
+// └── crates/jcode-base/src/memory_tests.rs
 use super::*;
 
 /// Keep the most lexically relevant memories for Jev judgement. Small stores

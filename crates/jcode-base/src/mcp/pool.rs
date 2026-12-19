@@ -1,3 +1,32 @@
+// Purpose: Deduplicate pool handshakes, track failure cooldowns and remember servers requiring session ownership.
+// Invariants: Cancel abandoned leaders without stranding waiters, cap retry backoff and exclude channel servers from sharing.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/client/handle.rs
+// ├── crates/jcode-base/src/mcp/pool/sessions.rs
+// ├── crates/jcode-base/src/mcp/pool/tests.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_session.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_01.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_05.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/manager/connect.rs
+// ├── crates/jcode-base/src/mcp/manager/guidance.rs
+// ├── crates/jcode-base/src/mcp/manager/scope_tests.rs
+// ├── crates/jcode-base/src/mcp/manager_channel_tests.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/pool/sessions.rs
+// ├── crates/jcode-base/src/mcp/pool/tests.rs
+// └── crates/jcode-base/src/mcp/remote/reconnect_tests.rs
 //! Shared MCP Server Pool
 //!
 //! Manages a global pool of MCP server processes that are shared across
@@ -117,6 +146,8 @@ pub struct SharedMcpPool {
     last_errors: RwLock<HashMap<String, FailedConnectRecord>>,
 }
 
+mod sessions;
+
 impl SharedMcpPool {
     /// Create a new shared pool with the given config
     pub fn new(config: McpConfig) -> Self {
@@ -140,245 +171,6 @@ impl SharedMcpPool {
         let config_dir = std::env::current_dir().ok();
         let config = McpConfig::load_for_dir(config_dir.as_deref());
         Self::new_for_dir(config, config_dir)
-    }
-
-    /// Connect to all configured servers.
-    /// Returns (successes, failures).
-    pub async fn connect_all(&self) -> (usize, Vec<(String, String)>) {
-        let config = self.config.read().await;
-        let mut connect_futures = Vec::new();
-
-        for (name, server_config) in &config.servers {
-            // Disabled servers stay configured but are never auto-spawned
-            // (issue #436); they can still be connected on demand by name.
-            if !server_config.is_enabled() {
-                continue;
-            }
-            // Non-shared servers are owned per-session (with the session cwd)
-            // and must never be spawned in the daemon-global pool (issue #557).
-            if !server_config.shared || is_per_session_server(name) {
-                continue;
-            }
-            let name = name.clone();
-            let server_config = server_config.clone();
-            connect_futures.push(async move {
-                let result = self.ensure_connected(name.clone(), server_config).await;
-                (name, result)
-            });
-        }
-        drop(config);
-
-        let mut successes = 0;
-        let mut failures = Vec::new();
-
-        for (name, result) in futures::future::join_all(connect_futures).await {
-            match result {
-                Ok(new_connection) => {
-                    if new_connection {
-                        successes += 1;
-                    }
-                }
-                Err(error_msg) => {
-                    crate::logging::error(&format!(
-                        "Failed to connect to MCP server '{}': {}",
-                        name, error_msg
-                    ));
-                    failures.push((name, error_msg));
-                }
-            }
-        }
-
-        if successes == 0 {
-            successes = self
-                .handles
-                .read()
-                .await
-                .values()
-                .filter(|handle| !handle.is_closed())
-                .count();
-        }
-
-        (successes, failures)
-    }
-
-    pub(super) async fn matches_session_server(
-        &self,
-        name: &str,
-        config: &McpServerConfig,
-        cwd: Option<&std::path::Path>,
-    ) -> bool {
-        self.config.read().await.servers.get(name) == Some(config)
-            && (!config.is_stdio() || cwd.is_none() || cwd == self.config_dir.as_deref())
-    }
-
-    /// Connect to a specific server by name and config
-    pub async fn connect_server(&self, name: &str, config: &McpServerConfig) -> Result<()> {
-        self.ensure_connected(name.to_string(), config.clone())
-            .await
-            .map(|_| ())
-            .map_err(|error_msg| anyhow::anyhow!(error_msg))
-            .with_context(|| format!("Failed to connect to MCP server '{}'", name))
-    }
-
-    /// Disconnect a specific server
-    pub async fn disconnect_server(&self, name: &str) {
-        {
-            let mut handles = self.handles.write().await;
-            handles.remove(name);
-        }
-        {
-            let mut clients = self.clients.lock().await;
-            if let Some(mut client) = clients.remove(name) {
-                client.shutdown().await;
-            }
-        }
-        {
-            let mut refs = self.ref_counts.lock().await;
-            refs.remove(name);
-        }
-        {
-            let mut errors = self.last_errors.write().await;
-            errors.remove(name);
-        }
-    }
-
-    /// Disconnect all servers
-    pub async fn disconnect_all(&self) {
-        {
-            let mut handles = self.handles.write().await;
-            handles.clear();
-        }
-        {
-            let mut clients = self.clients.lock().await;
-            for (_, mut client) in clients.drain() {
-                client.shutdown().await;
-            }
-        }
-        {
-            let mut refs = self.ref_counts.lock().await;
-            refs.clear();
-        }
-        {
-            let mut errors = self.last_errors.write().await;
-            errors.clear();
-        }
-    }
-
-    /// Get handles for all connected servers (for a new session).
-    /// Increments reference counts.
-    pub async fn acquire_handles(&self, session_id: &str) -> HashMap<String, McpHandle> {
-        let handles = self.handles.read().await;
-        let result: HashMap<String, McpHandle> = handles
-            .iter()
-            .filter(|(_, handle)| !handle.is_closed())
-            .map(|(name, handle)| (name.clone(), handle.clone()))
-            .collect();
-
-        let mut refs = self.ref_counts.lock().await;
-        for name in result.keys() {
-            *refs.entry(name.clone()).or_insert(0) += 1;
-        }
-
-        if !result.is_empty() {
-            crate::logging::info(&format!(
-                "MCP pool: session '{}' acquired {} server handle(s)",
-                session_id,
-                result.len()
-            ));
-        }
-
-        result
-    }
-
-    /// Release handles when a session disconnects.
-    /// Decrements reference counts.
-    pub async fn release_handles(&self, session_id: &str, server_names: &[String]) {
-        let mut refs = self.ref_counts.lock().await;
-        for name in server_names {
-            if let Some(count) = refs.get_mut(name) {
-                *count = count.saturating_sub(1);
-            }
-        }
-
-        if !server_names.is_empty() {
-            crate::logging::info(&format!(
-                "MCP pool: session '{}' released {} server handle(s)",
-                session_id,
-                server_names.len()
-            ));
-        }
-    }
-
-    /// Get a handle for a specific server
-    pub async fn get_handle(&self, name: &str) -> Option<McpHandle> {
-        let handles = self.handles.read().await;
-        handles
-            .get(name)
-            .filter(|handle| !handle.is_closed())
-            .cloned()
-    }
-
-    /// Get all available tools from all connected servers
-    pub async fn all_tools(&self) -> Vec<(String, McpToolDef)> {
-        let handles = self.handles.read().await;
-        let mut tools = Vec::new();
-        for (server_name, handle) in handles.iter() {
-            if handle.is_closed() {
-                continue;
-            }
-            for tool in handle.tools() {
-                tools.push((server_name.clone(), tool));
-            }
-        }
-        tools
-    }
-
-    /// Get list of connected server names
-    pub async fn connected_servers(&self) -> Vec<String> {
-        let handles = self.handles.read().await;
-        handles
-            .iter()
-            .filter(|(_, handle)| !handle.is_closed())
-            .map(|(name, _)| name.clone())
-            .collect()
-    }
-
-    /// Call a tool on a specific server
-    pub async fn call_tool(
-        &self,
-        server: &str,
-        tool: &str,
-        arguments: serde_json::Value,
-    ) -> Result<super::protocol::ToolCallResult> {
-        let handles = self.handles.read().await;
-        let handle = handles
-            .get(server)
-            .filter(|handle| !handle.is_closed())
-            .with_context(|| format!("MCP server '{}' not connected", server))?;
-        handle.call_tool(tool, arguments).await
-    }
-
-    /// Reload config and reconnect all servers
-    pub async fn reload(&self) -> (usize, Vec<(String, String)>) {
-        self.disconnect_all().await;
-        *self.config.write().await = McpConfig::load_for_dir(self.config_dir.as_deref());
-        self.connect_all().await
-    }
-
-    /// Get current config
-    pub async fn config(&self) -> McpConfig {
-        self.config.read().await.clone()
-    }
-
-    /// Check if any servers are connected
-    pub async fn has_connections(&self) -> bool {
-        let handles = self.handles.read().await;
-        handles.values().any(|handle| !handle.is_closed())
-    }
-
-    /// Get reference counts (for debugging)
-    pub async fn ref_counts(&self) -> HashMap<String, usize> {
-        self.ref_counts.lock().await.clone()
     }
 
     async fn begin_connect(&self, name: &str) -> ConnectAttempt {
@@ -600,173 +392,7 @@ pub fn get_shared_pool() -> Option<Arc<SharedMcpPool>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{ConnectAttempt, SharedMcpPool};
-    use crate::mcp::protocol::McpConfig;
-    use std::sync::Arc;
-
-    #[tokio::test]
-    async fn issue_790_reload_reuses_default_config_directory() {
-        let _guard = crate::storage::lock_test_env();
-        let original_cwd = std::env::current_dir().expect("current cwd");
-        let previous_home = jcode_env::var_os("JCODE_HOME");
-        let home = tempfile::tempdir().expect("home tempdir");
-        let first_project = tempfile::tempdir().expect("first project tempdir");
-        let second_project = tempfile::tempdir().expect("second project tempdir");
-        crate::env::set_var("JCODE_HOME", home.path());
-        std::fs::write(
-            first_project.path().join(".mcp.json"),
-            r#"{"mcpServers":{"first":{"command":"first-server","shared":false}}}"#,
-        )
-        .expect("write first project config");
-        std::fs::write(
-            second_project.path().join(".mcp.json"),
-            r#"{"mcpServers":{"second":{"command":"second-server","shared":false}}}"#,
-        )
-        .expect("write second project config");
-
-        std::env::set_current_dir(first_project.path()).expect("set first project cwd");
-        let pool = SharedMcpPool::from_default_config();
-        let initially_loaded_first = pool.config().await.servers.contains_key("first");
-
-        std::fs::write(
-            first_project.path().join(".mcp.json"),
-            r#"{"mcpServers":{"first-reloaded":{"command":"first-reloaded-server","shared":false}}}"#,
-        )
-        .expect("update first project config");
-
-        std::env::set_current_dir(second_project.path()).expect("set second project cwd");
-        let _ = pool.reload().await;
-        let reloaded = pool.config().await;
-
-        std::env::set_current_dir(original_cwd).expect("restore cwd");
-        if let Some(previous_home) = previous_home {
-            crate::env::set_var("JCODE_HOME", previous_home);
-        } else {
-            crate::env::remove_var("JCODE_HOME");
-        }
-
-        assert!(initially_loaded_first);
-        assert!(!reloaded.servers.contains_key("first"));
-        assert!(reloaded.servers.contains_key("first-reloaded"));
-        assert!(!reloaded.servers.contains_key("second"));
-    }
-
-    #[tokio::test]
-    async fn begin_connect_deduplicates_concurrent_attempts() {
-        let pool = Arc::new(SharedMcpPool::new(McpConfig::default()));
-
-        let first = pool.begin_connect("demo").await;
-        let second = pool.begin_connect("demo").await;
-
-        let first_notify = match first {
-            ConnectAttempt::Leader(notify) => notify,
-            _ => panic!("first attempt should lead"),
-        };
-        let second_notify = match second {
-            ConnectAttempt::Wait(notify) => notify,
-            _ => panic!("second attempt should wait"),
-        };
-
-        assert!(Arc::ptr_eq(&first_notify, &second_notify));
-    }
-
-    #[tokio::test]
-    async fn reconnect_waiter_observes_leader_completion_before_registration() {
-        let pool = SharedMcpPool::new(McpConfig::default());
-        let ConnectAttempt::Leader(leader) = pool.begin_connect("early").await else {
-            panic!("leader");
-        };
-        let ConnectAttempt::Wait(waiter) = pool.begin_connect("early").await else {
-            panic!("waiter");
-        };
-        pool.finish_connect("early", leader, Err(anyhow::anyhow!("fixture failure")))
-            .await;
-        tokio::time::timeout(
-            std::time::Duration::from_millis(100),
-            pool.wait_for_connect("early", &waiter),
-        )
-        .await
-        .expect("an already-completed attempt must not wait for a lost notification");
-    }
-
-    fn sh_config(script: &str, timeout_secs: u64) -> crate::mcp::protocol::McpServerConfig {
-        serde_json::from_value(serde_json::json!({
-            "command": "/bin/sh", "args": ["-c", script], "timeout_secs": timeout_secs
-        }))
-        .unwrap()
-    }
-
-    #[tokio::test]
-    async fn waiter_gives_up_on_a_leader_that_never_finishes() {
-        let pool = SharedMcpPool::new(McpConfig::default());
-        let ConnectAttempt::Leader(_stuck) = pool.begin_connect("stuck").await else {
-            panic!("leader");
-        };
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            pool.ensure_connected("stuck".to_string(), sh_config("true", 1)),
-        )
-        .await
-        .expect("a waiter must be bounded by the server's request timeout");
-        assert!(result.unwrap_err().contains("still connecting"));
-    }
-
-    #[tokio::test]
-    async fn dropped_leader_clears_its_connecting_entry() {
-        let pool = SharedMcpPool::new(McpConfig::default());
-        // An outer timeout (connect-on-call) drops the leader mid-handshake.
-        let attempt = pool.ensure_connected("hang".to_string(), sh_config("exec sleep 5", 600));
-        assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(200), attempt)
-                .await
-                .is_err()
-        );
-        tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            while pool.connecting.lock().await.contains_key("hang") {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("a dropped leader must not wedge later sessions");
-        assert!(matches!(
-            pool.begin_connect("hang").await,
-            ConnectAttempt::Leader(_)
-        ));
-    }
-
-    #[tokio::test]
-    async fn connect_all_skips_non_shared_servers() {
-        // Issue #557: shared:false servers are owned per-session and must not
-        // be spawned in the daemon-global pool. If the pool tried to connect
-        // this nonexistent command it would show up as a failure.
-        let mut config = McpConfig::default();
-        config.servers.insert(
-            "owned-only".to_string(),
-            crate::mcp::protocol::McpServerConfig {
-                command: "/nonexistent/jcode-test-mcp-557".to_string(),
-                args: vec![],
-                env: Default::default(),
-                shared: false,
-                transport: None,
-                url: None,
-                headers: std::collections::HashMap::new(),
-                enabled: None,
-                disabled: None,
-                timeout_secs: None,
-                oauth: None,
-            },
-        );
-        let pool = SharedMcpPool::new(config);
-
-        let (successes, failures) = pool.connect_all().await;
-        assert_eq!(successes, 0);
-        assert!(
-            failures.is_empty(),
-            "non-shared server must be skipped, got failures: {failures:?}"
-        );
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod backoff_tests {

@@ -6,9 +6,30 @@
 // └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/drops.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/history.rs
+// ├── crates/jcode-tui/src/tui/app/input/modal.rs
+// ├── crates/jcode-tui/src/tui/app/input/queue.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/plugin_commands.rs
-// └── crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs
+// ├── crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_catalog.rs
+// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/model_completion.rs
 use super::*;
 impl App {
     pub fn autocomplete(&mut self) -> bool {

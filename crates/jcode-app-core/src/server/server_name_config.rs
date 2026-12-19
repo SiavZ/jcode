@@ -65,6 +65,7 @@ mod tests {
     use crate::server::tests::ScopedEnvVar;
 
     #[tokio::test]
+    #[expect(clippy::await_holding_lock, reason = "env lock spans the test")]
     async fn reload_registration_preserves_identity_with_another_same_named_daemon() {
         let _lock = crate::storage::lock_test_env();
         let root = tempfile::tempdir().unwrap();

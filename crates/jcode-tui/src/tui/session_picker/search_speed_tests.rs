@@ -1,3 +1,21 @@
+// Purpose: Measure fuzzy metadata, worker and picker search latency with large synthetic indexes.
+// Invariants: Use missing transcript paths to isolate metadata and verify expected typo and absent-query counts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/search_speed_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
+// ├── external: crossterm [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 //! Manual, deterministic resume-search microbenchmarks. See the baseline guide.
 use super::super::{SessionPicker, SessionSource, performance_tests};
 use super::*;

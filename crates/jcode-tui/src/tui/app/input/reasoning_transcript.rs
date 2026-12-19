@@ -1,3 +1,14 @@
+// Purpose: Remove sentinel-marked reasoning lines when committing an answer.
+// Invariants: Preserve ordinary lines and collapse blank runs left by removed reasoning.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/reasoning_transcript.rs
+// └── crates/jcode-tui-markdown/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/reasoning_transcript.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// └── crates/jcode-tui/src/tui/app/tests/reasoning_region.rs
 /// Remove reasoning-marked lines from committed transcript text. Reasoning lines
 /// are wrapped in emphasis containing the invisible [`REASONING_SENTINEL`]
 /// (see `jcode_tui_markdown::reasoning_line_markup`). Trailing blank lines left

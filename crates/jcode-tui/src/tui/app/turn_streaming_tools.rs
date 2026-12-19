@@ -1,3 +1,18 @@
+// Purpose: Hold partial tool JSON and thought signatures until completion, interruption or rollback.
+// Invariants: Keep each call's input separate and refresh normalized intent when draining pending calls.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/turn_streaming_tools.rs
+// └── crates/jcode-message-types/src/blocks.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/turn_streaming_tools.rs
+// ├── crates/jcode-tui/src/tui/app/keyed_tool_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn/events.rs
+// ├── crates/jcode-tui/src/tui/app/turn/network.rs
+// ├── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// └── crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
 // Purpose: Track raw JSON for each in-flight streaming tool call.
 use super::*;
 

@@ -1,3 +1,23 @@
+// Purpose: Test static and live catalog merging across named, built-in and Grok providers.
+// Invariants: Keep named cache namespaces independent and preserve user models after refresh.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_catalog_merge_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/catalog_cache.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/model_catalog.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/runtime_construction.rs
+// ├── crates/jcode-provider-openrouter/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: toml [test]
 //! Regression tests for static-model / live-catalog merge behavior
 //! across built-in and user-declared OpenAI-compatible provider profiles.
 

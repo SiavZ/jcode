@@ -1,4 +1,16 @@
-//! Purpose: validate and stage user-selected import files without applying them.
+// Purpose: Stage selected file bytes and record source and destination digests for a later consistency check.
+// Invariants: Reject traversal, symlinks, duplicate paths and oversized inputs. Leave authorization and destination writes to the caller.
+// Outbound module/file tree:
+// crates/jcode-import-core/src/staging.rs
+// ├── external: sha2 [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-import-core/src/staging.rs
+// ├── crates/jcode-base/src/extension_runtime/manifest.rs
+// ├── crates/jcode-base/src/extension_runtime/native_tests.rs
+// ├── crates/jcode-base/src/extension_runtime/tests.rs
+// └── crates/jcode-import-core/src/lib.rs
+//! Validate and stage user-selected import files without applying them.
 //! Outbound tree: [`crate::staging`] -> filesystem reads only; no session, policy,
 //! directory-trust, process, network, or destination mutation.
 //! Inbound consumers: import preview/apply adapters can consume [`ImportPlan`]

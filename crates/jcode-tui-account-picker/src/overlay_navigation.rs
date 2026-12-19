@@ -1,6 +1,101 @@
+// Purpose: Construct the picker, scope menus to the selected account and rebuild provider groups after filtering.
+// Invariants: Match account actions by provider and label. Restore the saved filter and selection when leaving a submenu.
+// Outbound module/file tree:
+// crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// ├── crates/jcode-tui-account-picker/src/lib.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_render.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-account-picker/src/overlay_navigation.rs
+// ├── crates/jcode-tui-account-picker/src/overlay.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/details.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/input.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/profile.rs
+// ├── crates/jcode-tui-account-picker/src/overlay/render.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_navigation_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_prompt_tests.rs
+// ├── crates/jcode-tui-account-picker/src/overlay_tests.rs
+// └── crates/jcode-tui-account-picker/src/overlay_tests/presentation.rs
 use super::*;
 
 impl AccountPicker {
+    pub fn new(title: impl Into<String>, items: Vec<AccountPickerItem>) -> Self {
+        Self::with_summary(title, items, AccountPickerSummary::default())
+    }
+
+    pub fn with_summary(
+        title: impl Into<String>,
+        items: Vec<AccountPickerItem>,
+        summary: AccountPickerSummary,
+    ) -> Self {
+        let mut picker = Self {
+            title: title.into(),
+            items,
+            filtered: Vec::new(),
+            selected: 0,
+            filter: String::new(),
+            summary: Some(summary),
+            last_action_list_area: None,
+            removal_confirmation: None,
+            view: AccountPickerView::Flat,
+            account_list_position: None,
+            manager_scope: None,
+            prompt: None,
+            notice: None,
+        };
+        picker.apply_filter();
+        picker
+    }
+
+    pub(super) fn apply_filter(&mut self) {
+        self.removal_confirmation = None;
+        self.filtered = self
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, item)| {
+                (self.item_in_view(idx) && crate::item_matches_filter(item, &self.filter))
+                    .then_some(idx)
+            })
+            .collect();
+        let provider_order = self.provider_order();
+        self.filtered.sort_by(|left, right| {
+            let left_item = &self.items[*left];
+            let right_item = &self.items[*right];
+
+            provider_order
+                .get(&left_item.provider_id)
+                .cmp(&provider_order.get(&right_item.provider_id))
+                .then_with(|| action_section(left_item).cmp(&action_section(right_item)))
+                .then_with(|| left_item.title.cmp(&right_item.title))
+                .then_with(|| left.cmp(right))
+        });
+        if self.selected >= self.filtered.len() {
+            self.selected = self.filtered.len().saturating_sub(1);
+        }
+    }
+
+    fn provider_order(&self) -> HashMap<String, usize> {
+        let mut order = HashMap::new();
+        let mut next = 0usize;
+        for item in &self.items {
+            if order.contains_key(&item.provider_id) {
+                continue;
+            }
+            let rank = if item.provider_id == "defaults" {
+                usize::MAX / 2
+            } else {
+                let current = next;
+                next += 1;
+                current
+            };
+            order.insert(item.provider_id.clone(), rank);
+        }
+        order
+    }
+
     /// Keep the full command catalog, but expose saved accounts before their actions.
     pub fn with_account_menus(mut self) -> Self {
         self.manager_scope.get_or_insert(None);

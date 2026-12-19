@@ -1,3 +1,19 @@
+// Purpose: Defer selected built-ins and advertise a loader naming the available deferred definitions.
+// Invariants: Require native support and loader permission, preserve protected tools and sort names deterministically.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/load_tools.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/load_tools.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// └── crates/jcode-app-core/src/tool/tests_part_01.rs
 //! Loader for rarely used built-in tools.
 //!
 //! Every tool definition is paid for on every request. Measured over 30 days,

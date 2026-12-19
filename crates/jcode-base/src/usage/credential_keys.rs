@@ -1,4 +1,45 @@
-//! Purpose: Bind quota snapshots to exact credentials and invalidate stale publications.
+// Purpose: Bind Claude quota entries to token fingerprints and track selection generations.
+// Invariants: Invalidate retired authentication failures and transfer deadlines only on verified refresh.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/active.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/disk_cache.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── external: chrono [test]
+// ├── external: hex [runtime]
+// ├── external: serde_json [test]
+// ├── external: sha2 [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude_credential_source.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude_source_store.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/account_fetch.rs
+// ├── crates/jcode-base/src/usage/account_probes.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/usage/cache.rs
+// ├── crates/jcode-base/src/usage/cache/account_snapshot_tests.rs
+// ├── crates/jcode-base/src/usage/cache_snapshot_tests.rs
+// ├── crates/jcode-base/src/usage/credential_cache_tests.rs
+// ├── crates/jcode-base/src/usage/disk_cache/transfer.rs
+// ├── crates/jcode-base/src/usage/flight_tests.rs
+// ├── crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-base/src/usage/reports.rs
+// ├── crates/jcode-base/src/usage/tasks.rs
+// ├── crates/jcode-base/src/usage/tests.rs
+// └── crates/jcode-base/src/usage/tests/accounts.rs
+//! Bind quota snapshots to exact credentials and invalidate stale publications.
 //! Credential identity for quota lookups; renderers only read this in-memory index.
 use super::*;
 use std::sync::{LazyLock, RwLock as StdRwLock};
@@ -46,13 +87,13 @@ pub(crate) fn update_anthropic_usage_credentials_with_active<'a>(
         retired
     };
     for key in retired {
-        super::anthropic_response::invalidate_auth_failure_for_key(&key);
+        invalidate_auth_failure_for_key(&key);
     }
     invalidate_active();
 }
 
 fn invalidate_active() {
-    super::accessors::invalidate_active_anthropic_usage();
+    super::active::invalidate_active_anthropic_usage();
     if let Some(cache) = super::PROVIDER_USAGE_CACHE.get()
         && let Ok(mut reports) = cache.lock()
     {
@@ -124,7 +165,7 @@ pub fn carry_anthropic_usage_across_token_refresh(
     }
     let from = anthropic_usage_cache_key(old_access, None);
     let to = anthropic_usage_cache_key(new_access, None);
-    if let Ok(mut cache) = super::cache::anthropic_usage_cache().lock()
+    if let Ok(mut cache) = super::active::anthropic_usage_cache().lock()
         && let Some(data) = cache.remove(&from)
     {
         if let Some(current) = cache.get_mut(&to) {
@@ -148,6 +189,28 @@ pub(crate) fn update_anthropic_usage_credentials<'a>(
     accounts: impl Iterator<Item = (&'a str, &'a str)>,
 ) {
     update_anthropic_usage_credentials_with_active(accounts, None);
+}
+
+/// A newly saved credential can repair authentication immediately, but must
+/// never bypass a usage lookup's 429/Retry-After deadline.
+pub(crate) fn invalidate_auth_failure(label: &str) {
+    let Some(key) = current_key_for_label(label) else {
+        return;
+    };
+    invalidate_auth_failure_for_key(&key);
+}
+
+fn invalidate_auth_failure_for_key(key: &str) {
+    disk_cache::clear_auth_failure(key);
+    if let Ok(mut cache) = active::anthropic_usage_cache().lock()
+        && cache.get(key).is_some_and(|data| {
+            data.last_error
+                .as_deref()
+                .is_some_and(disk_cache::is_auth_failure)
+        })
+    {
+        cache.remove(key);
+    }
 }
 
 #[cfg(test)]

@@ -1,3 +1,16 @@
+// Purpose: Check URL hit-testing in the chat and side pane, prompt entry animation timing and colors, and visible file diff context lookup.
+// Invariants: Hold the viewport snapshot lock and reset prompt viewport state before recording snapshots.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/basic/interaction_links.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_file_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_prompt_animation.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/basic/frame_flicker.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 #[test]
 fn test_link_target_from_screen_detects_chat_url() {
     let _lock = viewport_snapshot_test_lock();

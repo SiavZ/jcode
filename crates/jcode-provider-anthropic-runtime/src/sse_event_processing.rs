@@ -1,3 +1,23 @@
+// Purpose: Turn message, text, thinking, tool and server-block deltas into ordered provider events.
+// Invariants: Preserve partial tool JSON and warn once per stream about model substitution.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/native_web_search.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/sse_types.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/stream.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/native_web_search_sse_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
+// └── crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
 // Purpose: Implement sse event processing behavior for Jcode.
 use super::*;
 

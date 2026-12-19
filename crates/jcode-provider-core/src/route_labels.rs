@@ -1,5 +1,26 @@
-//! Purpose: Match provider labels and structured route keys without changing billing identity.
-use super::*;
+// Purpose: Compare provider aliases, credential-specific route keys and model recommendations for the picker.
+// Invariants: Explicit credential keys require a matching method. A recommendation requires an available flagship on its eligible provider.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/route_labels.rs
+// ├── crates/jcode-provider-core/src/auth_mode.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/models/offline.rs
+// └── crates/jcode-provider-core/src/route_method.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/route_labels.rs
+// ├── crates/jcode-base/src/model_usage.rs
+// ├── crates/jcode-base/src/model_usage/serving_route_tests.rs
+// ├── crates/jcode-provider-core/src/catalog_refresh.rs
+// ├── crates/jcode-provider-core/src/fallback_pick.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/route_selection.rs
+// ├── crates/jcode-provider-core/src/route_tests.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive/route_matching.rs
+//! Match provider labels and structured route keys without changing billing identity.
+use crate::{
+    AuthRoute, DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_MODEL, ModelRoute, ModelRouteApiMethod,
+};
+
 pub fn normalize_model_route_provider_label(value: &str) -> String {
     value
         .trim()

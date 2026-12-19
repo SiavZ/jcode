@@ -1,3 +1,28 @@
+// Purpose: Exercise staged login, trust revocation, host-scoped validation and captured protocol requests.
+// Invariants: Use isolated homes and loopback responses and preserve the selected host and process defaults.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/copilot_enterprise_tests.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot/credentials.rs
+// ├── crates/jcode-base/src/auth/copilot/token_files.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/copilot_login.rs
+// ├── crates/jcode-base/src/auth/copilot_login_link_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_protocol.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/lifecycle_activation.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: chrono [test]
+// ├── external: jcode_env [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Purpose: Offline regression tests for Copilot Enterprise login, consent, and host-scoped credentials.
 //! Invariants: Tests use a private JCODE_HOME and loopback fixtures; no network or real credentials.
 

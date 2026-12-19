@@ -1,3 +1,14 @@
+// Purpose: Compose a fresh terminal command to resume a swarm member with its captured launch context.
+// Invariants: Forward socket, runtime and client terminal environment only from the supplied context.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/swarm_terminal_command.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
+// └── crates/jcode-terminal-launch/src/command.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/swarm_terminal_command.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_panel.rs
 // Purpose: Implement swarm terminal command behavior for Jcode.
 pub(super) fn swarm_agent_terminal_command(
     exe: &std::path::Path,

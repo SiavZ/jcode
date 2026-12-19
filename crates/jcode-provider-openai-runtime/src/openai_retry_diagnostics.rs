@@ -6,6 +6,9 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/openai_retry_diagnostics.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // └── crates/jcode-provider-openai-runtime/src/openai_tests/overload_retry.rs
 
 //! Keep explicit provider overload reports visible across transport recovery.

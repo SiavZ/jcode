@@ -1,3 +1,12 @@
+// Purpose: Simulate a stalled TeX toolchain during incremental Markdown drawing.
+// Invariants: Keep the synchronous draw below the latency limit while the worker handles the stall.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/tests/latex_draw_path_latency.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_incremental.rs
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// └── external: tempfile [test]
 //! Regression test for #735 (and its predecessors #428/#732).
 //!
 //! Reported symptom: pressing Esc while the model streams appears to do

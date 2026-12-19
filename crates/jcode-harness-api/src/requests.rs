@@ -1,3 +1,25 @@
+// Purpose: Define client operations, session tool schemas, permission decisions and diagnostic formatting.
+// Invariants: Use the req discriminator, accept unknown requests and mask environment values in debug output.
+// Outbound module/file tree:
+// crates/jcode-harness-api/src/requests.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-harness-api/src/runtime_commands.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-todo-policy/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-harness-api/src/requests.rs
+// ├── crates/jcode-harness-api-server/src/stdio_tests.rs
+// ├── crates/jcode-harness-api/examples/harness_repl.rs
+// ├── crates/jcode-harness-api/src/client.rs
+// ├── crates/jcode-harness-api/src/events.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/sdk_parity.rs
+// ├── crates/jcode-harness-api/src/harness_api_tests/session_frames.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// └── sdk/typescript/test/schema-parity.test.ts
 //! Client-to-server requests: the curated stable surface.
 
 use serde::{Deserialize, Serialize};

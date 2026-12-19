@@ -1,3 +1,21 @@
+// Purpose: Provide text fallback behavior and inline marker geometry without the optional Mermaid crate.
+// Invariants: Report native images unavailable and keep placeholder parsing compatible with the renderer.
+// Outbound module/file tree:
+// crates/jcode-tui-markdown/src/markdown_mermaid_fallback.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-markdown/src/markdown_mermaid_fallback.rs
+// ├── crates/jcode-tui-markdown/src/latex_dispatch.rs
+// ├── crates/jcode-tui-markdown/src/latex_fallback.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/markdown_context.rs
+// ├── crates/jcode-tui-markdown/src/markdown_incremental.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/tables_and_diagrams.rs
+// ├── crates/jcode-tui-markdown/src/render_state/blocks.rs
+// ├── crates/jcode-tui-markdown/src/render_state/code.rs
+// └── crates/jcode-tui-markdown/src/spacing.rs
 use ratatui::prelude::*;
 
 const INLINE_IMAGE_MARKER_PREFIX: &str = "\x00IIMG:";

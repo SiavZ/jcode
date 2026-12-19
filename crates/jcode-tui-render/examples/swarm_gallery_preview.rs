@@ -1,3 +1,14 @@
+// Purpose: Print synthetic grids, panels, strips, docks and compact plan summaries at different widths.
+// Invariants: Keep mock streams local and use the shared renderers to produce each preview.
+// Outbound module/file tree:
+// crates/jcode-tui-render/examples/swarm_gallery_preview.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/dock.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/member.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/strip.rs
+// ├── crates/jcode-tui-render/src/swarm_gallery/vertical.rs
+// ├── crates/jcode-tui-render/src/swarm_tiles.rs
+// └── external: ratatui [runtime]
 //! Visual preview of the swarm gallery layout against mock streams.
 //!
 //! Run with: `cargo run --profile selfdev -p jcode-tui-render --example swarm_gallery_preview`

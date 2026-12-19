@@ -1,4 +1,35 @@
-//! Purpose: Correlate Claude CLI sign-in with one cancellable window selection.
+// Purpose: Launch a correlated terminal login and apply the completed receipt to the selected route.
+// Invariants: Check the original route and credential expectations before applying a local login.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// └── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
 use super::*;
 use crate::auth::claude_cli_completion::{CompletedLogin, LoginFlow};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -6,32 +37,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[path = "auth_claude_cli_control.rs"]
 mod control;
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Activation {
-    CaptureQueued,
-    ResumeQueued,
-    Capturing(u64),
-    Waiting,
-    ApplyQueued,
-    Applying(u64),
-    HistoryQueued,
-    History(u64),
-    Confirmed,
-}
-#[derive(Default)]
-pub(crate) struct Controls {
-    pub(crate) revision: u64,
-    cancellations: std::collections::VecDeque<String>,
-    cancel_requests: std::collections::HashSet<u64>,
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Route {
-    provider: String,
-    model: String,
-    credential: Option<jcode_provider_core::ResolvedCredential>,
-    pin: Option<jcode_provider_core::AccountPin>,
-    revision: u64,
-}
+pub(crate) use super::auth_types::{Activation, Controls, Route};
+
 impl App {
     fn cli_route(&self) -> Route {
         Route {
@@ -63,22 +70,7 @@ impl App {
             revision: self.claude_cli_controls.revision,
         }
     }
-    pub(in crate::tui::app) fn cancel_claude_cli_selection(&mut self, pending: &PendingLogin) {
-        if let PendingLogin::ClaudeCli {
-            flow, cancelled, ..
-        } = pending
-        {
-            cancelled.store(true, Ordering::Release);
-            if let Err(error) = flow.cancel() {
-                crate::logging::debug(&format!("Could not retire Claude login: {error}"));
-            }
-            if self.is_remote {
-                self.claude_cli_controls
-                    .cancellations
-                    .push_back(flow.attempt.clone());
-            }
-        }
-    }
+
     pub(in crate::tui::app) fn start_claude_code_cli_login(&mut self) {
         if crate::tui::is_ssh_remote() {
             self.push_display_message(DisplayMessage::error("Claude Code CLI login must run on the remote host. SSH into that host and run `jcode login --provider claude --claude-code` there."));
@@ -156,6 +148,7 @@ impl App {
             self.launch_claude_cli_terminal(&flow);
         }
     }
+
     fn launch_claude_cli_terminal(&mut self, flow: &LoginFlow) {
         let args = vec![
             "login".into(),
@@ -199,30 +192,7 @@ impl App {
         self.push_display_message(DisplayMessage::system(message));
         self.set_status_notice("Claude Code CLI login: complete in terminal");
     }
-    pub(in crate::tui::app) fn handle_claude_cli_input(&mut self, pending: PendingLogin) {
-        let ready = match &pending {
-            PendingLogin::ClaudeCli { flow, .. } => match flow.result() {
-                Ok(Some(completed)) => Some(LoginCompleted {
-                    provider: format!("claude_cli#{}", flow.attempt),
-                    success: completed.is_some(),
-                    message: "Claude Code sign-in command completed.".into(),
-                }),
-                Ok(None) => None,
-                Err(error) => Some(LoginCompleted {
-                    provider: format!("claude_cli#{}", flow.attempt),
-                    success: false,
-                    message: error.to_string(),
-                }),
-            },
-            _ => None,
-        };
-        self.pending_login = Some(pending);
-        if let Some(login) = ready {
-            self.handle_login_completed(login);
-        } else {
-            self.set_status_notice("Complete sign-in in the terminal; /cancel stops waiting");
-        }
-    }
+
     fn activate_local_cli_login(
         &mut self,
         completed: &CompletedLogin,
@@ -277,6 +247,7 @@ impl App {
         }
         result
     }
+
     pub(in crate::tui::app) fn accept_claude_cli_completion(
         &mut self,
         login: &mut LoginCompleted,

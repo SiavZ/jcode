@@ -1,3 +1,20 @@
+// Purpose: Exercise environment switches, JSONL destinations, deferred attribution and diagnostic estimates.
+// Invariants: Restore test environment values and bound retained memory estimates by available anonymous pages.
+// Outbound module/file tree:
+// crates/jcode-base/src/runtime_memory_log_tests.rs
+// ├── crates/jcode-base/src/embedding.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/process_memory/allocator.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-base/src/runtime_memory_log/journal.rs
+// ├── crates/jcode-base/src/runtime_memory_log/sampling.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

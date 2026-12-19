@@ -1,3 +1,25 @@
+// Purpose: Exchange automatic or pasted OAuth callbacks and save verified provider credentials.
+// Invariants: Check callback state where required and claim saved-account commits only after validating identity and target.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_login_exchange.rs
+// ├── crates/jcode-base/src/auth/antigravity.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_login_exchange.rs
+// ├── crates/jcode-tui/src/tui/app/auth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/claude_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/openai_oauth.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_management.rs
 use super::*;
 
 impl App {

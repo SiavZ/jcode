@@ -1,3 +1,13 @@
+// Purpose: Remove recognized CSI, OSC and control fragments before composer insertion.
+// Invariants: Preserve ordinary bracketed text, tabs and newlines and borrow untouched input.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/terminal_reports.rs
+// └── crates/jcode-tui/src/tui/app/input/terminal_replies.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input/terminal_reports.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// └── crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs
 use super::strip_osc_color_replies;
 /// Strip terminal escape-sequence remnants from text headed for the composer.
 ///

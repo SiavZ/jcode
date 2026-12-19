@@ -1,3 +1,22 @@
+// Purpose: Discover registered Claude sessions and stop a selected Linux process through its verified pidfd.
+// Invariants: Recheck registry identity and process start before signalling. Do not remove a replacement registry record.
+// Outbound module/file tree:
+// crates/jcode-base/src/claude_live.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: Linux procfs [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: libc [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/claude_live.rs
+// ├── crates/jcode-base/src/import/claude.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── crates/jcode-tui/src/tui/session_picker_presence.rs
 //! Discovery and explicit handoff support for live Claude Code sessions.
 //!
 //! Claude Code 2.1.x publishes one small registry record per interactive

@@ -1,4 +1,25 @@
-//! Purpose: Regress credential-scoped quota publication and refresh ownership.
+// Purpose: Exercise saved and selected Claude refresh sources across rotations, renames and replacements.
+// Invariants: Keep proofs scoped to their original login and home through concurrent refreshes.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/claude_refresh_source_tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_entrypoints.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/auth/transfer.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/usage/accessors.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::auth::{claude, oauth};
 
@@ -88,7 +109,7 @@ async fn poll(
         assert!(usage.last_error.is_none());
         assert_eq!(usage.five_hour, 0.37);
     } else {
-        let report = provider_fetch::fetch_anthropic_usage_with(
+        let report = anthropic_fetch::fetch_anthropic_usage_with(
             "Claude test".into(),
             creds,
             scope,

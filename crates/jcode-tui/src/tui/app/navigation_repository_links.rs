@@ -1,3 +1,18 @@
+// Purpose: Open local repository Markdown links in the side pane.
+// Invariants: Avoid client filesystem access on SSH and decline unsupported link targets.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/navigation_repository_links.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_panels_apply.rs
+// └── crates/jcode-tui/src/tui/connection.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/navigation_repository_links.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/targets.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/markdown_clicks.rs
 //! Repository markdown link navigation.
 
 use super::*;

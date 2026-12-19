@@ -1,3 +1,11 @@
+// Purpose: Exercise protected directory and file permissions against an inherited Everyone read rule.
+// Invariants: Check the effective user SID, future child inheritance and explicit repair of an existing child in a disposable tree.
+// Outbound module/file tree:
+// crates/jcode-core/src/fs_windows_tests.rs
+// ├── crates/jcode-core/src/fs.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: PowerShell [test]
+// └── external: rand [test]
 use super::*;
 
 // Assert actual NTFS ACL semantics, not the spelling/count of inherited ACEs.

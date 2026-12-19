@@ -1,3 +1,10 @@
+// Purpose: Compare borrowed cache operations with the original cloning policy across hit and insertion sequences.
+// Invariants: Match results, recency order, byte totals and frequency history after each operation.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_thumbnail_cache_clone_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync_thumbnail_cache.rs
+// └── external: sha2 [test]
 //! Frozen pre-optimization operations, plus exact-state differential coverage.
 use super::*;
 

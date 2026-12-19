@@ -1,3 +1,17 @@
+// Purpose: Check that a roomy fresh TUI shows the cloud directories widget with agent and busy counts in normal and centered modes.
+// Invariants: Hold the env and viewport locks and clear render state and widget placements before each draw.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_tests/cloud_directories.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/cloud_status.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/info_widget_state.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/mod.rs
+// └── external: ratatui [test]
 use super::*;
 use ratatui::backend::TestBackend;
 

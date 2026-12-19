@@ -1,5 +1,22 @@
-// Purpose: Keep reconnect helpers in bounded source units.
-
+// Purpose: Commit the reconnect handoff and reconcile saved recovery context with resumed turn state.
+// Invariants: Fall back to the validated peek on load failure and retain elapsed time while clearing stale processing state.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote/reconnect_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/app/turn_fields.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote/reconnect_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect_context_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
+// └── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_01.rs
+use super::*;
 
 pub(in crate::tui::app) fn finalize_reload_reconnect(
     app: &mut App,
@@ -43,7 +60,7 @@ pub(in crate::tui::app) fn finalize_reload_reconnect(
 
         let background_task_note = session_to_resume.map_or_else(
             String::new,
-            super::super::reload_persisted_background_tasks_note,
+            crate::tui::app::reload_persisted_background_tasks_note,
         );
         let directive = ReloadContext::recovery_directive(
             reload_ctx.as_ref(),

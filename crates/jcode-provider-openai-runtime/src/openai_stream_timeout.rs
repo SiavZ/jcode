@@ -13,6 +13,10 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_fresh_ws_wire_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_http.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/continuation_response.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/fresh.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime_model_errors.rs
 // └── crates/jcode-provider-openai-runtime/src/response_request.rs

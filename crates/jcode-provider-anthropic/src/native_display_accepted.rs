@@ -1,3 +1,17 @@
+// Purpose: Reproduce the accepted native replay formatter before input borrowing.
+// Invariants: Keep the comparison implementation independent of the current content formatter.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/native_display_accepted.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-core/src/anthropic.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic/src/native_display_accepted.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// └── crates/jcode-provider-anthropic/src/native_display_probe.rs
 // Frozen accepted 3de375bd4 formatter before borrowing replay call inputs.
 use super::*;
 

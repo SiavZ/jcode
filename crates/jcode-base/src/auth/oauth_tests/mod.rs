@@ -1,3 +1,21 @@
+// Purpose: Share a scoped variable guard and a one-request HTTP server across OAuth tests.
+// Invariants: Restore the prior variable and capture exactly the declared body length before writing the mock response.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/oauth_tests/mod.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/basic.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/flow.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/openai_device_code.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/openai_refresh_deadline.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/oauth_tests/mod.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/basic.rs
+// ├── crates/jcode-base/src/auth/oauth_tests/flow/exchange.rs
+// └── crates/jcode-base/src/auth/oauth_tests/flow/refresh.rs
 use super::*;
 use std::ffi::OsString;
 

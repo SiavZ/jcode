@@ -1,43 +1,25 @@
-// Purpose: Construct native provider slots with captured startup account identities.
-// Invariants: Startup normalizes selectors. Applying a matching saved login revalidates the pin under the account store lock and preserves explicit API-key routing.
+// Purpose: Construct providers with normalized startup pins and apply matching models to stored identities.
+// Invariants: Revalidate requested pins before accepting startup and preserve explicitly selected API credentials under the account store lock.
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/startup_account_pins.rs
 // ├── crates/jcode-base/src/auth/account_pins.rs
 // ├── crates/jcode-base/src/auth/account_selectors.rs
 // ├── crates/jcode-base/src/auth/account_store.rs
 // ├── crates/jcode-base/src/auth/mod.rs
-// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
-// ├── crates/jcode-base/src/provider/external.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/models.rs
-// ├── crates/jcode-base/src/provider/startup.rs
+// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── external: anyhow [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/startup_account_pins.rs
-// └── none
+// └── crates/jcode-base/src/provider/mod.rs
 
 //! Purpose: Construct native provider slots with captured startup account identities.
 use super::*;
 impl MultiProvider {
-    pub(super) fn startup_account_runtime(
-        key: &str,
-        pin: Option<&AccountPin>,
-        kind: AccountProviderKind,
-    ) -> Option<Arc<dyn Provider>> {
-        let runtime = external::instantiate_expected_external_provider(key)?;
-        if let Some(pin) = pin
-            && let Err(error) = runtime.set_account_pin(kind, Some(pin.clone()))
-        {
-            crate::logging::warn(&format!(
-                "Could not initialize startup {key} account: {error:#}"
-            ));
-            return None;
-        }
-        Some(runtime)
-    }
     pub fn with_startup_account_pins(
         prefer_openai: bool,
         requested: &std::collections::BTreeMap<String, AccountPin>,

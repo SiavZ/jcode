@@ -1,3 +1,9 @@
+// Purpose: Parse minimal models, numeric prices and alternate provider listing shapes.
+// Invariants: Keep provider identifiers and reported context limits across supported envelopes.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_tests/catalog_shape_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/models_catalog_parse.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
 use super::*;
 
 #[test]

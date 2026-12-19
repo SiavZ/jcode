@@ -1,4 +1,8 @@
-// Purpose: distinguish Cargo test harness paths from installed Jcode executables.
+// Purpose: Distinguish test harness paths from installed binaries in both Cargo artifact layouts.
+// Invariants: Require a lowercase hexadecimal suffix of the expected length and a matching build hash for nested out directories.
+// Outbound module/file tree:
+// crates/jcode-storage/src/harness_name_tests.rs
+// └── crates/jcode-storage/src/lib.rs
 use super::*;
 
 #[test]

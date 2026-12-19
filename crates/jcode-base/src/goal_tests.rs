@@ -1,3 +1,15 @@
+// Purpose: Check project goal creation, memory mirroring, session resume and automatic page focus.
+// Invariants: Use a private project and preserve a focused notes page after the first goal display.
+// Outbound module/file tree:
+// crates/jcode-base/src/goal_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/goal.rs
+// ├── crates/jcode-base/src/goal/store.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

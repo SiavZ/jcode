@@ -1,3 +1,13 @@
+// Purpose: Compare concurrent sync listing and local claim traffic with independent and pooled HTTP clients.
+// Invariants: Keep credentials request-local and verify socket reuse without cookies or authorization leakage.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_http_tests.rs
+// ├── crates/jcode-base/src/mobile_runner_local.rs
+// ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── external: anyhow [test]
+// ├── external: reqwest [test]
+// └── external: tokio [test]
 //! Wire-level coverage for the default client shared by the daemon mobile loops.
 use super::*;
 use crate::mobile_runner::{LiveSession, LocalSessionHost};

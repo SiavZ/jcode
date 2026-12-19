@@ -1,3 +1,16 @@
+// Purpose: Test diagnostic filtering, concurrent drains, timeout cleanup and operation labels at production call sites.
+// Invariants: Allow only complete bounded timing records and inspect source paths without contacting SSH hosts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/cloud_git_stderr_tests.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/cloud_git/transport.rs
+// ├── crates/jcode-tui/src/tui/cloud_git_stderr.rs
+// ├── crates/jcode-tui/src/tui/cloud_status.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
+// ├── external: sh [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::tui::cloud_git::{bounded_output, script_command};
 

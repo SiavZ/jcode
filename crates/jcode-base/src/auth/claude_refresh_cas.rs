@@ -1,4 +1,32 @@
-//! Purpose: Commit Claude refreshes only to their captured saved record.
+// Purpose: Capture the saved login or approved external grant and persist a verified token exchange.
+// Invariants: Recheck the original generation under the home lock and advance validation only after a successful commit.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/account_store/labels.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude/accounts.rs
+// ├── crates/jcode-base/src/auth/claude/external.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
+// ├── crates/jcode-base/src/auth/claude_external_binding.rs
+// ├── crates/jcode-base/src/auth/external.rs
+// ├── crates/jcode-base/src/auth/external/sources.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/usage/anthropic_response.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── external: anyhow [runtime]
+// ├── external: jcode_provider_core [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/claude_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_grant_store_tests.rs
+// ├── crates/jcode-base/src/auth/claude_refresh_transaction/exchange.rs
+// ├── crates/jcode-base/src/auth/claude_replacement_tests.rs
+// ├── crates/jcode-base/src/auth/claude_saved_grants_tests.rs
+// └── crates/jcode-base/src/auth/claude_usage_rotation_tests.rs
 use super::*;
 
 pub(in crate::auth) fn capture_refresh_pin(
@@ -147,63 +175,4 @@ pub(super) fn commit_refresh_account(
         crate::usage::invalidate_anthropic_usage_auth_failure(&label);
     }
     Ok(())
-}
-
-pub(super) fn apply_refresh_account(
-    auth: &mut JcodeAuthFile,
-    expected: &AnthropicAccount,
-    tokens: &crate::auth::oauth::OAuthTokens,
-) -> Result<Vec<(String, String)>> {
-    let expected_id = expected
-        .record_id
-        .as_ref()
-        .context("Claude refresh record has no UUID")?;
-    let matches = |account: &AnthropicAccount| {
-        let known_email = |account: &AnthropicAccount| {
-            account
-                .email
-                .as_deref()
-                .map(str::trim)
-                .filter(|email| !email.is_empty())
-                .map(str::to_ascii_lowercase)
-        };
-        let conflicting_email = known_email(account)
-            .zip(known_email(expected))
-            .is_some_and(|(current, original)| current != original);
-        account.refresh == expected.refresh && !conflicting_email
-    };
-    let mut initiators = auth
-        .anthropic_accounts
-        .iter()
-        .filter(|account| account.record_id.as_ref() == Some(expected_id) && matches(account));
-    initiators.next().ok_or_else(|| {
-        anyhow::anyhow!(
-            "Claude login changed while token refresh was pending; refreshed tokens were not saved"
-        )
-    })?;
-    anyhow::ensure!(
-        initiators.next().is_none(),
-        "Claude refresh login is ambiguous; refreshed tokens were not saved"
-    );
-    let mut updated = Vec::new();
-    for account in auth
-        .anthropic_accounts
-        .iter_mut()
-        .filter(|account| matches(account))
-    {
-        let record = account
-            .record_id
-            .clone()
-            .context("Claude refresh record has no UUID")?;
-        auth.verified_refresh
-            .push((record, account.refresh.clone()));
-        updated.push((account.label.clone(), account.access.clone()));
-        account.access = tokens.access_token.clone();
-        account.refresh = tokens.refresh_token.clone();
-        account.expires = tokens.expires_at;
-        if !tokens.scopes.is_empty() {
-            account.scopes = tokens.scopes.clone();
-        }
-    }
-    Ok(updated)
 }

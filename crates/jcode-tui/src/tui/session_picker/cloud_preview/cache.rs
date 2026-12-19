@@ -1,3 +1,17 @@
+// Purpose: Scope, read, atomically replace and prune private cloud preview replicas.
+// Invariants: Hash length-delimited scope fields, cap file and aggregate size and release refresh claims on drop.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/cloud_preview/cache.rs
+// ├── crates/jcode-base/src/subscription_api.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/timing.rs
+// ├── external: sha2 [runtime]
+// └── external: tempfile [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/cloud_preview/cache.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// └── crates/jcode-tui/src/tui/session_picker/cloud_preview/tests.rs
 //! Private, bounded cloud transcript cache. Keys never expose host or session names.
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -13,8 +27,8 @@ const CACHE_BUDGET: u64 = 24 * 1024 * 1024;
 const TTL: Duration = Duration::from_secs(15);
 
 pub(super) fn path(session_id: &str, host: &str, epoch: u64) -> Option<PathBuf> {
-    let mut timer = super::StageTimer::new("cache_scope");
-    let root = super::stage_result(crate::storage::jcode_dir, "cache_directory")?;
+    let mut timer = super::timing::StageTimer::new("cache_scope");
+    let root = super::timing::stage_result(crate::storage::jcode_dir, "cache_directory")?;
     let owner = crate::subscription_catalog::configured_api_key().unwrap_or_default();
     let endpoint = crate::subscription_api::configured_api_base();
     let path = scoped_key_path(&root, session_id, host, epoch, &owner, &endpoint);
@@ -58,7 +72,7 @@ fn scoped_key_path(
 }
 
 pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
-    let mut timer = super::StageTimer::new("cache_read");
+    let mut timer = super::timing::StageTimer::new("cache_read");
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -67,13 +81,13 @@ pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
         }
         Err(_) => return None,
     };
-    if super::stage_result(|| file.metadata(), "cache_metadata")?.len() > MAX_BYTES as u64 {
+    if super::timing::stage_result(|| file.metadata(), "cache_metadata")?.len() > MAX_BYTES as u64 {
         timer.outcome("oversized");
         return None;
     }
     // Do not trust metadata for allocation or bounds: the file can grow concurrently.
     let mut bytes = Vec::new();
-    super::stage_result(
+    super::timing::stage_result(
         || file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes),
         "cache_read_io",
     )?;
@@ -86,12 +100,12 @@ pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
 }
 
 pub(super) fn fresh(path: &Path) -> bool {
-    let mut timer = super::StageTimer::new("cache_freshness");
-    let fresh = super::stage_result(
+    let mut timer = super::timing::StageTimer::new("cache_freshness");
+    let fresh = super::timing::stage_result(
         || fs::metadata(path).and_then(|metadata| metadata.modified()),
         "cache_timestamp",
     )
-    .and_then(|modified| super::stage_result(|| modified.elapsed(), "cache_age"))
+    .and_then(|modified| super::timing::stage_result(|| modified.elapsed(), "cache_age"))
     .is_some_and(|age| age < TTL);
     timer.outcome(if fresh {
         "fresh"
@@ -102,7 +116,7 @@ pub(super) fn fresh(path: &Path) -> bool {
 }
 
 pub(super) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut timer = super::StageTimer::new("cache_write");
+    let mut timer = super::timing::StageTimer::new("cache_write");
     if bytes.len() > MAX_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,

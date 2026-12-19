@@ -1,3 +1,19 @@
+// Purpose: Deserialize terminal presentation settings and reconcile legacy diff and thinking flags.
+// Invariants: Preserve explicit reasoning choices and fall back independently for unknown display modes. Report remaining usage by default.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/display.rs
+// ├── crates/jcode-config-types/src/display_modes.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-config-types/src/serde_lenient.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/display.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-config-types/src/reasoning_display_defaults_tests.rs
+// ├── crates/jcode-config-types/src/serde_lenient.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_scope_tests.rs
+// └── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
 //! `[display]` section of the config: TUI/CLI presentation settings.
 
 use crate::{

@@ -1,3 +1,12 @@
+// Purpose: Format file labels, MIME names, dimensions, aspect ratios and binary byte units and estimate decoded payload lengths.
+// Invariants: Reject zero aspect dimensions and invalid payload lengths without reading files or decoding image bytes.
+// Outbound module/file tree:
+// crates/jcode-terminal-image/src/metadata.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-terminal-image/src/metadata.rs
+// ├── crates/jcode-base/src/generated_image.rs
+// └── crates/jcode-terminal-image/src/lib.rs
 pub fn compact_path_label(path: &str) -> String {
     let trimmed = path.trim();
     std::path::Path::new(trimmed)

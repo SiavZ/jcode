@@ -1,3 +1,10 @@
+// Purpose: Distinguish a fully completed roster from partial any-mode success and incomplete waits.
+// Invariants: Reserve the all-done heading for a roster where every member matched.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_tests/comm_format_awaited.rs
+// ├── crates/jcode-protocol/src/comm_format.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// └── external: std [test]
 fn awaited_member(session_id: &str, done: bool) -> AwaitedMemberStatus {
     AwaitedMemberStatus {
         session_id: session_id.to_string(),

@@ -1,3 +1,13 @@
+// Purpose: Exercise swarm plan diagrams from a bundled fixture, an optional file and synthetic cases.
+// Invariants: Keep probe renders untracked and distinguish generation failures from image failures.
+// Outbound module/file tree:
+// crates/jcode-tui-mermaid/examples/swarm_plan_stress.rs
+// ├── crates/jcode-plan/src/mermaid.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-tui-mermaid/examples/swarm_plan_fixture.json
+// ├── crates/jcode-tui-mermaid/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// └── external: serde_json [test]
 //! Stress probe: build the mermaid source that `jcode_plan::mermaid::
 //! swarm_plan_mermaid` (the production swarm plan-graph generator, re-exported
 //! to the TUI via `crate::tui::swarm_plan_graph`) emits for realistic +

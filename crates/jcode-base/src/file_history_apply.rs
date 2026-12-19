@@ -1,3 +1,25 @@
+// Purpose: Apply or reverse a recorded file change through a metadata-preserving staged replacement.
+// Invariants: Validate expected state before mutation and establish ownership and restrictive permissions before publishing content.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_apply.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/attributes.rs
+// ├── crates/jcode-base/src/file_history_acl_tests.rs
+// ├── crates/jcode-base/src/file_history_windows.rs
+// ├── external: anyhow [runtime]
+// ├── external: libc [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/file_history_apply.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/transactions.rs
+// ├── crates/jcode-base/src/file_history_acl_tests.rs
+// ├── crates/jcode-base/src/file_history_listing_tests.rs
+// ├── crates/jcode-base/src/file_history_load.rs
+// ├── crates/jcode-base/src/file_history_tests/attributes.rs
+// ├── crates/jcode-base/src/file_history_tests/recovery.rs
+// └── crates/jcode-base/src/file_history_windows_owner_tests.rs
 use super::*;
 
 #[cfg(all(test, target_os = "linux"))]

@@ -1,3 +1,14 @@
+// Purpose: Join turn reminders and reject oversized composer text with a recovery notice.
+// Invariants: Measure bytes against the shared limit and leave the draft available for recovery.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input_submission_limits.rs
+// ├── crates/jcode-base/src/util.rs
+// └── crates/jcode-tui/src/tui/app/input.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/input_submission_limits.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// └── crates/jcode-tui/src/tui/app/input_helpers_01.rs
 // Purpose: Merge turn reminders and enforce the composer submission size limit.
 use super::*;
 

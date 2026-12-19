@@ -1,3 +1,13 @@
+// Purpose: Check blocked, running, closed and sequential input states using child processes.
+// Invariants: Respect platform-specific detection limits and distinguish direct children from deeper descendants on Linux.
+// Outbound module/file tree:
+// crates/jcode-core/src/stdin_detect_tests.rs
+// ├── crates/jcode-core/src/stdin_detect.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: bash [test]
+// ├── external: cat [test]
+// ├── external: head [test]
+// └── external: sleep [test]
 use super::*;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Stdio;

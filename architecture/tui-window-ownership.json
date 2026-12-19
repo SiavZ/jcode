@@ -1,0 +1,2993 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-tui/src/tui/account_picker.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "account picker facade",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Expose the shared account picker and exercise each catalog action in a test terminal.",
+      "invariants": "Keep the shared item, action and summary types intact and verify the selected action after rendering.",
+      "public_api": [
+        "jcode_tui_account_picker::{ AccountPicker, AccountPickerCommand, AccountPickerItem, AccountPickerSummary, AccountProviderKind, OverlayAction, }"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/account_picker.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod account_picker"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/provider_catalog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::provider_catalog::login_providers"
+        },
+        {
+          "target": "crates/jcode-tui-account-picker/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_account_picker::\n    AccountPicker"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crossterm::event"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ratatui::{Terminal, backend::TestBackend}"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/cache_diagnostics.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "cache warning policy",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Identify unexpected cache creation or absent reads on providers with reliable telemetry.",
+      "invariants": "Wait through warmup, require reliable warmth and distinguish an explicit zero read from missing data.",
+      "public_api": [
+        "normalized_provider_matches",
+        "provider_stack_contains",
+        "provider_stack_contains_any",
+        "supports_reliable_zero_cache_read_warning",
+        "min_cacheable_input_tokens",
+        "cache_expected_warm",
+        "detect_kv_cache_problem"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod cache_diagnostics"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/status_rows.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CacheTtlInfo, KvCacheProblem and KvCacheProblemKind"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/color_support.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "color capability facade",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Expose shared terminal color conversion helpers inside the TUI.",
+      "invariants": "Use the style crate’s color implementation so callers share its terminal capability policy.",
+      "public_api": [
+        "jcode_tui_style::color::*"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod color_support"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-style/src/color.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_style::color"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/core.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "text and message semantics",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Translate UTF-8 positions and classify display roles for prompt and notification rendering.",
+      "invariants": "Respect character boundaries and preserve the original content when a wake message is shown as a notification.",
+      "public_api": [
+        "prev_char_boundary",
+        "next_char_boundary",
+        "byte_offset_to_char_index",
+        "char_index_to_byte_offset",
+        "DisplayMessageRoleExt"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/core.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod core"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::message::is_background_task_notification_content"
+        },
+        {
+          "target": "crates/jcode-tui-messages/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "DisplayMessage extension trait"
+        },
+        {
+          "target": "crates/jcode-tui-messages/src/message.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_tui_messages::DisplayMessage"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog/answers.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "question input",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Apply typed answers, pasted text and option keys to the current question.",
+      "invariants": "Accept paste only in the free-text row and return the request ID with submitted or dismissed answers.",
+      "public_api": [
+        "paste_ask_user",
+        "handle_ask_key"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod answers"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "AskUserAnswer"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/views.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "rebuild"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_ask.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "question and next_ask_user"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "KeyCode and KeyModifiers"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog/body.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "dialog row composition",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Compose styled headings, details, task output and a scrollable window of choices.",
+      "invariants": "Count terminal cells, reserve room for continuation markers and keep focused text input visible.",
+      "public_api": [
+        "body_lines"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod body"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-render/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_render::truncate_line_with_ellipsis_to_width"
+        },
+        {
+          "target": "crates/jcode-tui-style/src/theme.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "dim_color and accent_color"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/text.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "wrap, keep_tail, window and param_lines"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_mcp.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tone_prefix"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Style, Line and Span"
+        },
+        {
+          "target": "external: unicode_width",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "label width"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog/navigation.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "dialog input dispatch",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Translate key events into stack navigation, filtering and typed dialog actions.",
+      "invariants": "Avoid duplicate pending MCP operations and respect busy plugin state, task identity and ask-user input.",
+      "public_api": [
+        "handle_key",
+        "run",
+        "paste_plugin_source"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_plugin_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_rewind_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod navigation"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/skill_overrides.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::skill_overrides::mode"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/answers.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "handle_ask_key"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/task_output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "single_line"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/views.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "build, pop_to_root and rebuild"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_plugin.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "plugin_view and PluginState::start"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_tasks.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tasks_key"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "KeyCode and KeyModifiers"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog/task_output.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "task output reader",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Read the bounded tail of task output and remove terminal control text.",
+      "invariants": "Require a regular file, reject symlinks, avoid blocking Unix opens and keep only the latest carriage-return segment.",
+      "public_api": [
+        "open_task_file",
+        "read_output_tail",
+        "single_line",
+        "output_line"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod task_output"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::debug"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::message::strip_ansi_escape_sequences"
+        },
+        {
+          "target": "external: libc",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "libc::O_NONBLOCK"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog/text.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "dialog text layout",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Wrap prose, indent lines, fit selections and format parameter and skill token labels.",
+      "invariants": "Measure terminal cells for wrapping and keep the end of clipped editable text visible.",
+      "public_api": [
+        "indent",
+        "window",
+        "param_lines",
+        "skill_tokens",
+        "format_tokens",
+        "keep_tail",
+        "truncate_chars",
+        "wrap"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod text"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/util.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::util::estimate_tokens"
+        },
+        {
+          "target": "crates/jcode-tui-style/src/theme.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "dim_color"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "View and item types via super::*"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Line, Span and Style"
+        },
+        {
+          "target": "external: unicode_width",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "UnicodeWidthChar and UnicodeWidthStr"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog/views.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "stack reconstruction",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Rebuild routed dialog pages from refreshed MCP, plugin, skill and task data.",
+      "invariants": "Retain filters and task selection by identity, drop vanished routes and save skill overrides only on change.",
+      "public_api": [
+        "mcp_loading",
+        "skills",
+        "mcp_at_server",
+        "open_server",
+        "is_mcp",
+        "set_status",
+        "set_mcp",
+        "pop_to_root",
+        "finish",
+        "item_summaries",
+        "rebuild",
+        "build",
+        "set_tasks"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod views"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/skill_overrides.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::skill_overrides::mode"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/text.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "skill_tokens and format_tokens"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_ask.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ask_view"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_mcp.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mcp_server_view, mcp_tools_view, mcp_tool_view and scope_of"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_plugin.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "plugin_view"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rewind.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "rewind_list_view and rewind_modes_view"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_tasks.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tasks_list_view and task details"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value for server snapshots"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "dialog state and routes",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Own the dialog stack, route and action types, and snapshots shared by the page builders.",
+      "invariants": "Keep selection indexed into visible rows, exclude the current-position action from rewind searches and retain pending command state.",
+      "public_api": [
+        "ShellTask",
+        "TasksSnapshot",
+        "TaskTarget",
+        "Route",
+        "SkillRow",
+        "DialogKey",
+        "Dialog",
+        "mcp::first_pending_approval",
+        "task_output::read_output_tail",
+        "task_output::{open_task_file, single_line}",
+        "tasks::{TAIL_LINES, task_pill}"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_rewind_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod dialog"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::protocol::{RewindCheckpoint, RewindMode}"
+        },
+        {
+          "target": "crates/jcode-base/src/skill_overrides.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::skill_overrides::{SkillMode, SkillOverrides}"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_provider_core::ProviderTask"
+        },
+        {
+          "target": "crates/jcode-tui-style/src/theme.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_style::theme"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/answers.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod answers",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/body.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod body",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/navigation.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod navigation",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/task_output.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod task_output",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/text.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod text",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/views.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod views",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_ask.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod ask",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_ask_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod ask_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_mcp.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod mcp",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_plugin.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod plugin",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rendering.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod rendering",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rewind.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod rewind",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rewind_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod rewind_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_tasks.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod tasks",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_tasks_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tasks_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/status_rows.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskRowStatus"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crossterm::event"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ratatui::prelude"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::Value"
+        },
+        {
+          "target": "external: unicode_width",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "unicode_width::{UnicodeWidthChar, UnicodeWidthStr}"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_ask.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "question queue and views",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Sequence ask-user requests and present numbered answer choices with a free-text option.",
+      "invariants": "Queue parallel requests in order, reset per-question choices and remove interrupted requests.",
+      "public_api": [
+        "question",
+        "ask_user",
+        "is_ask_user",
+        "queue_ask_user",
+        "ask_user_closed",
+        "next_ask_user",
+        "ask_view",
+        "ask_hint"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod ask"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "AskUserQuestion and AskUserAnswer"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_ask_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "question dialog regressions",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Simulate question navigation, queueing, free-text entry and narrow rendering.",
+      "invariants": "Keep request IDs attached to answers and enforce cell limits even for long pasted text.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod ask_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::protocol::{AskUserAnswer, AskUserOption, AskUserQuestion}"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/answers.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "paste_ask_user"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/navigation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handle_key"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_ask.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "queue_ask_user and ask_user_closed"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rendering.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "render and desired_height"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "key events"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ratatui::backend::TestBackend"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_mcp.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "MCP inspection pages",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Translate server inspection JSON into approval, server, tool and parameter pages.",
+      "invariants": "Preserve daemon server names in action arguments and cap tool and parameter descriptions.",
+      "public_api": [
+        "MCP_DOCS_URL",
+        "scope_of",
+        "str_of",
+        "tool_count",
+        "server_status",
+        "status_text",
+        "tone_prefix",
+        "mcp_server_view",
+        "mcp_approval_view",
+        "first_pending_approval",
+        "action_item",
+        "mcp_tools_view",
+        "tool_facts",
+        "mcp_tool_view"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod mcp"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "View and item types via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/text.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "truncate_chars"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value inspection"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_plugin.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "plugin registry views",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Run plugin operations on a worker and construct live registry, marketplace and confirmation views.",
+      "invariants": "Allow one operation at a time, resolve local marketplace paths against the project and publish errors with the snapshot.",
+      "public_api": [
+        "start",
+        "plugins",
+        "live_plugin_view",
+        "plugin_view"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_plugin_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod plugin"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/plugin.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::plugin::{PluginManager, PluginScope}"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_plugin_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/plugin_command.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "PluginCommand and USAGE"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result"
+        },
+        {
+          "target": "external: serde",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde::Serialize"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::to_value"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_plugin_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "plugin dialog regressions",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise tab navigation, scope, confirmation, marketplace paths and asynchronous snapshot refresh.",
+      "invariants": "Use synthetic plugin registries, keep busy mutations disabled and preserve selected scope.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_plugin_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog_plugin.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/plugin.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "PluginManager and PluginScope"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_env::var_os"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/navigation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handle_key and run"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/views.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "finish and is_mcp"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_plugin.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "execute, plugin_view and live_plugin_view"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rendering.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "render"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "key events"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ratatui::Terminal::new"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "serde_json::json"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::tempdir"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_rendering.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "dialog frame renderer",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Measure and paint the dialog body, rules and route-specific key guide in the assigned pane.",
+      "invariants": "Skip undersized areas, truncate rows to the available cell width and show the tail of boxed output.",
+      "public_api": [
+        "render",
+        "desired_height"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_ask_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs",
+        "crates/jcode-tui/src/tui/dialog_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod rendering"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-render/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_render::truncate_line_with_ellipsis_to_width"
+        },
+        {
+          "target": "crates/jcode-tui-style/src/theme.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "accent_color and dim_color"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/body.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "body_lines"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/text.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "indent"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_ask.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ask_hint"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_plugin.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "live_plugin_view"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Frame, Clear and Paragraph"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_rewind.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "checkpoint picker",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Present rewind checkpoints, current position and the available restore modes.",
+      "invariants": "Keep transcript order, default to the current position and expose file choices only when supported.",
+      "public_api": [
+        "rewind_loading",
+        "is_rewind",
+        "set_rewind_checkpoints",
+        "rewind_list_view",
+        "rewind_modes_view"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_rewind_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod rewind"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::protocol::RewindTargetKind"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_rewind_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "checkpoint dialog tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Drive checkpoint search, explicit restore modes, cancellation and small viewports.",
+      "invariants": "Verify stable checkpoint IDs and prevent a restore when the current position is selected.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_rewind_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod rewind_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::protocol::RewindTargetKind"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/navigation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handle_key"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/views.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "item_summaries"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rendering.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "render"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rewind.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_rewind_checkpoints"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "key events"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ratatui::backend::TestBackend"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_tasks.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "background task views",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Present shell, native provider and agent tasks and dispatch stop or message actions.",
+      "invariants": "Separate running work from bounded completed rows and preserve provider run identity when stopping a task.",
+      "public_api": [
+        "TAIL_LINES",
+        "agent_is_live",
+        "pill_text",
+        "task_pill",
+        "tasks",
+        "is_tasks",
+        "tasks_refresh_due",
+        "tasks_key",
+        "tasks_list_view",
+        "task_shell_view",
+        "task_provider_view",
+        "task_agent_view"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod tasks"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/kv_cache_monitor.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::kv_cache_monitor::format_duration_secs"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::message::strip_ansi_escape_sequences"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SwarmMemberStatus"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_provider_core::ProviderTask"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/task_output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "single_line and output_line"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/status_rows.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BackgroundTaskRow and BackgroundTaskRowStatus"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "KeyCode"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_tasks_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "background task dialog tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise live counts, task reordering, agent messaging, scoped stop controls and output tails.",
+      "invariants": "Keep selection on the same task after refresh and reject symlinked output in temporary fixtures.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_tasks_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod tasks_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::protocol::SwarmMemberStatus"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_provider_core::ProviderTask"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/navigation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handle_key"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/task_output.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "read_output_tail"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/views.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_tasks"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rendering.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "render"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_tasks.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tasks, task_pill and pill_text"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/status_rows.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BackgroundTaskRow"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "key events"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ratatui::backend::TestBackend"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::tempdir"
+        },
+        {
+          "target": "external: unicode_width",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "unicode_width::UnicodeWidthStr"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/dialog_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "MCP and skill dialog tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check server grouping, approval actions, tool detail, skill toggles and scrolling in a test terminal.",
+      "invariants": "Preserve key behavior and cell-bounded rows across filters and narrow layouts.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/dialog_tests.rs"
+      ],
+      "registrations": [
+        "src/tui/dialog.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/skill_overrides.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SkillMode"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Dialog and route state via super::*"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/navigation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handle_key"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/text.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "wrap and format_tokens"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/views.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "mcp_loading, skills and set_mcp"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_mcp.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "first_pending_approval"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_rendering.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "render"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "key events"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ratatui::backend::TestBackend"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "serde_json::json"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/focus_carryover.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "focus persistence",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Carry confirmed and unfocused state across an in-place client restart.",
+      "invariants": "Accept only the current PID’s markers so child processes ignore inherited focus.",
+      "public_api": [
+        "record",
+        "confirm",
+        "initial_confirmed",
+        "initial_focus"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/focus_carryover.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod focus_carryover"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/env.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::env::remove_var"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::debug"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::var"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/fuzzy.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "command matching adapter",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Expose shared typo-tolerant command scores and highlight positions.",
+      "invariants": "Keep slash command matching anchored while accepting interior transpositions.",
+      "public_api": [
+        "fuzzy_score",
+        "fuzzy_match_positions"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/fuzzy.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod fuzzy"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-fuzzy/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_fuzzy::command_fuzzy_score"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/herdr/tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "multiplexer reporting tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check environment activation, report arguments, sequencing and resume fallback.",
+      "invariants": "Use a serialized fake executable and retry without resume only for usage errors.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/herdr/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/herdr.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-selfdev-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "jcode_selfdev_types::CLIENT_SELFDEV_ENV"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/herdr.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "report_args, send_report, next_seq and resume argument validation"
+        },
+        {
+          "target": "external: sh",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "fake herdr fixture"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/herdr.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "multiplexer integration",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Publish working or idle status and resumable session commands to a herdr pane.",
+      "invariants": "Require a complete herdr environment, coalesce pending reports and bound each child process.",
+      "public_api": [
+        "AgentState",
+        "StateReport",
+        "sync",
+        "release",
+        "valid_resume_argv"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/herdr/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod herdr"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::info"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::var"
+        },
+        {
+          "target": "crates/jcode-selfdev-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_selfdev_types::CLIENT_SELFDEV_ENV"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/herdr/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "external: herdr",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "pane report-agent and release commands"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/jarvis.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "voice and screen capabilities",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Carry Jarvis modes through re-exec and add the configured speech and optional screen tools.",
+      "invariants": "Respect explicit speech endpoints and replace duplicate tool definitions before advertising capabilities.",
+      "public_api": [
+        "enable_always_on",
+        "enable_screen",
+        "always_on",
+        "screen_enabled",
+        "reexec_args",
+        "enable",
+        "create_speech_player",
+        "enabled",
+        "SYSTEM_PROMPT_APPEND",
+        "handterm_spoken_cue",
+        "with_speech"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/jarvis.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod jarvis"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::config::config"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::protocol::{SessionToolConfig, SessionToolDefinition}"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::var"
+        },
+        {
+          "target": "crates/jcode-voice/src/speech.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_voice::speech"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::json"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/justrust_status/tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "build status regressions",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise session and repository matching, status lifetime and stream failure handling.",
+      "invariants": "Hide unrelated or stale builds and use local fixtures to bound the watcher’s output.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/justrust_status/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/justrust_status.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/justrust_status.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Snapshot::row, Poller::refresh and stream"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "serde_json::json!"
+        },
+        {
+          "target": "external: sh",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "watcher fixture"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::tempdir"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tokio::sync::watch::Receiver"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/justrust_status.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "build status observer",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Read a justrust watch stream and format the most relevant build for this session.",
+      "invariants": "Prefer session matches over repository matches, expire completions and tolerate a missing executable.",
+      "public_api": [
+        "Snapshot",
+        "Tone",
+        "StatusRow",
+        "Poller",
+        "row",
+        "refresh"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/justrust_status/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod justrust_status"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::debug"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::tokio_command"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/justrust_status/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result"
+        },
+        {
+          "target": "external: justrust",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "status --json --watch"
+        },
+        {
+          "target": "external: serde",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::from_slice"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::io::AsyncReadExt"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/layout_utils.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "rectangle adapters",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Convert captured debug geometry into ratatui rectangles and expose shared hit testing.",
+      "invariants": "Copy both origin coordinates and dimensions without scaling.",
+      "public_api": [
+        "rect_from_capture",
+        "jcode_tui_render::layout::{parse_area_spec, point_in_rect, rect_contains}"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/layout_utils.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod layout_utils"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-render/src/layout.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_render::layout"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/visual_debug.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "RectCapture"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ratatui::layout::Rect"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/login_picker/render.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "login overlay renderer",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Paint the provider header, visible list and selected authentication details.",
+      "invariants": "Keep the overlay centered and record the list geometry used to interpret mouse input.",
+      "public_api": [
+        "render",
+        "centered_rect"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/login_picker/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/login_picker.rs mod render"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/login_picker.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "LoginPicker, status labels and account_detail_lines"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Frame, Layout, Block and Paragraph"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/login_picker/tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "login picker regressions",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Exercise overlay bounds, mouse selection and every catalog authentication state.",
+      "invariants": "Leave the background outside the panels intact and match selection to the visible provider.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/login_picker/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/login_picker.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/auth/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "AuthState"
+        },
+        {
+          "target": "crates/jcode-base/src/provider_catalog.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "provider descriptors"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/login_picker.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "LoginPicker::with_summary and input handlers"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/login_picker/render.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "render and centered_rect"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "mouse and keyboard events"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ratatui::{Terminal, backend::TestBackend, widgets::Paragraph}"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/login_picker.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "login selection state",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Filter login providers, handle keyboard and mouse selection and prepare account details.",
+      "invariants": "Match numeric filters by index prefix and require every search term to occur in provider metadata.",
+      "public_api": [
+        "LoginPickerItem",
+        "new",
+        "LoginPickerSummary",
+        "LoginPicker",
+        "OverlayAction",
+        "with_summary",
+        "debug_memory_profile",
+        "handle_overlay_key",
+        "handle_overlay_mouse"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/login_picker/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod login_picker"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/auth/codex.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::auth::codex::list_accounts"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::auth::AuthState"
+        },
+        {
+          "target": "crates/jcode-base/src/provider_catalog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::provider_catalog::LoginProviderDescriptor"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/login_picker/render.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod render",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/login_picker/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crossterm::event"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ratatui::{ prelude::*, widgets::{Block, Borders, Paragraph, Wrap}"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::Value"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/markdown.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "Markdown integration",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Re-export the shared Markdown renderer and install Jcode configuration, memory and logging hooks.",
+      "invariants": "Preserve diagram mode conversions and distinguish unavailable LaTeX tooling from render errors.",
+      "public_api": [
+        "install_jcode_markdown_hooks",
+        "set_diagram_mode_override",
+        "get_diagram_mode_override",
+        "with_diagram_mode_scope",
+        "with_deferred_mermaid_render_context",
+        "jcode_tui_markdown::{ CopyTargetKind, IncrementalMarkdownRenderer, MERMAID_PENDING_PLACEHOLDER_TEXT, MarkdownDebugStats, MarkdownMemoryProfile, RawCopyTarget, center_code_blocks, debug_memory_profile, debug_stats, debug_stats_json, encode_handterm_latex_apc, extract_copy_targets_from_rendered_lines, handterm_native_latex_for_hash, highlight_file_lines, highlight_line, line_is_mermaid_pending_placeholder, mermaid_rendering_enabled, progress_bar, progress_line, recenter_structured_blocks_for_display, render_markdown, render_markdown_lazy, render_markdown_with_width, render_markdown_with_width_and_prose_color, render_table_with_width, reset_debug_stats, set_center_code_blocks, thread_render_count, with_center_code_blocks, with_mermaid_rendering_override, wrap_line, wrap_lines, }"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod markdown",
+        "install_jcode_markdown_hooks installs LaTeX, configuration and memory hooks"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::config::DiagramDisplayMode"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::info"
+        },
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::process_memory::snapshot_with_source"
+        },
+        {
+          "target": "crates/jcode-tui-markdown/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_markdown::\n    CopyTargetKind"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/memory_profile.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "transcript memory accounting",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Estimate resident, materialized, displayed and side panel transcript storage.",
+      "invariants": "Track transient materialization separately from retained data and include embedded payload bytes.",
+      "public_api": [
+        "build_transcript_memory_profile",
+        "estimate_display_message_bytes"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/memory_profile.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod memory_profile"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::message::{ContentBlock, Message}"
+        },
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::process_memory::estimate_json_bytes"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::session::Session"
+        },
+        {
+          "target": "crates/jcode-base/src/side_panel.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::side_panel::SidePanelSnapshot"
+        },
+        {
+          "target": "crates/jcode-tui-messages/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "DisplayMessage"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/mod_helpers_01.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "display_messages_from_session fixture"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::Value"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/mermaid.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "diagram integration",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Expose Mermaid rendering and attach client logging, memory and completion hooks.",
+      "invariants": "Publish completed renders through the shared bus and use the client memory snapshot source.",
+      "public_api": [
+        "install_jcode_mermaid_hooks",
+        "jcode_tui_mermaid::{ DiagramBlock, DiagramCacheKey, DiagramId, DiagramInfo, DiagramOrigin, DiagramRenderProfile, DiagramRenderRequest, ImageStateInfo, InlineFitReadiness, MermaidCacheEntry, MermaidContent, MermaidDebugStats, MermaidDebugStatsDelta, MermaidFlickerBenchmark, MermaidMemoryBenchmark, MermaidMemoryProfile, MermaidTheme, MermaidTimingSummary, ProcessMemorySnapshot, RenderArtifact, RenderError, RenderMode, RenderPriority, RenderResult, RenderStatus, RenderTarget, ScrollFrameInfo, ScrollTestResult, TERMINAL_IMAGE_FALLBACK_NOTE, TestRenderResult, active_diagram_count, begin_terminal_image_frame, clear_active_diagrams, clear_cache, clear_image_state, clear_streaming_preview_diagram, current_preferred_aspect_ratio_bucket, debug_cache, debug_flicker_benchmark, debug_image_scroll_benchmark, debug_image_state, debug_memory_benchmark, debug_memory_profile, debug_render, debug_stats, debug_stats_json, debug_test_render, debug_test_resize_stability, debug_test_scroll, deferred_render_epoch, diagram_placeholder_lines, error_lines_for, error_to_lines, estimate_image_height, evict_old_cache, evict_render_cache_for_content, finish_terminal_image_frame, get_active_diagrams, get_cached_path, get_cached_png, get_font_size, image_protocol_available, image_widget_placeholder_markdown, init_picker, inline_fit_geometry, inline_fit_geometry_upscaled, inline_fit_readiness, inline_image_dims, inline_image_id, inline_image_is_materialized, inline_image_placeholder_lines, inline_transcript_aspect_goal, inline_transcript_aspect_goal_with_font, invalidate_render_state, is_mermaid_lang, is_video_export_mode, materialize_inline_image, materialize_inline_image_by_id, mermaid_inline_expand_epoch, mermaid_source_for_hash, next_distinct_mermaid_inline_level, normalize_aspect_ratio, parse_image_placeholder, parse_inline_image_placeholder, preferred_aspect_ratio_bucket, prewarm_inline_fit_state, protocol_type, rediscover_external_image, rediscover_inline_image, register_active_diagram, register_external_image, register_inline_image, register_inline_level_geometries, register_markdown_image, render_image_widget, render_image_widget_fit, render_image_widget_fit_stable, render_image_widget_scale, render_image_widget_viewport, render_image_widget_viewport_precise, render_mermaid, render_mermaid_deferred, render_mermaid_deferred_with_registration, render_mermaid_deferred_with_stream_scope, render_mermaid_sized, render_mermaid_untracked, render_pending_terminal_image_cleanup, reset_debug_stats, restore_active_diagrams, result_to_content, result_to_lines, set_log_hooks, set_memory_snapshot_hook, set_mermaid_inline_expand_level, set_render_completed_hook, set_streaming_preview_diagram, set_video_export_mode, snapshot_active_diagrams, step_distinct_mermaid_inline_level, take_terminal_image_cleanup_payload, text_image_fallback_note_line, transcript_preferred_aspect_ratio, transcript_preferred_aspect_ratio_with_font, uses_text_image_fallback, with_image_protocol_override, with_preferred_aspect_ratio, write_video_export_marker, }",
+        "jcode_tui_mermaid::{ImageScrollBenchmark, cache_stat_syscalls}",
+        "jcode_tui_mermaid::terminal_theme"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod mermaid",
+        "install_jcode_mermaid_hooks installs log, render-completed and memory hooks"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/bus.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::bus::Bus::global"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::info"
+        },
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::process_memory::snapshot_with_source"
+        },
+        {
+          "target": "crates/jcode-tui-mermaid/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_mermaid::\n    DiagramBlock"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/plugin_command.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "plugin command grammar",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Parse plugin browsing, marketplace and scoped lifecycle commands.",
+      "invariants": "Match the exact slash command and reject unsupported scopes, operations and argument counts.",
+      "public_api": [
+        "PluginCommand",
+        "USAGE",
+        "parse"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/plugin_command.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod plugin_command"
+      ],
+      "outbound": []
+    },
+    "crates/jcode-tui/src/tui/redraw_schedule/cadence.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "redraw interval selection",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Compute the tick interval from focus, pending work, performance policy and visible animation.",
+      "invariants": "Cap decorative frames separately, protect input latency and slow passive or hidden clients.",
+      "public_api": [
+        "fps_to_duration",
+        "redraw_interval_with_policy_and_animation",
+        "redraw_interval_with_policy",
+        "redraw_interval"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/redraw_schedule/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/redraw_schedule.rs mod cadence"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/build.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::build::read_build_progress"
+        },
+        {
+          "target": "crates/jcode-app-core/src/perf.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::perf::TuiPerfPolicy"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/redraw_schedule.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "activity predicates, animation_on_screen_now and redraw constants"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/render_state.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TuiState"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/ui.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tail_catchup_active"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/ui/todo_completion_flash.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "active"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/window_visibility.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "hidden"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/redraw_schedule/reasons.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "last redraw reason",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Store the last recognized full-frame redraw reason as a table index.",
+      "invariants": "Ignore unknown reasons and keep the unset sentinel outside the table.",
+      "public_api": [
+        "FULL_FRAME_REDRAW_REASONS",
+        "record_full_frame_redraw_reason",
+        "last_full_frame_redraw_reason"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/redraw_schedule/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/redraw_schedule.rs mod reasons"
+      ],
+      "outbound": []
+    },
+    "crates/jcode-tui/src/tui/redraw_schedule/tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "redraw diagnostics tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check reason table coverage, unknown labels and the cadence for static notices.",
+      "invariants": "Serialize access to the shared reason slot and keep static chrome slower than animation.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/redraw_schedule/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/redraw_schedule.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/redraw_schedule.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "REDRAW_IDLE"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/redraw_schedule/cadence.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "fps_to_duration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/redraw_schedule/reasons.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "FULL_FRAME_REDRAW_REASONS and reason accessors"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/redraw_schedule.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "redraw eligibility",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Decide which visible activity requires a full frame or an idle animation update.",
+      "invariants": "Evaluate current activity separately from the last recorded reason and avoid unnecessary unfocused animation.",
+      "public_api": [
+        "REDRAW_IDLE",
+        "REDRAW_DEEP_IDLE",
+        "REDRAW_REMOTE_STARTUP",
+        "REDRAW_PASSIVE_LIVENESS",
+        "REDRAW_COPY_AUTOSCROLL",
+        "REDRAW_DEEP_IDLE_AFTER",
+        "REDRAW_STATIC_STREAM",
+        "REDRAW_UNFOCUSED_MIN",
+        "REDRAW_UNFOCUSED_STREAM",
+        "REDRAW_HIDDEN",
+        "unfocused_event_hold",
+        "current_full_frame_redraw_reason",
+        "idle_donut_active",
+        "REDRAW_SWARM_SPINNER",
+        "periodic_redraw_required",
+        "periodic_redraw_required_excluding_idle_animation",
+        "reasons::last_full_frame_redraw_reason",
+        "cadence::{ redraw_interval, redraw_interval_with_policy, redraw_interval_with_policy_and_animation, }"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/redraw_schedule/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod redraw_schedule"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/build.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::build::read_build_progress"
+        },
+        {
+          "target": "crates/jcode-app-core/src/perf.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::perf::TuiPerfPolicy"
+        },
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::config::config"
+        },
+        {
+          "target": "crates/jcode-tui-render/src/swarm_gallery.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_render::swarm_gallery"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/runtime_types.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "status_uses_primary_spinner"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/redraw_schedule/cadence.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod cadence",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/redraw_schedule/reasons.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod reasons and record_full_frame_redraw_reason"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/redraw_schedule/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/render_state.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TuiState"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/session_picker.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "has_visible_running_sessions and has_pending_preview_work"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/ui.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tail_catchup_active"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/ui/todo_completion_flash.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "active and age_update_due"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/ui_animations.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "last_idle_animation_area"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/window_visibility.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "hidden"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/remote_diff.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "remote tool diff tracking",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Track per-tool arguments, original file contents and execution time for client-side diffs.",
+      "invariants": "Correlate concurrent tool IDs, release completed state and preserve tool output when no diff is available.",
+      "public_api": [
+        "PendingFileDiff",
+        "RemoteDiffTracker",
+        "handle_tool_start",
+        "handle_tool_input",
+        "tool_input_json",
+        "handle_tool_exec",
+        "take_tool_duration",
+        "finish_tool",
+        "clear",
+        "show_diffs_enabled",
+        "resolve_diff_path",
+        "generate_unified_diff"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/remote_diff.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod remote_diff"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::var"
+        },
+        {
+          "target": "crates/jcode-tui-tool-display/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "canonical_tool_name via tools_ui"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::Value"
+        },
+        {
+          "target": "external: similar",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "similar::TextDiff"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tempfile::tempdir"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/screen_context.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "local screen observer facade",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Expose the companion’s local screen metadata stream to the client backend.",
+      "invariants": "Keep desktop observation on the client that owns the display.",
+      "public_api": [
+        "jcode_companion::screen::run"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod screen_context"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-companion/src/screen.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_companion::screen"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/screenshot.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "screenshot readiness signals",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Publish named UI readiness markers for screenshot automation.",
+      "invariants": "Only emit signals when enabled and keep files under the runtime screenshot directory.",
+      "public_api": [
+        "enable",
+        "disable",
+        "is_enabled",
+        "signal_ready",
+        "clear_signal",
+        "clear_all_signals",
+        "ScreenshotState",
+        "as_str",
+        "signal"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod screenshot"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::info"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::storage::runtime_dir"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::Value"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/send_mode_indicator.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "composer mode indicator",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Choose a status glyph and color for shell, new-session, queued or connected input.",
+      "invariants": "Apply shell precedence and avoid drawing outside an empty rectangle.",
+      "public_api": [
+        "send_mode_indicator",
+        "draw_send_mode_indicator"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/ui_input.rs mod send_mode_indicator"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-style/src/theme.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "queued_color and asap_color"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/color_support.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "rgb"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/render_state.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "TuiState"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/ui_input.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "composer_mode and shell_mode_color"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Frame, Rect and Paragraph"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/stream_buffer.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "stream reveal facade",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Expose the shared paced text buffer to the application.",
+      "invariants": "Use the core buffer directly so all clients share its reveal behavior.",
+      "public_api": [
+        "jcode_tui_core::stream_buffer::*"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod stream_buffer"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-core/src/stream_buffer.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_core::stream_buffer"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/swarm_plan_graph.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "legacy plan graph facade",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Forward the shared plan-to-Mermaid generator for the legacy swarm graph path.",
+      "invariants": "Keep graph construction in the plan crate. The current TUI module tree does not load this file.",
+      "public_api": [
+        "crate::plan::mermaid::swarm_plan_mermaid"
+      ],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/plan.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::plan::mermaid::swarm_plan_mermaid"
+        },
+        {
+          "target": "crates/jcode-plan/src/mermaid.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "swarm_plan_mermaid"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/sync_wait_ratio.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "activity time accounting",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Compare synchronous wait time with thinking and editing time and format warning rows.",
+      "invariants": "Cap sample gaps, exclude idle time and require minimum observations before warning.",
+      "public_api": [
+        "Severity",
+        "SyncWaitRow",
+        "Tracker",
+        "reset",
+        "sample_at",
+        "sample",
+        "row"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/sync_wait_ratio.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod sync_wait_ratio"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/app/runtime_types.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ProcessingStatus"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/theme_detect.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "terminal theme discovery",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Resolve configured or automatic colors and remember terminals that ignore background queries.",
+      "invariants": "Respect explicit settings, bound silent-terminal cache entries and avoid competing queries on resume.",
+      "public_api": [
+        "prewarm_theme_mode",
+        "init_theme_mode",
+        "init_theme_mode_for_resume",
+        "init_palette",
+        "current_theme_label",
+        "auto_theme_enabled",
+        "runtime_queries_enabled"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/theme_detect.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod theme_detect"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::config::config"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::warn"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::storage::jcode_dir"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::var"
+        },
+        {
+          "target": "crates/jcode-tui-style/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_style::ThemeMode"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::tempdir"
+        },
+        {
+          "target": "external: terminal",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "startup background color query"
+        },
+        {
+          "target": "external: terminal_colorsaurus",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "terminal_colorsaurus::QueryOptions::default"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/tui_text_filter.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "inline picker search",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Build searchable text for provider, account, model, usage and agent target rows.",
+      "invariants": "Include the active route and human-readable model family while preserving agent-specific field meaning.",
+      "public_api": [
+        "filter_text"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod text_filter"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/app/helpers/model_names.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "pretty_known_model_family"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/inline_picker.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "PickerEntry, PickerKind and is_agent_target_picker"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/usage_overlay.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "usage overlay facade",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Expose the shared quota overlay model and action types through the TUI API.",
+      "invariants": "Keep item, status, summary and action identities aligned with the overlay crate.",
+      "public_api": [
+        "jcode_tui_usage_overlay::{ OverlayAction, UsageOverlay, UsageOverlayItem, UsageOverlayStatus, UsageOverlaySummary, }"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod usage_overlay"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-usage-overlay/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_usage_overlay::\n    OverlayAction"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/visual_debug.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "frame diagnostics facade",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Re-export capture, normalization, comparison and debug overlay functions.",
+      "invariants": "Use the shared capture registry so producers and readers see the same frames.",
+      "public_api": [
+        "jcode_tui_visual_debug::{ FrameCapture, FrameCaptureBuilder, ImageRegionCapture, InfoWidgetCapture, InfoWidgetSummary, LayoutCapture, MarginsCapture, MessageCapture, RectCapture, RenderTimingCapture, RenderedText, StateSnapshot, VisualDebugMemoryProfile, WidgetPlacementCapture, check_shift_enter_anomaly, debug_memory_profile, disable, dump_to_file, enable, frames_equal_normalized, is_enabled, latest_frame, latest_frame_json, latest_frame_json_normalized, normalize_frame, overlay_enabled, record_frame, set_overlay, }"
+      ],
+      "tests": [],
+      "registrations": [
+        "src/tui/mod.rs mod visual_debug"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui-visual-debug/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_tui_visual_debug::\n    FrameCapture"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/window_visibility/tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "visibility policy tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check tmux and Niri visibility, nested layers and stale samples with synthetic data.",
+      "invariants": "Avoid redundant probes and require fresh evidence before treating an unfocused client as hidden.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/window_visibility/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/window_visibility.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/window_visibility.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "combine_with, parse_tmux, parse_niri and hidden"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "serde_json::json"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/window_visibility.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "window visibility probes",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Sample tmux and Niri visibility for background redraw pacing.",
+      "invariants": "Limit work to one probe at a time and treat missing or stale visibility as unknown.",
+      "public_api": [
+        "Visibility",
+        "label",
+        "poll",
+        "current",
+        "hidden"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/window_visibility/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod window_visibility"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::logging::debug"
+        },
+        {
+          "target": "crates/jcode-env/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "jcode_env::var"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/window_visibility/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "external: Linux",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "procfs ancestor_pids"
+        },
+        {
+          "target": "external: Niri",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "compositor socket Windows and Workspaces"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::Value"
+        },
+        {
+          "target": "external: tmux",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "display-message for pane visibility"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/workspace_client.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "client workspace navigation",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Maintain the window’s session map, split direction and pending resume target.",
+      "invariants": "Import the initial server row once and retain independent navigation state for each client.",
+      "public_api": [
+        "WorkspaceSplitTarget",
+        "WorkspaceClientState",
+        "is_enabled",
+        "enable",
+        "disable",
+        "reset_for_tests",
+        "status_summary",
+        "sync_after_history",
+        "queue_split_target",
+        "take_pending_resume_session",
+        "pending_resume_session",
+        "discard_pending_resume_session",
+        "queue_resume_session",
+        "handle_split_response",
+        "navigate_left",
+        "navigate_right",
+        "navigate_up",
+        "navigate_down",
+        "visible_rows"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/workspace_client.rs"
+      ],
+      "registrations": [
+        "src/tui/mod.rs mod workspace_client"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::session::{Session, SessionStatus}"
+        },
+        {
+          "target": "crates/jcode-tui-workspace/src/workspace_map.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "WorkspaceMapModel and VisibleWorkspaceRow"
+        }
+      ]
+    }
+  }
+}

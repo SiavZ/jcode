@@ -1,3 +1,14 @@
+// Purpose: Define the bounded tool, edit and commit history and its compact and expanded row renderers.
+// Invariants: No module currently registers this file. The first successful HEAD observation seeds the baseline without adding an event.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/info_widget_timeline.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui/src/tui/info_widget_data.rs
+// ├── crates/jcode-tui/src/tui/info_widget_text.rs
+// ├── external: git [runtime]
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
 //! Activity timeline widget: a vertical, git-log-meets-todo visualization of
 //! what the agent has been doing. Each tool the agent runs contributes an
 //! "intent" node (sourced from the tool-call `intent` parameter); file edits

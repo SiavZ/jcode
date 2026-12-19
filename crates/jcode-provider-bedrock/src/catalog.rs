@@ -1,3 +1,26 @@
+// Purpose: Initialize provider state, discover foundation models and inference profiles and persist regional snapshots.
+// Invariants: Reject mismatched cached regions and never replace a complete catalog with a failed later page.
+// Outbound module/file tree:
+// crates/jcode-provider-bedrock/src/catalog.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-provider-bedrock/src/lib.rs
+// ├── crates/jcode-provider-bedrock/src/models.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── external: anyhow [runtime]
+// ├── external: aws-sdk-bedrock [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-bedrock/src/catalog.rs
+// ├── crates/jcode-provider-bedrock/src/lib.rs
+// ├── crates/jcode-provider-bedrock/src/provider.rs
+// ├── crates/jcode-provider-bedrock/src/tests.rs
+// ├── crates/jcode-provider-bedrock/src/tests/inference.rs
+// └── crates/jcode-provider-bedrock/src/tests/routes.rs
 //! Live model discovery and persistent catalog lifecycle.
 
 use super::*;
@@ -25,6 +48,146 @@ fn serialize_model_set<S: serde::Serializer>(
 }
 
 impl BedrockProvider {
+    pub fn new() -> Self {
+        let model =
+            jcode_env::var("JCODE_BEDROCK_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.to_string());
+        let provider = Self {
+            model: Arc::new(RwLock::new(model)),
+            effort: Arc::new(RwLock::new(Self::env_or_config("JCODE_BEDROCK_EFFORT"))),
+            fetched_models: Arc::new(RwLock::new(Vec::new())),
+            fetched_inference_profiles: Arc::new(RwLock::new(Vec::new())),
+            profile_required_models: Arc::new(RwLock::new(HashSet::new())),
+            inference_profile_routes: Arc::new(RwLock::new(HashMap::new())),
+            legacy_models: Arc::new(RwLock::new(HashSet::new())),
+        };
+        provider.seed_cached_catalog();
+        provider
+    }
+
+    #[cfg(feature = "aws-sdk")]
+    pub(super) async fn refresh_catalog(&self) -> Result<(Vec<String>, Vec<String>)> {
+        let client = Self::control_client().await;
+        self.refresh_catalog_with_client(&client).await
+    }
+
+    #[cfg(feature = "aws-sdk")]
+    pub(super) async fn refresh_catalog_with_client(
+        &self,
+        client: &BedrockControlClient,
+    ) -> Result<(Vec<String>, Vec<String>)> {
+        let mut models = Vec::new();
+        let mut profile_required_models = HashSet::new();
+        let mut legacy_models = HashSet::new();
+        let model_resp = client
+            .list_foundation_models()
+            .send()
+            .await
+            .map_err(|err| {
+                anyhow::anyhow!(Self::classify_error_message(&Self::sdk_error_message(&err)))
+            })?;
+        for summary in model_resp.model_summaries() {
+            let model_id = summary.model_id();
+            if !model_id.is_empty() {
+                models.push(model_id.to_string());
+                let inference_types = summary.inference_types_supported();
+                let supports_on_demand = inference_types
+                    .iter()
+                    .any(|kind| kind.as_str() == "ON_DEMAND");
+                let supports_inference_profile = inference_types
+                    .iter()
+                    .any(|kind| kind.as_str() == "INFERENCE_PROFILE");
+                if supports_inference_profile && !supports_on_demand {
+                    profile_required_models.insert(model_id.to_string());
+                }
+                if summary
+                    .model_lifecycle()
+                    .map(|lifecycle| lifecycle.status().as_str() == "LEGACY")
+                    .unwrap_or(false)
+                {
+                    legacy_models.insert(model_id.to_string());
+                }
+            }
+        }
+        models.sort();
+        models.dedup();
+
+        let mut profiles = Vec::new();
+        let mut inference_profile_routes = HashMap::new();
+        let mut profile_pages = client.list_inference_profiles().into_paginator().send();
+        let mut received_profile_page = false;
+        while let Some(page) = profile_pages.next().await {
+            let resp = match page {
+                Ok(resp) => resp,
+                Err(err) => {
+                    // Never replace a complete warm profile catalog with the
+                    // prefix of a paginated response after a later-page error.
+                    if received_profile_page {
+                        return Err(anyhow::anyhow!(Self::classify_error_message(
+                            &Self::sdk_error_message(&err)
+                        )));
+                    }
+                    jcode_logging::info(&format!(
+                        "Bedrock inference profile discovery skipped: {}",
+                        Self::classify_error_message(&Self::sdk_error_message(&err))
+                    ));
+                    break;
+                }
+            };
+            received_profile_page = true;
+            for summary in resp.inference_profile_summaries() {
+                let id = summary.inference_profile_id();
+                if !id.is_empty() {
+                    profiles.push(id.to_string());
+                }
+                let arn = summary.inference_profile_arn();
+                if !arn.is_empty() {
+                    profiles.push(arn.to_string());
+                }
+                if summary.status().as_str() == "ACTIVE" && !id.is_empty() {
+                    for model in summary.models() {
+                        if let Some(model_arn) = model.model_arn()
+                            && let Some(foundation_model) =
+                                Self::foundation_model_id_from_arn(model_arn)
+                        {
+                            Self::insert_preferred_profile_route(
+                                &mut inference_profile_routes,
+                                &foundation_model,
+                                id,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        profiles.sort();
+        profiles.dedup();
+        Self::merge_profile_routes_from_profile_ids(&mut inference_profile_routes, profiles.iter());
+
+        if let Ok(mut guard) = self.fetched_models.write() {
+            *guard = models.clone();
+        }
+        if let Ok(mut guard) = self.fetched_inference_profiles.write() {
+            *guard = profiles.clone();
+        }
+        if let Ok(mut guard) = self.profile_required_models.write() {
+            *guard = profile_required_models.clone();
+        }
+        if let Ok(mut guard) = self.inference_profile_routes.write() {
+            *guard = inference_profile_routes.clone();
+        }
+        if let Ok(mut guard) = self.legacy_models.write() {
+            *guard = legacy_models.clone();
+        }
+        Self::persist_catalog(
+            &models,
+            &profiles,
+            &profile_required_models,
+            &inference_profile_routes,
+            &legacy_models,
+        );
+        Ok((models, profiles))
+    }
+
     pub(super) fn persisted_catalog_path() -> Result<std::path::PathBuf> {
         Ok(jcode_storage::app_config_dir()?.join("bedrock_models_cache.json"))
     }
@@ -121,6 +284,12 @@ impl BedrockProvider {
                 *legacy = legacy_models.into_iter().collect();
             }
         }
+    }
+}
+
+impl Default for BedrockProvider {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

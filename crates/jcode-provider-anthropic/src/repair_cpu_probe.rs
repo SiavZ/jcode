@@ -1,3 +1,13 @@
+// Purpose: Measure native server tool repair against its original implementation on Linux.
+// Invariants: Alternate the two implementations with the same input and require release-mode thread measurements.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic/src/repair_cpu_probe.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-anthropic/src/history_repair.rs
+// ├── crates/jcode-provider-anthropic/src/native_display_probe.rs
+// ├── crates/jcode-provider-anthropic/src/repair_efficiency_tests.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Linux-only allocation and actual calling-thread CPU probe.
 use super::*;
 use crate::native_display_probe::{measure_allocations, thread_cpu_ns};

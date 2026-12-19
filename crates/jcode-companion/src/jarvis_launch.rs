@@ -1,3 +1,19 @@
+// Purpose: Launch an always-on Jarvis in the login session using the configured hook or a scoped terminal.
+// Invariants: Check the terminal program before wrapping it and fall back to direct launch when systemd-run is missing.
+// Outbound module/file tree:
+// crates/jcode-companion/src/jarvis_launch.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-build-support/src/launcher.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: systemd-run [runtime]
+// Inbound consuming file tree:
+// crates/jcode-companion/src/jarvis_launch.rs
+// ├── crates/jcode-companion/src/lib.rs
+// └── crates/jcode-companion/src/voice.rs
 //! Open an always-on Jarvis in a new terminal window (Linux).
 //!
 //! Used when the Fn push-to-talk key is held and no always-on Jarvis is

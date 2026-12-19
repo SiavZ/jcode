@@ -9,7 +9,8 @@
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/state.rs
-// └── none
+// ├── crates/jcode-base/src/provider/mod.rs
+// └── crates/jcode-base/src/provider/startup/bootstrap.rs
 
 use super::MultiProvider;
 use super::selection::{ActiveProvider, ConfigProviderSelection, ProviderAvailability};

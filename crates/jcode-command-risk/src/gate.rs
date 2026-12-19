@@ -1,3 +1,13 @@
+// Purpose: Turn an assessment and optional justification into an allow, deny or reflection result.
+// Invariants: Catastrophic findings always deny. Confirmation requires substantive text after trimming.
+// Outbound module/file tree:
+// crates/jcode-command-risk/src/gate.rs
+// ├── crates/jcode-command-risk/src/gate_tests.rs
+// └── crates/jcode-command-risk/src/model.rs
+// Inbound consuming file tree:
+// crates/jcode-command-risk/src/gate.rs
+// ├── crates/jcode-command-risk/src/gate_tests.rs
+// └── crates/jcode-command-risk/src/lib.rs
 //! Stage 2: the reflection gate.
 //!
 //! Stage 1 ([`crate::assess`]) decides *whether* a command deserves scrutiny.

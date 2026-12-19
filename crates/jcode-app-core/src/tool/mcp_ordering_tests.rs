@@ -14,10 +14,6 @@ fn context() -> ToolContext {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::await_holding_lock,
-    reason = "private home is held through this concurrency regression"
-)]
 async fn concurrent_disconnect_and_reconnect_preserve_the_replacement_catalog() {
     let _home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let script = _home.root().join("peer.sh");
@@ -95,10 +91,6 @@ done
 }
 
 #[tokio::test]
-#[expect(
-    clippy::await_holding_lock,
-    reason = "private home is held through this concurrency regression"
-)]
 async fn queued_registration_writer_and_catalog_publication_finish_and_retired_actions_never_spawn()
 {
     let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
@@ -193,10 +185,6 @@ done
 }
 
 #[tokio::test]
-#[expect(
-    clippy::await_holding_lock,
-    reason = "private home is held through this concurrency regression"
-)]
 async fn queued_management_rechecks_policy_and_planning_before_spawning() {
     let home = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let manager = Arc::new(RwLock::new(McpManager::with_config(Default::default())));

@@ -1,3 +1,11 @@
+// Purpose: Compare borrowed request fields with the previous owned fingerprint input.
+// Invariants: Preserve null and missing fields without mutating or copying the source payload.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/openrouter_canonical_input_tests.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use serde_json::json;
 

@@ -1,3 +1,15 @@
+// Purpose: Check thinking modes, effort capabilities and output token boundaries across Claude models.
+// Invariants: Require compatibility with each model’s actual reasoning fields and budget.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/anthropic_tests/reasoning_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/effort.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

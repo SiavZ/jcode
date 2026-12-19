@@ -84,6 +84,51 @@ class FormatTests(unittest.TestCase):
             render('// Purpose: manual\n// Outbound module/file tree:\n// └── note\n',
                    'cli.js', node(), [])
 
+    def test_large_inbound_tree_is_bounded_lossless_and_replaceable(self):
+        consumers = [f'crates/sample/src/group_{i // 5}/consumer_{i:04}.rs' for i in range(1100)]
+        body = '#![deny(unsafe_code)]\npub fn run() {}\n'
+        path = 'lib.rs'
+        original = render(body, path, node(), consumers[:100])
+        self.assertIn('// └── ' + max(consumers[:100]) + '\n', original)
+        text = render(original, path, node(), consumers[::-1])
+        self.assertTrue(text.startswith('// Purpose: '))
+        self.assertTrue(text.endswith(body))
+        self.assertLess(text.count('\n'), 500)
+        self.assertEqual(render(text, path, node(), consumers), text)
+        self.assertEqual(render(text, path, node(), consumers[:100]), original)
+        self.assertEqual(verify(text, 'rust', path, node(), consumers), [])
+
+        recovered = []
+        branches = text.split('// Inbound consuming file tree:\n// lib.rs\n')[1].split(body)[0]
+        for line in branches.splitlines():
+            self.assertLessEqual(len(line), 128)
+            for group in line.removeprefix('// ├── ').removeprefix('// └── ').split('} '):
+                directory, names = group.removeprefix('./').split('{')
+                recovered.extend(directory + name for name in names.removesuffix('}').split(', '))
+        self.assertCountEqual(recovered, consumers)
+        for stale in (branches + text, text.replace('consumer_0000.rs', 'consumer_0001.rs'),
+                      text.replace('}', '', 1), text.replace(body, '// └── ./extra/{bad.rs}\n' + body)):
+            self.assertTrue(verify(stale, 'rust', path, node(), consumers))
+        self.assertTrue(verify(text, 'rust', path, node(), consumers[:-1]))
+        with self.assertRaisesRegex(ValueError, 'ambiguous'):
+            render(text.replace('└── ./', '├── ./'), path, node(), consumers)
+
+    def test_grouped_paths_escape_delimiters_and_preserve_script_syntax(self):
+        consumers = [f'src/{i}.py' for i in range(100)] + ['a b/{x,y}%.py', 'café.py', 'a\nraise SystemExit']
+        preamble = '#!/usr/bin/env python3\n# coding: utf-8\n'
+        body = 'pass\n'
+        text = render(preamble + body, 'a.py', node(), consumers)
+        self.assertTrue(text.startswith(preamble))
+        self.assertIn('./a%20b/{%7Bx%2Cy%7D%25.py}', text)
+        self.assertIn('./{a%0Araise%20SystemExit, caf%C3%A9.py}', text)
+        self.assertEqual(verify(text, 'python', 'a.py', node(), consumers), [])
+        self.assertEqual(compile(text, 'a.py', 'exec').co_names, ())
+        for bad in (consumers[0], '../source.py', 'bad\0name.py', None, 'x' * 121):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                render(text, 'a.py', node(), consumers + [bad])
+        with self.assertRaisesRegex(ValueError, 'multiline'):
+            render('', 'a.py', node(), ['a\nraise SystemExit'])
+
     def test_rust_include_headers_compile(self):
         text = render('pub fn run() {}\n', 'part.rs', node(), [])
         self.assertEqual(verify(text, 'rust', 'part.rs', node(), []), [])

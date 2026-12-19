@@ -3,7 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01_additional_tests.rs
 // ├── crates/jcode-base/src/usage.rs
-// ├── crates/jcode-tui/src/tui/app/auth_account_picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/cycle.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs

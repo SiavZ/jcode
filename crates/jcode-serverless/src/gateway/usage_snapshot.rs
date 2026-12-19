@@ -1,3 +1,21 @@
+// Purpose: Build cached admin views of monthly allowance and remaining time from pinned tenant files.
+// Invariants: Never reserve time while sampling and suppress cached rows without admin authorization.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/usage_snapshot.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless/src/gateway/usage.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: rustix [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/usage_snapshot.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// └── crates/jcode-serverless/src/gateway/usage.rs
 //! Purpose: Read-only admin view. Atomic ledger replacements let observers use pinned files
 //! without taking the meter lock, creating directories or reserving time.
 use super::*;

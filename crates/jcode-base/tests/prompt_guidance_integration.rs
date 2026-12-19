@@ -1,3 +1,10 @@
+// Purpose: Verify project and home guidance through public prompt builders in fresh Unix child processes.
+// Invariants: Deduplicate shared paths and symlink aliases while preserving distinct files in full and split prompts.
+// Outbound module/file tree:
+// crates/jcode-base/tests/prompt_guidance_integration.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: tempfile [test]
 //! Exercise the public prompt builders with real cwd/HOME resolution, without
 //! changing the parent test process's environment or using provider mocks.
 #![cfg(unix)]

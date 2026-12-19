@@ -1,4 +1,22 @@
-//! Purpose: Preserve the original live shell log when publishing adopted task output.
+// Purpose: Check live log preservation and terminal delivery when an adopted shell finishes.
+// Invariants: Replacing the displayed result must leave the source inode readable and deliver only once.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/adopted_output_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/adoption.rs
+// ├── crates/jcode-base/src/background/cancellation.rs
+// ├── crates/jcode-base/src/background/delivery.rs
+// ├── crates/jcode-base/src/background/handoff.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/registration.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/background/tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 /// An adopted task's output file links to its shell's live log; recording

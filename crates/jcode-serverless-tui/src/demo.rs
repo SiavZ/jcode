@@ -7,7 +7,14 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-serverless-tui/src/demo.rs
-//! └── crates/jcode-serverless-tui/src/main.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs
+//! ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+//! ├── crates/jcode-serverless-tui/src/history.rs
+//! ├── crates/jcode-serverless-tui/src/idle.rs
+//! ├── crates/jcode-serverless-tui/src/main.rs
+//! ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
+//! ├── crates/jcode-serverless-tui/src/runtime.rs
+//! └── crates/jcode-serverless-tui/src/transcript.rs
 use super::*;
 
 pub fn demo_snapshot() -> GatewayStatusSnapshot {

@@ -1,3 +1,28 @@
+// Purpose: Collect system, terminal and window manager shortcuts and cache a timestamped snapshot.
+// Invariants: Refresh stale snapshots and return collected bindings even if persistence fails.
+// Outbound module/file tree:
+// crates/jcode-setup-hints/src/keymap/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-setup-hints/src/keymap/chord.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts.rs
+// ├── crates/jcode-setup-hints/src/keymap/external.rs
+// ├── crates/jcode-setup-hints/src/keymap/macos_hotkeys.rs
+// ├── crates/jcode-setup-hints/src/keymap/report.rs
+// ├── crates/jcode-setup-hints/src/keymap/source.rs
+// ├── crates/jcode-setup-hints/src/keymap/terminal.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [test]
+// Inbound consuming file tree:
+// crates/jcode-setup-hints/src/keymap/mod.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts.rs
+// ├── crates/jcode-setup-hints/src/keymap/conflicts/tests.rs
+// ├── crates/jcode-setup-hints/src/keymap/report.rs
+// ├── crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-setup-hints/src/notices.rs
+// └── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
 //! Keymap discovery: snapshot the key bindings that exist on the machine
 //! (macOS system shortcuts + terminal emulator bindings) so jcode can detect
 //! when one of them intercepts a key jcode wants to use.

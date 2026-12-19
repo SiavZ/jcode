@@ -1,3 +1,23 @@
+// Purpose: Record opt-in press, release and stage timings using monotonic clocks.
+// Invariants: Emit only labels and elapsed milliseconds and reset the release origin at each press.
+// Outbound module/file tree:
+// crates/jcode-voice/src/timing.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── crates/jcode-sys/src/unix_io.rs
+// Inbound consuming file tree:
+// crates/jcode-voice/src/timing.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
+// ├── crates/jcode-voice/examples/voice_recorder.rs
+// ├── crates/jcode-voice/examples/voice_startup_profile.rs
+// ├── crates/jcode-voice/src/command_capture.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// ├── crates/jcode-voice/src/continuous/transport.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/nari.rs
+// ├── crates/jcode-voice/src/pcm.rs
+// ├── crates/jcode-voice/src/speech.rs
+// ├── crates/jcode-voice/src/speech/http.rs
+// └── crates/jcode-voice/src/streaming_capture.rs
 //! Opt-in push-to-talk latency marks. Enable with `JCODE_VOICE_TIMING=1`.
 //! Prints only stage names and milliseconds since the press (and since the
 //! release once it happens), never audio, transcripts, or credentials.

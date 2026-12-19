@@ -1,3 +1,20 @@
+// Purpose: Fingerprint checkout state and derive repository and worktree scope keys for build requests.
+// Invariants: Include status, binary diff and untracked file content in the fingerprint and reject drift before reuse.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/source_state.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: git [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/source_state.rs
+// ├── crates/jcode-build-support/examples/write_dev_sidecar.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-build-support/src/linux_prerelease.rs
+// ├── crates/jcode-build-support/src/tests.rs
+// └── crates/jcode-build-support/src/tests/activation.rs
 use super::{BuildInfo, SourceState};
 use anyhow::Result;
 use chrono::Utc;

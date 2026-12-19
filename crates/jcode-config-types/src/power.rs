@@ -1,3 +1,11 @@
+// Purpose: Represent sleep inhibition and lid-close preferences used during active sessions.
+// Invariants: Default both preferences to true and leave platform actions to the consuming runtime.
+// Outbound module/file tree:
+// crates/jcode-config-types/src/power.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-config-types/src/power.rs
+// └── crates/jcode-config-types/src/lib.rs
 //! `[power]` section of the config: sleep and lid-close inhibition.
 
 use serde::{Deserialize, Serialize};

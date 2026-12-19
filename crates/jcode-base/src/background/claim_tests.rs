@@ -1,4 +1,23 @@
-//! Purpose: Verify registration, cancellation and reload deliver each completion exactly once.
+// Purpose: Exercise cancellation and reload between status persistence and completion delivery.
+// Invariants: A cancelled registration cannot strand a running file and settlement must have one publisher.
+// Outbound module/file tree:
+// crates/jcode-base/src/background/claim_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/background/adoption.rs
+// ├── crates/jcode-base/src/background/cancellation.rs
+// ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/registration.rs
+// ├── crates/jcode-base/src/background/reload.rs
+// ├── crates/jcode-base/src/background/status.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: futures [test]
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::bus::{Bus, BusEvent};
 use std::time::Duration;

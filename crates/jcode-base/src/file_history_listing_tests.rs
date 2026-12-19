@@ -1,4 +1,19 @@
-//! Purpose: preserve transcript rewind when file history cannot be read.
+// Purpose: Check transcript-only target availability when file history cannot be read.
+// Invariants: Do not downgrade interrupted restore failures to missing optional history.
+// Outbound module/file tree:
+// crates/jcode-base/src/file_history_listing_tests.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/file_history/rewind.rs
+// ├── crates/jcode-base/src/file_history/transactions.rs
+// ├── crates/jcode-base/src/file_history_apply.rs
+// ├── crates/jcode-base/src/file_history_load.rs
+// ├── crates/jcode-base/src/file_history_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::tests::{fixture, user};
 use super::*;
 use crate::message::{ContentBlock, Role};

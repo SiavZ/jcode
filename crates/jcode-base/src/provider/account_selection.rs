@@ -1,18 +1,20 @@
-// Purpose: Bind automatic and explicitly selected accounts to requests and route eligible Claude logins through the CLI.
-// Invariants: A saved account must exist before selection. The new runtime must accept its pin and model before it replaces the previous slot.
+// Purpose: Bind automatic and explicitly selected accounts and redirect applicable Claude pins to the CLI.
+// Invariants: Verify stored account identity before use and configure replacement runtimes before publishing them.
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/account_selection.rs
 // ├── crates/jcode-base/src/auth/account_store.rs
 // ├── crates/jcode-base/src/auth/claude.rs
-// ├── crates/jcode-base/src/auth/claude_code.rs
 // ├── crates/jcode-base/src/auth/codex.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
 // ├── crates/jcode-base/src/provider/account_failover.rs
+// ├── crates/jcode-base/src/provider/account_failover/session.rs
 // ├── crates/jcode-base/src/provider/catalog_memo.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/model_provider_availability.rs
 // ├── crates/jcode-base/src/provider/multi_provider.rs
+// ├── crates/jcode-base/src/provider/profile_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_switch.rs
 // ├── crates/jcode-base/src/provider/selection.rs
 // ├── crates/jcode-base/src/provider/startup.rs
 // ├── crates/jcode-base/src/usage.rs
@@ -22,8 +24,12 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/account_selection.rs
-// ├── crates/jcode-base/src/provider/stream_start.rs
-// └── crates/jcode-base/src/provider/tests/account_pins.rs
+// ├── crates/jcode-base/src/provider/completion.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/route_switch.rs
+// ├── crates/jcode-base/src/provider/runtime_identity.rs
+// ├── crates/jcode-base/src/provider/tests/account_pins.rs
+// └── crates/jcode-base/src/provider/tests/pool_billing.rs
 
 use super::*;
 
@@ -217,37 +223,6 @@ impl MultiProvider {
         }
     }
 
-    /// Claude Code instance serving a native Claude selection: the given saved
-    /// account, else the native runtime's pinned or active account. `None`
-    /// when that account uses jcode's native API or the CLI is unavailable.
-    pub(super) fn claude_cli_instance(&self, label: Option<&str>) -> Option<String> {
-        self.claude_code_provider()?;
-        let label = match label {
-            Some(label) => label.to_string(),
-            None => self
-                .anthropic_provider()?
-                .account_pin(AccountProviderKind::Claude)
-                .and_then(|pin| crate::auth::claude::resolve_pin(&pin))
-                .or_else(crate::auth::claude::active_account_label)?,
-        };
-        crate::auth::claude_code::instance_for_account(&label)
-    }
-
-    /// A native Claude model selection whose account runs through the CLI
-    /// (the default for saved accounts); an API-key selection stays native.
-    pub(super) fn claude_selection_via_cli(
-        &self,
-        mode: Option<CredentialMode>,
-        model: &str,
-    ) -> Option<Result<()>> {
-        let mode = mode.or_else(|| self.anthropic_provider().map(|p| p.credential_mode()));
-        if mode == Some(CredentialMode::ApiKey) {
-            return None;
-        }
-        let instance = self.claude_cli_instance(None)?;
-        Some(self.select_claude_via_cli(&instance, model))
-    }
-
     /// Pinning a CLI-mode Claude account in a native Claude session moves the
     /// session to that account's Claude Code instance.
     pub(super) fn claude_pin_via_cli(
@@ -271,48 +246,5 @@ impl MultiProvider {
             }
             self.select_claude_via_cli(&instance, &self.model())
         })())
-    }
-
-    /// Serve a saved Claude account through the Claude Code CLI.
-    pub(super) fn select_claude_via_cli(&self, instance: &str, model: &str) -> Result<()> {
-        let pin = crate::auth::claude_code::pin_for_label(instance)?;
-        self.set_account_pin(AccountProviderKind::ClaudeCode, Some(pin))?;
-        self.set_model_on_provider(ActiveProvider::ClaudeCode, model)
-    }
-
-    pub(super) fn selected_account_for_provider(&self, target: ActiveProvider) -> Option<String> {
-        let runtime = match target {
-            ActiveProvider::Claude => self.anthropic_provider(),
-            ActiveProvider::OpenAI => self.openai_provider(),
-            _ => None,
-        }?;
-        if target == ActiveProvider::OpenAI
-            && jcode_provider_core::is_chatgpt_web_model(&runtime.model())
-        {
-            return None;
-        }
-        if runtime.credential_mode() != CredentialMode::OAuth {
-            return None;
-        }
-        let kind = match target {
-            ActiveProvider::Claude => AccountProviderKind::Claude,
-            ActiveProvider::OpenAI => AccountProviderKind::OpenAi,
-            _ => return None,
-        };
-        // The label is presentation, not account identity. Another process can
-        // rename this login while this runtime and its session stay alive.
-        // Keep an unresolved label so the request gate still fails closed for
-        // a genuinely removed account rather than selecting the default.
-        runtime.account_pin(kind).map_or_else(
-            || runtime.oauth_account_label(),
-            |pin| {
-                let label = match kind {
-                    AccountProviderKind::Claude => crate::auth::claude::resolve_pin(&pin),
-                    AccountProviderKind::OpenAi => crate::auth::codex::resolve_pin(&pin),
-                    _ => None,
-                };
-                Some(label.unwrap_or(pin.label))
-            },
-        )
     }
 }

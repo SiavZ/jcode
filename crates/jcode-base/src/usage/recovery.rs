@@ -1,3 +1,35 @@
+// Purpose: Order live quota confirmations and denials with a daemon-specific sequence.
+// Invariants: Reject results predating a newer denial and keep display-only cache hits out of recovery.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/account_failover/exhaustion.rs
+// ├── crates/jcode-base/src/provider/model_provider_availability.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/active.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/credential_cache_tests.rs
+// ├── crates/jcode-base/src/usage/credential_keys.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── external: chrono [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tokio [test]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/recovery.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/claude_code.rs
+// ├── crates/jcode-base/src/usage/provider_fetch.rs
+// ├── crates/jcode-base/src/usage/tests.rs
+// └── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
 //! Successful live quota probes, kept separate from cached display snapshots.
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -126,22 +158,6 @@ pub fn confirmed_available_accounts() -> Vec<jcode_protocol::AccountUsageRecover
         .values()
         .map(|(item, _)| item.clone())
         .collect()
-}
-
-pub async fn refresh_usage_limit_recovery(provider: &str, label: &str) {
-    if provider == "claude-code" {
-        super::claude_code::refresh_recovery(label).await;
-    } else {
-        if tokio::time::timeout(
-            std::time::Duration::from_secs(20),
-            super::fetch_saved_account_usage(provider, label),
-        )
-        .await
-        .is_err()
-        {
-            crate::logging::debug("Usage recovery probe timed out");
-        }
-    }
 }
 
 #[cfg(test)]

@@ -26,6 +26,7 @@
 //! ├── crates/jcode-app-core/src/tool/ambient/channel.rs
 //! ├── crates/jcode-app-core/src/tool/ambient/permission.rs
 //! ├── crates/jcode-app-core/src/tool/ambient/schedule.rs
+//! ├── crates/jcode-app-core/src/tool/ambient/schedule_tests.rs
 //! ├── crates/jcode-app-core/src/tool/mod.rs
 //! └── crates/jcode-app-core/src/tool/registry_builtins.rs
 use super::{Tool, ToolContext, ToolOutput};

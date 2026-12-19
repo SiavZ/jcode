@@ -1,3 +1,17 @@
+// Purpose: Define provider identity, capability grants, launcher triggers and tool card claims.
+// Invariants: Launchers default to singleton. A nonempty action list requires an exact action as well as a matching tool.
+// Outbound module/file tree:
+// crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/placement.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-applet-types/src/manifest.rs
+// ├── crates/jcode-applet-types/src/agent.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// ├── crates/jcode-applet-types/src/validate.rs
+// └── crates/jcode-applet-types/tests/applet_types.rs
 //! Static applet description: identity, entry points and requested capabilities.
 use crate::placement::Placement;
 use serde::{Deserialize, Serialize};

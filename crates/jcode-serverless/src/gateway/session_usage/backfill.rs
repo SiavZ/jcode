@@ -1,4 +1,21 @@
-// Purpose: Implement backfill behavior for Jcode.
+// Purpose: Seed missing session previews from scoped checkpoint metadata during gateway startup.
+// Invariants: Require matching tenant and session keys and keep reconstructed rows in memory below durable live records.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/session_usage/backfill.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/inventory.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// ├── crates/jcode-serverless/src/gateway/session_usage.rs
+// ├── external: rustix [test]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/session_usage/backfill.rs
+// ├── crates/jcode-serverless/src/gateway/metrics.rs
+// └── crates/jcode-serverless/src/gateway/session_usage.rs
 use super::*;
 
 // A transcript PUT appends `.json` to a dot-free validated ID. Only the gateway

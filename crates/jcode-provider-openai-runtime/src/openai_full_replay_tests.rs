@@ -4,7 +4,7 @@
 // crates/jcode-provider-openai-runtime/src/openai_full_replay_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_stream_diagnostics.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/replay.rs
 // ├── external: serde_json [test]
 // └── external: std [test]
 

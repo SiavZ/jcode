@@ -1,3 +1,12 @@
+// Purpose: Compare optimized hashing and persisted diagnostic baselines with legacy serialization and measure computation cost.
+// Invariants: Checks cover reordered and changed inputs, boundary sizes and failures after a partial serialization. Benchmarks stay opt-in.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/fingerprint_tests.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use serde_json::json;
 use std::hint::black_box;

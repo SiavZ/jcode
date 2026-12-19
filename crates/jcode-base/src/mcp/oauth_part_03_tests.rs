@@ -1,4 +1,20 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Test issuer and URL rules, account separation, callback state, PKCE and token validation.
+// Invariants: Reject mismatched issuers and bad token responses without mutating grants or exposing secrets.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/oauth_part_03_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/mcp/oauth/login.rs
+// ├── crates/jcode-base/src/mcp/oauth/resource.rs
+// ├── crates/jcode-base/src/mcp/oauth/token.rs
+// ├── crates/jcode-base/src/mcp/oauth_discovery.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_01_tests.rs
+// ├── crates/jcode-base/src/mcp/oauth_part_02_tests.rs
+// ├── external: base64 [test]
+// ├── external: serde_json [test]
+// ├── external: sha2 [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: url [test]
 
 #[tokio::test(flavor = "current_thread")]
 async fn legacy_fallback_rejects_foreign_issuer_and_advertised_missing_metadata() {

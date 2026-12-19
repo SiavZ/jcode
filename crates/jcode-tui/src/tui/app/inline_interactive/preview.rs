@@ -1,3 +1,45 @@
+// Purpose: Synchronize slash-command previews with draft edits and promote a preview to a choice.
+// Invariants: Keep account provider scope and avoid submitting command text as a prompt on activation.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/usage/remote_accounts.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/credentials.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/keys.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/picker_cache.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/preview_request.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/provider_scopes.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch/tests.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/history.rs
+// ├── crates/jcode-tui/src/tui/app/input/modal.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/model_browser.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_retry_tests.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_terminal_retry_tests.rs
 use super::helpers::slash_command_preview_filter;
 use super::preview_request::InlinePickerPreviewRequest;
 use super::*;

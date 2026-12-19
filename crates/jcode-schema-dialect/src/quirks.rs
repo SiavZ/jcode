@@ -1,3 +1,19 @@
+// Purpose: Cache rejected keywords and formats by file path and dialect and persist changes on a best-effort basis.
+// Invariants: Report only new entries, tolerate unreadable stores and require a thread-local override for test persistence.
+// Outbound module/file tree:
+// crates/jcode-schema-dialect/src/quirks.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/dialect.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-schema-dialect/src/quirks.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-schema-dialect/src/tests.rs
+// └── crates/jcode-schema-dialect/tests/recovery_coverage.rs
 //! Persisting what a provider rejected, so it is only learned once.
 //!
 //! Recovering inside a turn (see [`crate::rejection`]) fixes the immediate

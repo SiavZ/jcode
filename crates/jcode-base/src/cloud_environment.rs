@@ -1,3 +1,23 @@
+// Purpose: Validate metadata requests and maintain workspace requirements, environment values and migration guidance.
+// Invariants: Limit resource paths, names and payloads before transfer. Serialize updates under private locks and reject expired or returned leases.
+// Outbound module/file tree:
+// crates/jcode-base/src/cloud_environment.rs
+// ├── crates/jcode-base/src/cloud_environment/private_files.rs
+// ├── crates/jcode-base/src/cloud_environment/tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: base64 [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: sha2 [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/cloud_environment.rs
+// ├── crates/jcode-base/src/cloud_environment/tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
+// └── crates/jcode-tui/src/tui/app/cloud_environment/tests.rs
 //! Explicit, metadata-only environment requirements and opaque resource transfer.
 //!
 //! Request/response types intentionally cannot contain secret bytes. Only the private
@@ -5,13 +25,16 @@
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 pub fn local_access_seconds() -> i64 {
     i64::from(crate::config::config().cloud.local_access_seconds)
 }
-pub const MAX_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
+
+mod private_files;
+pub use private_files::{MAX_PAYLOAD_BYTES, checked_path, publish_private, read_private};
+use private_files::{lock_private, replace_private};
+
 pub const MAX_REQUEST_BYTES: usize = 8192;
 const MAX_REQUIREMENTS: usize = 128;
 
@@ -51,6 +74,7 @@ pub struct Status {
     pub applied: usize,
     pub skipped: usize,
 }
+
 impl Status {
     pub fn new(code: &str, applied: usize, skipped: usize) -> Self {
         Self {
@@ -137,6 +161,7 @@ pub fn encode_bytes(bytes: &[u8]) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
+
 pub fn decode_bytes(data: &str) -> Result<Vec<u8>> {
     use base64::Engine;
     ensure!(
@@ -198,162 +223,10 @@ pub fn parse_request(bytes: &[u8]) -> Result<Request> {
     Ok(request)
 }
 
-/// Resolve the root's own location, which the user chose and which may pass
-/// through symlinks (/var -> /private/var, a relocated ~/.jcode). Returns the
-/// canonical existing prefix and the not-yet-created remainder of `base`.
-fn resolve_root(base: &Path) -> Result<(PathBuf, PathBuf)> {
-    ensure!(base.is_absolute(), "absolute root required");
-    for existing in base.ancestors() {
-        match existing.canonicalize() {
-            Ok(real) => {
-                let rest = base.strip_prefix(existing)?.to_path_buf();
-                ensure!(
-                    rest.components().all(|p| matches!(p, Component::Normal(_))),
-                    "invalid root"
-                );
-                return Ok((real, rest));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-        }
-    }
-    bail!("root unavailable")
-}
-
-/// Return the canonical path of `relative` under `base`, rejecting a symlink at
-/// any component the store owns (below the root), including the leaf. The
-/// root's own location is resolved, not rejected: only the store's contents can
-/// be planted by someone else. Used before any reads and alongside O_NOFOLLOW
-/// directory-descriptor operations for writes. A missing component is allowed.
-pub fn checked_path(base: &Path, relative: &Path) -> Result<PathBuf> {
-    ensure!(
-        relative
-            .components()
-            .all(|p| matches!(p, Component::Normal(_))),
-        "invalid relative path"
-    );
-    let (mut path, rest) = resolve_root(base)?;
-    for part in rest.components().chain(relative.components()) {
-        path.push(part.as_os_str());
-        match std::fs::symlink_metadata(&path) {
-            Ok(m) => ensure!(!m.file_type().is_symlink(), "symlink denied"),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-        }
-    }
-    Ok(path)
-}
-
-#[cfg(unix)]
-fn open_parent(
-    base: &Path,
-    relative: &Path,
-    create: bool,
-) -> Result<(std::fs::File, std::ffi::CString)> {
-    use std::os::unix::ffi::OsStrExt;
-    // The resolved root has no symlinks, so the O_NOFOLLOW walk below fails
-    // closed if any component is swapped for one after this check.
-    let full = checked_path(base, relative)?;
-    // Walk from / using anchored descriptors, so directory renames and symlink
-    // substitution cannot redirect access outside the approved root.
-    let mut dir = std::fs::File::open("/")?;
-    let parent = full.parent().context("parent")?;
-    for part in parent.components() {
-        if let Component::Normal(p) = part {
-            let name = std::ffi::CString::new(p.as_bytes())?;
-            let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-            let mut opened = jcode_sys::openat(&dir, &name, flags, 0);
-            if create
-                && let Err(error) = &opened
-                && error.kind() == std::io::ErrorKind::NotFound
-            {
-                if let Err(error) = jcode_sys::mkdirat(&dir, &name, 0o700)
-                    && error.kind() != std::io::ErrorKind::AlreadyExists
-                {
-                    return Err(error.into());
-                }
-                opened = jcode_sys::openat(&dir, &name, flags, 0);
-            }
-            dir = opened?;
-        }
-    }
-    Ok((
-        dir,
-        std::ffi::CString::new(full.file_name().context("file")?.as_bytes())?,
-    ))
-}
-
-pub fn read_private(base: &Path, relative: &Path) -> Result<Vec<u8>> {
-    #[cfg(unix)]
-    let file = {
-        let (dir, name) = open_parent(base, relative, false)?;
-        let file = jcode_sys::openat(
-            &dir,
-            &name,
-            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK,
-            0,
-        );
-        ensure!(file.is_ok(), "resource unavailable");
-        file?
-    };
-    #[cfg(not(unix))]
-    let file = std::fs::File::open(checked_path(base, relative)?)?;
-    ensure!(file.metadata()?.is_file(), "regular file required");
-    let mut bytes = Vec::new();
-    file.take(MAX_PAYLOAD_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= MAX_PAYLOAD_BYTES, "resource too large");
-    Ok(bytes)
-}
-
-/// Publish atomically without overwriting any pre-existing object. Returns false
-/// for differing existing data as well as identical data (both are safe skips).
-pub fn publish_private(base: &Path, relative: &Path, bytes: &[u8]) -> Result<bool> {
-    ensure!(bytes.len() <= MAX_PAYLOAD_BYTES, "resource too large");
-    #[cfg(unix)]
-    {
-        let (dir, name) = open_parent(base, relative, true)?;
-        let tmp = std::ffi::CString::new(format!(".jcode-env-{}", uuid::Uuid::new_v4()))?;
-        let file = jcode_sys::openat(
-            &dir,
-            &tmp,
-            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-            0o600,
-        );
-        ensure!(file.is_ok(), "cannot stage resource");
-        let mut file = file?;
-        let result = (|| -> Result<bool> {
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            match jcode_sys::linkat(&dir, &tmp, &dir, &name) {
-                Ok(()) => {
-                    dir.sync_all()?;
-                    Ok(true)
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-                Err(error) => Err(error.into()),
-            }
-        })();
-        if let Err(error) = jcode_sys::unlinkat(&dir, &tmp, 0)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            crate::logging::warn("Could not remove staged cloud metadata");
-        }
-        result
-    }
-    #[cfg(not(unix))]
-    {
-        bail!(
-            "private publication of {} bytes to {} unsupported on this platform",
-            bytes.len(),
-            base.join(relative).display()
-        )
-    }
-}
-
 fn manifest_path() -> &'static Path {
     Path::new(".jcode/cloud-environment.json")
 }
+
 pub fn load_manifest(root: &Path) -> Result<Manifest> {
     if !checked_path(root, manifest_path())?.exists() {
         return Ok(Manifest::default());
@@ -367,62 +240,6 @@ pub fn load_manifest(root: &Path) -> Result<Manifest> {
         validate_resource(resource)?;
     }
     Ok(manifest)
-}
-/// An advisory cross-process lock serializes read-modify-write of our private
-/// maps. The lock inode is never replaced, unlike the atomically published data.
-fn lock_private(base: &Path, relative: &Path) -> Result<std::fs::File> {
-    #[cfg(unix)]
-    {
-        let (dir, name) = open_parent(base, relative, true)?;
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        let file = loop {
-            match jcode_sys::openat(
-                &dir,
-                &name,
-                libc::O_RDWR
-                    | libc::O_CREAT
-                    | libc::O_NOFOLLOW
-                    | libc::O_CLOEXEC
-                    | libc::O_NONBLOCK,
-                0o600,
-            ) {
-                Ok(file) => break file,
-                Err(error) => {
-                    ensure!(
-                        matches!(
-                            error.kind(),
-                            std::io::ErrorKind::NotFound | std::io::ErrorKind::Interrupted
-                        ) && std::time::Instant::now() < deadline,
-                        "cannot open private state lock: {error}"
-                    );
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-            }
-        };
-        ensure!(file.metadata()?.is_file(), "invalid private lock");
-        while let Err(error) = jcode_sys::flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
-            ensure!(
-                matches!(
-                    error.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
-                ),
-                "cannot lock private state: {error}"
-            );
-            ensure!(
-                std::time::Instant::now() < deadline,
-                "private state lock timed out"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        Ok(file)
-    }
-    #[cfg(not(unix))]
-    {
-        bail!(
-            "private state lock for {} unsupported on this platform",
-            base.join(relative).display()
-        )
-    }
 }
 
 pub fn save_requirement(root: &Path, resource: &Resource) -> Result<()> {
@@ -442,46 +259,6 @@ pub fn save_requirement(root: &Path, resource: &Resource) -> Result<()> {
         manifest_path(),
         &serde_json::to_vec_pretty(&manifest)?,
     )
-}
-
-// Metadata and environment maps require replacement, but only in our private
-// namespace. Anchored rename replaces a symlink itself, never follows it.
-fn replace_private(base: &Path, relative: &Path, bytes: &[u8]) -> Result<()> {
-    #[cfg(unix)]
-    {
-        ensure!(bytes.len() <= MAX_PAYLOAD_BYTES, "resource too large");
-        let (dir, name) = open_parent(base, relative, true)?;
-        let tmp = std::ffi::CString::new(format!(".jcode-env-{}", uuid::Uuid::new_v4()))?;
-        let file = jcode_sys::openat(
-            &dir,
-            &tmp,
-            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-            0o600,
-        );
-        ensure!(file.is_ok(), "cannot stage metadata");
-        let mut file = file?;
-        let result = (|| -> Result<()> {
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            jcode_sys::renameat(&dir, &tmp, &dir, &name)?;
-            dir.sync_all()?;
-            Ok(())
-        })();
-        if let Err(error) = jcode_sys::unlinkat(&dir, &tmp, 0)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            crate::logging::warn("Could not remove staged cloud metadata");
-        }
-        result
-    }
-    #[cfg(not(unix))]
-    {
-        bail!(
-            "private publication of {} bytes to {} unsupported on this platform",
-            bytes.len(),
-            base.join(relative).display()
-        )
-    }
 }
 
 fn environment_relative(root: &Path) -> Result<PathBuf> {
@@ -508,6 +285,7 @@ pub fn lock_workspace_hydration(root: &Path) -> Result<std::fs::File> {
     let relative = environment_relative(root)?.with_extension("hydrate.lock");
     lock_private(&home, &relative)
 }
+
 pub fn load_environment(root: &Path) -> Result<BTreeMap<String, String>> {
     let home = crate::storage::jcode_dir()?;
     let relative = environment_relative(root)?;
@@ -521,6 +299,7 @@ pub fn load_environment(root: &Path) -> Result<BTreeMap<String, String>> {
     }
     Ok(vars)
 }
+
 pub fn validate_environment_value(value: &str) -> Result<()> {
     ensure!(
         !value.contains('\0') && value.len() <= MAX_PAYLOAD_BYTES / 2,
@@ -614,6 +393,7 @@ pub fn group_migration_guidance(session_id: &str, coordinator_session_id: &str) 
         )
     }
 }
+
 pub fn replacement_guidance(host: Option<&str>) -> String {
     let target = host.filter(|s| !s.is_empty()).unwrap_or("<cloud-host>");
     format!(
@@ -623,320 +403,4 @@ pub fn replacement_guidance(host: Option<&str>) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn root() -> PathBuf {
-        let p = std::env::temp_dir().join(format!("jcode-env-test-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&p).unwrap();
-        p.canonicalize().unwrap()
-    }
-    struct HomeGuard(Option<std::ffi::OsString>);
-    impl HomeGuard {
-        fn set(path: &Path) -> Self {
-            let previous = jcode_env::var_os("JCODE_HOME");
-            crate::env::set_var("JCODE_HOME", path);
-            Self(previous)
-        }
-    }
-    impl Drop for HomeGuard {
-        fn drop(&mut self) {
-            if let Some(previous) = &self.0 {
-                crate::env::set_var("JCODE_HOME", previous);
-            } else {
-                crate::env::remove_var("JCODE_HOME");
-            }
-        }
-    }
-    #[test]
-    fn environment_root_subdirectory_and_invalid_values() {
-        let _guard = crate::storage::lock_test_env();
-        let home = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-        let _home = HomeGuard::set(home.path());
-        let project = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-        std::fs::create_dir(project.path().join(".git")).unwrap();
-        let subdirectory = project.path().join("src/nested");
-        std::fs::create_dir_all(&subdirectory).unwrap();
-        assert!(save_environment(project.path(), "TEST_TOKEN", "opaque-test-value").unwrap());
-        assert_eq!(
-            load_environment(project.path()).unwrap(),
-            load_environment(&subdirectory).unwrap()
-        );
-        assert_eq!(
-            load_environment(&subdirectory)
-                .unwrap()
-                .get("TEST_TOKEN")
-                .map(String::as_str),
-            Some("opaque-test-value")
-        );
-        let relative = environment_relative(project.path()).unwrap();
-        replace_private(
-            home.path(),
-            &relative,
-            br#"{"TEST_TOKEN":"bad\u0000value"}"#,
-        )
-        .unwrap();
-        assert!(load_environment(&subdirectory).is_err());
-    }
-    #[test]
-    fn concurrent_manifest_and_environment_updates_are_not_lost() {
-        let _guard = crate::storage::lock_test_env();
-        let home = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-        let _home = HomeGuard::set(home.path());
-        let project = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-        std::fs::create_dir(project.path().join(".git")).unwrap();
-        let barrier = std::sync::Barrier::new(12);
-        std::thread::scope(|scope| {
-            for i in 0..12 {
-                let barrier = &barrier;
-                let root = project.path();
-                scope.spawn(move || {
-                    barrier.wait();
-                    let name = format!("TEST_VAR_{i}");
-                    save_requirement(root, &Resource::EnvVar { name: name.clone() }).unwrap();
-                    assert!(save_environment(root, &name, "test-value").unwrap());
-                });
-            }
-        });
-        assert_eq!(
-            load_manifest(project.path()).unwrap().requirements.len(),
-            12
-        );
-        assert_eq!(load_environment(project.path()).unwrap().len(), 12);
-        assert!(!save_environment(project.path(), "TEST_VAR_0", "replacement").unwrap());
-        assert_eq!(
-            load_environment(project.path()).unwrap()["TEST_VAR_0"],
-            "test-value"
-        );
-    }
-    #[test]
-    fn group_guidance_keeps_callback_with_coordinator() {
-        let coordinator = group_migration_guidance("root", "root");
-        let member = group_migration_guidance("worker", "root");
-        assert!(coordinator.contains("sync saved requirements once for the group"));
-        assert!(coordinator.contains("do not claim setup succeeded until verified"));
-        assert!(coordinator.contains("session, destination, epoch"));
-        assert!(member.contains("Coordinator root"));
-        assert!(member.contains("do not independently repeat workspace setup"));
-        assert!(member.contains("Group membership does not grant callback authorization"));
-        assert!(!member.contains("jcode cloud env push"));
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn workspace_hydration_lock_is_shared_and_released() {
-        let _guard = crate::storage::lock_test_env();
-        let home = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-        let _home = HomeGuard::set(home.path());
-        let project = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
-        std::fs::create_dir(project.path().join(".git")).unwrap();
-        let nested = project.path().join("nested");
-        std::fs::create_dir(&nested).unwrap();
-        let guard = lock_workspace_hydration(project.path()).unwrap();
-        let relative = environment_relative(&nested)
-            .unwrap()
-            .with_extension("hydrate.lock");
-        let contender = std::fs::File::open(home.path().join(relative)).unwrap();
-        assert!(!jcode_sys::try_lock_exclusive(&contender).unwrap());
-        // Hydration does not recursively acquire the map lock.
-        assert!(save_environment(&nested, "TEST_TOKEN", "test-value").unwrap());
-        drop(guard);
-        assert!(jcode_sys::try_lock_exclusive(&contender).unwrap());
-    }
-
-    #[test]
-    fn shared_guidance_preserves_local_replacement_role() {
-        let migration = migration_guidance("session-test");
-        let replacement = replacement_guidance(Some("test-host"));
-        assert!(migration.contains(parity_guidance()));
-        assert!(replacement.contains(parity_guidance()));
-        assert!(replacement.contains("still the LOCAL agent"));
-        assert!(replacement.contains("Run the local push yourself"));
-        assert!(replacement.contains("test-host"));
-    }
-    #[test]
-    fn traversal_and_secret_requests_rejected() {
-        for path in [
-            "../secret",
-            "/etc/passwd",
-            ".git/config",
-            ".jcode/auth",
-            "a/../../b",
-            "a\\b",
-        ] {
-            assert!(validate_resource(&Resource::ProjectFile { path: path.into() }).is_err());
-        }
-        for raw in [
-            br#"{"action":"status","value":"secret"}"#.as_slice(),
-            br#"{"action":"sync","content":"secret"}"#,
-            br#"{"action":"shell"}"#,
-            br#"{"action":"fetch"}"#,
-        ] {
-            assert!(parse_request(raw).is_err());
-        }
-        assert!(parse_request(br#"{"action":"status"}"#).is_ok());
-        assert!(parse_request(br#"{"action":"sync"}"#).is_ok());
-        for kind in ["OPENSSH ", "RSA ", "EC ", "DSA ", "", "ENCRYPTED "] {
-            let header = format!("-----BEGIN {kind}PRIVATE KEY-----");
-            assert!(validate_project_bytes(header.as_bytes()).is_err(), "{kind}");
-            assert!(validate_environment_value(&header).is_err(), "{kind}");
-        }
-        assert!(
-            validate_resource(&Resource::EnvVar {
-                name: "SSH_PRIVATE_KEY".into()
-            })
-            .is_err()
-        );
-        assert!(credential_paths("ssh").is_err());
-        assert!(parse_request(br#"{"action":"fetch","resource":{"kind":"env_var","name":"TOKEN","value":"secret"}}"#).is_err());
-    }
-    #[test]
-    fn opaque_publish_and_metadata() {
-        let root = root();
-        assert!(publish_private(&root, Path::new("nested/blob"), b"\0secret\xff").unwrap());
-        assert!(!publish_private(&root, Path::new("nested/blob"), b"replacement").unwrap());
-        assert_eq!(
-            read_private(&root, Path::new("nested/blob")).unwrap(),
-            b"\0secret\xff"
-        );
-        save_requirement(
-            &root,
-            &Resource::EnvVar {
-                name: "TOKEN".into(),
-            },
-        )
-        .unwrap();
-        save_requirement(&root, &Resource::Credential { name: "aws".into() }).unwrap();
-        let metadata = std::fs::read_to_string(root.join(manifest_path())).unwrap();
-        assert!(!metadata.contains("secret"));
-        assert_eq!(load_manifest(&root).unwrap().requirements.len(), 2);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(root.join("nested/blob"))
-                    .unwrap()
-                    .permissions()
-                    .mode()
-                    & 0o777,
-                0o600
-            );
-        }
-        std::fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn existing_credentials_are_preserved() {
-        let root = root();
-        let path = Path::new(credential_paths("aws").unwrap()[0]);
-        assert!(publish_private(&root, path, b"existing-secret").unwrap());
-        assert!(!publish_private(&root, path, b"incoming-secret").unwrap());
-        assert_eq!(read_private(&root, path).unwrap(), b"existing-secret");
-        std::fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    #[cfg(unix)]
-    fn symlinks_denied() {
-        let root = root();
-        std::os::unix::fs::symlink("/tmp", root.join("escape")).unwrap();
-        assert!(publish_private(&root, Path::new("escape/value"), b"secret").is_err());
-        assert!(read_private(&root, Path::new("escape/value")).is_err());
-        std::fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    #[cfg(unix)]
-    fn home_behind_symlinked_parent_is_allowed_but_store_symlinks_are_not() {
-        let _guard = crate::storage::lock_test_env();
-        let real = root();
-        let link_parent = root();
-        std::os::unix::fs::symlink(&real, link_parent.join("linked")).unwrap();
-        // The home's own location goes through a symlink, like /var -> /private/var.
-        let home = link_parent.join("linked/home");
-        let _home = HomeGuard::set(&home);
-        let project = root();
-        std::fs::create_dir(project.join(".git")).unwrap();
-
-        assert!(load_environment(&project).unwrap().is_empty());
-        assert!(save_environment(&project, "TEST_TOKEN", "opaque-test-value").unwrap());
-        assert_eq!(
-            load_environment(&project)
-                .unwrap()
-                .get("TEST_TOKEN")
-                .map(String::as_str),
-            Some("opaque-test-value")
-        );
-        assert!(
-            real.join("home")
-                .join(environment_relative(&project).unwrap())
-                .is_file()
-        );
-
-        // A symlink planted inside the store is still refused: leaf file...
-        let relative = environment_relative(&project).unwrap();
-        let file = real.join("home").join(&relative);
-        let decoy = real.join("decoy.json");
-        std::fs::write(&decoy, br#"{"TEST_TOKEN":"planted"}"#).unwrap();
-        std::fs::remove_file(&file).unwrap();
-        std::os::unix::fs::symlink(&decoy, &file).unwrap();
-        assert!(load_environment(&project).is_err());
-        assert!(save_environment(&project, "OTHER_TOKEN", "value").is_err());
-        // ...and a store-owned subdirectory.
-        let dir = real.join("home/cloud-environment");
-        std::fs::remove_dir_all(&dir).unwrap();
-        std::os::unix::fs::symlink(&real, &dir).unwrap();
-        assert!(load_environment(&project).is_err());
-        assert!(save_environment(&project, "OTHER_TOKEN", "value").is_err());
-        assert_eq!(
-            std::fs::read(&decoy).unwrap(),
-            br#"{"TEST_TOKEN":"planted"}"#
-        );
-
-        for dir in [real, link_parent, project] {
-            std::fs::remove_dir_all(dir).unwrap();
-        }
-    }
-    #[test]
-    fn lease_expiry_and_return() {
-        let root = root();
-        let now = chrono::Utc::now();
-        let mut lease = crate::storage::SessionLease {
-            session_id: "id".into(),
-            epoch: 1,
-            away_host: Some("remote".into()),
-            repo_root: Some(root.to_str().unwrap().into()),
-            last_sync_snapshot: None,
-            last_sync_head: None,
-            updated_at: now.to_rfc3339(),
-        };
-        assert!(validate_lease(&lease, "id", "remote", now).is_ok());
-        assert!(validate_lease_with_timeout(&lease, "id", "remote", now, 0).is_err());
-        let later = now + chrono::Duration::hours(2);
-        assert!(validate_lease_with_timeout(&lease, "id", "remote", later, 900).is_err());
-        assert!(validate_lease_with_timeout(&lease, "id", "remote", later, 86400).is_ok());
-        assert!(validate_lease_with_timeout(&lease, "id", "remote", later, 7200).is_err());
-        assert!(validate_lease(&lease, "id", "wrong", now).is_err());
-        assert!(
-            validate_lease(
-                &lease,
-                "id",
-                "remote",
-                now - chrono::Duration::milliseconds(1)
-            )
-            .is_err()
-        );
-        let epoch = lease.epoch;
-        lease.epoch = 0;
-        assert!(validate_lease(&lease, "id", "remote", now).is_err());
-        lease.epoch = epoch;
-        assert!(
-            validate_lease(
-                &lease,
-                "id",
-                "remote",
-                now + chrono::Duration::seconds(local_access_seconds())
-            )
-            .is_err()
-        );
-        lease.away_host = None;
-        assert!(validate_lease(&lease, "id", "remote", now).is_err());
-        std::fs::remove_dir_all(root).unwrap();
-    }
-}
+mod tests;

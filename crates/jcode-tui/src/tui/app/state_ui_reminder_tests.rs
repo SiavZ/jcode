@@ -1,3 +1,12 @@
+// Purpose: Verify saved actionable todos become short system notices.
+// Invariants: Keep continuation instructions out of the visible prompt history.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_reminder_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 use super::*;
 
 #[test]

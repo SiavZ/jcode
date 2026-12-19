@@ -1,3 +1,14 @@
+// Purpose: Append JSON deltas and finalize a selected pending tool call.
+// Invariants: Use the newest call for unkeyed input and leave unrelated IDs untouched.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// └── crates/jcode-tui/src/tui/app/turn_streaming_tools.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn/events.rs
+// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 //! Pending streamed tool-call assembly.
 
 use super::*;

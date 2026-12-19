@@ -1,3 +1,15 @@
+// Purpose: Exercise cancelled receipt capture, fresh history ordering and invalid bootstrap responses on paired streams.
+// Invariants: Reject mismatched targets or unsupported hosts before account application or prompt dispatch.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend/startup_accounts_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/connection_state.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_accounts.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Purpose: Regress startup receipt retries, acknowledgement ordering, and buffered event retention.
 use super::*;
 

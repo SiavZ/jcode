@@ -1,3 +1,14 @@
+// Purpose: Score visual variety and neighboring color contrast using measured terminal role coverage.
+// Invariants: Distinguish a washed-out dominant tint from a saturated scheme and weight adjacent pairs by contact frequency.
+// Outbound module/file tree:
+// crates/jcode-tui-style/src/harmony/measured.rs
+// ├── crates/jcode-tui-style/src/harmony/criteria.rs
+// ├── crates/jcode-tui-style/src/harmony/graph.rs
+// ├── crates/jcode-tui-style/src/harmony/oklab.rs
+// └── crates/jcode-tui-style/src/palette.rs
+// Inbound consuming file tree:
+// crates/jcode-tui-style/src/harmony/measured.rs
+// └── crates/jcode-tui-style/src/harmony.rs
 //! Criteria derived from the measured render graph.
 //!
 //! Split from `harmony.rs` to keep that file inside the size ratchet, and
@@ -6,7 +17,8 @@
 //! topology (which roles cover area, which roles touch) from
 //! [`super::graph`]. See that module for why the graph exists.
 
-use super::{Criterion, DISTINCT_TARGET, Oklab, as_percent, graph};
+use super::criteria::{Criterion, DISTINCT_TARGET, as_percent};
+use super::{graph, oklab::Oklab};
 use crate::palette::{Palette, Role};
 
 /// Whether the colors that actually cover the screen span more than one hue.

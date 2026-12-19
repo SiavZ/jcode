@@ -1,3 +1,9 @@
+// Purpose: Forward the shared plan-to-Mermaid generator for the legacy swarm graph path.
+// Invariants: Keep graph construction in the plan crate. The current TUI module tree does not load this file.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/swarm_plan_graph.rs
+// ├── crates/jcode-base/src/plan.rs
+// └── crates/jcode-plan/src/mermaid.rs
 //! Mermaid source generation for the swarm plan graph.
 //!
 //! The generator itself lives in `jcode-plan` (`crate::plan::mermaid`) so the

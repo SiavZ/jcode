@@ -1,3 +1,20 @@
+// Purpose: Track progress and active work and report stalls, recovery and resource heartbeats.
+// Invariants: Report stalls only while work is in flight and back off repeated reports during the same stall.
+// Outbound module/file tree:
+// crates/jcode-logging/src/watchdog.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/events.rs
+// ├── external: procfs [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-logging/src/watchdog.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-logging/tests/watchdog_idle_probe.rs
+// ├── crates/jcode-logging/tests/watchdog_stall_probe.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn/events.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 //! Stall watchdog: detects when the process stops making progress and writes
 //! actionable diagnostics to the log instead of leaving a silent freeze.
 //!
@@ -272,7 +289,7 @@ fn monitor_loop(stall: Duration, heartbeat: Duration) {
 
         if since_beat >= next_stall_report {
             let states = thread_states();
-            super::event_warn(
+            super::events::event_warn(
                 "watchdog.stall",
                 [
                     ("phase", current_phase().to_string()),
@@ -295,7 +312,7 @@ fn monitor_loop(stall: Duration, heartbeat: Duration) {
         if let Some(reported) = stall_reported_at
             && since_beat < stall
         {
-            super::event_info(
+            super::events::event_info(
                 "watchdog.recovered",
                 [
                     ("phase", current_phase().to_string()),
@@ -321,7 +338,7 @@ fn emit_heartbeat_if_due(
         return;
     }
     *last_heartbeat = Instant::now();
-    super::event_info(
+    super::events::event_info(
         "watchdog.alive",
         [
             ("phase", current_phase().to_string()),

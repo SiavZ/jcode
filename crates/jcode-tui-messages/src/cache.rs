@@ -1,3 +1,14 @@
+// Purpose: Cache message lines for a given width and render context and support borrowed projections.
+// Invariants: Bound insertion order to 2048 entries and run projections under the cache lock without reentry.
+// Outbound module/file tree:
+// crates/jcode-tui-messages/src/cache.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// └── external: ratatui [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-messages/src/cache.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// └── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
 use crate::DisplayMessage;
 use jcode_config_types::{DiagramDisplayMode, DiffDisplayMode, LatexRenderingMode};
 use ratatui::layout::Alignment;

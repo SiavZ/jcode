@@ -1,4 +1,15 @@
-//! Purpose: macOS-only interfaces: sysctl, libproc and socket peer credentials.
+// Purpose: Read sysctl values, process paths, mapped file identities, socket peers and thread state.
+// Invariants: Check returned sizes and require an executable mapping before accepting the end of a process region scan.
+// Outbound module/file tree:
+// crates/jcode-sys/src/macos.rs
+// ├── external: libc [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-sys/src/macos.rs
+// ├── crates/jcode-build-support/src/prune.rs
+// ├── crates/jcode-core/src/stdin_detect.rs
+// └── crates/jcode-sys/src/lib.rs
+//! macOS-only interfaces: sysctl, libproc and socket peer credentials.
 
 use std::io;
 use std::os::fd::{AsFd, AsRawFd};

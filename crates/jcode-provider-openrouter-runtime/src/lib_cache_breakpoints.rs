@@ -1,3 +1,14 @@
+// Purpose: Mark the last text block of the latest user message containing text.
+// Invariants: Preserve existing markers and avoid detaching shared content unless a write is needed.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/lib_cache_breakpoints.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// └── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-openrouter-runtime/src/lib_cache_breakpoints.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// └── crates/jcode-provider-openrouter-runtime/src/openrouter_tests_additional_tests.rs
 use super::*;
 
 pub(super) fn add_cache_breakpoint(messages: &mut [Message]) -> bool {

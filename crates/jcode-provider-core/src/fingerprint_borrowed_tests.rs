@@ -1,3 +1,12 @@
+// Purpose: Compare borrowed request fields with independently constructed payloads and measure Linux thread CPU and allocations.
+// Invariants: Equality covers hashes and encoded lengths. The manual timing probe runs separately from allocation counting.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-provider-core/src/fingerprint.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 //! Borrowed object parity and manual actual-thread CPU/allocation acceptance probe.
 //!
 //! Two hosted optimized 20-pair runs (20261118-044433509-2437540 and

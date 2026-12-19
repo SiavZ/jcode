@@ -1,4 +1,21 @@
-//! Purpose: Reject cataloged generation models before every compatible chat request.
+// Purpose: Check chat capability guards on model selection and final request overrides.
+// Invariants: Reject generation-only targets before connecting and permit unknown future chat models.
+// Outbound module/file tree:
+// crates/jcode-provider-openrouter-runtime/src/named_chat_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/models_catalog_parse.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openai_compatible_runtime.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests.rs
+// ├── external: futures [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Reject cataloged generation models before every compatible chat request.
 
 use super::*;
 use crate::tests::{ENV_LOCK, EnvVarGuard};

@@ -145,6 +145,7 @@ async fn check_cancelled_shell(detached: bool) {
     .is_ok();
     // Always stop the owned fixture when exercising the original broken code.
     if !stopped {
+        // SAFETY: kill takes no pointers; pid is this test's own fixture child.
         let _ = unsafe { libc::kill(pid as i32, libc::SIGKILL) };
         let _ = crate::platform::try_reap_child_process(pid);
     }

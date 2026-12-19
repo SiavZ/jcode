@@ -1,3 +1,15 @@
+// Purpose: Compare prompt numbering, wrapping and reserved idle composer rows to live input rendering.
+// Invariants: Count hidden prompts once and preserve the final transcript row at narrow widths.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/preview_composer_tests.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── external: chrono [test]
+// └── external: ratatui [test]
 use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 

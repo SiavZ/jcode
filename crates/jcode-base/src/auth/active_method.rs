@@ -1,3 +1,15 @@
+// Purpose: Report the credential a dual-auth provider will use and whether the caller pinned it.
+// Invariants: Use the shared runtime mode parser. Prefer OAuth in automatic mode and exclude providers without a dual credential choice.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/active_method.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/active_method.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_identity.rs
 //! Single source of truth for "which credential will this provider actually
 //! use right now?".
 //!

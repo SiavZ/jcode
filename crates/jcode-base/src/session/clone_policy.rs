@@ -9,7 +9,9 @@
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/session/clone_policy.rs
 //! ├── crates/jcode-app-core/src/ambient/runner_delivery.rs
-//! └── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+//! ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+//! ├── crates/jcode-base/src/session.rs
+//! └── crates/jcode-base/src/session/clone_policy_tests.rs
 
 use super::{Session, SessionStatus, StoredCompactionState};
 use std::sync::Arc;

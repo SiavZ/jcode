@@ -1,3 +1,22 @@
+// Purpose: Write complete file contents and return a compact preview and full client diff.
+// Invariants: Hold the path lock across the preimage read and tracked write and account only after success.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/write.rs
+// ├── crates/jcode-app-core/src/tool/config_edit_notice.rs
+// ├── crates/jcode-app-core/src/tool/edit_stats.rs
+// ├── crates/jcode-app-core/src/tool/file_diff.rs
+// ├── crates/jcode-app-core/src/tool/file_lock.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/file_history.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: similar [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 use super::{Tool, ToolContext, ToolOutput};
 use crate::bus::{Bus, BusEvent, FileOp, FileTouch};
 use anyhow::Result;

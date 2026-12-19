@@ -1,3 +1,8 @@
+// Purpose: Scan terminal rendering source for symbols whose cell width changed in Unicode 16.
+// Invariants: Skip comment lines and report every offending character with its file and line.
+// Outbound module/file tree:
+// crates/jcode-tui/tests/width_stable_glyphs.rs
+// └── none
 //! Guard against width-unstable glyphs in TUI source (issue seen 2026-07-02).
 //!
 //! Unicode 16 reclassified several symbol ranges from narrow (1 cell) to wide

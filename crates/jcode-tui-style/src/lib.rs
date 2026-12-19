@@ -1,3 +1,31 @@
+// Purpose: Expose colors and themes, initialize the terminal and restore it on unrecovered panics.
+// Invariants: Track recovery depth per thread and log restore failures without printing to a broken terminal.
+// Outbound module/file tree:
+// crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui-style/src/harmony.rs
+// ├── crates/jcode-tui-style/src/palette.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui-style/src/theme_mode.rs
+// ├── external: ratatui [runtime]
+// ├── external: std::panic [runtime]
+// └── external: terminal [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// ├── crates/jcode-tui-permissions/src/driver.rs
+// ├── crates/jcode-tui-style/examples/light_bench.rs
+// ├── crates/jcode-tui-style/src/palette/buffer_tests.rs
+// ├── crates/jcode-tui-style/src/palette/light_theme_interaction.rs
+// ├── crates/jcode-tui-style/src/theme_mode/tests.rs
+// ├── crates/jcode-tui/src/tui/app/completion_arguments_presentation.rs
+// ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
+// ├── crates/jcode-tui/src/tui/terminal_events.rs
+// ├── crates/jcode-tui/src/tui/terminal_events/report.rs
+// ├── crates/jcode-tui/src/tui/terminal_events/tests.rs
+// ├── crates/jcode-tui/src/tui/terminal_events_pty_tests.rs
+// └── crates/jcode-tui/src/tui/theme_detect.rs
 #![deny(unsafe_code)]
 pub mod color;
 pub mod harmony;

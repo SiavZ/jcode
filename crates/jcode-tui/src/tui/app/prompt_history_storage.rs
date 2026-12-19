@@ -1,5 +1,35 @@
-//! Purpose: bound and serialize session prompt journals across attached clients.
-use super::{MAX_PERSISTED_BYTES, MAX_PERSISTED_PROMPTS};
+// Purpose: Read, lock, append, compact and backfill session-specific JSONL recall.
+// Invariants: Keep SSH recall local to the attachment, recover missing primaries and bound stored count and encoded size.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage_tests.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── external: hex [runtime]
+// ├── external: local filesystem [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_cache_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_failed_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_order_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_saved_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_writer.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_cross_session.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs
+// └── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
+//! bound and serialize session prompt journals across attached clients.
+/// Hard cap on persisted history entries (after dedupe, newest kept).
+pub(crate) const MAX_PERSISTED_PROMPTS: usize = 1000;
+/// Bound journal reads and retained recall while keeping full submitted prompts.
+pub(super) const MAX_PERSISTED_BYTES: usize = 32 * 1024 * 1024;
 use std::path::{Path, PathBuf};
 
 pub(crate) fn history_file_path(session_id: &str) -> Option<PathBuf> {

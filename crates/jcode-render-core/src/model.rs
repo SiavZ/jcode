@@ -1,3 +1,21 @@
+// Purpose: Represent role-tagged text, alignment, fill, table cells and source math independently of a drawing backend.
+// Invariants: Default missing optional fields during deserialization and keep raw table rows separate from rendered lines.
+// Outbound module/file tree:
+// crates/jcode-render-core/src/model.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-render-core/src/model.rs
+// ├── crates/jcode-render-core/src/lib.rs
+// ├── crates/jcode-render-core/src/markdown.rs
+// ├── crates/jcode-render-core/src/markdown/blocks.rs
+// ├── crates/jcode-render-core/src/tests.rs
+// ├── crates/jcode-render-core/src/wrap.rs
+// ├── crates/jcode-render-core/tests/latex_robustness/markdown.rs
+// ├── crates/jcode-render-core/tests/latex_streaming_regressions.rs
+// ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
+// ├── crates/jcode-tui-markdown/src/render_core_adapter.rs
+// ├── crates/jcode-tui-markdown/src/render_state.rs
+// └── crates/jcode-tui-markdown/src/render_state/blocks.rs
 //! Backend-neutral styled-span and block model.
 //!
 //! The TUI markdown renderer emits `ratatui::Span`s whose colors are chosen

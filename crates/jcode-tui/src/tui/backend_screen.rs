@@ -1,3 +1,21 @@
+// Purpose: Forward the latest local screen snapshot and correlate screen controls separately from chat.
+// Invariants: Scope the feed to its owning session, bound acknowledgement waits and reject calls for other sessions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend_screen.rs
+// ├── crates/jcode-app-core/src/screen_context.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend_cloud.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── crates/jcode-tui/src/tui/jarvis.rs
+// ├── crates/jcode-tui/src/tui/screen_context.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend_screen.rs
+// └── crates/jcode-tui/src/tui/backend.rs
 //! Connection-bound bridge from a bounded local compositor feed to passive IPC.
 use super::*;
 use crate::protocol::{ScreenContextAction, ScreenSnapshot};
@@ -11,18 +29,6 @@ fn request(session: &str, action: ScreenContextAction) -> Request {
         id: NEXT_SCREEN_ID.fetch_add(1, Ordering::Relaxed),
         session_id: session.into(),
         action,
-    }
-}
-
-pub(super) struct ScreenFeed {
-    session: String,
-    task: tokio::task::JoinHandle<()>,
-    latest: watch::Receiver<Option<ScreenSnapshot>>,
-    acknowledged: watch::Sender<u64>,
-}
-impl Drop for ScreenFeed {
-    fn drop(&mut self) {
-        self.task.abort();
     }
 }
 
@@ -166,10 +172,6 @@ impl RemoteConnection {
             }
             _ => false,
         }
-    }
-
-    pub(crate) fn stop_screen_context(&mut self) {
-        self.screen_feed = None;
     }
 
     pub(crate) fn screen_context_call(

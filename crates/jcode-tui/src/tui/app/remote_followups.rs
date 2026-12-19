@@ -1,6 +1,67 @@
+// Purpose: Prioritize pending controls, reloads, retries, split prompts and queued messages after remote events.
+// Invariants: Respect history and rewind gates and return unsent messages and reminders to the queue.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/handoff.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/followups.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_recovery_log.rs
+// ├── crates/jcode-tui/src/tui/app/prepared_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/split.rs
+// ├── crates/jcode-tui/src/tui/app/remote/queue_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/remote/queued.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups/idle_send.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// └── crates/jcode-tui/src/tui/backend.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
+// ├── crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/reload.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/submission.rs
+// ├── crates/jcode-tui/src/tui/app/tests/attachment_redirect/redirect_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs
+// ├── crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel.rs
+// ├── crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel/clear_ack.rs
+// ├── crates/jcode-tui/src/tui/app/tests/interleave_images_guard.rs
+// ├── crates/jcode-tui/src/tui/app/tests/queued_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/interrupted_followups.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/post_connect_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_offers.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_feedback_roles.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/spawn_restoration.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/remote_prompt_keys.rs
 //! Remote follow-up processing.
 
 use super::*;
+
+#[path = "remote_followups/idle_send.rs"]
+mod idle_send;
 
 pub(in super::super) async fn process_remote_followups(
     app: &mut App,
@@ -320,122 +381,5 @@ pub(in super::super) async fn process_remote_followups(
         return;
     }
 
-    if let Some(interleave_msg) = app.interleave_message.take() {
-        // Carry the staged attachments through. A local revert of #627 had this
-        // passing `vec![]`, which silently dropped every image on an interleaved
-        // send while still compiling, so the comment marks why the take matters.
-        let interleave_images = std::mem::take(&mut app.interleave_images);
-        if !interleave_msg.trim().is_empty() || !interleave_images.is_empty() {
-            app.automatic_failover_targets.clear();
-            app.automatic_failover_stopped = false;
-            app.push_display_message(DisplayMessage {
-                role: "user".to_string(),
-                content: interleave_msg.clone(),
-                tool_calls: vec![],
-                duration_secs: None,
-                title: None,
-                tool_data: None,
-            });
-            if let Err(e) = begin_remote_send(
-                app,
-                remote,
-                interleave_msg,
-                interleave_images,
-                false,
-                None,
-                false,
-                0,
-            )
-            .await
-            {
-                app.push_display_message(DisplayMessage::error(format!(
-                    "Failed to send message: {}",
-                    e
-                )));
-            }
-        }
-    } else if !app.queued_messages.is_empty() && !app.reload_recovery_blocks_queue() {
-        let mut queued_messages = std::mem::take(&mut app.queued_messages);
-        super::super::commands::drop_stale_incomplete_todo_pokes(app, &mut queued_messages);
-        let queued_images = std::mem::take(&mut app.queued_message_images);
-        let hidden_reminders = std::mem::take(&mut app.hidden_queued_system_messages);
-        let (messages, reminder, display_system_messages) =
-            super::super::helpers::partition_queued_messages(queued_messages, hidden_reminders);
-        if messages.is_empty() && reminder.is_none() {
-            return;
-        }
-        let combined = messages.join("\n\n");
-        let preserve_visible_turn =
-            super::super::commands::queued_messages_are_only_pokes(&messages);
-        if !messages.is_empty() && !preserve_visible_turn {
-            app.automatic_failover_targets.clear();
-            app.automatic_failover_stopped = false;
-        }
-        let auto_retry = reminder.is_some() && messages.is_empty();
-        for msg in display_system_messages {
-            app.push_display_message(DisplayMessage::system(msg));
-        }
-        for msg in &messages {
-            if !super::super::commands::is_poke_message(msg) {
-                app.push_display_message(DisplayMessage::user(msg.clone()));
-            }
-        }
-        if !combined.is_empty() {
-            if preserve_visible_turn {
-                app.visible_turn_started.get_or_insert_with(Instant::now);
-            } else {
-                app.visible_turn_started = Some(Instant::now());
-            }
-        }
-        if begin_remote_send(
-            app,
-            remote,
-            combined.clone(),
-            queued_images.clone(),
-            true,
-            reminder.clone(),
-            auto_retry,
-            0,
-        )
-        .await
-        .is_err()
-        {
-            // Do not drop a dequeued follow-up whose send never reached the
-            // server (issue #391); restore it for redispatch after reconnect.
-            crate::logging::error(
-                "Failed to send queued continuation message; restoring it to the queue",
-            );
-            if let Some(reminder) = reminder {
-                app.hidden_queued_system_messages.insert(0, reminder);
-            }
-            if !combined.is_empty() || !queued_images.is_empty() {
-                app.queued_messages.insert(0, combined);
-                app.queued_message_images.splice(0..0, queued_images);
-            }
-        }
-    } else if !app.hidden_queued_system_messages.is_empty() || app.has_pending_cloud_recovery() {
-        let reminders = std::mem::take(&mut app.hidden_queued_system_messages);
-        app.reload_recovery_dispatch_pending = false;
-        let combined = reminders.join("\n\n");
-        if begin_remote_send(
-            app,
-            remote,
-            String::new(),
-            vec![],
-            true,
-            Some(combined.clone()),
-            true,
-            0,
-        )
-        .await
-        .is_err()
-        {
-            crate::logging::error(
-                "Failed to send hidden continuation reminder; restoring it to the queue",
-            );
-            if !combined.is_empty() {
-                app.hidden_queued_system_messages.insert(0, combined);
-            }
-        }
-    }
+    idle_send::dispatch_idle_followup(app, remote).await;
 }

@@ -1,3 +1,15 @@
+// Purpose: Normalize trusted local voice requests and project live and final payloads for display.
+// Invariants: Require the trusted user role and voice title for projection and leave ordinary typed content and stored payloads intact.
+// Outbound module/file tree:
+// crates/jcode-tui-messages/src/jarvis.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui-messages/src/jarvis.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message/rendered.rs
+// └── crates/jcode-tui/src/tui/app/jarvis_listen/tests.rs
 //! Presentation of locally generated Jarvis requests. Never classify typed text by shape.
 use crate::DisplayMessage;
 use std::borrow::Cow;

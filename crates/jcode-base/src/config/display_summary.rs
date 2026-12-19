@@ -1,3 +1,17 @@
+// Purpose: Render the effective configuration and resolve dictation input devices from local or Desktop preferences.
+// Invariants: Sort effective denials and prefer explicit dictation devices over nonempty legacy Desktop entries.
+// Outbound module/file tree:
+// crates/jcode-base/src/config/display_summary.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/config/config_file.rs
+// ├── crates/jcode-base/src/config/tools.rs
+// ├── crates/jcode-base/src/config/voice.rs
+// ├── crates/jcode-base/src/protocol.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/config/display_summary.rs
+// ├── crates/jcode-base/src/config.rs
+// └── crates/jcode-base/src/config_tests/persistence.rs
 use super::*;
 
 impl Config {

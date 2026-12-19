@@ -1,3 +1,8 @@
+// Purpose: Exercise edits, removals, additions, malformed inputs and mixed live and restart summaries.
+// Invariants: Keep dotted keys ordered and avoid reporting comment-only edits or expanding the restart list silently.
+// Outbound module/file tree:
+// crates/jcode-base/src/config/change_report_tests.rs
+// └── crates/jcode-base/src/config/change_report.rs
 use super::*;
 
 #[test]

@@ -1,3 +1,34 @@
+// Purpose: Discover mobile sessions, verify their current owner on the cloud host and register leases and titles.
+// Invariants: Require safe matching IDs, host and epoch, protect local and returned sessions and store no transcript during registration.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
+// ├── crates/jcode-base/src/mobile_sync/host.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-core/src/id.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── crates/jcode-storage/src/session_lease.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/cloud_git/transport.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/timing.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
+// ├── external: SSH [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: jcode [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
+// ├── crates/jcode-tui/src/tui/cloud_git_stderr_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading/inventory.rs
+// └── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
 //! Discover mobile-created sessions without copying their transcripts locally.
 use super::super::cloud_preview::StageTimer;
 use super::*;

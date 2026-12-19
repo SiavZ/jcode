@@ -1,3 +1,13 @@
+// Purpose: Parse slash commands and choose the longest matching registered skill including multiword names.
+// Invariants: Reject dropped file paths, preserve literal prompt text and retain the selected name after attachment removal.
+// Outbound module/file tree:
+// crates/jcode-base/src/skill/invocation.rs
+// ├── crates/jcode-base/src/skill.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/skill/invocation.rs
+// ├── crates/jcode-base/src/skill.rs
+// └── crates/jcode-base/src/skill_tests.rs
 use super::SkillRegistry;
 
 /// A slash-command skill invocation with an optional trailing prompt.
@@ -25,6 +35,42 @@ impl SkillInvocation<'_> {
 }
 
 impl SkillRegistry {
+    /// Parse `/skill-name` and `/skill-name prompt...` invocations.
+    ///
+    /// The trailing prompt is kept verbatim apart from surrounding whitespace.
+    /// Quotes are intentionally not interpreted as shell syntax, so incomplete
+    /// or literal quotes can never put the input path into a continuation state.
+    /// Skill command tokens are limited to identifier-like names. In particular,
+    /// path separators and filename punctuation are rejected so a terminal file
+    /// drop such as `/tmp/screenshot.png` remains ordinary user input.
+    pub fn parse_invocation(input: &str) -> Option<SkillInvocation<'_>> {
+        let trimmed = input.trim();
+        let invocation = trimmed.strip_prefix('/')?;
+        let name_end = invocation
+            .find(char::is_whitespace)
+            .unwrap_or(invocation.len());
+        let name = &invocation[..name_end];
+        if name.is_empty()
+            || !name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | ':'))
+        {
+            return None;
+        }
+
+        let prompt = invocation[name_end..].trim();
+        let prompt = match prompt.as_bytes() {
+            [b'"', .., b'"'] | [b'\'', .., b'\''] if prompt.len() >= 2 => {
+                &prompt[1..prompt.len() - 1]
+            }
+            _ => prompt,
+        };
+        Some(SkillInvocation {
+            name,
+            prompt: (!prompt.is_empty()).then_some(prompt),
+        })
+    }
+
     /// Resolve a slash invocation against registered names, including names
     /// containing spaces. The longest registered name wins; unknown names fall
     /// back to the identifier-shaped result from [`Self::parse_invocation`].

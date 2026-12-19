@@ -1,3 +1,15 @@
+// Purpose: Determine whether the checked static prompt and message prefix survived a request change.
+// Invariants: Require complete hash vectors and matching system and tool identities before comparing prefixes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app_cache_prefix.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/accounting.rs
+// └── crates/jcode-tui/src/tui/app/cache_fingerprints.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app_cache_prefix.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cache_misses.rs
+// └── crates/jcode-tui/src/tui/app/tests/cache_diagnostics.rs
 // Purpose: Check whether a KV cache request kept its checked prompt prefix unchanged.
 use super::*;
 

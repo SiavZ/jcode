@@ -1,4 +1,13 @@
-//! Purpose: check bounded failed journal retries and successful recovery.
+// Purpose: Exercise retained writer failures, oversize entries and recovery after storage becomes writable.
+// Invariants: Retire evicted jobs permanently and allow ordinary writes to proceed after a rejected oversized entry.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/prompt_history_failed_tests.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_storage.rs
+// ├── crates/jcode-tui/src/tui/app/prompt_history_writer.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: tempfile [test]
+//! check bounded failed journal retries and successful recovery.
 use super::*;
 
 fn failed_writer_path(dir: &Path, name: &str) -> PathBuf {

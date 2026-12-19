@@ -1,3 +1,10 @@
+// Purpose: Compare nullable and multi-type array normalization across Gemini, Antigravity bridges and Anthropic.
+// Invariants: Keep data literals intact, preserve Gemini alternatives and require a stable primary type on flattened bridges.
+// Outbound module/file tree:
+// crates/jcode-schema-dialect/tests/type_unions.rs
+// ├── crates/jcode-schema-dialect/src/dialect.rs
+// ├── crates/jcode-schema-dialect/src/registry.rs
+// └── external: serde_json [test]
 use jcode_schema_dialect::{dialect::apply, registry};
 use serde_json::json;
 

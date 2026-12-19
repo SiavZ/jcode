@@ -1,3 +1,27 @@
+// Purpose: Perform device authorization, token exchange, live validation, catalog fetches and user lookup.
+// Invariants: Use the captured host throughout, bound retry attempts and reject foreign challenges and empty catalogs.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/copilot_protocol.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot/credentials.rs
+// ├── crates/jcode-base/src/auth/copilot_endpoints.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/auth/validation.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/copilot_protocol.rs
+// ├── crates/jcode-base/src/auth/copilot.rs
+// ├── crates/jcode-base/src/auth/copilot_auth_tests.rs
+// ├── crates/jcode-base/src/auth/copilot_enterprise_tests.rs
+// ├── crates/jcode-provider-copilot-runtime/src/lib.rs
+// └── crates/jcode-provider-copilot-runtime/src/lifecycle.rs
 //! Purpose: Captured-host Copilot authentication and catalog HTTP requests.
 //! Invariants: Requests use the endpoints captured at start; empty catalogs and foreign challenges are errors.
 

@@ -1,3 +1,11 @@
+// Purpose: Exercise streaming JSON, failed serialization, raw byte preservation and torn UTF-8 recovery.
+// Invariants: Failed serialization leaves primary and backup intact and removes temporary files. Unix secret copies retain owner-only modes.
+// Outbound module/file tree:
+// crates/jcode-storage/src/atomic_write_tests.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: tempfile [test]
 use super::*;
 use serde::ser::SerializeSeq;
 

@@ -1,3 +1,10 @@
+// Purpose: Record command spellings, aliases and row types from the public commands table.
+// Invariants: Reject HTTP errors and tables with fewer than fifty rows before writing evidence.
+// Outbound module/file tree:
+// docs/audits/slashcommands/evidence/collect-public-catalog.mjs
+// ├── external: code.claude.com [runtime]
+// ├── external: node:crypto [runtime]
+// └── external: node:fs [runtime]
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 

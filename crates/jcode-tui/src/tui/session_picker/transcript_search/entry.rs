@@ -1,3 +1,22 @@
+// Purpose: Prepare reusable entry metadata, validated native paths and session-specific OpenCode targets.
+// Invariants: Compare both ends of a refreshed index, keep journal before snapshot and exclude database files from path caches.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
+// ├── crates/jcode-base/src/opencode_db.rs
+// ├── crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui/src/tui/session_picker/identity_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/time_labels.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search/source.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/session_picker/transcript_search/entry.rs
+// ├── crates/jcode-tui/src/tui/session_picker/relevance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/opencode.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/matching.rs
+// └── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
 use super::*;
 
 /// Query-independent search inputs for one session. Shared with the worker
@@ -28,7 +47,7 @@ impl Entry {
         Self {
             id: session.id.clone(),
             paths: transcript_paths(session),
-            opencode_db: opencode::target(session),
+            opencode_db: opencode_target(session),
             search_index: session.search_index.clone(),
             title: session.title.clone(),
             short_name: session.short_name.clone(),
@@ -62,7 +81,7 @@ impl Entry {
             session.search_index.as_bytes(),
         );
         let probe = INDEX_PROBE_BYTES.min(old.len());
-        opencode::same_target(&self.opencode_db, session)
+        same_target(&self.opencode_db, session)
             && self.id == session.id
             && old.len() == new.len()
             && old[..probe] == new[..probe]
@@ -157,4 +176,78 @@ pub(super) fn build_candidates(
         });
     }
     candidates
+}
+
+pub(super) fn normalized_equals(field: &str, query: &str) -> bool {
+    let field = field.trim();
+    if field.is_ascii() && query.is_ascii() {
+        field.eq_ignore_ascii_case(query)
+    } else {
+        field.to_lowercase() == query
+    }
+}
+
+fn opencode_target(session: &SessionInfo) -> Option<(PathBuf, String)> {
+    match &session.resume_target {
+        ResumeTarget::OpenCodeSession {
+            session_id,
+            session_path,
+        } if crate::opencode_db::is_db_path(Path::new(session_path)) => {
+            Some((PathBuf::from(session_path), session_id.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn same_target(previous: &Option<(PathBuf, String)>, session: &SessionInfo) -> bool {
+    match (&session.resume_target, previous) {
+        (
+            ResumeTarget::OpenCodeSession {
+                session_id,
+                session_path,
+            },
+            Some((path, id)),
+        ) => id == session_id && path == Path::new(session_path),
+        (ResumeTarget::OpenCodeSession { session_path, .. }, None) => {
+            !crate::opencode_db::is_db_path(Path::new(session_path))
+        }
+        (_, None) => true,
+        _ => false,
+    }
+}
+
+pub(super) fn transcript_paths(session: &SessionInfo) -> Vec<PathBuf> {
+    if opencode_target(session).is_some() {
+        return Vec::new();
+    }
+    match &session.resume_target {
+        ResumeTarget::JcodeSession { session_id } => {
+            // IDs must remain filename stems, not arbitrary paths.
+            if session_id.contains(['/', '\\', '\0']) {
+                return Vec::new();
+            }
+            let home = match crate::storage::jcode_dir() {
+                Ok(home) => home,
+                Err(error) => {
+                    crate::logging::debug(&format!(
+                        "Cannot locate transcripts for session {session_id}: {error}"
+                    ));
+                    return Vec::new();
+                }
+            };
+            let dir = home.join("sessions");
+            vec![
+                // JSONL records use serde's fast slice parser, while snapshots
+                // require its streaming reader. Search the journal first and
+                // retain the snapshot fallback for compacted/legacy sessions.
+                dir.join(format!("{session_id}.journal.jsonl")),
+                dir.join(format!("{session_id}.json")),
+            ]
+        }
+        ResumeTarget::ClaudeCodeSession { session_path, .. }
+        | ResumeTarget::CodexSession { session_path, .. }
+        | ResumeTarget::PiSession { session_path }
+        | ResumeTarget::OpenCodeSession { session_path, .. }
+        | ResumeTarget::CursorSession { session_path, .. } => vec![PathBuf::from(session_path)],
+    }
 }

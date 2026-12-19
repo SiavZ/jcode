@@ -1,61 +1,31 @@
+// Purpose: Refresh expiring proxy credentials under a per-tenant and slot lock.
+// Invariants: Recheck revision and observed token before committing a rotation and keep provider response text out of diagnostics.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/auth_proxy/oauth.rs
+// ├── crates/jcode-serverless/src/auth_proxy/grants.rs
+// ├── crates/jcode-serverless/src/auth_proxy/persistence.rs
+// ├── crates/jcode-serverless/src/auth_proxy/routing.rs
+// ├── crates/jcode-serverless/src/auth_proxy/vault.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: provider OAuth endpoints [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: zeroize [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/auth_proxy/oauth.rs
+// └── crates/jcode-serverless/src/auth_proxy.rs
 //! Purpose: Refresh credentials live only in the auth proxy. Never consult process-global
 //! provider credentials, and never let a completed refresh resurrect a logged-out slot.
+use super::grants::{ct_eq, now_unix_s};
+use super::vault::OAuthCredential;
+#[cfg(test)]
+use super::vault::validate_oauth;
 use super::*;
-
-#[derive(Clone, serde::Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct OAuthCredential {
-    provider: String,
-    refresh_token: String,
-    pub(super) expires_at_unix_ms: u64,
-    #[serde(default)]
-    pub(super) account_id: Option<String>,
-    #[serde(default)]
-    pub(super) id_token: Option<String>,
-    #[serde(skip)]
-    pub(super) rejected: bool,
-    #[serde(skip)]
-    pub(super) retry_after_unix_ms: u64,
-}
-
-impl Drop for OAuthCredential {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.refresh_token.zeroize();
-    }
-}
-
-impl OAuthCredential {
-    pub(super) fn refresh_fingerprint(&self) -> String {
-        hex::encode(Sha256::digest(self.refresh_token.as_bytes()))
-    }
-}
-
-pub(super) fn validate_oauth(
-    oauth: &HashMap<String, OAuthCredential>,
-    credentials: &HashMap<String, String>,
-) -> Result<()> {
-    for (slot, credential) in oauth {
-        anyhow::ensure!(
-            credentials.contains_key(slot),
-            "OAuth slot missing credential"
-        );
-        anyhow::ensure!(
-            matches!(credential.provider.as_str(), "anthropic" | "openai"),
-            "unsupported OAuth provider"
-        );
-        anyhow::ensure!(
-            slot.split('#').next() == Some(credential.provider.as_str()),
-            "OAuth provider mismatch"
-        );
-        anyhow::ensure!(
-            !credential.refresh_token.trim().is_empty(),
-            "empty refresh token"
-        );
-        anyhow::ensure!(credential.expires_at_unix_ms > 0, "missing OAuth expiry");
-    }
-    Ok(())
-}
 
 #[derive(serde::Deserialize)]
 struct RefreshResponse {

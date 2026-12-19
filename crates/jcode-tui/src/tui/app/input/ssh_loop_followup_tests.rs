@@ -1,3 +1,12 @@
+// Purpose: Check turn-end scheduling against a server-owned loop with local todo observations.
+// Invariants: Leave local observations, history and session identity unchanged in the SSH child.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/ssh_loop_followup_tests.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/input/auto_poke.rs
+// ├── crates/jcode-tui/src/tui/app/input/followups.rs
+// └── crates/jcode-tui/src/tui/app/tests.rs
 #[test]
 fn ssh_loop_turn_end_never_reads_or_acknowledges_laptop_todo_state() {
     if super::super::commands_dispatch::ssh_test_runs_in_child(

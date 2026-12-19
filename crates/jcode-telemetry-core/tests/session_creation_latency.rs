@@ -1,3 +1,14 @@
+// Purpose: Time session replacement while a local proxy stalls production HTTP delivery.
+// Invariants: Run in an isolated child, require a real loopback connection and enforce the replacement deadline.
+// Outbound module/file tree:
+// crates/jcode-telemetry-core/tests/session_creation_latency.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/activity.rs
+// ├── crates/jcode-telemetry-core/src/http.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/session.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Exercises production telemetry HTTP delivery, not the cfg(test) payload sink.
 //! The subprocess proxy accepts CONNECT and never answers. No telemetry leaves
 //! loopback, and process-global clients/environment cannot leak between tests.

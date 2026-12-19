@@ -1,3 +1,28 @@
+// Purpose: Queue capture, resume, apply and cancellation requests for a remote Claude CLI login.
+// Invariants: Match daemon replies to the active request and original choice before launching or accepting a login.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/auth_types.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/conversation.rs
+// ├── external: anyhow [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/connect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events_event_dispatch.rs
+// └── crates/jcode-tui/src/tui/app/remote_followups.rs
 //! Purpose: Apply a completed Claude login only after the daemon confirms this window’s original choice.
 use super::*;
 use crate::protocol::ServerEvent;

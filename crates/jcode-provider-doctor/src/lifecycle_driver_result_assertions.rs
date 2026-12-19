@@ -1,3 +1,18 @@
+// Purpose: Validate activation, picker, switch and transcript evidence and describe failed contracts.
+// Invariants: Require unique ordered markers and live catalog membership for successful routes.
+// Outbound module/file tree:
+// crates/jcode-provider-doctor/src/lifecycle_driver_result_assertions.rs
+// └── crates/jcode-provider-doctor/src/lifecycle_driver.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-doctor/src/lifecycle_driver_result_assertions.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/cerebras.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_cerebras.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_opencode.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_target.rs
+// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/matrix.rs
+// └── crates/jcode-provider-doctor/src/lifecycle_driver/tests/rejection.rs
 use super::*;
 
 impl AuthLifecycleResult {

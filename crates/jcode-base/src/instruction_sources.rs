@@ -1,3 +1,20 @@
+// Purpose: List selectable instruction files and freeze chosen sources for profile prompt assembly.
+// Invariants: Reject duplicate or unknown choices and retain saved source identity, order and content when files disappear.
+// Outbound module/file tree:
+// crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-base/src/instruction_sources_tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/instruction_sources_tests.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/prompt.rs
+// └── crates/jcode-base/src/session_tests/cases/metadata.rs
 //! Explicit, per-session snapshots of the instruction sources Jcode can load.
 //!
 //! Only known instruction locations are discoverable. IDs identify files, not

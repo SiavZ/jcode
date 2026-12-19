@@ -1,3 +1,19 @@
+// Purpose: Resolve configured compatible keys and native Muse subscription credentials.
+// Invariants: Require opt-in and the official profile identity before reading the native Muse credential.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider_catalog/profile_credentials.rs
+// ├── crates/jcode-base/src/auth/muse.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/provider_catalog/key_sources.rs
+// ├── crates/jcode-provider-env/src/lib.rs
+// ├── crates/jcode-provider-metadata/src/catalog.rs
+// └── crates/jcode-provider-metadata/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider_catalog/profile_credentials.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/provider_catalog_muse_tests.rs
+// ├── crates/jcode-base/src/provider_catalog_tests.rs
+// └── crates/jcode-base/src/provider_catalog_tests/credentials.rs
 use super::*;
 
 /// Resolve built-in profile credentials without mixing Muse subscription login

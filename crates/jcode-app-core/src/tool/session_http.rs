@@ -131,18 +131,8 @@ fn builder(profile: Profile) -> reqwest::ClientBuilder {
     }
 }
 
-pub(crate) fn client(session: &str, profile: Profile) -> Result<reqwest::Client> {
-    clients(session, &[profile]).map(|mut clients| clients.remove(0))
-}
-
-pub(crate) fn clients(session: &str, profiles: &[Profile]) -> Result<Vec<reqwest::Client>> {
-    crate::session_env::with_session_env(session, |env| {
-        profiles
-            .iter()
-            .map(|&profile| select(env, profile))
-            .collect()
-    })
-}
+mod selection;
+pub(crate) use selection::{client, clients};
 
 fn daemon_env(key: &str) -> Option<String> {
     match jcode_env::var(key) {

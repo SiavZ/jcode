@@ -7,6 +7,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-openai-runtime/src/transport_scope.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/completion.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 // └── crates/jcode-provider-openai-runtime/src/transport_scope_tests.rs

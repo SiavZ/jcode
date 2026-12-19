@@ -1,0 +1,1315 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-provider-core/src/account_pin.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "session account binding",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Hold a saved account identity and the last resolved label for a provider instance.",
+      "invariants": "Clones share a slot. Forks copy its values into independent locks and changing the pin clears the resolved label.",
+      "public_api": ["AccountPin", "AccountPin::new", "AccountScope", "AccountScope::from_pin", "AccountScope::pin", "AccountPinSlot", "AccountPinSlot::get", "AccountPinSlot::set", "AccountPinSlot::resolved_label", "AccountPinSlot::set_resolved_label", "AccountPinSlot::fork", "AccountProviderKind", "AccountProviderKind::ALL", "AccountProviderKind::key", "AccountProviderKind::from_key", "AccountProviderKind::from_label"],
+      "tests": ["crates/jcode-provider-core/src/account_pin.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "AccountPin and AccountProviderKind derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "pin and Claude Code wire round trips"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc and RwLock for pin and label"}
+      ]
+    },
+    "crates/jcode-provider-core/src/account_routing.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "vault routing policy",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Rank and rotate explicitly enrolled vault accounts using priority, health and stable caller order.",
+      "invariants": "Unsupported manifests and disabled pools yield no candidates. Cooldowns and known exhaustion exclude otherwise enrolled accounts.",
+      "public_api": ["VAULT_ROUTING_MANIFEST_VERSION", "VaultRoutingManifest", "VaultAccountRoute", "VaultAccountRoute::eligible_for_failover", "VaultRoutingManifest::ordered_failover_routes", "account_routing_rank", "order_account_candidates", "rotate_account_candidates"],
+      "tests": ["crates/jcode-provider-core/src/account_routing.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "VaultRoutingManifest and VaultAccountRoute defaults"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "missing fields and route round trips"}
+      ]
+    },
+    "crates/jcode-provider-core/src/anthropic.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Claude capability rules",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Resolve Claude context modes, reasoning controls, output limits, OAuth beta headers and tool names.",
+      "invariants": "Only an explicit long-context suffix requests the opt-in variant. Verified versions remain distinguishable from estimates for future families.",
+      "public_api": ["ANTHROPIC_OAUTH_BETA_HEADERS", "ANTHROPIC_OAUTH_BETA_HEADERS_1M", "AnthropicContextMode", "AnthropicContextMode::default_context_window", "AnthropicContextMode::long_context_window", "AnthropicContextMode::has_1m_window", "AnthropicContextMode::exposes_1m_alias", "anthropic_context_mode", "anthropic_is_1m_model", "claude_id_has_parseable_version", "anthropic_context_mode_is_verified", "anthropic_thinking_always_on", "anthropic_max_output_tokens", "anthropic_effectively_1m", "anthropic_strip_1m_suffix", "anthropic_oauth_beta_headers", "AnthropicReasoningCaps", "AnthropicReasoningCaps::supports_reasoning_effort", "anthropic_reasoning_caps", "anthropic_map_tool_name_for_oauth", "anthropic_map_tool_name_from_oauth"],
+      "tests": ["crates/jcode-provider-core/src/models/tests.rs", "crates/jcode-provider-core/src/anthropic/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/anthropic/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/model_id.rs", "kind": "static", "usage": "runtime", "evidence": "strip_long_context_suffix and strip_date_suffix for capability keys"}
+      ]
+    },
+    "crates/jcode-provider-core/src/anthropic/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Claude capability tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Check version and suffix normalization against the Claude capability and OAuth contracts.",
+      "invariants": "Fixtures distinguish mandatory thinking from optional thinking and check output limits across the bundled catalog.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/anthropic/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/anthropic.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/anthropic.rs", "kind": "static", "usage": "test", "evidence": "anthropic_reasoning_caps, anthropic_context_mode, output limits and OAuth mapping"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "test", "evidence": "ALL_CLAUDE_MODELS for catalog coverage"}
+      ]
+    },
+    "crates/jcode-provider-core/src/attempt_tracker.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "stream retry accounting",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Forward a single attempt in order and track visible output that requires rollback before a replay.",
+      "invariants": "Finishing drains the forwarder. Dropping the guard aborts it and status-only events do not count as output.",
+      "public_api": ["AttemptGuard", "AttemptGuard::finish", "track_attempt_output", "retry_backoff_delay"],
+      "tests": ["crates/jcode-provider-core/src/attempt_tracker.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent visibility and ConnectionPhase fixtures"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result stream items"},
+        {"target": "external: rand", "kind": "static", "usage": "runtime", "evidence": "retry_backoff_delay jitter"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc, AtomicBool and Duration"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc channel, select!, spawn and JoinHandle"}
+      ]
+    },
+    "crates/jcode-provider-core/src/auth_mode.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "dual authentication routing",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Parse Anthropic and OpenAI aliases and translate explicit credential pins across session, model and CLI vocabularies.",
+      "invariants": "An explicit mode applies only to its own provider. An automatic mode produces no pinned route.",
+      "public_api": ["CredentialMode::from_runtime_env", "CredentialMode::auth_route", "DualAuthProvider", "DualAuthProvider::from_active_provider", "DualAuthProvider::active_provider", "DualAuthProvider::bare_model_prefix", "AuthMode", "AuthMode::is_subscription", "AuthMode::resolved_credential", "AuthRoute", "AuthRoute::new", "AuthRoute::anthropic", "AuthRoute::openai", "AuthRoute::parse", "AuthRoute::active_provider", "AuthRoute::resolved_credential", "AuthRoute::parse_explicit_credential_prefix", "AuthRoute::runtime_provider_key", "AuthRoute::route_api_method", "AuthRoute::model_prefix", "AuthRoute::session_provider_key", "AuthRoute::cli_provider_arg", "pinned_mode_for", "runtime_env_auth_route", "runtime_env_pinned_mode"],
+      "tests": ["crates/jcode-provider-core/src/auth_mode/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var reads JCODE_RUNTIME_PROVIDER"},
+        {"target": "crates/jcode-provider-core/src/auth_mode/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "runtime", "evidence": "CredentialMode conversions and ResolvedCredential billing identity"},
+        {"target": "crates/jcode-provider-core/src/selection/identity.rs", "kind": "static", "usage": "runtime", "evidence": "ActiveProvider slot mapping"}
+      ]
+    },
+    "crates/jcode-provider-core/src/auth_mode/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "credential vocabulary tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Exercise credential route parsing and translation across provider aliases and API methods.",
+      "invariants": "Bare provider names and explicit credential prefixes have distinct pinning semantics. Unknown tokens remain unresolved.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/auth_mode/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/auth_mode.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/auth_mode.rs", "kind": "static", "usage": "test", "evidence": "AuthRoute, DualAuthProvider, AuthMode and pinned_mode_for"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "test", "evidence": "ResolvedCredential mapping"},
+        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "static", "usage": "test", "evidence": "ModelRouteApiMethod conversion and parser"}
+      ]
+    },
+    "crates/jcode-provider-core/src/catalog_metadata.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Copilot metadata cache",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Publish and retrieve the latest Copilot model capabilities from structured routes.",
+      "invariants": "Publication replaces the map. Route imports require a Copilot method and metadata, and lookup strips only the Copilot prefix.",
+      "public_api": ["register_copilot_model_metadata", "copilot_model_metadata", "register_copilot_route_metadata", "ModelMetadata"],
+      "tests": ["crates/jcode-provider-core/src/catalog_metadata.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelMetadata reexport and ModelRoute capability fields"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "runtime", "evidence": "provider_key_from_hint"},
+        {"target": "crates/jcode-provider-core/src/reasoning.rs", "kind": "static", "usage": "test", "evidence": "inferred_reasoning_efforts after route registration"},
+        {"target": "crates/jcode-provider-core/src/selection.rs", "kind": "static", "usage": "runtime", "evidence": "strip_own_model_prefix"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "metadata and legacy route fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "LazyLock, RwLock and HashMap"}
+      ]
+    },
+    "crates/jcode-provider-core/src/catalog_refresh.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "catalog change summary",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Compare model sets and route snapshots before and after a provider refresh.",
+      "invariants": "Routes are keyed by model, provider and API method. Age-only detail changes do not count, but price and availability changes do.",
+      "public_api": ["ModelCatalogRefreshSummary", "summarize_model_catalog_refresh"],
+      "tests": ["crates/jcode-base/src/provider/tests/auth_refresh.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute snapshots"},
+        {"target": "crates/jcode-provider-core/src/route_labels.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute::estimated_reference_cost_micros"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "ModelCatalogRefreshSummary defaults"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "BTreeMap and BTreeSet for deterministic differences"}
+      ]
+    },
+    "crates/jcode-provider-core/src/catalog_snapshot_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "snapshot dispatch tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Verify default and overridden catalog snapshots through concrete and dynamic providers.",
+      "invariants": "The combined hook must work without separate lookups and each snapshot owns its model list.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/catalog_snapshot_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message and ToolDefinition signatures"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "public provider and catalog reexports"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelCatalogSnapshot::new and ModelRoute"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider implementations, EventStream and ModelCatalogSnapshot::from_provider"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "Result and unused completion errors"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "test", "evidence": "Provider implementation attributes"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc for fork and trait object"}
+      ]
+    },
+    "crates/jcode-provider-core/src/cli_usage.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "CLI quota reports",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Track the latest quota windows reported by each provider CLI instance and login scope.",
+      "invariants": "Only live owner generations can publish. Changing login scope invalidates prior owners and clearing the last owner removes its report.",
+      "public_api": ["CliUsageWindow", "CliAccountUsage", "CliUsageStore", "CliUsageStore::new", "CliUsageStore::begin", "CliUsageStore::clear", "CliUsageStore::record", "CliUsageStore::list", "record_cli_account_usage", "begin_cli_account_usage", "clear_cli_account_usage", "cli_account_usage"],
+      "tests": ["crates/jcode-provider-core/src/cli_usage.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "CliUsageWindow and CliAccountUsage derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "legacy report fixture"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Mutex for entry generations and usage"}
+      ]
+    },
+    "crates/jcode-provider-core/src/credentials.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "billing mode types",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Represent Copilot premium request policy, session credential preference and the resolved billing identity.",
+      "invariants": "Auto is a preference only. Serialized billing identity distinguishes OAuth subscription use from API key billing.",
+      "public_api": ["ResolvedCredential", "ResolvedCredential::gemini_api_method", "ResolvedCredential::auth_method_label", "ResolvedCredential::is_subscription", "PremiumMode", "CredentialMode"],
+      "tests": ["crates/jcode-provider-core/src/auth_mode/tests.rs", "crates/jcode-base/src/provider/tests/account_failover_api_pin.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "snake_case ResolvedCredential wire representation"}
+      ]
+    },
+    "crates/jcode-provider-core/src/failover.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "switch eligibility and failure classification",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Classify provider failures, encode switch prompts and enforce the three automatic switching permissions.",
+      "invariants": "Automatic switches require consent, source membership and target approval. A policy rejection alone cannot disable a provider.",
+      "public_api": ["AutomaticFailoverEligibility", "AutomaticFailoverEligibility::denial_reason", "AutomaticFailoverEligibility::allowed", "ProviderFailoverPrompt", "ProviderFailoverPrompt::to_error_message", "parse_failover_prompt_message", "FailoverDecision", "FailoverDecision::should_failover", "FailoverDecision::should_mark_provider_unavailable", "FailoverDecision::as_str", "is_definitive_usage_exhaustion", "is_content_policy_error", "classify_failover_error_message", "is_billing_exhausted_error_message", "parse_http_status_message", "is_provider_overload_message"],
+      "tests": ["crates/jcode-provider-core/src/failover.rs", "crates/jcode-provider-core/src/failover/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/failover/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "ProviderFailoverPrompt including optional target_route"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "first-line prompt serialization and parsing"}
+      ]
+    },
+    "crates/jcode-provider-core/src/failover/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "failure classification tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Distinguish usage, billing, overload, context and policy failures and round-trip switch offers.",
+      "invariants": "Status-like metadata and embedded digits must not trigger account exclusion. Legacy prompts retain a missing route.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/failover/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/failover.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/failover.rs", "kind": "static", "usage": "test", "evidence": "classify_failover_error_message, parse_http_status_message, exhaustion checks and ProviderFailoverPrompt"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fallback_pick.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "fallback ranking",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Choose viable model routes and rank pool members by generation, affinity and credential preference.",
+      "invariants": "The active route is excluded. Failed credentials can disqualify siblings while separately labeled accounts remain eligible.",
+      "public_api": ["model_generation_rank", "FallbackPickOptions", "error_looks_like_credential_failure", "pick_next_fallback_route", "pick_next_fallback_route_with_options", "route_pool_key", "route_pool_key_for_provider", "rank_fallback_routes"],
+      "tests": ["crates/jcode-provider-core/src/fallback_pick.rs", "crates/jcode-provider-core/src/fallback_pick/tests.rs", "crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs", "crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/fallback_pick/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod unified_rank_account_tests"},
+        {"target": "crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod unified_rank_tests"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute candidate rows"},
+        {"target": "crates/jcode-provider-core/src/model_id.rs", "kind": "static", "usage": "runtime", "evidence": "canonical, slash_base and strip_date_suffix"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "runtime", "evidence": "DEFAULT_OPENAI_MODEL and curated Claude and OpenAI generation order"},
+        {"target": "crates/jcode-provider-core/src/route_labels.rs", "kind": "static", "usage": "runtime", "evidence": "model_route_provider_labels_match and ModelRoute::api_method_kind"},
+        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRouteApiMethod parsing and oauth_account_label"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fallback_pick/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "route choice tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Check same-model, sibling and cross-provider fallback selection under credential and availability failures.",
+      "invariants": "No candidate may rediscover the current route or reuse a credential excluded by the options.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/fallback_pick/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/fallback_pick.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/fallback_pick.rs", "kind": "static", "usage": "test", "evidence": "pick_next_fallback_route, options and credential failure classifier"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute fixtures"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "account identity tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Verify pool keys and credential exclusions for named OAuth accounts, profiles and Antigravity transports.",
+      "invariants": "A spent account leaves other saved logins eligible and generic ACP methods need a provider label to identify Antigravity.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/fallback_pick.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/fallback_pick.rs", "kind": "static", "usage": "test", "evidence": "route_pool_key, route_pool_key_for_provider and rank_fallback_routes"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute fixtures"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "pool ordering tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Compare ranking and fallback choices for future GPT releases, alternate accounts and explicit pool order.",
+      "invariants": "Numeric generations respect availability and the supplied pool order. Unknown names gain no automatic promotion.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/fallback_pick.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/fallback_pick.rs", "kind": "static", "usage": "test", "evidence": "rank_fallback_routes, model_generation_rank and pick_next_fallback_route"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute fixtures"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fingerprint.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "prompt cache diagnostics",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Hash compact request JSON and compare message prefixes against the last input for each session, provider, model and format.",
+      "invariants": "Stable hashes use the first eight SHA-256 bytes in big-endian order. A failed JSON serialization retains the empty-input fingerprint.",
+      "public_api": ["stable_hash_str", "stable_hash_json", "log_provider_canonical_input", "log_provider_canonical_input_fields"],
+      "tests": ["crates/jcode-provider-core/src/fingerprint/tests.rs", "crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs", "crates/jcode-provider-core/src/fingerprint_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "current_context_snapshot, debug and info for hash diagnostics"},
+        {"target": "crates/jcode-provider-core/src/fingerprint/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod borrowed_tests"},
+        {"target": "crates/jcode-provider-core/src/fingerprint_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod optimization_tests"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Serialize bounds"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and compact JSON serialization"},
+        {"target": "external: sha2", "kind": "static", "usage": "runtime", "evidence": "Sha256 digests"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap, LazyLock, Mutex and Instant for baseline expiry"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fingerprint/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "hash and baseline regression tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Verify stable digest values, append-only comparisons and age-based eviction of provider input snapshots.",
+      "invariants": "Small maps keep stale entries. At the pruning threshold only fresh entries survive.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/fingerprint/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/fingerprint.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/fingerprint.rs", "kind": "static", "usage": "test", "evidence": "stable hashes, prefix comparison, ProviderInputSnapshot and prune_stale_baselines"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "HashMap, Instant and Duration for baseline ages"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "borrowed fingerprint parity",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Compare borrowed request fields with independently constructed payloads and measure Linux thread CPU and allocations.",
+      "invariants": "Equality covers hashes and encoded lengths. The manual timing probe runs separately from allocation counting.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/fingerprint.rs", "#[global_allocator] ALLOCATOR"],
+      "outbound": [
+        {"target": "crates/jcode-alloc-counter/src/lib.rs", "kind": "static", "usage": "test", "evidence": "CountingAllocator registration and count_thread"},
+        {"target": "crates/jcode-provider-core/src/fingerprint.rs", "kind": "static", "usage": "test", "evidence": "CanonicalFingerprints, canonical_fingerprints and object_fingerprints"},
+        {"target": "external: libc", "kind": "host-service", "usage": "test", "evidence": "Linux clock_gettime for thread CPU"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! request and payload fixtures"},
+        {"target": "external: std", "kind": "conditional", "usage": "test", "evidence": "Linux raw C types and black_box"}
+      ]
+    },
+    "crates/jcode-provider-core/src/fingerprint_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "fingerprint equivalence tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Compare optimized hashing and persisted diagnostic baselines with legacy serialization and measure computation cost.",
+      "invariants": "Checks cover reordered and changed inputs, boundary sizes and failures after a partial serialization. Benchmarks stay opt-in.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/fingerprint_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/fingerprint.rs"],
+      "outbound": [
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "test", "evidence": "current_context_snapshot for baseline key"},
+        {"target": "crates/jcode-provider-core/src/fingerprint.rs", "kind": "static", "usage": "test", "evidence": "stable_json_fingerprint, item_fingerprints, canonical_fingerprints and PROVIDER_INPUT_BASELINES"},
+        {"target": "external: serde", "kind": "static", "usage": "test", "evidence": "Serialize error fixtures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! and legacy encoding"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "black_box and Duration"}
+      ]
+    },
+    "crates/jcode-provider-core/src/lib.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider crate exports",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Expose the provider contract and shared model, account, pricing and transport policies to adapters and clients.",
+      "invariants": "Public module and root import paths remain stable. Production code denies unsafe operations.",
+      "public_api": ["account_pin", "account_routing", "anthropic", "attempt_tracker", "auth_mode", "catalog_metadata", "catalog_refresh", "chat_tool_calls", "cli_usage", "failover", "fallback_pick", "fingerprint", "model_id", "model_names", "models", "openai_schema", "pricing", "provider_ports", "reasoning", "request_compression", "retry_after", "selection", "service_tier", "transport", "usage_limit", "ws_deflate", "usage_limit_resume", "ModelCatalogSnapshot", "ModelRoute", "CredentialMode", "PremiumMode", "ResolvedCredential", "NativeToolResult", "NativeToolResultPayload", "NativeToolResultSender", "SessionLaunchContext", "ToolApprovalBinding", "ToolApprover", "NativeCompactionResult", "SimpleCompletionError", "SimpleCompletionUsage", "is_guardrail_stop_reason", "nonempty_response_model", "EventStream", "Provider", "collect_simple_completion", "VAULT_ROUTING_MANIFEST_VERSION", "VaultAccountRoute", "VaultRoutingManifest", "account_routing_rank", "order_account_candidates", "rotate_account_candidates", "ModelUsage", "compare_model_usage", "is_transient_transport_error", "AccountUsageLimit", "account_usage_limit_marker", "classify_account_usage_limit", "AccountPin", "AccountPinSlot", "AccountProviderKind", "AccountScope", "ANTHROPIC_OAUTH_BETA_HEADERS", "ANTHROPIC_OAUTH_BETA_HEADERS_1M", "AnthropicContextMode", "AnthropicReasoningCaps", "anthropic_context_mode", "anthropic_effectively_1m", "anthropic_is_1m_model", "anthropic_map_tool_name_for_oauth", "anthropic_map_tool_name_from_oauth", "anthropic_oauth_beta_headers", "anthropic_reasoning_caps", "anthropic_strip_1m_suffix", "AuthMode", "AuthRoute", "DualAuthProvider", "pinned_mode_for", "runtime_env_auth_route", "runtime_env_pinned_mode", "ModelMetadata", "copilot_model_metadata", "register_copilot_model_metadata", "register_copilot_route_metadata", "ModelCatalogRefreshSummary", "summarize_model_catalog_refresh", "AutomaticFailoverEligibility", "FailoverDecision", "ProviderFailoverPrompt", "classify_failover_error_message", "is_billing_exhausted_error_message", "is_definitive_usage_exhaustion", "is_provider_overload_message", "parse_failover_prompt_message", "parse_http_status_message", "FallbackPickOptions", "error_looks_like_credential_failure", "model_generation_rank", "pick_next_fallback_route", "pick_next_fallback_route_with_options", "rank_fallback_routes", "route_pool_key", "route_pool_key_for_provider", "log_provider_canonical_input", "stable_hash_json", "stable_hash_str", "ALL_CLAUDE_MODELS", "ALL_OPENAI_MODELS", "CHATGPT_WEB_MODEL", "DEFAULT_CLAUDE_MODEL", "DEFAULT_CONTEXT_LIMIT", "DEFAULT_OPENAI_MODEL", "ModelCapabilities", "OPENAI_API_ONLY_PRO_MODELS", "context_limit_for_model", "context_limit_for_model_with_provider", "context_limit_for_model_with_provider_and_cache", "is_chatgpt_web_model", "is_listable_model_name", "is_openai_api_only_pro_model", "normalize_chatgpt_web_model_label", "normalize_copilot_model_name", "core_provider_for_model", "core_provider_for_model_with_hint", "provider_key_from_hint", "ANTIGRAVITY_EFFORT_SUFFIXES", "DEEPSEEK_SELECTABLE_EFFORTS", "OPENAI_SELECTABLE_EFFORTS", "OPENROUTER_SELECTABLE_EFFORTS", "anthropic_selectable_efforts", "antigravity_efforts_from_catalog", "canonical_reasoning_effort", "inferred_reasoning_efforts", "reasoning_effort_rank", "sort_reasoning_efforts", "split_antigravity_model_effort", "ActiveProvider", "ProviderAvailability", "auto_default_provider", "cli_provider_arg_for_session_key", "dedupe_model_routes", "explicit_model_provider_prefix", "fallback_sequence", "model_name_for_provider", "parse_provider_hint", "provider_from_model_key", "provider_key", "provider_label", "strip_own_model_prefix", "ProviderTask", "shared_http_client", "JCODE_USER_AGENT", "http_error_body", "fresh_http1_transport_client", "fresh_transport_client", "ModelRouteApiMethod", "oauth_account_label", "RouteSelection", "RuntimeKey", "claude_code_api_method", "claude_code_model_spec", "grok_build_model_spec", "model_route_metadata_is_recommended", "model_route_provider_labels_match", "model_route_provider_labels_related", "model_route_provider_matches_key", "normalize_model_route_provider_label", "CHEAPNESS_REFERENCE_INPUT_TOKENS", "CHEAPNESS_REFERENCE_OUTPUT_TOKENS", "RouteBillingKind", "RouteCheapnessEstimate", "RouteCostConfidence", "RouteCostSource"],
+      "tests": ["crates/jcode-provider-core/src/lib_tests.rs", "crates/jcode-provider-core/src/route_tests.rs", "crates/jcode-provider-core/src/saved_account_route_tests.rs", "crates/jcode-provider-core/src/catalog_snapshot_tests.rs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/account_pin.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod account_pin and pub use account_pin"},
+        {"target": "crates/jcode-provider-core/src/account_routing.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod account_routing and pub use account_routing"},
+        {"target": "crates/jcode-provider-core/src/anthropic.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod anthropic and pub use anthropic"},
+        {"target": "crates/jcode-provider-core/src/attempt_tracker.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod attempt_tracker"},
+        {"target": "crates/jcode-provider-core/src/auth_mode.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod auth_mode and pub use auth_mode"},
+        {"target": "crates/jcode-provider-core/src/catalog_metadata.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod catalog_metadata and pub use catalog_metadata"},
+        {"target": "crates/jcode-provider-core/src/catalog_refresh.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod catalog_refresh and pub use catalog_refresh"},
+        {"target": "crates/jcode-provider-core/src/catalog_snapshot_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod catalog_snapshot_tests"},
+        {"target": "crates/jcode-provider-core/src/chat_tool_calls.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod chat_tool_calls"},
+        {"target": "crates/jcode-provider-core/src/cli_usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod cli_usage"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod credentials and pub use credentials"},
+        {"target": "crates/jcode-provider-core/src/failover.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod failover and pub use failover"},
+        {"target": "crates/jcode-provider-core/src/fallback_pick.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod fallback_pick and pub use fallback_pick"},
+        {"target": "crates/jcode-provider-core/src/fingerprint.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod fingerprint and pub use fingerprint"},
+        {"target": "crates/jcode-provider-core/src/lib_http_client.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod http_client and pub use http_client"},
+        {"target": "crates/jcode-provider-core/src/lib_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod model_catalog and pub use model_catalog"},
+        {"target": "crates/jcode-provider-core/src/model_id.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod model_id"},
+        {"target": "crates/jcode-provider-core/src/model_names.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod model_names"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod models and pub use models"},
+        {"target": "crates/jcode-provider-core/src/native_tool.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod native_tool and pub use native_tool"},
+        {"target": "crates/jcode-provider-core/src/openai_schema.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod openai_schema"},
+        {"target": "crates/jcode-provider-core/src/pricing.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod pricing"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod provider and pub use provider"},
+        {"target": "crates/jcode-provider-core/src/provider_ports.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod provider_ports"},
+        {"target": "crates/jcode-provider-core/src/reasoning.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod reasoning and pub use reasoning"},
+        {"target": "crates/jcode-provider-core/src/request_compression.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod request_compression"},
+        {"target": "crates/jcode-provider-core/src/retry_after.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod retry_after"},
+        {"target": "crates/jcode-provider-core/src/route_labels.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod route_labels and pub use route_labels"},
+        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod route_method and pub use route_method"},
+        {"target": "crates/jcode-provider-core/src/route_pricing.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod route_pricing and pub use route_pricing"},
+        {"target": "crates/jcode-provider-core/src/route_selection.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod route_selection and pub use route_selection"},
+        {"target": "crates/jcode-provider-core/src/route_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod route_tests"},
+        {"target": "crates/jcode-provider-core/src/saved_account_route_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod saved_account_route_tests"},
+        {"target": "crates/jcode-provider-core/src/selection.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod selection and pub use selection"},
+        {"target": "crates/jcode-provider-core/src/service_tier.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod service_tier"},
+        {"target": "crates/jcode-provider-core/src/session_launch.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod session_launch and pub use session_launch"},
+        {"target": "crates/jcode-provider-core/src/simple_completion.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod simple_completion and pub use simple_completion"},
+        {"target": "crates/jcode-provider-core/src/tasks.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod tasks and pub use tasks"},
+        {"target": "crates/jcode-provider-core/src/transport.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod transport and pub use transport"},
+        {"target": "crates/jcode-provider-core/src/usage_limit.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod usage_limit and pub use usage_limit"},
+        {"target": "crates/jcode-provider-core/src/usage_limit_resume.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod usage_limit_resume"},
+        {"target": "crates/jcode-provider-core/src/ws_deflate.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod ws_deflate"},
+        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ModelUsage and compare_model_usage reexports"}
+      ]
+    },
+    "crates/jcode-provider-core/src/lib_http_client.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "HTTP client construction",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Build pooled and fresh provider clients and retain diagnostic text when HTTP error bodies cannot be read.",
+      "invariants": "The shared client is initialized once. Fresh retry builders disable idle pooling and the HTTP/1 retry explicitly selects HTTP/1.",
+      "public_api": ["JCODE_USER_AGENT", "http_error_body", "shared_http_client", "fresh_transport_client", "fresh_http1_transport_client"],
+      "tests": ["crates/jcode-provider-core/src/lib_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "Response::text, Client and ClientBuilder transport settings"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "OnceLock and Duration"}
+      ]
+    },
+    "crates/jcode-provider-core/src/lib_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider contract tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Test partial completion failures, retry accounting, catalog snapshots, reference costs and HTTP clients through the public crate.",
+      "invariants": "Retry rollback removes stale usage and model identity. Errors preserve the partial counters and source chain.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/lib_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message, ToolDefinition and StreamEvent fixtures"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "public provider, cost and client imports"},
+        {"target": "crates/jcode-provider-core/src/lib_http_client.rs", "kind": "static", "usage": "test", "evidence": "shared_http_client, fresh_transport_client and JCODE_USER_AGENT"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute and ModelCatalogSnapshot"},
+        {"target": "crates/jcode-provider-core/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider::complete_simple_with_usage, EventStream and snapshot dispatch"},
+        {"target": "crates/jcode-provider-core/src/route_pricing.rs", "kind": "static", "usage": "test", "evidence": "RouteCheapnessEstimate::metered and reference token constants"},
+        {"target": "crates/jcode-provider-core/src/simple_completion.rs", "kind": "static", "usage": "test", "evidence": "SimpleCompletionError and SimpleCompletionUsage"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "Error and Result fixtures"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "test", "evidence": "Provider implementations"},
+        {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "stream::iter"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, AtomicUsize and io::Error"},
+        {"target": "external: tokio", "kind": "macro", "usage": "test", "evidence": "async test attributes"}
+      ]
+    },
+    "crates/jcode-provider-core/src/model_catalog.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "owned catalog data",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Define serializable model capabilities, route metadata and owned provider catalog snapshots.",
+      "invariants": "Missing optional fields remain compatible with older catalogs. Snapshot model lists and route lists are retained independently.",
+      "public_api": ["ModelMetadata", "ModelRoute", "ModelCatalogSnapshot", "ModelCatalogSnapshot::new", "ModelCatalogSnapshot::has_routes"],
+      "tests": ["crates/jcode-provider-core/src/catalog_snapshot_tests.rs", "crates/jcode-provider-core/src/catalog_metadata.rs", "crates/jcode-provider-core/src/lib_tests.rs", "crates/jcode-provider-core/src/saved_account_route_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/route_pricing.rs", "kind": "static", "usage": "runtime", "evidence": "RouteCheapnessEstimate in ModelRoute"},
+        {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ModelUsage in ModelRoute"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "ModelMetadata, ModelRoute and ModelCatalogSnapshot derives and defaults"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap for effort labels"}
+      ]
+    },
+    "crates/jcode-provider-core/src/model_id.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "model identifier normalization",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Normalize model identifiers and isolate date, vendor and long-context suffix handling for matching.",
+      "invariants": "Date stripping requires an eight-digit trailing segment. Long-context normalization removes the explicit suffix only.",
+      "public_api": ["LONG_CONTEXT_SUFFIX", "strip_long_context_suffix", "split_long_context", "canonical", "strip_date_suffix", "slash_base", "matches_known_model"],
+      "tests": ["crates/jcode-provider-core/src/model_id.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": []
+    },
+    "crates/jcode-provider-core/src/model_names.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "picker model titles",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Format model picker labels with recognizable brand casing, version numbers and variant markers.",
+      "invariants": "Only recognized routing prefixes and variants are shortened. Opaque colon suffixes and full resource names remain distinguishable.",
+      "public_api": ["pretty_picker_model_name", "pretty_known_model_family", "pretty_model_display_name"],
+      "tests": ["crates/jcode-provider-core/src/model_names/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/model_names/families.rs", "kind": "static", "usage": "runtime", "evidence": "mod families, pretty_known_model_family, suffix splitters and title_case_word"},
+        {"target": "crates/jcode-provider-core/src/model_names/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/selection.rs", "kind": "static", "usage": "runtime", "evidence": "explicit_model_provider_prefix"}
+      ]
+    },
+    "crates/jcode-provider-core/src/model_names/families.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "known family formatting",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Format GPT, Claude, Gemini and supported Bedrock identifiers for display and detect recognizable families.",
+      "invariants": "Known-family lookup leaves unknown namespaces unresolved and preserves region, revision, date and context markers for supported names.",
+      "public_api": ["pretty_model_display_name", "pretty_known_model_family"],
+      "tests": ["crates/jcode-provider-core/src/model_names/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/model_names.rs"],
+      "outbound": []
+    },
+    "crates/jcode-provider-core/src/model_names/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "display name tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Exercise picker and prose names across snapshots, versioned families and opaque Bedrock IDs.",
+      "invariants": "The manual catalog dump stays ignored. Assertions retain exact unfamiliar IDs where the known-family renderer must decline.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/model_names/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/model_names.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/model_names.rs", "kind": "static", "usage": "test", "evidence": "pretty_picker_model_name"},
+        {"target": "crates/jcode-provider-core/src/model_names/families.rs", "kind": "static", "usage": "test", "evidence": "pretty_model_display_name and pretty_known_model_family"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "test", "evidence": "ALL_CLAUDE_MODELS, ALL_OPENAI_MODELS and OPENAI_API_ONLY_PRO_MODELS"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "fs::read_to_string for optional manual audit input"}
+      ]
+    },
+    "crates/jcode-provider-core/src/models.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "offline model classification",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Supply ordered offline model lists, classify provider hints and browser IDs, and estimate open-weight context windows.",
+      "invariants": "Provider hints take precedence over name inference. Browser identifiers require a safe canonical suffix and remain separate from API model lists.",
+      "public_api": ["DEFAULT_CLAUDE_MODEL", "DEFAULT_OPENAI_MODEL", "ALL_CLAUDE_MODELS", "CHATGPT_WEB_MODEL", "is_chatgpt_web_model", "normalize_chatgpt_web_model_label", "OPENAI_API_ONLY_PRO_MODELS", "is_openai_api_only_pro_model", "ALL_OPENAI_MODELS", "DEFAULT_CONTEXT_LIMIT", "ModelCapabilities", "provider_key_from_hint", "is_listable_model_name", "provider_for_model_with_hint", "provider_for_model", "open_weight_family_context_limit", "normalize_copilot_model_name", "context_limit_for_model", "context_limit_for_model_with_provider", "context_limit_for_model_with_provider_and_cache"],
+      "tests": ["crates/jcode-provider-core/src/models.rs", "crates/jcode-provider-core/src/models/chatgpt_web_tests.rs", "crates/jcode-provider-core/src/models/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/models/chatgpt_web_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod chatgpt_web_tests"},
+        {"target": "crates/jcode-provider-core/src/models/context.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod context and pub use context"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "runtime", "evidence": "mod offline and explicit re-exports, catalog membership and Copilot name normalization"},
+        {"target": "crates/jcode-provider-core/src/models/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"}
+      ]
+    },
+    "crates/jcode-provider-core/src/models/chatgpt_web_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "browser model tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Verify browser picker label normalization and reject unsafe or noncanonical route IDs.",
+      "invariants": "A browser model suffix cannot create an upstream API inference for bare o-series IDs.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/models/chatgpt_web_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/models.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "test", "evidence": "normalize_chatgpt_web_model_label, is_chatgpt_web_model, CHATGPT_WEB_MODEL and provider_for_model"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "test", "evidence": "ALL_OPENAI_MODELS excludes browser routes"}
+      ]
+    },
+    "crates/jcode-provider-core/src/models/context.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "context window resolution",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Combine provider hints, cached limits, Claude version rules and family fallbacks to resolve model context capacity.",
+      "invariants": "Copilot uses its own metadata. Verified native Claude limits precede optimistic guesses and foreign IDs on custom endpoints respect configured limits.",
+      "public_api": ["context_limit_for_model_with_provider_and_cache", "context_limit_for_model_with_provider", "context_limit_for_model"],
+      "tests": ["crates/jcode-provider-core/src/models/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/models.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/anthropic.rs", "kind": "static", "usage": "runtime", "evidence": "claude_id_has_parseable_version, anthropic_context_mode and verification status"},
+        {"target": "crates/jcode-provider-core/src/catalog_metadata.rs", "kind": "static", "usage": "runtime", "evidence": "copilot_model_metadata"},
+        {"target": "crates/jcode-provider-core/src/model_id.rs", "kind": "static", "usage": "runtime", "evidence": "split_long_context and slash_base"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "runtime", "evidence": "normalize_provider_id, provider_for_model, provider_key_from_hint and open_weight_family_context_limit"}
+      ]
+    },
+    "crates/jcode-provider-core/src/models/offline.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "offline model catalogs",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Supply ordered Claude and OpenAI fallback lists, default model IDs and the API-only GPT Pro classifier.",
+      "invariants": "Flagship defaults lead their lists. Browser routes stay separate and API-only checks also recognize suffixed Pro model IDs.",
+      "public_api": ["DEFAULT_CLAUDE_MODEL", "DEFAULT_OPENAI_MODEL", "ALL_CLAUDE_MODELS", "OPENAI_API_ONLY_PRO_MODELS", "is_openai_api_only_pro_model", "ALL_OPENAI_MODELS"],
+      "tests": ["crates/jcode-provider-core/src/models.rs", "crates/jcode-provider-core/src/models/chatgpt_web_tests.rs", "crates/jcode-provider-core/src/models/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/models.rs"],
+      "outbound": []
+    },
+    "crates/jcode-provider-core/src/models/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "model catalog and context tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Exercise bundled flagship ordering, family recognition, aliases and provider-specific context precedence.",
+      "invariants": "Custom endpoints and future Claude generations must honor applicable catalog overrides while verified native limits stay pinned.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/models/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/models.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/anthropic.rs", "kind": "static", "usage": "test", "evidence": "anthropic_max_output_tokens and anthropic_context_mode"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "test", "evidence": "provider_for_model, open_weight_family_context_limit and normalize_copilot_model_name"},
+        {"target": "crates/jcode-provider-core/src/models/context.rs", "kind": "static", "usage": "test", "evidence": "context_limit_for_model_with_provider_and_cache and wrappers"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "test", "evidence": "bundled catalogs, flagship defaults and API-only classification"}
+      ]
+    },
+    "crates/jcode-provider-core/src/native_tool.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "native tool result channel",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Package host-executed tool successes, failures and images for provider bridges.",
+      "invariants": "Images stay in process and the serialized result contains the request ID, error flag and text payload only.",
+      "public_api": ["NativeToolResultSender", "NativeToolResult", "NativeToolResultPayload", "NativeToolResult::success", "NativeToolResult::from_tool_output", "NativeToolResult::error"],
+      "tests": ["crates/jcode-provider-core/src/native_tool.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-tool-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolOutput and ToolImage attachments"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Serialize and skipped images"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "generic wire shape assertion"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc::Sender for native tool results"}
+      ]
+    },
+    "crates/jcode-provider-core/src/openai_schema.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "OpenAI tool schemas",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Normalize tool parameters for the OpenAI dialect and check eligibility for strict structured output.",
+      "invariants": "Untyped properties and unconstrained array items disable strict mode. Strict normalization makes optional fields nullable and closes objects.",
+      "public_api": ["openai_compatible_schema", "schema_supports_strict", "make_schema_nullable", "strict_normalize_schema"],
+      "tests": ["crates/jcode-provider-core/src/openai_schema.rs", "crates/jcode-provider-gemini-runtime/tests/every_provider_sends_clean_schemas.rs", "crates/jcode-provider-core/src/openai_schema/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/openai_schema/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-schema-dialect/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "normalize the tool parameter tree"},
+        {"target": "crates/jcode-schema-dialect/src/registry.rs", "kind": "static", "usage": "runtime", "evidence": "registry::OPENAI dialect specification"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value and Map transformations"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashSet for existing required keys"}
+      ]
+    },
+    "crates/jcode-provider-core/src/openai_schema/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "OpenAI schema tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Verify strict schema eligibility and normalization for nested keywords, combiners, nullability and unsupported formats.",
+      "invariants": "Well-typed input remains eligible and untyped branches must fall back without losing valid tool parameters.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/openai_schema/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/openai_schema.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/openai_schema.rs", "kind": "static", "usage": "test", "evidence": "make_schema_nullable, openai_compatible_schema, schema_supports_strict and strict_normalize_schema"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "json! schema fixtures"}
+      ]
+    },
+    "crates/jcode-provider-core/src/pricing.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider price estimates",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Translate model tiers, plan assumptions and endpoint token prices into comparable route cost estimates.",
+      "invariants": "Metered prices use microdollars per million tokens. Subscription and included-quota estimates keep their separate billing and confidence labels.",
+      "public_api": ["anthropic_api_pricing", "anthropic_api_pricing_with_tier", "anthropic_oauth_pricing", "openai_api_pricing", "openai_api_pricing_with_tier", "openai_oauth_pricing", "copilot_pricing", "openrouter_pricing_from_token_prices"],
+      "tests": ["crates/jcode-provider-core/src/pricing/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/pricing/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/route_pricing.rs", "kind": "static", "usage": "runtime", "evidence": "RouteCheapnessEstimate constructors, RouteCostSource and RouteCostConfidence"}
+      ]
+    },
+    "crates/jcode-provider-core/src/pricing/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider pricing regression tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Check published rates, fast and flex tiers, long-context aliases, token price conversion and Copilot quotas.",
+      "invariants": "Assertions distinguish cache reads from input and output prices and require unsupported tiers to retain standard rates.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/pricing/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/pricing.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/pricing.rs", "kind": "static", "usage": "test", "evidence": "Anthropic, OpenAI, OpenRouter and Copilot pricing functions"},
+        {"target": "crates/jcode-provider-core/src/route_pricing.rs", "kind": "static", "usage": "test", "evidence": "RouteBillingKind, RouteCostConfidence and RouteCostSource assertions"}
+      ]
+    },
+    "crates/jcode-provider-core/src/provider.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "backend trait and completion dispatch",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Define the streaming provider contract and collect single-prompt results with usage, model attribution and errors.",
+      "invariants": "Async hooks stay object safe. Rollback clears partial text and usage, and a guardrail stop fails the simple completion with its observed usage.",
+      "public_api": ["EventStream", "Provider", "ModelCatalogSnapshot::from_provider", "collect_simple_completion", "Provider::set_session_id", "Provider::set_working_dir", "Provider::owns_agent_loop", "Provider::relays_remote_agent_activity", "Provider::set_soft_interrupt_queue", "Provider::prewarm", "Provider::reset_conversation_state", "Provider::complete", "Provider::complete_split", "Provider::prefetch_models", "Provider::model_capabilities_need_refresh", "Provider::refresh_model_catalog", "Provider::invalidate_credentials", "Provider::native_compact", "Provider::native_tasks", "Provider::stop_native_task", "Provider::is_stale_wake", "Provider::native_result_sender", "Provider::set_host_tool_executor_available", "Provider::drain_startup_notices", "Provider::switch_active_provider_to", "Provider::complete_simple", "Provider::complete_simple_with_usage"],
+      "tests": ["crates/jcode-provider-core/src/lib_tests.rs", "crates/jcode-provider-core/src/catalog_snapshot_tests.rs", "crates/jcode-base/src/provider/tests/auth_refresh.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SoftInterruptQueue binding"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Message, ContentBlock, Role, ToolDefinition, StreamEvent, dynamic context, wake detection and suffix replacement"},
+        {"target": "crates/jcode-provider-core/src/account_pin.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPin and AccountProviderKind in runtime hooks"},
+        {"target": "crates/jcode-provider-core/src/catalog_refresh.rs", "kind": "static", "usage": "runtime", "evidence": "ModelCatalogRefreshSummary and summarize_model_catalog_refresh"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "runtime", "evidence": "CredentialMode, PremiumMode and ResolvedCredential in hook signatures"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelCatalogSnapshot::from_provider, ModelMetadata and ModelRoute"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "runtime", "evidence": "DEFAULT_CONTEXT_LIMIT and is_listable_model_name"},
+        {"target": "crates/jcode-provider-core/src/models/context.rs", "kind": "static", "usage": "runtime", "evidence": "context_limit_for_model_with_provider"},
+        {"target": "crates/jcode-provider-core/src/native_tool.rs", "kind": "static", "usage": "runtime", "evidence": "NativeToolResultSender"},
+        {"target": "crates/jcode-provider-core/src/provider/catalog.rs", "kind": "macro", "usage": "runtime", "evidence": "mod catalog and catalog_methods! expand identity, route and snapshot hooks"},
+        {"target": "crates/jcode-provider-core/src/provider/runtime.rs", "kind": "macro", "usage": "runtime", "evidence": "mod runtime, runtime_methods! and session_methods! expand account, endpoint, context and session hooks"},
+        {"target": "crates/jcode-provider-core/src/provider/settings.rs", "kind": "macro", "usage": "runtime", "evidence": "mod settings and settings_methods! expand auth, inference and tool capability hooks"},
+        {"target": "crates/jcode-provider-core/src/route_selection.rs", "kind": "static", "usage": "runtime", "evidence": "RouteSelection for set_route_selection"},
+        {"target": "crates/jcode-provider-core/src/session_launch.rs", "kind": "static", "usage": "runtime", "evidence": "SessionLaunchContext and ToolApprovalBinding"},
+        {"target": "crates/jcode-provider-core/src/simple_completion.rs", "kind": "static", "usage": "runtime", "evidence": "NativeCompactionResult, SimpleCompletionUsage, SimpleCompletionError, nonempty_response_model and is_guardrail_stop_reason"},
+        {"target": "crates/jcode-provider-core/src/tasks.rs", "kind": "static", "usage": "runtime", "evidence": "ProviderTask for native_tasks"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, bail! and completion errors"},
+        {"target": "external: async-trait", "kind": "macro", "usage": "runtime", "evidence": "async Provider trait"},
+        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "Stream and StreamExt::next"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Pin, Arc and Path"},
+        {"target": "external: tokio", "kind": "macro", "usage": "runtime", "evidence": "pin! response stream"}
+      ]
+    },
+    "crates/jcode-provider-core/src/provider/catalog.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider identity and catalog hooks",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Define synchronous Provider methods for runtime identity, billing attribution, model selection and catalog snapshots.",
+      "invariants": "The stable provider key stays separate from display labels. Unpinned runtimes report no explicit credential and snapshot defaults use the provider hooks.",
+      "public_api": ["Provider::name", "Provider::display_name", "Provider::catalog_sharing_identity", "Provider::model", "Provider::active_auth_method_label", "Provider::active_resolved_credential", "Provider::active_explicit_credential", "Provider::set_oauth_account", "Provider::active_route_api_method", "Provider::serving_account_key", "Provider::oauth_account_label", "Provider::serving_oauth_account_label", "Provider::active_oauth_account_email", "Provider::supports_image_input", "Provider::supports_deferred_tools", "Provider::set_model", "Provider::set_route_selection", "Provider::set_automatic_account_failover", "Provider::available_models", "Provider::available_models_display", "Provider::available_models_for_switching", "Provider::available_providers_for_model", "Provider::provider_details_for_model", "Provider::preferred_provider", "Provider::model_routes", "Provider::model_catalog_snapshot"],
+      "tests": ["crates/jcode-provider-core/src/catalog_snapshot_tests.rs", "crates/jcode-provider-core/src/lib_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/provider.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "runtime", "evidence": "ResolvedCredential::auth_method_label and credential queries"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute and ModelCatalogSnapshot::new"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "runtime", "evidence": "is_listable_model_name"},
+        {"target": "crates/jcode-provider-core/src/route_selection.rs", "kind": "static", "usage": "runtime", "evidence": "RouteSelection::routed_model_spec"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result, bail! and unsupported model error"}
+      ]
+    },
+    "crates/jcode-provider-core/src/provider/runtime.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "account and runtime hooks",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Define Provider hooks for credential and account selection, endpoint discovery, compaction, context limits and session binding.",
+      "invariants": "Account hooks retain no state by default. New sessions delegate to fork and unknown models use the default context limit.",
+      "public_api": ["Provider::set_premium_mode", "Provider::premium_mode", "Provider::credential_mode", "Provider::set_credential_mode", "Provider::reload_credentials", "Provider::account_pin", "Provider::set_account_pin", "Provider::resolved_account_label", "Provider::set_account_failover", "Provider::account_failover_home", "Provider::set_account_failover_home", "Provider::return_account_home_if_reset", "Provider::runtime_display_name", "Provider::supports_provider_routing_features", "Provider::direct_openai_compatible_route_parts", "Provider::explicit_provider_pin_for_current_model", "Provider::maybe_schedule_endpoint_refresh_for_display", "Provider::model_catalog_detail", "Provider::supports_compaction", "Provider::uses_jcode_compaction", "Provider::context_window", "Provider::fork", "Provider::fork_for_new_session", "Provider::bind_session", "Provider::bind_session_context", "Provider::bind_tool_approval", "Provider::enforces_planning_mode", "Provider::offers_todo_tool"],
+      "tests": ["crates/jcode-base/src/provider/tests/account_failover_api_pin.rs", "crates/jcode-base/src/provider/tests/account_pins.rs", "crates/jcode-base/src/provider/tests/session_binding.rs"],
+      "registrations": ["crates/jcode-provider-core/src/provider.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/account_pin.rs", "kind": "static", "usage": "runtime", "evidence": "AccountPin and AccountProviderKind for session bindings"},
+        {"target": "crates/jcode-provider-core/src/credentials.rs", "kind": "static", "usage": "runtime", "evidence": "PremiumMode::Normal and CredentialMode::Auto"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "runtime", "evidence": "DEFAULT_CONTEXT_LIMIT fallback"},
+        {"target": "crates/jcode-provider-core/src/models/context.rs", "kind": "static", "usage": "runtime", "evidence": "context_limit_for_model_with_provider"},
+        {"target": "crates/jcode-provider-core/src/provider/catalog.rs", "kind": "static", "usage": "runtime", "evidence": "display_name for runtime labels and model and name for context lookup"},
+        {"target": "crates/jcode-provider-core/src/session_launch.rs", "kind": "static", "usage": "runtime", "evidence": "SessionLaunchContext and ToolApprovalBinding for session hooks"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result on pin updates"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc for fork and fork_for_new_session"}
+      ]
+    },
+    "crates/jcode-provider-core/src/provider/settings.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider settings and capability hooks",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Define synchronous Provider defaults for authentication changes, inference settings, prompt limits and tool handling.",
+      "invariants": "Preserving the current provider delegates to the auth change hook by default. A positive input limit is capped at the context window.",
+      "public_api": ["Provider::on_auth_changed", "Provider::on_auth_changed_preserve_current_provider", "Provider::auth_model_refresh_pending", "Provider::reasoning_effort", "Provider::set_reasoning_effort", "Provider::available_efforts", "Provider::model_metadata", "Provider::input_token_limit", "Provider::service_tier", "Provider::set_service_tier", "Provider::available_service_tiers", "Provider::native_compaction_mode", "Provider::native_compaction_threshold_tokens", "Provider::transport", "Provider::set_transport", "Provider::available_transports", "Provider::handles_tools_internally", "Provider::uses_own_system_prompt"],
+      "tests": ["crates/jcode-base/src/provider/tests/auth_refresh.rs", "crates/jcode-base/src/provider/tests/context_budget.rs"],
+      "registrations": ["crates/jcode-provider-core/src/provider.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelMetadata.max_input_tokens"},
+        {"target": "crates/jcode-provider-core/src/provider/catalog.rs", "kind": "static", "usage": "runtime", "evidence": "model selects metadata for the active model"},
+        {"target": "crates/jcode-provider-core/src/provider/runtime.rs", "kind": "static", "usage": "runtime", "evidence": "context_window bounds input_token_limit"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and unsupported effort, tier and transport errors"}
+      ]
+    },
+    "crates/jcode-provider-core/src/provider_ports.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "selection and presentation contracts",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Serialize provider preferences, display identities and session account bindings for adapters and clients.",
+      "invariants": "Account references are opaque labels. Optional preferences omit absent fields and these records perform no provider registration.",
+      "public_api": ["ProviderPreference", "ProviderPresentation", "ProviderAccountBinding"],
+      "tests": ["crates/jcode-provider-core/src/provider_ports.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "preference, presentation and account binding derives"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "fixture round trips"}
+      ]
+    },
+    "crates/jcode-provider-core/src/reasoning.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "reasoning effort choices",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Resolve selectable reasoning efforts and defaults from provider capabilities, catalog values and model families.",
+      "invariants": "The swarm sentinel remains a UI choice. Persistent effort is inserted only for supported OpenAI models and follows max when present.",
+      "public_api": ["OPENAI_SELECTABLE_EFFORTS", "supports_openai_persistent", "openai_model_efforts", "OPENROUTER_SELECTABLE_EFFORTS", "DEEPSEEK_SELECTABLE_EFFORTS", "reasoning_effort_rank", "sort_reasoning_efforts", "default_reasoning_effort", "ANTIGRAVITY_EFFORT_SUFFIXES", "split_antigravity_model_effort", "antigravity_efforts_from_catalog", "anthropic_selectable_efforts", "canonical_reasoning_effort", "inferred_reasoning_efforts"],
+      "tests": ["crates/jcode-provider-core/src/reasoning.rs", "crates/jcode-provider-core/src/reasoning/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/anthropic.rs", "kind": "static", "usage": "runtime", "evidence": "anthropic_reasoning_caps"},
+        {"target": "crates/jcode-provider-core/src/catalog_metadata.rs", "kind": "static", "usage": "runtime", "evidence": "copilot_model_metadata"},
+        {"target": "crates/jcode-provider-core/src/model_id.rs", "kind": "static", "usage": "runtime", "evidence": "strip_long_context_suffix"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "runtime", "evidence": "is_openai_api_only_pro_model"},
+        {"target": "crates/jcode-provider-core/src/reasoning/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "crates/jcode-provider-core/src/selection.rs", "kind": "static", "usage": "runtime", "evidence": "strip_own_model_prefix for Antigravity"}
+      ]
+    },
+    "crates/jcode-provider-core/src/reasoning/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "reasoning ladder tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Verify provider defaults, distinct effort levels and sibling-model inference for Antigravity.",
+      "invariants": "Claude levels track model capabilities and providers with different max semantics keep distinct ladders.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/reasoning/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/reasoning.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/reasoning.rs", "kind": "static", "usage": "test", "evidence": "default_reasoning_effort, inferred_reasoning_efforts, anthropic_selectable_efforts and Antigravity helpers"}
+      ]
+    },
+    "crates/jcode-provider-core/src/request_compression.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "adaptive upload compression",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Select gzip, zstd or plain JSON for provider requests and estimate uplink speed from large streamed uploads.",
+      "invariants": "Compression requires an eligible endpoint and sufficient size. Expanded or unsafe-ratio payloads fall back to raw bytes and short bursts cannot dominate the estimate.",
+      "public_api": ["CompressionMode", "CompressionMode::parse", "MIN_COMPRESS_BYTES", "uplink_estimate_bps", "BodyEncoding", "endpoint_encoding", "endpoint_accepts_gzip", "predicted_saving_secs", "Decision", "should_compress_stream_message", "record_external_uplink_sample", "STREAM_SAMPLE_SKIP_BYTES", "STREAM_MIN_SAMPLE_BYTES", "set_uplink_estimate_for_tests", "json_body"],
+      "tests": ["crates/jcode-provider-core/src/request_compression/allocation_tests.rs", "crates/jcode-provider-core/src/ws_deflate_tests.rs", "crates/jcode-provider-core/src/request_compression_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "upload decisions and sampling diagnostics"},
+        {"target": "crates/jcode-provider-core/src/request_compression_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "json_body result"},
+        {"target": "external: bytes", "kind": "static", "usage": "runtime", "evidence": "Bytes chunks"},
+        {"target": "external: flate2", "kind": "static", "usage": "runtime", "evidence": "write::GzEncoder"},
+        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "stream::iter for sampled uploads"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "RequestBuilder, body stream and content headers"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "Serialize for request values"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "to_vec payload"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Write, Mutex, Duration and Instant for encoding and sampling"},
+        {"target": "external: zstd", "kind": "static", "usage": "runtime", "evidence": "bulk compression"}
+      ]
+    },
+    "crates/jcode-provider-core/src/request_compression/allocation_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "compression allocation benchmark",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Compare gzip and zstd buffer allocation strategies on repetitive, noisy and conversation-shaped input.",
+      "invariants": "This ignored benchmark alternates policies, checks production byte equivalence and measures retained capacity separately from encode time.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/request_compression/allocation_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/request_compression_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/request_compression.rs", "kind": "static", "usage": "test", "evidence": "decide, zstd_fast and gzip_fast controls"},
+        {"target": "crates/jcode-provider-core/src/request_compression_tests.rs", "kind": "static", "usage": "test", "evidence": "deterministic_noise and jsonish fixture helpers"},
+        {"target": "external: flate2", "kind": "static", "usage": "test", "evidence": "GzEncoder capacity variants"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Write, black_box and Instant timing"}
+      ]
+    },
+    "crates/jcode-provider-core/src/request_compression_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "upload policy tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Exercise request encoding, allocation bounds, wire bytes, endpoint selection and uplink sampling.",
+      "invariants": "A shared lock serializes changes to the process estimate. Loopback uploads compare the bytes and headers against the selected encoding.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/request_compression_tests.rs", "crates/jcode-provider-core/src/request_compression/allocation_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/request_compression.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/request_compression.rs", "kind": "static", "usage": "test", "evidence": "decide, json_body, UploadSampler, uplink state and codec helpers"},
+        {"target": "crates/jcode-provider-core/src/request_compression/allocation_tests.rs", "kind": "conditional", "usage": "test", "evidence": "test module allocation_tests"},
+        {"target": "external: flate2", "kind": "static", "usage": "test", "evidence": "GzDecoder"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "local client and response status"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "fixture bytes"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Mutex, Read, thread timing and panic capture"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "current-thread test, TCP listener, I/O and timeout"},
+        {"target": "external: zstd", "kind": "static", "usage": "test", "evidence": "bulk::decompress"}
+      ]
+    },
+    "crates/jcode-provider-core/src/retry_after.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "bounded retry hints",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Parse Retry-After headers and JSON delay hints and carry deadlines on provider errors.",
+      "invariants": "In-request waits are capped at sixty seconds. Raw body seconds remain available to longer-lived scheduling policy.",
+      "public_api": ["MAX_RETRY_AFTER", "retry_after", "retry_after_body_delay", "retry_after_body_seconds", "retry_after_body", "RetryAfter", "RetryAfter::from_duration", "RetryAfter::after", "RetryAfter::remaining", "error_with_retry_after", "retry_after_from_error", "retry_delay"],
+      "tests": ["crates/jcode-provider-core/src/retry_after.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/attempt_tracker.rs", "kind": "static", "usage": "runtime", "evidence": "retry_backoff_delay fallback"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Error wrapper and downcast"},
+        {"target": "external: httpdate", "kind": "static", "usage": "runtime", "evidence": "parse_http_date"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "HeaderMap and RETRY_AFTER"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Deserializer and nested values"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "fmt, Instant, SystemTime and Duration"}
+      ]
+    },
+    "crates/jcode-provider-core/src/route_labels.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider label matching",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Compare provider aliases, credential-specific route keys and model recommendations for the picker.",
+      "invariants": "Explicit credential keys require a matching method. A recommendation requires an available flagship on its eligible provider.",
+      "public_api": ["normalize_model_route_provider_label", "model_route_provider_labels_match", "model_route_provider_labels_related", "model_route_provider_matches_key", "model_route_metadata_is_recommended", "ModelRoute::api_method_kind", "ModelRoute::estimated_reference_cost_micros"],
+      "tests": ["crates/jcode-provider-core/src/route_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/auth_mode.rs", "kind": "static", "usage": "runtime", "evidence": "AuthRoute::parse and parse_explicit_credential_prefix"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute method and reference-cost accessors"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "runtime", "evidence": "DEFAULT_OPENAI_MODEL and DEFAULT_CLAUDE_MODEL"},
+        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRouteApiMethod::parse and parse_for_provider"}
+      ]
+    },
+    "crates/jcode-provider-core/src/route_method.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "API method parser",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Parse route API method strings while retaining profile, Claude Code instance and saved OAuth account identities.",
+      "invariants": "Malformed account suffixes yield no label. Generic ACP and CLI methods identify Antigravity only with its provider hint.",
+      "public_api": ["ModelRouteApiMethod", "oauth_account_label", "ModelRouteApiMethod::from_auth_route", "ModelRouteApiMethod::parse", "ModelRouteApiMethod::parse_for_provider", "ModelRouteApiMethod::profile_id", "ModelRouteApiMethod::is_openai_compatible", "ModelRouteApiMethod::is_openrouter", "ModelRouteApiMethod::is_copilot", "ModelRouteApiMethod::is_cursor", "ModelRouteApiMethod::is_bedrock", "ModelRouteApiMethod::is_claude_code", "ModelRouteApiMethod::claude_code_instance", "ModelRouteApiMethod::matches_openai_compatible_profile", "ModelRouteApiMethod::is_anthropic_credential_route", "ModelRouteApiMethod::is_openai_credential_route", "ModelRouteApiMethod::display_label"],
+      "tests": ["crates/jcode-provider-core/src/route_tests.rs", "crates/jcode-provider-core/src/auth_mode/tests.rs", "crates/jcode-provider-core/src/saved_account_route_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/auth_mode.rs", "kind": "static", "usage": "runtime", "evidence": "AuthRoute parsing, DualAuthProvider and AuthMode conversion"},
+        {"target": "crates/jcode-provider-core/src/selection/identity.rs", "kind": "static", "usage": "runtime", "evidence": "parse_provider_hint and ActiveProvider::Antigravity"}
+      ]
+    },
+    "crates/jcode-provider-core/src/route_pricing.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "route cost contract",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Represent metered, subscription and included-quota prices and compute a reference request cost.",
+      "invariants": "Reference prices use integer microdollars and fixed input and output token counts. A missing subscription allowance yields no per-request estimate.",
+      "public_api": ["CHEAPNESS_REFERENCE_INPUT_TOKENS", "CHEAPNESS_REFERENCE_OUTPUT_TOKENS", "RouteBillingKind", "RouteCostSource", "RouteCostConfidence", "RouteCheapnessEstimate", "RouteCheapnessEstimate::metered", "RouteCheapnessEstimate::subscription", "RouteCheapnessEstimate::included_quota"],
+      "tests": ["crates/jcode-provider-core/src/pricing/tests.rs", "crates/jcode-provider-core/src/lib_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "billing enums and RouteCheapnessEstimate wire fields"}
+      ]
+    },
+    "crates/jcode-provider-core/src/route_selection.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "structured route identity",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Map model routes to runtime keys, stable picker IDs and runnable model specifications.",
+      "invariants": "Saved OAuth labels, named compatible profiles and Claude Code instances keep their identities. Unknown methods remain serializable tagged variants.",
+      "public_api": ["RuntimeKey", "RuntimeKey::from_api_method", "RuntimeKey::stable_id", "RouteSelection", "RouteSelection::from_model_route", "RouteSelection::account_label", "RouteSelection::routed_model_spec", "grok_build_model_spec", "claude_code_model_spec", "claude_code_api_method", "RouteSelection::picker_choice_id"],
+      "tests": ["crates/jcode-provider-core/src/route_tests.rs", "crates/jcode-provider-core/src/saved_account_route_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute source rows"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "runtime", "evidence": "provider_for_model for OpenRouter namespace selection"},
+        {"target": "crates/jcode-provider-core/src/route_labels.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute::api_method_kind"},
+        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRouteApiMethod, parse_for_provider and oauth_account_label"},
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "RuntimeKey internal tags and RouteSelection defaults"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "json! stable picker_choice_id tuple"}
+      ]
+    },
+    "crates/jcode-provider-core/src/route_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "runtime identity tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Check provider label matching, flagship recommendations, route restoration and runtime key serialization.",
+      "invariants": "Direct profiles stay distinct from aggregator routes. Unrecognized methods and Claude Code instances must round-trip without losing identity.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/route_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/auth_mode.rs", "kind": "static", "usage": "test", "evidence": "AuthRoute::parse for Claude Code"},
+        {"target": "crates/jcode-provider-core/src/fallback_pick.rs", "kind": "static", "usage": "test", "evidence": "route_pool_key_for_provider"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "public route API imports"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute fixtures"},
+        {"target": "crates/jcode-provider-core/src/models/offline.rs", "kind": "static", "usage": "test", "evidence": "DEFAULT_OPENAI_MODEL and DEFAULT_CLAUDE_MODEL recommendations"},
+        {"target": "crates/jcode-provider-core/src/route_labels.rs", "kind": "static", "usage": "test", "evidence": "provider matching, recommendation checks and api_method_kind"},
+        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "static", "usage": "test", "evidence": "ModelRouteApiMethod parser"},
+        {"target": "crates/jcode-provider-core/src/route_selection.rs", "kind": "static", "usage": "test", "evidence": "RuntimeKey, RouteSelection and routed_model_spec"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "tagged key round trips"}
+      ]
+    },
+    "crates/jcode-provider-core/src/saved_account_route_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "saved route tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Round-trip account-qualified Claude and OpenAI routes and reject malformed account labels.",
+      "invariants": "Restored model specifications retain label case and only OAuth methods can bind an account.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/saved_account_route_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "public saved route imports"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute fixtures"},
+        {"target": "crates/jcode-provider-core/src/route_method.rs", "kind": "static", "usage": "test", "evidence": "oauth_account_label"},
+        {"target": "crates/jcode-provider-core/src/route_selection.rs", "kind": "static", "usage": "test", "evidence": "RouteSelection::from_model_route and routed_model_spec"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "selection serialization and restoration"}
+      ]
+    },
+    "crates/jcode-provider-core/src/selection.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "route parsing and deduplication",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Translate session keys and model prefixes and consolidate duplicate catalog routes while retaining profile identity.",
+      "invariants": "Only the current runtime prefix may be removed. Profile-scoped compatible routes win over generic aliases without changing bucket order.",
+      "public_api": ["cli_provider_arg_for_session_key", "explicit_model_provider_prefix", "model_name_for_provider", "strip_own_model_prefix", "dedupe_model_routes", "ActiveProvider", "ProviderAvailability", "auto_default_provider", "fallback_sequence", "parse_provider_hint", "provider_from_model_key", "provider_key", "provider_label"],
+      "tests": ["crates/jcode-provider-core/src/selection/tests.rs", "crates/jcode-provider-core/src/selection/dedupe_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/auth_mode.rs", "kind": "static", "usage": "runtime", "evidence": "AuthRoute::parse for CLI translation"},
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "ModelRoute deduplication"},
+        {"target": "crates/jcode-provider-core/src/models.rs", "kind": "static", "usage": "runtime", "evidence": "normalize_copilot_model_name"},
+        {"target": "crates/jcode-provider-core/src/selection/dedupe_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod dedupe_tests"},
+        {"target": "crates/jcode-provider-core/src/selection/identity.rs", "kind": "static", "usage": "runtime", "evidence": "mod identity and ActiveProvider variants for prefix selection"},
+        {"target": "crates/jcode-provider-core/src/selection/tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Cow and HashMap route buckets"}
+      ]
+    },
+    "crates/jcode-provider-core/src/selection/dedupe_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "route deduplication tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Compare bucketed deduplication against the quadratic reference across fuzzy compatible-profile collisions.",
+      "invariants": "Order and content must agree with the reference. Different named profiles retain independent routes.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/selection/dedupe_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/selection.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/model_catalog.rs", "kind": "static", "usage": "test", "evidence": "ModelRoute fixtures"},
+        {"target": "crates/jcode-provider-core/src/selection.rs", "kind": "static", "usage": "test", "evidence": "dedupe_model_routes and dedupe_model_routes_reference"}
+      ]
+    },
+    "crates/jcode-provider-core/src/selection/identity.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider keys and preference order",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Map provider slots to keys and labels and choose startup and fallback order from availability.",
+      "invariants": "Configured zero-premium Copilot takes priority. Configured Gemini precedes a merely installed Antigravity CLI and fallback order starts with the active provider.",
+      "public_api": ["ActiveProvider", "ProviderAvailability", "ProviderAvailability::is_configured", "auto_default_provider", "parse_provider_hint", "provider_label", "provider_key", "provider_from_model_key", "fallback_sequence"],
+      "tests": ["crates/jcode-provider-core/src/selection/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/selection.rs"],
+      "outbound": []
+    },
+    "crates/jcode-provider-core/src/selection/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "selection policy tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Check provider aliases, resume arguments, startup priority, fallback order and runtime prefix stripping.",
+      "invariants": "Claude Code remains distinct from native Claude and stripping must leave prefixes belonging to other providers untouched.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/selection/tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/selection.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/selection.rs", "kind": "static", "usage": "test", "evidence": "cli_provider_arg_for_session_key, explicit_model_provider_prefix and strip_own_model_prefix"},
+        {"target": "crates/jcode-provider-core/src/selection/identity.rs", "kind": "static", "usage": "test", "evidence": "ActiveProvider, ProviderAvailability, auto_default_provider and fallback_sequence"}
+      ]
+    },
+    "crates/jcode-provider-core/src/service_tier.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "speed tier policy",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Normalize service-tier aliases and step through the speed choices supported by the selected provider and model.",
+      "invariants": "Capability filters keep standard processing on eligible ladders and stepping clamps at either end.",
+      "public_api": ["SPEED_TIER_STANDARD", "SPEED_TIER_FAST", "SPEED_TIER_ULTRAFAST", "openai_model_supports_ultrafast", "canonical_speed_tier", "speed_tier_ladder", "speed_tier_ladder_with_capabilities", "step_speed_tier"],
+      "tests": ["crates/jcode-provider-core/src/service_tier.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": []
+    },
+    "crates/jcode-provider-core/src/session_launch.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider session bindings",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Carry session environment, MCP servers, planning policy and approval callbacks to provider-owned tool runtimes.",
+      "invariants": "Debug output omits environment names, values and server payloads. An unanswered approval stays distinct from a denial.",
+      "public_api": ["SessionLaunchContext", "ToolApprover", "ToolApprovalBinding"],
+      "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "MCP server configuration and approval inputs"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "BTreeMap, Debug, Arc and pinned Future"}
+      ]
+    },
+    "crates/jcode-provider-core/src/simple_completion.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "completion results and usage",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Retain partial usage, model attribution and error causes for simple completion and native compaction results.",
+      "invariants": "Only supplied counters replace prior observations. Blank model IDs stay absent and refusal or safety stops remain identifiable.",
+      "public_api": ["is_guardrail_stop_reason", "SimpleCompletionError", "SimpleCompletionError::new", "SimpleCompletionUsage", "nonempty_response_model", "SimpleCompletionUsage::observe", "SimpleCompletionUsage::is_empty", "NativeCompactionResult"],
+      "tests": ["crates/jcode-provider-core/src/lib_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "SimpleCompletionError source"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Display and Error chain for SimpleCompletionError"}
+      ]
+    },
+    "crates/jcode-provider-core/src/tasks.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "provider task status",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Describe provider-managed background work and classify terminal task states.",
+      "invariants": "A missing run ID defaults to empty. Completed, failed and stopped tasks are terminal.",
+      "public_api": ["ProviderTask", "ProviderTask::is_running"],
+      "tests": ["crates/jcode-tui/src/tui/dialog_tasks_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "ProviderTask serialization and run_id default"}
+      ]
+    },
+    "crates/jcode-provider-core/src/transport.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "transport failure handling",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Bound the wait for provider response headers and identify transient network failures for fresh-connection retries.",
+      "invariants": "The initial timeout ends at the response headers so it cannot impose a whole-stream deadline.",
+      "public_api": ["send_with_initial_response_timeout", "is_transient_transport_error"],
+      "tests": ["crates/jcode-provider-core/src/transport.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result and timeout failure"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "RequestBuilder::send and Response"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration and loopback test utilities"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "time::timeout around send"}
+      ]
+    },
+    "crates/jcode-provider-core/src/usage_limit.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "usage exhaustion marker",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Encode and detect account exhaustion and distinguish distant resets from short retry windows.",
+      "invariants": "A closed marker is required for detection and an absent or malformed reset time remains unknown.",
+      "public_api": ["ACCOUNT_USAGE_LIMIT_MARKER", "USAGE_LIMIT_SHORT_WAIT_SECS", "AccountUsageLimit", "account_usage_limit_marker", "is_far_usage_limit_reset", "classify_account_usage_limit"],
+      "tests": ["crates/jcode-provider-core/src/usage_limit.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": []
+    },
+    "crates/jcode-provider-core/src/usage_limit_resume.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "turn resume policy",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Read subscription reset hints from error chains and messages and calculate bounded retry timing for stopped turns.",
+      "invariants": "A precise typed reset takes precedence over rounded text. Past and unknown resets receive separate waits and jitter delays the retry.",
+      "public_api": ["MAX_USAGE_LIMIT_RESUMES", "PAST_RESET_RESUME_DELAY", "UNKNOWN_RESET_RESUME_DELAY", "RESUME_JITTER_SECS", "UsageLimitReset", "UsageLimitReset::reset_in", "with_usage_limit_reset", "UsageLimitHint", "UsageLimitHint::reset_in_secs", "usage_limit_hint", "usage_limit_hint_from_text", "usage_limit_resume_delay", "usage_limit_resume_jitter"],
+      "tests": ["crates/jcode-provider-core/src/usage_limit_resume.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "UsageLimitReset wrapping and error chain"},
+        {"target": "external: rand", "kind": "static", "usage": "runtime", "evidence": "usage_limit_resume_jitter"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Error, SystemTime, Duration and UNIX_EPOCH"}
+      ]
+    },
+    "crates/jcode-provider-core/src/ws_deflate.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "WebSocket extension codec",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Parse permessage-deflate negotiation and frame headers and implement bounded RFC 7692 compression and inflation.",
+      "invariants": "Only an accepted HTTP upgrade enables negotiation. A small client window disallows outbound compression and oversized frames or stalled inflation fail.",
+      "public_api": ["PERMESSAGE_DEFLATE_OFFER", "DeflateAgreement", "parse_extension_response", "deflate_message", "DeflateStream"],
+      "tests": ["crates/jcode-provider-core/src/ws_deflate_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/ws_deflate/stream.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod stream and pub use stream"},
+        {"target": "crates/jcode-provider-core/src/ws_deflate_tests.rs", "kind": "conditional", "usage": "test", "evidence": "cfg(test) mod tests"},
+        {"target": "external: flate2", "kind": "static", "usage": "runtime", "evidence": "DeflateEncoder and persistent Decompress"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "io::Write, invalid-data errors and mem::take"}
+      ]
+    },
+    "crates/jcode-provider-core/src/ws_deflate/stream.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "WebSocket stream adapter",
+      "build_identity": "jcode-provider-core",
+      "reusable": true,
+      "purpose": "Adapt asynchronous WebSocket bytes to negotiated compression and sample outbound upload speed.",
+      "invariants": "Declined negotiation passes bytes through unchanged. Inbound context persists across messages while outbound compression uses fresh state and preserves masks.",
+      "public_api": ["DeflateStream", "DeflateStream::new", "DeflateStream::deflate_negotiated", "DeflateStream::get_ref", "DeflateStream::get_mut"],
+      "tests": ["crates/jcode-provider-core/src/ws_deflate_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/ws_deflate.rs"],
+      "outbound": [
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "outbound compression timing"},
+        {"target": "crates/jcode-provider-core/src/request_compression.rs", "kind": "static", "usage": "runtime", "evidence": "CompressionMode, stream thresholds, should_compress_stream_message and record_external_uplink_sample"},
+        {"target": "crates/jcode-provider-core/src/ws_deflate.rs", "kind": "static", "usage": "runtime", "evidence": "negotiation_from_response, frame helpers, Inflater and deflate_message"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Pin, Poll, io and Instant"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "AsyncRead, AsyncWrite and ReadBuf"}
+      ]
+    },
+    "crates/jcode-provider-core/src/ws_deflate_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "WebSocket compression tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Exercise extension negotiation, bounded inflation and frame exchange through a loopback WebSocket peer.",
+      "invariants": "Echoed payloads must survive context takeover. Declined negotiation and disabled sending leave outbound frames uncompressed.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/ws_deflate_tests.rs"],
+      "registrations": ["crates/jcode-provider-core/src/ws_deflate.rs"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/request_compression.rs", "kind": "static", "usage": "test", "evidence": "CompressionMode settings"},
+        {"target": "crates/jcode-provider-core/src/ws_deflate.rs", "kind": "static", "usage": "test", "evidence": "extension parser, header helpers, deflate_message and Inflater"},
+        {"target": "crates/jcode-provider-core/src/ws_deflate/stream.rs", "kind": "static", "usage": "test", "evidence": "DeflateStream::new"},
+        {"target": "external: flate2", "kind": "static", "usage": "test", "evidence": "reference server Compress and FlushCompress"},
+        {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "SinkExt and StreamExt"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "io::ErrorKind and SocketAddr"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "loopback sockets, I/O extensions and async tests"},
+        {"target": "external: tokio-tungstenite", "kind": "static", "usage": "test", "evidence": "client_async, handshake key and Message"}
+      ]
+    }
+  }
+}

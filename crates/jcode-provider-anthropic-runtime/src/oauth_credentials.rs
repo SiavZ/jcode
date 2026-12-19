@@ -1,3 +1,25 @@
+// Purpose: Reload scoped Claude credentials and reconcile refresh results with live account changes.
+// Invariants: Check source identity and validity again before publishing a refreshed bearer.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/oauth_credentials_tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/account_binding_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/anthropic_tests/accounts.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/catalog.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/credentials.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/oauth_credentials_tests.rs
+// └── crates/jcode-provider-anthropic-runtime/src/transport.rs
 //! Purpose: Resolve each live Claude credential and guard refresh cache publication.
 
 use super::*;

@@ -1,27 +1,27 @@
-//! Purpose: Manage panel focus, keyboard navigation and the shared dashboard frame.
-//! Invariants: Navigation stays within the selected panel. Socket-only peers do not count as live sessions.
-//! Outbound module/file tree:
-//! crates/jcode-serverless-tui/src/main.rs
-//! ├── crates/jcode-serverless-tui/src/billing.rs
-//! ├── crates/jcode-serverless-tui/src/cost.rs
-//! ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
-//! ├── crates/jcode-serverless-tui/src/demo.rs
-//! ├── crates/jcode-serverless-tui/src/history.rs
-//! ├── crates/jcode-serverless-tui/src/idle.rs
-//! ├── crates/jcode-serverless-tui/src/onboarding.rs
-//! ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
-//! ├── crates/jcode-serverless-tui/src/panel.rs
-//! ├── crates/jcode-serverless-tui/src/panels.rs
-//! ├── crates/jcode-serverless-tui/src/runtime.rs
-//! ├── crates/jcode-serverless-tui/src/session_columns.rs
-//! ├── crates/jcode-serverless-tui/src/sources.rs
-//! ├── crates/jcode-serverless-tui/src/transcript.rs
-//! ├── crates/jcode-serverless-tui/src/widgets.rs
-//! ├── crates/jcode-serverless/src/gateway.rs
-//! ├── external: anyhow [runtime]
-//! ├── external: crossterm [runtime]
-//! ├── external: ratatui [runtime]
-//! └── external: std [runtime]
+// Purpose: Manage panel focus, keyboard navigation and the shared dashboard frame.
+// Invariants: Navigation stays within the selected panel. Socket-only peers do not count as live sessions.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/billing.rs
+// ├── crates/jcode-serverless-tui/src/cost.rs
+// ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/history.rs
+// ├── crates/jcode-serverless-tui/src/idle.rs
+// ├── crates/jcode-serverless-tui/src/onboarding.rs
+// ├── crates/jcode-serverless-tui/src/onboarding_dash.rs
+// ├── crates/jcode-serverless-tui/src/panel.rs
+// ├── crates/jcode-serverless-tui/src/panels.rs
+// ├── crates/jcode-serverless-tui/src/runtime.rs
+// ├── crates/jcode-serverless-tui/src/session_columns.rs
+// ├── crates/jcode-serverless-tui/src/sources.rs
+// ├── crates/jcode-serverless-tui/src/transcript.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
 //! `jcode-serverless-tui`: Terminal operator dashboard for the Jcode Serverless Runtime.
 //!
 //! Mirrors `jr-ops-tui` and `jcode-telemetry-dashboard` in layout, keybindings,
@@ -222,8 +222,8 @@ fn render_header(frame: &mut Frame, area: Rect, state: &DashboardState) {
         if let Some(version) = snap
             .runtime_semver
             .as_deref()
-            .and_then(session_columns::semver_label)
-            .or_else(|| session_columns::semver_label(&snap.version))
+            .and_then(semver_label)
+            .or_else(|| semver_label(&snap.version))
         {
             row1.push(s("  ·  Runtime ", FAINT));
             row1.push(bold(format!("v{version}"), ACCENT));
@@ -326,7 +326,7 @@ fn tenant_age(snapshot: &GatewayStatusSnapshot, tenant: &str) -> String {
         .iter()
         .find(|e| e.tenant_id == tenant)
         .and_then(|e| e.account_created_at_unix_s);
-    session_columns::account_age(now_unix_s(), created)
+    account_age(now_unix_s(), created)
 }
 
 fn tenant_email<'a>(snapshot: &'a GatewayStatusSnapshot, tenant_id: &str) -> &'a str {
@@ -350,9 +350,7 @@ fn tenant_email<'a>(snapshot: &'a GatewayStatusSnapshot, tenant_id: &str) -> &'a
         .unwrap_or("Email unavailable")
 }
 
-fn main() -> Result<()> {
-    runtime::run()
-}
+use runtime::run as main;
 
 #[cfg(test)]
 #[path = "dashboard_tests.rs"]

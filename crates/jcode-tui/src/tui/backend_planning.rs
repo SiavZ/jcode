@@ -1,3 +1,18 @@
+// Purpose: Wait for the attached session to acknowledge a planning mode change.
+// Invariants: Keep unrelated events in order and treat disconnect, timeout or backlog overflow as an unknown outcome.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/backend_planning.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend_planning_tests.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/backend_planning.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── crates/jcode-tui/src/tui/backend_planning_tests.rs
 //! Acknowledged planning transitions for the attached runtime session.
 //! Inbound: remote /plan. Outbound: typed Request and bounded wire-event buffering.
 use super::*;

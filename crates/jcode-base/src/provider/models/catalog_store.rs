@@ -9,7 +9,11 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/models/catalog_store.rs
-// └── none
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
+// ├── crates/jcode-base/src/provider/models/hydration_tests.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// └── crates/jcode-base/src/provider/models/ownership_tests.rs
 
 //! Purpose: own native catalog snapshot schema and storage reads for scoped metadata.
 //! Invariants: one schema validates every reader and missing or malformed storage yields no catalog.

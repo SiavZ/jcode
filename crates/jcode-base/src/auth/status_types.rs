@@ -1,3 +1,67 @@
+// Purpose: Represent provider availability, credential flags, validation evidence and health summaries.
+// Invariants: Retain independent OAuth states and configuration flags and include refresh history only when present.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-auth-types/src/lib.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/active_method.rs
+// ├── crates/jcode-base/src/auth/credential_sources.rs
+// ├── crates/jcode-base/src/auth/doctor.rs
+// ├── crates/jcode-base/src/auth/google.rs
+// ├── crates/jcode-base/src/auth/google/tests.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/mod.rs
+// ├── crates/jcode-base/src/auth/lifecycle_tests/ranking/defaults.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
+// ├── crates/jcode-base/src/auth/status_assessment.rs
+// ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/auth/status_detail.rs
+// ├── crates/jcode-base/src/auth/status_lookup.rs
+// ├── crates/jcode-base/src/auth/status_probes.rs
+// ├── crates/jcode-base/src/auth/tests.rs
+// ├── crates/jcode-base/src/auth/tests/commands_and_cache.rs
+// ├── crates/jcode-base/src/auth/tests/login_sources.rs
+// ├── crates/jcode-base/src/auth/tests/provider_status.rs
+// ├── crates/jcode-base/src/external_auth/import.rs
+// ├── crates/jcode-base/src/external_auth/render_markdown_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/auth_copilot_tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth/azure.rs
+// ├── crates/jcode-tui/src/tui/app/auth/completion.rs
+// ├── crates/jcode-tui/src/tui/app/auth/external_import.rs
+// ├── crates/jcode-tui/src/tui/app/auth/jcode_account.rs
+// ├── crates/jcode-tui/src/tui/app/auth/login_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/logout.rs
+// ├── crates/jcode-tui/src/tui/app/auth/profile_input.rs
+// ├── crates/jcode-tui/src/tui/app/auth/providers.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/settings.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/credentials.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command/reply.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/command/tests.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/picker.rs
+// ├── crates/jcode-tui/src/tui/app/auth_remote/tests.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/imports.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/readiness.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/validation.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// ├── crates/jcode-tui/src/tui/app/window_account/local.rs
+// ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// └── crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs
 pub use jcode_auth_types::{
     AuthCredentialSource, AuthExpiryConfidence, AuthReadinessLevel, AuthRefreshSupport, AuthState,
     AuthValidationMethod,
@@ -96,7 +160,7 @@ pub struct ProviderAuthAssessment {
     pub expiry_confidence: AuthExpiryConfidence,
     pub refresh_support: AuthRefreshSupport,
     pub validation_method: AuthValidationMethod,
-    pub last_validation: Option<crate::auth::validation::ProviderValidationRecord>,
+    pub last_validation: Option<jcode_auth_types::ProviderValidationRecord>,
     pub last_refresh: Option<crate::auth::refresh_state::ProviderRefreshRecord>,
 }
 

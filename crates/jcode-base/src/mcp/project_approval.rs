@@ -1,4 +1,30 @@
-//! Purpose: Preserve per-server MCP consent while binding executable approvals to exact snapshots.
+// Purpose: Store per-project approval decisions and combine them with user policy and scoped trust.
+// Invariants: Explicit rejections win. Lock edits and read only the primary file so revoked grants cannot return from backup.
+// Outbound module/file tree:
+// crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/protocol.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/mcp/trust.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/mcp/project_approval.rs
+// ├── crates/jcode-base/src/mcp/channel_project_tests.rs
+// ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/manager.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/plugin_config_tests.rs
+// ├── crates/jcode-base/src/mcp/protocol/load.rs
+// ├── crates/jcode-base/src/mcp/protocol/precedence_tests.rs
+// ├── crates/jcode-base/src/mcp/remote/reconnect_tests.rs
+// ├── crates/jcode-base/src/mcp/trust.rs
+// ├── crates/jcode-base/src/mcp/trust_compat_tests.rs
+// └── crates/jcode-base/src/mcp/trust_tests.rs
 use super::*;
 use serde_json::Value;
 
@@ -177,4 +203,12 @@ impl McpConfig {
         )?;
         Ok(removed)
     }
+}
+
+pub fn revoke_project_mcp(project_root: &std::path::Path) -> anyhow::Result<bool> {
+    let removed =
+        crate::project_trust::revoke(project_root, Some(crate::project_trust::Scope::Mcp))?;
+    // Existing explicit per-server grants are another MCP-only authority.
+    let legacy = McpConfig::revoke_project_approvals(project_root)?;
+    Ok(removed || legacy)
 }

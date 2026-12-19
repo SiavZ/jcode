@@ -1,3 +1,22 @@
+// Purpose: Read snapshot status and dispatch the embedded Linux release hook off the publishing thread.
+// Invariants: Check local eligibility against the full commit hash and keep malformed status files intact.
+// Outbound module/file tree:
+// crates/jcode-build-support/src/linux_prerelease.rs
+// ├── crates/jcode-build-support/src/linux_prerelease.sh
+// ├── crates/jcode-build-support/src/source_state.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── external: git [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sh [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── scripts/monitor_selfdev_release.py
+// Inbound consuming file tree:
+// crates/jcode-build-support/src/linux_prerelease.rs
+// └── crates/jcode-build-support/src/lib.rs
 use super::SourceState;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

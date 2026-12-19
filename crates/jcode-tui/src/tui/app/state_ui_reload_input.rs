@@ -1,3 +1,11 @@
+// Purpose: Save drafts, image markers, queued work and active view state for a client restart.
+// Invariants: Retain pending retry attachments and serialize reset times relative to the handoff.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/state_ui_reload_input.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/prepared_recovery.rs
+// └── external: serde_json [runtime]
 //! Composer persistence across reloads.
 
 use super::*;

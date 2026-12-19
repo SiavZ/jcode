@@ -1,4 +1,15 @@
-// Purpose: Implement default model behavior for Jcode.
+// Purpose: Replace the initial flagship placeholder when the caller identifies a usable catalog model.
+// Invariants: Respect explicit model settings and reserve the built-in Opus route for regional resolution.
+// Outbound module/file tree:
+// crates/jcode-provider-bedrock/src/default_model.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/lib.rs
+// ├── crates/jcode-provider-bedrock/src/lib.rs
+// └── crates/jcode-provider-bedrock/src/models.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-bedrock/src/default_model.rs
+// ├── crates/jcode-provider-bedrock/src/lib.rs
+// └── crates/jcode-provider-bedrock/src/tests/inference.rs
 use super::*;
 
 impl BedrockProvider {

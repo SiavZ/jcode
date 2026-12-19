@@ -1,4 +1,21 @@
-//! Purpose: Onboarding-only dashboard (`jcode-onboarding-tui`, or `--onboarding`).
+// Purpose: Select the onboarding mode and handle filtering, navigation, timeline drawing and text dumps.
+// Invariants: Keep the selected person and timeline offsets distinct and resolve Enter against the latest onboarding session.
+// Outbound module/file tree:
+// crates/jcode-serverless-tui/src/onboarding_dash.rs
+// ├── crates/jcode-serverless-tui/src/demo.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// ├── crates/jcode-serverless-tui/src/panel.rs
+// ├── crates/jcode-serverless-tui/src/widgets.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless-tui/src/onboarding_dash.rs
+// ├── crates/jcode-serverless-tui/src/main.rs
+// └── crates/jcode-serverless-tui/src/runtime.rs
+//! Onboarding-only dashboard (`jcode-onboarding-tui`, or `--onboarding`).
 //!
 //! Same chrome as the operator dashboard, but the body is a people list on the
 //! left and the selected person's full onboarding timeline on the right.
@@ -196,7 +213,7 @@ fn render_header(frame: &mut Frame, area: Rect, state: &DashboardState) {
         pill("Demo", Tone::Warn)
     } else if state.snapshot.is_some() {
         pill(
-            if state.poll_count % 2 == 0 {
+            if state.poll_count.is_multiple_of(2) {
                 "Online"
             } else {
                 "Online ·"
@@ -217,11 +234,7 @@ fn render_header(frame: &mut Frame, area: Rect, state: &DashboardState) {
         let count = |st: &str| snap.onboarding.iter().filter(|o| o.state == st).count();
         let done = count("completed");
         let total = snap.onboarding.len();
-        let pct = if total == 0 {
-            100
-        } else {
-            (done * 100 / total) as u8
-        };
+        let pct = (done * 100).checked_div(total).map_or(100, |pct| pct as u8);
         let mut row = vec![
             bold(count("stuck").to_string(), BAD),
             s(" stuck  ·  ", MUTED),

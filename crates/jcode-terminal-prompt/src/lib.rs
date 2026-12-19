@@ -6,7 +6,13 @@
 //! └── crates/jcode-terminal-prompt/src/secret.rs
 //! Inbound consuming file tree:
 //! crates/jcode-terminal-prompt/src/lib.rs
-//! └── none
+//! ├── crates/jcode-base/tests/login_qr_integration.rs
+//! ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+//! ├── crates/jcode-tui/src/tui/app/auth/auth_muse.rs
+//! ├── crates/jcode-tui/src/tui/app/auth/claude_oauth.rs
+//! ├── crates/jcode-tui/src/tui/app/auth/google_oauth.rs
+//! ├── crates/jcode-tui/src/tui/app/auth/grok_build.rs
+//! └── crates/jcode-tui/src/tui/app/auth/openai_oauth.rs
 #![cfg_attr(not(test), deny(unsafe_code))]
 //! Terminal login presentation for jcode clients.
 //!

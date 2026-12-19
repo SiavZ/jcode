@@ -1,3 +1,27 @@
+// Purpose: Start, check and reset browser-specific session daemons using bounded socket names.
+// Invariants: Serialize launches per target, verify listener liveness and prevent children retaining the verified gate descriptor.
+// Outbound module/file tree:
+// crates/jcode-base/src/browser_session.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser/bridge_cli.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/browser_session_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: Browser Agent Bridge daemon [runtime]
+// ├── external: hex [runtime]
+// ├── external: libc [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/browser_session.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser_session_tests.rs
+// ├── crates/jcode-base/src/browser_tests/installation.rs
+// └── crates/jcode-base/src/browser_tests/probes.rs
 //! Per-agent browser session daemons (`browser session start`).
 //!
 //! A daemon holds one WebSocket to the native host for the lifetime of a jcode

@@ -8,8 +8,9 @@
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_capabilities.rs
 // ├── crates/jcode-provider-openai-runtime/src/model_selection.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── external: serde_json [test]
 // ├── external: std [test]
 // └── external: tempfile [test]

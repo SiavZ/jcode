@@ -7,11 +7,13 @@
 // ├── crates/jcode-base/src/provider/accessors.rs
 // ├── crates/jcode-base/src/provider/catalog_routes.rs
 // ├── crates/jcode-base/src/provider/mod.rs
-// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/availability.rs
 // ├── crates/jcode-base/src/provider/multi_provider.rs
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/catalog_routes_claude_code.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
+// ├── crates/jcode-base/src/provider/catalog_routes/full.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
 // └── crates/jcode-base/src/provider/tests/claude_code.rs
 

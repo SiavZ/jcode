@@ -1,3 +1,22 @@
+// Purpose: Expose parsing, math layout, reasoning markup and wrapping through a backend-neutral document API.
+// Invariants: Keep terminal styling and pixel measurement in adapters and forbid unsafe code.
+// Outbound module/file tree:
+// crates/jcode-render-core/src/lib.rs
+// ├── crates/jcode-render-core/src/markdown.rs
+// ├── crates/jcode-render-core/src/math.rs
+// ├── crates/jcode-render-core/src/model.rs
+// ├── crates/jcode-render-core/src/preprocess.rs
+// ├── crates/jcode-render-core/src/reasoning.rs
+// ├── crates/jcode-render-core/src/tests.rs
+// └── crates/jcode-render-core/src/wrap.rs
+// Inbound consuming file tree:
+// crates/jcode-render-core/src/lib.rs
+// ├── crates/jcode-base/src/session/render/history.rs
+// ├── crates/jcode-base/src/session_tests/reasoning_render_tests.rs
+// ├── crates/jcode-render-core/src/tests.rs
+// ├── crates/jcode-render-core/tests/latex_robustness.rs
+// ├── crates/jcode-render-core/tests/latex_robustness/markdown.rs
+// └── crates/jcode-render-core/tests/latex_streaming_regressions.rs
 //! # jcode-render-core
 //!
 //! Backend-neutral document/render model shared by jcode's front-ends (the

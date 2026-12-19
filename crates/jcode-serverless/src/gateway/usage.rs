@@ -1,3 +1,24 @@
+// Purpose: Reserve and refund monthly worker time and persist verified account allowance changes.
+// Invariants: Serialize updates with a stable file lock, bound reservations at month boundaries and exclude local work.
+// Outbound module/file tree:
+// crates/jcode-serverless/src/gateway/usage.rs
+// ├── crates/jcode-serverless/src/gateway/oplog.rs
+// ├── crates/jcode-serverless/src/gateway/usage_snapshot.rs
+// ├── crates/jcode-serverless/src/gateway/usage_tests.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-serverless/src/gateway/usage.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/gateway/turns.rs
+// ├── crates/jcode-serverless/src/gateway/turns/checkpoint.rs
+// ├── crates/jcode-serverless/src/gateway/turns_tests.rs
+// ├── crates/jcode-serverless/src/gateway/usage_snapshot.rs
+// └── crates/jcode-serverless/src/gateway/usage_tests.rs
 //! Purpose: Tenant-wide active-turn accounting. Each concurrent turn consumes its own wall time.
 //! One-second prepaid slices bound crash overcharging to one second per live turn.
 //! State is fsynced and atomically replaced under a stable, cross-process file lock.

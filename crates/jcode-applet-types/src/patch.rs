@@ -1,9 +1,21 @@
+// Purpose: Apply revision-checked add, replace and remove operations to a serialized document copy.
+// Invariants: Restrict paths to view, state and title. Decode the complete result before incrementing its revision.
+// Outbound module/file tree:
+// crates/jcode-applet-types/src/patch.rs
+// ├── crates/jcode-applet-types/src/document.rs
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-applet-types/src/patch.rs
+// ├── crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-applet-types/src/message.rs
+// └── crates/jcode-applet-types/tests/applet_types.rs
 //! Incremental updates as RFC 6902 style operations on the JSON form of a
 //! [`crate::Document`]. Paths address `/view/...`, `/state/...` and `/title`.
 //!
 //! Patches are applied to a copy and the result is revalidated, so a bad patch
 //! never leaves a half-updated document on screen.
-use crate::message::Document;
+use crate::document::Document;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

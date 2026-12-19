@@ -1,3 +1,29 @@
+// Purpose: Check account binding, independent quota windows and local resolved login selection.
+// Invariants: Missing remote snapshots never borrow a global login or invent a reset time.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/account_pin.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_snapshot_policy.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── crates/jcode-tui/src/tui/app/usage_remote_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// ├── crates/jcode-tui/src/tui/info_widget_dock.rs
+// ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// └── external: tempfile [test]
 use super::{
     WidgetProviderKind, WidgetRouteInfo, remote_oauth_widget_usage,
     remote_oauth_widget_usage_for_route,

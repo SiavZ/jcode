@@ -1,3 +1,10 @@
+// Purpose: Exercise heterogeneous Claude blocks, damaged parent chains, repeated UUIDs and long message histories.
+// Invariants: Check that valid siblings survive unknown variants, images become placeholders and cycles terminate without losing distinct entries.
+// Outbound module/file tree:
+// crates/jcode-import-core/tests/claude_adversarial.rs
+// ├── crates/jcode-import-core/src/claude.rs
+// ├── crates/jcode-import-core/src/lib.rs
+// └── external: serde_json [test]
 //! Adversarial / edge-case tests for the Claude Code JSONL parser and the
 //! parent_uuid ordering logic in `jcode-import-core`.
 //!

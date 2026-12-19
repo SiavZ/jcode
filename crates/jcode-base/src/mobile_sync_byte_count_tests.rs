@@ -1,3 +1,12 @@
+// Purpose: Compare serialized lengths and structured card budgets with allocating JSON output.
+// Invariants: Check inclusive byte limits, Unicode escaping, UTF-16 prose length and serialization failures.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_byte_count_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/tools.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: serde [test]
+// └── external: serde_json [test]
 use super::*;
 
 fn fixture(text: &str, copies: usize) -> (Vec<WireToolCall>, Vec<WireToolResult>) {

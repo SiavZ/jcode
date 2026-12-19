@@ -1,3 +1,19 @@
+// Purpose: Turn extended Markdown events into blocks, styled spans, raw table cells and link labels.
+// Invariants: Escape currency before normalizing math and tag new blocks with the shallower list depth across each event.
+// Outbound module/file tree:
+// crates/jcode-render-core/src/markdown.rs
+// ├── crates/jcode-render-core/src/markdown/blocks.rs
+// ├── crates/jcode-render-core/src/math.rs
+// ├── crates/jcode-render-core/src/model.rs
+// ├── crates/jcode-render-core/src/preprocess.rs
+// └── external: pulldown-cmark [runtime]
+// Inbound consuming file tree:
+// crates/jcode-render-core/src/markdown.rs
+// ├── crates/jcode-render-core/src/lib.rs
+// ├── crates/jcode-render-core/src/tests.rs
+// ├── crates/jcode-render-core/tests/latex_robustness/markdown.rs
+// ├── crates/jcode-render-core/tests/latex_streaming_regressions.rs
+// └── crates/jcode-tui-markdown/src/render_core_adapter.rs
 //! Markdown -> backend-neutral [`Document`].
 //!
 //! This mirrors the *semantics* of the TUI markdown renderer
@@ -16,126 +32,8 @@ use crate::model::{
     Alignment, Block, BlockKind, Document, FillRole, StyleRole, StyledLine, StyledSpan, TextAttrs,
 };
 
-#[derive(Clone, Copy, Default)]
-struct InlineStyle {
-    bold: bool,
-    italic: bool,
-    strike: bool,
-    /// Whether this text is the label of a link. Carried here rather than
-    /// inferred at the end tag because the label's spans are emitted while the
-    /// link is open, and a front-end cannot tell a link's text from ordinary
-    /// prose after the fact: the destination is appended as a separate dim
-    /// span, so without this the clickable-looking part of `[docs](url)` was
-    /// indistinguishable from the sentence around it.
-    link: bool,
-}
-
-impl InlineStyle {
-    fn attrs(self) -> TextAttrs {
-        TextAttrs {
-            bold: self.bold,
-            italic: self.italic,
-            strikethrough: self.strike,
-            underline: false,
-        }
-    }
-
-    fn role(self) -> StyleRole {
-        if self.link {
-            StyleRole::Link
-        } else if self.bold {
-            StyleRole::Strong
-        } else {
-            StyleRole::Text
-        }
-    }
-}
-
-struct ListFrame {
-    ordered: bool,
-    next_number: u64,
-    /// Block index in `doc.blocks` where this list's content begins, used to
-    /// right-align ordered markers once the list's width is known.
-    start_block: usize,
-    /// Nesting depth of this list (0 = outermost).
-    depth: usize,
-}
-
-/// Right-align ordered-list markers within a single list level, mirroring the
-/// legacy renderer: when the list has multi-digit item numbers, shorter markers
-/// are padded with leading spaces so the `.` separators line up and wrapped
-/// continuation lines indent consistently.
-///
-/// Only markers at exactly `depth` indentation are touched, so nested lists
-/// (which carry deeper indentation) are aligned by their own `End(List)`.
-fn align_ordered_markers(doc: &mut Document, start_block: usize, depth: usize) {
-    let indent = "  ".repeat(depth);
-
-    // First pass: find the widest digit run among this level's markers.
-    let mut max_digits = 0usize;
-    for block in doc.blocks.iter().skip(start_block) {
-        if let Some(d) = ordered_marker_digits(block, &indent) {
-            max_digits = max_digits.max(d);
-        }
-    }
-    if max_digits <= 1 {
-        return;
-    }
-
-    // Second pass: pad shorter markers.
-    for block in doc.blocks.iter_mut().skip(start_block) {
-        let Some(d) = ordered_marker_digits(block, &indent) else {
-            continue;
-        };
-        let extra = max_digits - d;
-        if extra == 0 {
-            continue;
-        }
-        if let Some(first_span) = block
-            .lines
-            .first_mut()
-            .and_then(|line| line.spans.first_mut())
-        {
-            // Insert padding right after the indent, before the digits.
-            let rest = &first_span.text[indent.len()..];
-            first_span.text = format!("{indent}{}{rest}", " ".repeat(extra));
-        }
-    }
-}
-
-/// If `block`'s first span is an ordered-list marker at exactly `indent`
-/// (i.e. `{indent}{digits}. `), return the digit count.
-fn ordered_marker_digits(block: &Block, indent: &str) -> Option<usize> {
-    let text = &block.lines.first()?.spans.first()?.text;
-    let rest = text.strip_prefix(indent)?;
-    // Reject deeper-nested markers (extra leading spaces) and non-markers.
-    if rest.starts_with(' ') {
-        return None;
-    }
-    let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
-    if digits == 0 {
-        return None;
-    }
-    if !rest[digits..].starts_with(". ") {
-        return None;
-    }
-    Some(digits)
-}
-
-/// The block kind that inline content flushed in the current context belongs
-/// to, based on enclosing blockquote/list nesting.
-fn current_kind(blockquote_depth: usize, list_stack: &[ListFrame]) -> BlockKind {
-    if blockquote_depth > 0 {
-        BlockKind::BlockQuote
-    } else if let Some(frame) = list_stack.last() {
-        BlockKind::ListItem {
-            ordered: frame.ordered,
-            depth: list_stack.len().saturating_sub(1),
-        }
-    } else {
-        BlockKind::Paragraph
-    }
-}
+mod blocks;
+use blocks::{Blocks, InlineStyle, ListFrame, align_ordered_markers};
 
 /// Presentation options for backend-neutral Markdown parsing.
 #[derive(Debug, Clone, Copy)]
@@ -213,10 +111,7 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
     let normalized = crate::preprocess::normalize_latex_math(&escaped);
     let parser = Parser::new_ext(&normalized, options);
 
-    let mut doc = Document::default();
-
-    // Inline accumulation for the block currently being built.
-    let mut spans: Vec<StyledSpan> = Vec::new();
+    let mut blocks = Blocks::default();
     let mut style = InlineStyle::default();
 
     // Block context.
@@ -242,11 +137,6 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
     let mut current_cell = String::new();
     let mut table_alignments: Vec<Alignment> = Vec::new();
 
-    // Blockquote line accumulation. Legacy emits one rendered line per source
-    // line inside a quote (soft breaks split lines), so we buffer the lines and
-    // emit a single BlockQuote block when the outermost quote closes.
-    let mut bq_lines: Vec<StyledLine> = Vec::new();
-
     // Link destinations (stack for nesting); appended as a dim ` (url)` suffix
     // after the link text, mirroring the legacy renderer.
     let mut link_targets: Vec<String> = Vec::new();
@@ -255,84 +145,33 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
     let mut image_url: Option<String> = None;
     let mut image_alt = String::new();
 
-    let push_block = |doc: &mut Document, kind: BlockKind, lines: Vec<StyledLine>| {
-        if !lines.is_empty() {
-            doc.blocks.push(Block::new(kind, lines));
-        }
-    };
-
-    let flush_paragraph = |doc: &mut Document,
-                           spans: &mut Vec<StyledSpan>,
-                           kind: BlockKind,
-                           alignment: Alignment,
-                           blockquote_depth: usize,
-                           bq_lines: &mut Vec<StyledLine>| {
-        if spans.is_empty() {
-            return;
-        }
-        if blockquote_depth > 0 {
-            // Inside a quote: accumulate as a gutter-prefixed line. The block is
-            // emitted when the outermost quote closes.
-            let mut line = std::mem::take(spans);
-            line.insert(
-                0,
-                StyledSpan::new("│ ".repeat(blockquote_depth), StyleRole::Dim),
-            );
-            bq_lines.push(StyledLine::from_spans(line));
-            return;
-        }
-        let line = StyledLine::aligned(std::mem::take(spans), alignment);
-        push_block(doc, kind, vec![line]);
-    };
-
     for event in parser {
         // How deep in lists we were before and after this event. Blocks a
         // single event emits belong to the *shallower* of the two: the
         // paragraph flushed when a nested list opens is the parent item's
         // text, not the new list's.
         let depth_before = list_stack.len();
-        let first_new_block = doc.blocks.len();
+        let first_new_block = blocks.doc.blocks.len();
         match event {
             // ---- block starts ----
             Event::Start(Tag::Heading { level, .. }) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
                 heading_level = Some(level as u8);
             }
             Event::Start(Tag::Paragraph) => {
                 // marker (if any) is emitted lazily on first text
             }
             Event::Start(Tag::BlockQuote(_)) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    current_kind(blockquote_depth, &list_stack),
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush_current(blockquote_depth, &list_stack);
                 blockquote_depth += 1;
             }
             Event::Start(Tag::List(first)) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    current_kind(blockquote_depth, &list_stack),
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush_current(blockquote_depth, &list_stack);
                 let depth = list_stack.len();
                 list_stack.push(ListFrame {
                     ordered: first.is_some(),
                     next_number: first.unwrap_or(1),
-                    start_block: doc.blocks.len(),
+                    start_block: blocks.doc.blocks.len(),
                     depth,
                 });
             }
@@ -353,14 +192,7 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                 pending_item_marker = Some(marker);
             }
             Event::Start(Tag::CodeBlock(kind)) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    current_kind(blockquote_depth, &list_stack),
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush_current(blockquote_depth, &list_stack);
                 in_code_block = true;
                 code_buf.clear();
                 code_lang = match kind {
@@ -383,81 +215,38 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
 
             // ---- footnote definitions ----
             Event::Start(Tag::FootnoteDefinition(label)) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
-                spans.push(StyledSpan::new(format!("[^{label}]: "), StyleRole::Dim));
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
+                blocks
+                    .spans
+                    .push(StyledSpan::new(format!("[^{label}]: "), StyleRole::Dim));
             }
             Event::End(TagEnd::FootnoteDefinition) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
             }
 
             // ---- definition lists ----
             Event::Start(Tag::DefinitionListTitle) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
-                spans.push(StyledSpan::new("• ".to_string(), StyleRole::Dim));
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
+                blocks
+                    .spans
+                    .push(StyledSpan::new("• ".to_string(), StyleRole::Dim));
             }
             Event::End(TagEnd::DefinitionListTitle) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
             }
             Event::Start(Tag::DefinitionListDefinition) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
-                spans.push(StyledSpan::new("  -> ".to_string(), StyleRole::Dim));
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
+                blocks
+                    .spans
+                    .push(StyledSpan::new("  -> ".to_string(), StyleRole::Dim));
             }
             Event::End(TagEnd::DefinitionListDefinition) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
             }
 
             // ---- tables ----
             Event::Start(Tag::Table(ref aligns)) => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    current_kind(blockquote_depth, &list_stack),
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush_current(blockquote_depth, &list_stack);
                 in_table = true;
                 table_rows.clear();
                 table_alignments = aligns
@@ -487,7 +276,7 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
             Event::End(TagEnd::Table) => {
                 in_table = false;
                 if !table_rows.is_empty() {
-                    doc.blocks.push(Block::aligned_table(
+                    blocks.doc.blocks.push(Block::aligned_table(
                         std::mem::take(&mut table_rows),
                         std::mem::take(&mut table_alignments),
                     ));
@@ -504,9 +293,9 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                     code_buf.push_str(&t);
                 } else {
                     if let Some(marker) = pending_item_marker.take() {
-                        spans.push(StyledSpan::new(marker, StyleRole::Dim));
+                        blocks.spans.push(StyledSpan::new(marker, StyleRole::Dim));
                     }
-                    spans.push(StyledSpan {
+                    blocks.spans.push(StyledSpan {
                         text: t.to_string(),
                         latex: None,
                         role: style.role(),
@@ -520,9 +309,9 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                     current_cell.push_str(&t);
                 } else {
                     if let Some(marker) = pending_item_marker.take() {
-                        spans.push(StyledSpan::new(marker, StyleRole::Dim));
+                        blocks.spans.push(StyledSpan::new(marker, StyleRole::Dim));
                     }
-                    spans.push(StyledSpan {
+                    blocks.spans.push(StyledSpan {
                         text: t.to_string(),
                         latex: None,
                         role: StyleRole::Code,
@@ -536,9 +325,9 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                     current_cell.push_str(&crate::math::render_inline_latex(&math));
                 } else {
                     if let Some(marker) = pending_item_marker.take() {
-                        spans.push(StyledSpan::new(marker, StyleRole::Dim));
+                        blocks.spans.push(StyledSpan::new(marker, StyleRole::Dim));
                     }
-                    spans.push(StyledSpan {
+                    blocks.spans.push(StyledSpan {
                         text: crate::math::render_inline_latex(&math),
                         latex: Some(math.to_string()),
                         role: StyleRole::Math,
@@ -551,28 +340,8 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                 if in_table {
                     current_cell.push_str(&crate::math::render_inline_latex(&math));
                 } else {
-                    flush_paragraph(
-                        &mut doc,
-                        &mut spans,
-                        current_kind(blockquote_depth, &list_stack),
-                        Alignment::Left,
-                        blockquote_depth,
-                        &mut bq_lines,
-                    );
-                    let mut lines: Vec<StyledLine> = crate::math::render_display_latex(&math)
-                        .into_iter()
-                        .map(|l| StyledLine::from_spans(vec![StyledSpan::new(l, StyleRole::Math)]))
-                        .collect();
-                    if lines.is_empty() {
-                        lines.push(StyledLine::from_spans(vec![StyledSpan::new(
-                            String::new(),
-                            StyleRole::Math,
-                        )]));
-                    }
-                    push_block(&mut doc, BlockKind::MathDisplay, lines);
-                    if let Some(block) = doc.blocks.last_mut() {
-                        block.latex = Some(math.to_string());
-                    }
+                    blocks.flush_current(blockquote_depth, &list_stack);
+                    blocks.push_math(&math);
                 }
             }
             Event::FootnoteReference(label) => {
@@ -582,7 +351,7 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                 } else if in_table {
                     current_cell.push_str(&text);
                 } else {
-                    spans.push(StyledSpan::new(text, StyleRole::Dim));
+                    blocks.spans.push(StyledSpan::new(text, StyleRole::Dim));
                 }
             }
             Event::TaskListMarker(checked) => {
@@ -591,9 +360,11 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                     current_cell.push_str(marker);
                 } else {
                     if let Some(m) = pending_item_marker.take() {
-                        spans.push(StyledSpan::new(m, StyleRole::Dim));
+                        blocks.spans.push(StyledSpan::new(m, StyleRole::Dim));
                     }
-                    spans.push(StyledSpan::new(marker.to_string(), StyleRole::Dim));
+                    blocks
+                        .spans
+                        .push(StyledSpan::new(marker.to_string(), StyleRole::Dim));
                 }
             }
             Event::SoftBreak | Event::HardBreak => {
@@ -601,23 +372,16 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                     current_cell.push(' ');
                 } else if blockquote_depth > 0 {
                     // Inside a quote, a soft/hard break starts a new quoted line.
-                    flush_paragraph(
-                        &mut doc,
-                        &mut spans,
-                        current_kind(blockquote_depth, &list_stack),
-                        Alignment::Left,
-                        blockquote_depth,
-                        &mut bq_lines,
-                    );
+                    blocks.flush_current(blockquote_depth, &list_stack);
                 } else {
-                    spans.push(StyledSpan::plain(" "));
+                    blocks.spans.push(StyledSpan::plain(" "));
                 }
             }
             Event::Html(raw) | Event::InlineHtml(raw) => {
                 if in_table {
                     current_cell.push_str(&raw);
                 } else {
-                    spans.push(StyledSpan {
+                    blocks.spans.push(StyledSpan {
                         text: raw.to_string(),
                         latex: None,
                         role: StyleRole::Html,
@@ -630,16 +394,8 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                 }
             }
             Event::Rule => {
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Paragraph,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
-                push_block(
-                    &mut doc,
+                blocks.flush(BlockKind::Paragraph, blockquote_depth);
+                blocks.push(
                     BlockKind::ThematicBreak,
                     vec![StyledLine::from_spans(vec![StyledSpan::new(
                         "─".repeat(3),
@@ -652,42 +408,19 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
             Event::End(TagEnd::Heading(_)) => {
                 let level = heading_level.take().unwrap_or(1);
                 // Headings render with strong role + bold across the line.
-                for s in spans.iter_mut() {
+                for s in blocks.spans.iter_mut() {
                     s.role = StyleRole::Strong;
                     s.attrs.bold = true;
                 }
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    BlockKind::Heading { level },
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush(BlockKind::Heading { level }, blockquote_depth);
             }
             Event::End(TagEnd::Paragraph) => {
-                let kind = current_kind(blockquote_depth, &list_stack);
-                flush_paragraph(
-                    &mut doc,
-                    &mut spans,
-                    kind,
-                    Alignment::Left,
-                    blockquote_depth,
-                    &mut bq_lines,
-                );
+                blocks.flush_current(blockquote_depth, &list_stack);
             }
             Event::End(TagEnd::Item) => {
                 // Item with no paragraph child (tight list): flush inline buffer.
-                if !spans.is_empty() {
-                    let kind = current_kind(blockquote_depth, &list_stack);
-                    flush_paragraph(
-                        &mut doc,
-                        &mut spans,
-                        kind,
-                        Alignment::Left,
-                        blockquote_depth,
-                        &mut bq_lines,
-                    );
+                if !blocks.spans.is_empty() {
+                    blocks.flush_current(blockquote_depth, &list_stack);
                 }
                 pending_item_marker = None;
             }
@@ -695,40 +428,17 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                 if let Some(frame) = list_stack.pop()
                     && frame.ordered
                 {
-                    align_ordered_markers(&mut doc, frame.start_block, frame.depth);
+                    align_ordered_markers(&mut blocks.doc, frame.start_block, frame.depth);
                 }
             }
             Event::End(TagEnd::BlockQuote(_)) => {
                 blockquote_depth = blockquote_depth.saturating_sub(1);
-                if blockquote_depth == 0 && !bq_lines.is_empty() {
-                    push_block(
-                        &mut doc,
-                        BlockKind::BlockQuote,
-                        std::mem::take(&mut bq_lines),
-                    );
+                if blockquote_depth == 0 {
+                    blocks.finish_quote();
                 }
             }
             Event::End(TagEnd::CodeBlock) => {
-                let lines: Vec<StyledLine> = code_buf
-                    .trim_end_matches('\n')
-                    .split('\n')
-                    .map(|l| {
-                        StyledLine::from_spans(vec![StyledSpan {
-                            text: l.to_string(),
-                            latex: None,
-                            role: StyleRole::Code,
-                            fill: FillRole::Code,
-                            attrs: TextAttrs::none(),
-                        }])
-                    })
-                    .collect();
-                push_block(
-                    &mut doc,
-                    BlockKind::CodeBlock {
-                        language: code_lang.take(),
-                    },
-                    lines,
-                );
+                blocks.push_code(&code_buf, code_lang.take());
                 in_code_block = false;
                 code_buf.clear();
             }
@@ -741,7 +451,9 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                     && config.show_link_urls
                     && !url.is_empty()
                 {
-                    spans.push(StyledSpan::new(format!(" ({url})"), StyleRole::Dim));
+                    blocks
+                        .spans
+                        .push(StyledSpan::new(format!(" ({url})"), StyleRole::Dim));
                 }
             }
             Event::End(TagEnd::Image) => {
@@ -759,7 +471,7 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
                 if in_table {
                     current_cell.push_str(&label);
                 } else {
-                    spans.push(StyledSpan::new(label, StyleRole::Dim));
+                    blocks.spans.push(StyledSpan::new(label, StyleRole::Dim));
                 }
             }
 
@@ -767,21 +479,14 @@ pub fn parse_markdown_with_options(text: &str, config: MarkdownParseOptions) -> 
         }
         let depth = depth_before.min(list_stack.len());
         if depth > 0 {
-            for block in doc.blocks.iter_mut().skip(first_new_block) {
+            for block in blocks.doc.blocks.iter_mut().skip(first_new_block) {
                 block.list_depth = depth;
             }
         }
     }
 
     // Trailing inline buffer.
-    flush_paragraph(
-        &mut doc,
-        &mut spans,
-        BlockKind::Paragraph,
-        Alignment::Left,
-        blockquote_depth,
-        &mut bq_lines,
-    );
+    blocks.flush(BlockKind::Paragraph, blockquote_depth);
 
-    doc
+    blocks.doc
 }

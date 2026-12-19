@@ -1,3 +1,10 @@
+// Purpose: Map representative upload failures to fixed timing outcomes.
+// Invariants: Require four timing fields and stable labels for known and unclassified HTTP statuses.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_diagnostics_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/http.rs
+// └── external: reqwest [test]
 use super::*;
 
 #[test]

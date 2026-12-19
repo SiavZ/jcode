@@ -1,3 +1,10 @@
+// Purpose: Check namespaced profiles across install, disable, enable and uninstall in separate workspaces.
+// Invariants: Keep profiles local to the enabled project and reject traversal through plugin names.
+// Outbound module/file tree:
+// crates/jcode-base/src/agent_profile_plugin_tests.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/plugin.rs
+// └── crates/jcode-base/src/plugin_components_tests_fixture.rs
 use super::*;
 use crate::plugin::PluginScope;
 use crate::plugin_components::fixture::Fixture;

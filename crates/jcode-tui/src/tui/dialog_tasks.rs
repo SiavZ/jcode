@@ -1,44 +1,36 @@
+// Purpose: Present shell, native provider and agent tasks and dispatch stop or message actions.
+// Invariants: Separate running work from bounded completed rows and preserve provider run identity when stopping a task.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/dialog_tasks.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/task_output.rs
+// ├── crates/jcode-tui/src/tui/status_rows.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/dialog_tasks.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// ├── crates/jcode-tui/src/tui/dialog/views.rs
+// ├── crates/jcode-tui/src/tui/dialog_tasks_tests.rs
+// └── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
 //! Claude Code's background tasks dialog (`/tasks`, or ↓ on the footer pill):
 //! running shells and spawned agents, recently finished ones, a detail page
 //! per task with its output tail, and `x` to stop.
 
 use super::*;
-use crate::protocol::SwarmMemberStatus;
-use crate::tui::{BackgroundTaskRow, BackgroundTaskRowStatus};
+
+use super::task_output::output_line;
+use crate::tui::BackgroundTaskRow;
 
 /// Finished shells and agents listed under `Completed`.
 const COMPLETED_CAP: usize = 10;
 /// Output lines a detail page shows, like Claude Code's.
 pub const TAIL_LINES: usize = 10;
-
-/// One background shell as the dialog shows it.
-#[derive(Debug, Clone)]
-pub struct ShellTask {
-    pub task_id: String,
-    pub label: String,
-    pub status: BackgroundTaskRowStatus,
-    pub runtime_secs: Option<u64>,
-    pub exit_code: Option<i32>,
-    pub error: Option<String>,
-    /// `None` when the output file is not on this machine (a remote daemon).
-    pub output: Option<Vec<String>>,
-}
-
-/// Everything the dialog lists, refreshed by the app about once a second.
-#[derive(Debug, Clone, Default)]
-pub struct TasksSnapshot {
-    pub shells: Vec<ShellTask>,
-    pub agents: Vec<SwarmMemberStatus>,
-    pub native: Vec<jcode_provider_core::ProviderTask>,
-    pub taken_at: Option<std::time::Instant>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum TaskTarget {
-    Shell(String),
-    Agent(String),
-    Provider(String, String),
-}
 
 /// An agent still working, as opposed to finished or idle.
 pub fn agent_is_live(status: &str) -> bool {
@@ -94,69 +86,6 @@ pub fn task_pill(rows: &[BackgroundTaskRow], agents: &[SwarmMemberStatus]) -> Op
     )
 }
 
-pub(crate) fn open_task_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    if !std::fs::symlink_metadata(path)?.is_file() {
-        return Err(std::io::ErrorKind::InvalidData.into());
-    }
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        // A replaced artifact must not block the UI or follow another file.
-        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
-    }
-    let file = options.open(path)?;
-    if file.metadata()?.is_file() {
-        Ok(file)
-    } else {
-        Err(std::io::ErrorKind::InvalidData.into())
-    }
-}
-
-/// The last `max` non-blank lines of a task's output file, with terminal
-/// escapes removed. Reads only the end of the file; `None` if it is absent.
-pub fn read_output_tail(path: &std::path::Path, max: usize) -> Option<Vec<String>> {
-    use std::io::{Read, Seek, SeekFrom};
-    const TAIL_BYTES: u64 = 16 * 1024;
-    if max == 0 {
-        return Some(Vec::new());
-    }
-    let mut file = match open_task_file(path) {
-        Ok(file) => file,
-        Err(error) => {
-            crate::logging::debug(&format!(
-                "Task output unavailable at {}: {error}",
-                path.display()
-            ));
-            return None;
-        }
-    };
-    let len = match file.metadata() {
-        Ok(metadata) => metadata.len(),
-        Err(error) => {
-            crate::logging::debug(&format!("Task output metadata unavailable: {error}"));
-            return None;
-        }
-    };
-    let mut bytes = Vec::new();
-    if let Err(error) = file.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES))) {
-        crate::logging::debug(&format!("Task output seek failed: {error}"));
-        return None;
-    }
-    if let Err(error) = file.take(TAIL_BYTES).read_to_end(&mut bytes) {
-        crate::logging::debug(&format!("Task output read failed: {error}"));
-        return None;
-    }
-    let text = crate::message::strip_ansi_escape_sequences(&String::from_utf8_lossy(&bytes));
-    let lines: Vec<_> = text
-        .lines()
-        .map(output_line)
-        .filter(|line| !line.trim().is_empty())
-        .collect();
-    Some(lines[lines.len().saturating_sub(max)..].to_vec())
-}
-
 fn agent_label(agent: &SwarmMemberStatus) -> String {
     let name = agent
         .friendly_name
@@ -166,29 +95,6 @@ fn agent_label(agent: &SwarmMemberStatus) -> String {
         Some(task) if !task.is_empty() && task != name => format!("{name}: {task}"),
         _ => name,
     }
-}
-
-pub(crate) fn single_line(text: &str) -> String {
-    let clean = crate::message::strip_ansi_escape_sequences(text);
-    clean
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .collect()
-}
-
-pub(super) fn output_line(text: &str) -> String {
-    let clean = crate::message::strip_ansi_escape_sequences(text);
-    clean
-        .rsplit('\r')
-        .next()
-        .unwrap_or(&clean)
-        .replace('\t', "    ")
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .collect()
 }
 
 fn elapsed(secs: Option<u64>) -> String {
@@ -242,20 +148,6 @@ impl Dialog {
                 .taken_at
                 .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1))
         })
-    }
-
-    /// New data: rebuild the open views, keeping their selection. A detail
-    /// page whose task disappeared closes.
-    pub fn set_tasks(&mut self, snapshot: TasksSnapshot) {
-        if self.tasks.is_none() {
-            return;
-        }
-        self.tasks = Some(snapshot);
-        self.status = None;
-        self.rebuild();
-        if self.stack.is_empty() {
-            self.stack.push(self.tasks_list_view());
-        }
     }
 
     /// `x` stops the selected or shown task; Enter on an agent page opens it.

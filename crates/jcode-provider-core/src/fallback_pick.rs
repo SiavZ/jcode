@@ -1,3 +1,27 @@
+// Purpose: Choose viable model routes and rank pool members by generation, affinity and credential preference.
+// Invariants: The active route is excluded. Failed credentials can disqualify siblings while separately labeled accounts remain eligible.
+// Outbound module/file tree:
+// crates/jcode-provider-core/src/fallback_pick.rs
+// ├── crates/jcode-provider-core/src/fallback_pick/tests.rs
+// ├── crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs
+// ├── crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/model_id.rs
+// ├── crates/jcode-provider-core/src/models/offline.rs
+// ├── crates/jcode-provider-core/src/route_labels.rs
+// └── crates/jcode-provider-core/src/route_method.rs
+// Inbound consuming file tree:
+// crates/jcode-provider-core/src/fallback_pick.rs
+// ├── crates/jcode-provider-core/src/fallback_pick/tests.rs
+// ├── crates/jcode-provider-core/src/fallback_pick/unified_rank_account_tests.rs
+// ├── crates/jcode-provider-core/src/fallback_pick/unified_rank_tests.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/route_tests.rs
+// ├── crates/jcode-provider-gemini-runtime/src/catalog_tests.rs
+// ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 //! Pick the "next best" model route to fall back to after a provider error.
 //!
 //! When the active model/route fails (auth error, rate limit, provider outage,
@@ -238,253 +262,6 @@ pub fn pick_next_fallback_route_with_options(
         .map(|(_, _, _, index)| index)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn route(model: &str, provider: &str, api_method: &str, available: bool) -> ModelRoute {
-        ModelRoute {
-            catalog_metadata: None,
-            model: model.to_string(),
-            provider: provider.to_string(),
-            api_method: api_method.to_string(),
-            available,
-            detail: String::new(),
-            usage: None,
-            cheapness: None,
-        }
-    }
-
-    #[test]
-    fn prefers_same_model_oauth_when_api_key_broken() {
-        // The user's exact case: active Claude API-key route is broken, but the
-        // same Claude model is reachable via an OAuth login.
-        let routes = vec![
-            route("claude-sonnet-4", "Anthropic", "claude-api", true),
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", true),
-            route("gpt-5", "OpenAI", "openai-oauth", true),
-        ];
-        let pick = pick_next_fallback_route(&routes, "claude-sonnet-4", "Anthropic", "claude-api")
-            .expect("a fallback should exist");
-        assert_eq!(routes[pick].api_method, "claude-oauth");
-        assert_eq!(routes[pick].model, "claude-sonnet-4");
-    }
-
-    #[test]
-    fn falls_back_to_same_provider_sibling_model() {
-        let routes = vec![
-            route("claude-opus-4", "Anthropic", "claude-oauth", true),
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", true),
-        ];
-        // Active opus route failed and has no alternate method; offer the
-        // sibling Anthropic model rather than jumping providers.
-        let pick = pick_next_fallback_route(&routes, "claude-opus-4", "Anthropic", "claude-oauth")
-            .expect("a fallback should exist");
-        assert_eq!(routes[pick].model, "claude-sonnet-4");
-        assert_eq!(routes[pick].provider, "Anthropic");
-    }
-
-    #[test]
-    fn falls_back_cross_provider_as_last_resort() {
-        let routes = vec![
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", true),
-            route("gpt-5", "OpenAI", "openai-oauth", true),
-        ];
-        let pick =
-            pick_next_fallback_route(&routes, "claude-sonnet-4", "Anthropic", "claude-oauth")
-                .expect("a fallback should exist");
-        assert_eq!(routes[pick].provider, "OpenAI");
-    }
-
-    #[test]
-    fn skips_unavailable_routes() {
-        let routes = vec![
-            route("claude-sonnet-4", "Anthropic", "claude-api", true),
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", false),
-            route("gpt-5", "OpenAI", "openai-oauth", false),
-        ];
-        // The only same-model alt is unavailable and the cross-provider option
-        // is unavailable too, so there is nothing to offer.
-        assert!(
-            pick_next_fallback_route(&routes, "claude-sonnet-4", "Anthropic", "claude-api")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn returns_none_when_only_current_route_exists() {
-        let routes = vec![route("gpt-5", "OpenAI", "openai-oauth", true)];
-        assert!(pick_next_fallback_route(&routes, "gpt-5", "OpenAI", "openai-oauth").is_none());
-    }
-
-    #[test]
-    fn cross_provider_prefers_oauth_over_api_key() {
-        let routes = vec![
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", true),
-            route("gpt-5", "OpenAI", "openai-api", true),
-            route("gpt-5", "OpenAI", "openai-oauth", true),
-        ];
-        let pick =
-            pick_next_fallback_route(&routes, "claude-sonnet-4", "Anthropic", "claude-oauth")
-                .expect("a fallback should exist");
-        assert_eq!(routes[pick].provider, "OpenAI");
-        assert_eq!(routes[pick].api_method, "openai-oauth");
-    }
-
-    #[test]
-    fn unknown_method_never_offers_same_model_same_provider() {
-        // Remote session without route bookkeeping: the failed api_method is
-        // unknown, so a same-model/same-provider route could be the exact
-        // failed route and must not be offered.
-        let routes = vec![
-            route("gpt-5.5", "OpenAI", "openai-oauth", true),
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", true),
-        ];
-        let pick = pick_next_fallback_route(&routes, "gpt-5.5", "OpenAI", "")
-            .expect("a fallback should exist");
-        assert_eq!(routes[pick].provider, "Anthropic");
-    }
-
-    #[test]
-    fn credential_failure_skips_sibling_models_on_same_credential() {
-        // The user's exact case: an expired OpenAI OAuth session. Every OpenAI
-        // OAuth model is equally broken, so offer another provider instead of
-        // a sibling model behind the same dead login.
-        let routes = vec![
-            route("gpt-5.5", "OpenAI", "openai-oauth", true),
-            route("gpt-5.4", "OpenAI", "openai-oauth", true),
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", true),
-        ];
-        let options = FallbackPickOptions {
-            credential_failure: true,
-        };
-        let pick = pick_next_fallback_route_with_options(
-            &routes,
-            "gpt-5.5",
-            "OpenAI",
-            "openai-oauth",
-            options,
-        )
-        .expect("a fallback should exist");
-        assert_eq!(routes[pick].provider, "Anthropic");
-    }
-
-    #[test]
-    fn credential_failure_still_offers_other_method_same_provider() {
-        // A broken OAuth session does not implicate the API key: same-model
-        // different-method remains the best offer.
-        let routes = vec![
-            route("gpt-5.5", "OpenAI", "openai-oauth", true),
-            route("gpt-5.5", "OpenAI", "openai-api", true),
-        ];
-        let options = FallbackPickOptions {
-            credential_failure: true,
-        };
-        let pick = pick_next_fallback_route_with_options(
-            &routes,
-            "gpt-5.5",
-            "OpenAI",
-            "openai-oauth",
-            options,
-        )
-        .expect("a fallback should exist");
-        assert_eq!(routes[pick].api_method, "openai-api");
-    }
-
-    #[test]
-    fn credential_failure_with_unknown_method_skips_whole_provider() {
-        // Unknown failed method + credential failure: any same-provider route
-        // could share the broken credential, so hop providers.
-        let routes = vec![
-            route("gpt-5.5", "OpenAI", "openai-oauth", true),
-            route("gpt-5.5", "OpenAI", "openai-api", true),
-            route("gpt-5.4", "OpenAI", "openai-oauth", true),
-            route("claude-sonnet-4", "Anthropic", "claude-oauth", true),
-        ];
-        let options = FallbackPickOptions {
-            credential_failure: true,
-        };
-        let pick = pick_next_fallback_route_with_options(&routes, "gpt-5.5", "OpenAI", "", options)
-            .expect("a fallback should exist");
-        assert_eq!(routes[pick].provider, "Anthropic");
-    }
-
-    #[test]
-    fn classifies_credential_failures() {
-        assert!(error_looks_like_credential_failure(
-            "Claude OAuth refresh token was previously rejected by Anthropic and cannot be refreshed. Run `jcode login --provider claude` to mint a fresh token."
-        ));
-        assert!(error_looks_like_credential_failure(
-            "OpenAI token refresh failed; run /login to re-authenticate: refresh_token_invalidated"
-        ));
-        assert!(error_looks_like_credential_failure(
-            "Your session has ended. Please log in again."
-        ));
-        assert!(error_looks_like_credential_failure(
-            "Anthropic API error (401 Unauthorized): authentication_error invalid x-api-key"
-        ));
-        // Observed auth-failure wave: expired OAuth + revoked refresh token.
-        // The wave detector depends on these exact shapes classifying true.
-        assert!(error_looks_like_credential_failure(
-            "task failed: Anthropic API error (401 Unauthorized)"
-        ));
-        assert!(error_looks_like_credential_failure(
-            "invalid_grant: refresh token invalid"
-        ));
-        assert!(error_looks_like_credential_failure(
-            "provider returned Unauthorized"
-        ));
-        assert!(!error_looks_like_credential_failure(
-            "429 rate limit exceeded, retry after 30s"
-        ));
-        assert!(!error_looks_like_credential_failure(
-            "500 internal server error"
-        ));
-    }
-}
-
-#[cfg(test)]
-mod generation_tests {
-    use super::*;
-
-    #[test]
-    fn frontier_versions_reject_aliases_invalid_numbers_and_overflow() {
-        for model in [
-            "gpt-latest",
-            "gpt-6.x",
-            "gpt-184467440737095516160.1",
-            "gpt-6.1000",
-        ] {
-            assert_eq!(frontier_gpt_version(model), None, "{model}");
-        }
-        assert_eq!(frontier_gpt_version("gpt-6.2"), Some((6, 2)));
-    }
-
-    fn route(model: &str, provider: &str, api_method: &str) -> ModelRoute {
-        ModelRoute {
-            catalog_metadata: Default::default(),
-            model: model.to_string(),
-            provider: provider.to_string(),
-            api_method: api_method.to_string(),
-            available: true,
-            detail: String::new(),
-            usage: None,
-            cheapness: None,
-        }
-    }
-
-    #[test]
-    fn prefers_latest_generation_over_catalog_order() {
-        let routes = vec![
-            route("claude-fable-5", "Anthropic", "claude-oauth"),
-            route("claude-opus-5-5", "Anthropic", "claude-oauth"),
-        ];
-        let pick = pick_next_fallback_route(&routes, "gpt-6-astra", "OpenAI", "openai-oauth")
-            .expect("fallback");
-        assert_eq!(routes[pick].model, "claude-opus-5-5");
-    }
-}
-
 /// Pool key for a route's billing identity, matching the account pool's keys
 /// (`claude:<label>`, `openai:<label>`, `anthropic-api`, `openai-api`, ...).
 /// Unlabeled OAuth routes return `None` because they name no account.
@@ -602,20 +379,31 @@ pub fn rank_fallback_routes(
 }
 
 #[cfg(test)]
-mod unified_rank_tests {
+mod tests;
+
+#[cfg(test)]
+mod generation_tests {
     use super::*;
 
-    fn route(model: &str, api_method: &str) -> ModelRoute {
-        let provider = if model.starts_with("claude") {
-            "Anthropic"
-        } else {
-            "OpenAI"
-        };
+    #[test]
+    fn frontier_versions_reject_aliases_invalid_numbers_and_overflow() {
+        for model in [
+            "gpt-latest",
+            "gpt-6.x",
+            "gpt-184467440737095516160.1",
+            "gpt-6.1000",
+        ] {
+            assert_eq!(frontier_gpt_version(model), None, "{model}");
+        }
+        assert_eq!(frontier_gpt_version("gpt-6.2"), Some((6, 2)));
+    }
+
+    fn route(model: &str, provider: &str, api_method: &str) -> ModelRoute {
         ModelRoute {
             catalog_metadata: Default::default(),
-            model: model.into(),
-            provider: provider.into(),
-            api_method: api_method.into(),
+            model: model.to_string(),
+            provider: provider.to_string(),
+            api_method: api_method.to_string(),
             available: true,
             detail: String::new(),
             usage: None,
@@ -624,268 +412,22 @@ mod unified_rank_tests {
     }
 
     #[test]
-    fn serverless_fallback_skips_failed_vault_identity_not_other_login() {
-        let routes = [
-            route("claude-opus", "claude-oauth@work"),
-            route("claude-other", "claude-oauth@work"),
-            route("claude-opus", "claude-oauth@home"),
-        ];
-        let options = FallbackPickOptions {
-            credential_failure: error_looks_like_credential_failure(
-                "selected serverless account is cooling down",
-            ),
-        };
-        assert_eq!(
-            rank_fallback_routes(
-                &routes,
-                "claude-opus",
-                "serverless",
-                "claude-oauth@work",
-                options,
-                &[]
-            ),
-            vec![2]
-        );
-    }
-
-    #[test]
-    fn discovered_future_frontier_wins_in_both_fallback_paths() {
-        // These models need not exist in the bundled arrays. Routes represent
-        // the live discovery output consumed by the TUI and server.
-        for future in [
-            "gpt-6.3-astra",
-            "gpt-6.2-astra",
-            "gpt-42.7-aurora",
-            "openai/gpt-42.7-aurora",
-        ] {
-            let routes = vec![
-                route("gpt-6.1-sol", "openai-oauth@fox"),
-                route(future, "openai-oauth@fox"),
-            ];
-            let ranked = rank_fallback_routes(
-                &routes,
-                "gemini-4-neon-low",
-                "Antigravity",
-                "https",
-                FallbackPickOptions::default(),
-                &["openai:fox".into()],
-            );
-            assert_eq!(ranked, vec![1, 0], "{future}");
-            assert_eq!(
-                pick_next_fallback_route(&routes, "gemini-4-neon-low", "Antigravity", "https",),
-                Some(1),
-                "{future}"
-            );
-        }
-    }
-
-    #[test]
-    fn serverless_keeps_astra_on_the_next_account_when_available() {
-        let mut routes = vec![
-            route("gpt-6.3-astra", "openai-oauth@spent"),
-            route("gpt-6.1-sol", "openai-oauth@fox"),
-            route("gpt-6.3-astra", "openai-oauth@fox"),
-        ];
-        let rank = |routes: &[ModelRoute]| {
-            rank_fallback_routes(
-                routes,
-                "gpt-6.3-astra",
-                "serverless",
-                "openai-oauth@spent",
-                FallbackPickOptions {
-                    credential_failure: true,
-                },
-                &["openai:fox".into()],
-            )
-        };
-        assert_eq!(rank(&routes), vec![2, 1]);
-        routes[2].available = false;
-        assert_eq!(rank(&routes), vec![1]);
-    }
-
-    #[test]
-    fn discovered_generation_is_numeric_and_respects_availability_and_pool_order() {
-        let mut routes = vec![
-            route("gpt-6.2-astra", "openai-oauth@fox"),
-            route("gpt-6.10-aurora", "openai-oauth@fox"),
-            route("gpt-99.1-aurora", "openai-oauth@otter"),
-            route("gpt-98.1-aurora", "openai-oauth@fox"),
-        ];
-        routes[3].available = false;
-        let ranked = rank_fallback_routes(
-            &routes,
-            "gemini-4-neon-low",
-            "Antigravity",
-            "https",
-            FallbackPickOptions::default(),
-            &["openai:fox".into(), "openai:otter".into()],
-        );
-        assert_eq!(ranked, vec![1, 0, 2]);
-    }
-
-    #[test]
-    fn unknown_models_are_not_unconditionally_promoted() {
-        let flagship = model_generation_rank("gpt-6.1-sol");
-        for model in [
-            "gpt-99-mini",
-            "gpt-99-nano",
-            "gpt-99-codex-spark",
-            "gpt-99-audio",
-            "gpt-99-image",
-            "gpt-99[web]",
-            "gpt-latest",
-            "gpt-4.1-unknown",
-            "arbitrary-future-model",
-            "gpt-999999999999999999999",
-        ] {
-            assert!(model_generation_rank(model) > flagship, "{model}");
-        }
-        assert_eq!(
-            model_generation_rank(" OpenAI/GPT-6.2-Astra-20261201[1m] "),
-            model_generation_rank("gpt-6.2-astra")
-        );
-    }
-
-    #[test]
-    fn pool_order_then_newest_generation() {
+    fn prefers_latest_generation_over_catalog_order() {
         let routes = vec![
-            route("gpt-6.1-sol", "openai-api"),
-            route("claude-fable-5", "claude-oauth@claude-fox"),
-            route("claude-opus-5-5", "claude-oauth@claude-fox"),
-            route("claude-opus-5-5", "claude-oauth@claude-otter"),
+            route("claude-fable-5", "Anthropic", "claude-oauth"),
+            route("claude-opus-5-5", "Anthropic", "claude-oauth"),
         ];
-        let pool: Vec<String> = ["claude:claude-fox", "claude:claude-otter", "openai-api"]
-            .map(String::from)
-            .into();
-        let ranked = rank_fallback_routes(
-            &routes,
-            "gpt-6.1-sol",
-            "OpenAI",
-            "openai-oauth@openai-fox",
-            FallbackPickOptions::default(),
-            &pool,
-        );
-        assert_eq!(ranked, vec![2, 1, 3, 0]);
+        let pick = pick_next_fallback_route(&routes, "gpt-6-astra", "OpenAI", "openai-oauth")
+            .expect("fallback");
+        assert_eq!(routes[pick].model, "claude-opus-5-5");
     }
 }
 
 #[cfg(test)]
-mod unified_rank_account_tests {
-    use super::*;
+mod unified_rank_tests;
 
-    #[test]
-    fn spent_account_does_not_exclude_sibling_account() {
-        let routes = vec![ModelRoute {
-            catalog_metadata: Default::default(),
-            model: "claude-opus-5-5".into(),
-            provider: "Anthropic".into(),
-            api_method: "claude-oauth@claude-otter".into(),
-            available: true,
-            detail: String::new(),
-            usage: None,
-            cheapness: None,
-        }];
-        let ranked = rank_fallback_routes(
-            &routes,
-            "claude-opus-5-5",
-            "Anthropic",
-            "claude-oauth@claude-fox",
-            FallbackPickOptions {
-                credential_failure: true,
-            },
-            &["claude:claude-fox".into(), "claude:claude-otter".into()],
-        );
-        assert_eq!(ranked, vec![0]);
-    }
-
-    #[test]
-    fn route_pool_key_maps_transport_methods_to_account_pool_keys() {
-        assert_eq!(route_pool_key("https").as_deref(), Some("antigravity"));
-        assert_eq!(
-            route_pool_key("code-assist-oauth").as_deref(),
-            Some("gemini")
-        );
-        assert_eq!(
-            route_pool_key("jcode-subscription").as_deref(),
-            Some("jcode")
-        );
-        assert_eq!(
-            route_pool_key("grok-build-acp").as_deref(),
-            Some("grok-build")
-        );
-        assert_eq!(
-            route_pool_key("openai-compatible:zai").as_deref(),
-            Some("zai")
-        );
-        assert_eq!(route_pool_key("remote-catalog"), None);
-        // #2543: Antigravity's official ACP transport shares the pool member
-        // of its legacy `https` routes; a generic ACP agent does not.
-        for method in ["acp", "cli", "https"] {
-            assert_eq!(
-                route_pool_key_for_provider(method, "Antigravity").as_deref(),
-                Some("antigravity")
-            );
-        }
-        assert_eq!(
-            route_pool_key_for_provider("acp", "Other Agent").as_deref(),
-            Some("acp")
-        );
-    }
-
-    #[test]
-    fn antigravity_route_respects_pool_priority_and_excludes_sibling_on_quota() {
-        // `https` is the legacy transport, `acp` the official agy runtime (#2543).
-        for method in ["https", "acp"] {
-            let routes = vec![
-                ModelRoute {
-                    catalog_metadata: None,
-                    model: "gemini-4-neon-high".into(),
-                    provider: "Antigravity".into(),
-                    api_method: method.into(),
-                    available: true,
-                    detail: String::new(),
-                    usage: None,
-                    cheapness: None,
-                },
-                ModelRoute {
-                    catalog_metadata: None,
-                    model: "claude-opus-5-5".into(),
-                    provider: "Anthropic".into(),
-                    api_method: "claude-oauth@claude-otter".into(),
-                    available: true,
-                    detail: String::new(),
-                    usage: None,
-                    cheapness: None,
-                },
-            ];
-            // Failing on Antigravity quota excludes sibling Antigravity models and picks next pool member.
-            let ranked = rank_fallback_routes(
-                &routes,
-                "gemini-4-neon-low",
-                "Antigravity",
-                method,
-                FallbackPickOptions {
-                    credential_failure: true,
-                },
-                &["antigravity".into(), "claude:claude-otter".into()],
-            );
-            assert_eq!(ranked, vec![1], "{method}");
-
-            // Failing on OpenAI picks priority-0 Antigravity before priority-1 Claude.
-            let ranked_from_openai = rank_fallback_routes(
-                &routes,
-                "gpt-5.4",
-                "OpenAI",
-                "openai-oauth@openai-otter",
-                FallbackPickOptions {
-                    credential_failure: true,
-                },
-                &["antigravity".into(), "claude:claude-otter".into()],
-            );
-            assert_eq!(ranked_from_openai, vec![0, 1], "{method}");
-        }
-    }
-}
+#[cfg(test)]
+mod unified_rank_account_tests;
 
 #[cfg(test)]
 mod missing_credential_tests {

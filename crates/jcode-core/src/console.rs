@@ -1,3 +1,12 @@
+// Purpose: Determine whether startup output can safely use terminal escape sequences.
+// Invariants: Require a terminal on every platform and successful virtual terminal setup on Windows.
+// Outbound module/file tree:
+// crates/jcode-core/src/console.rs
+// └── crates/jcode-sys/src/windows.rs
+// Inbound consuming file tree:
+// crates/jcode-core/src/console.rs
+// ├── crates/jcode-base/src/console.rs
+// └── crates/jcode-core/src/lib.rs
 //! Console/terminal ANSI capability helpers.
 //!
 //! Rendering ANSI escapes before the console supports them shows literal

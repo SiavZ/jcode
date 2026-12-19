@@ -1,3 +1,15 @@
+// Purpose: Build inline Claude OAuth rows with account badges, plan details and management actions.
+// Invariants: Use the window label before the global preference and keep each action bound to its saved label.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker_inline_claude.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker_saved_accounts.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// └── external: chrono [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/auth_account_picker_inline_claude.rs
+// └── crates/jcode-tui/src/tui/app/auth_account_picker.rs
 use super::*;
 
 impl App {

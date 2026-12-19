@@ -5,7 +5,18 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-alloc-counter/src/lib.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-app-core/src/tool/withheld_identity_bench.rs
+// ├── crates/jcode-base/tests/image_preflight_probe.rs
+// ├── crates/jcode-base/tests/mobile_http_startup_probe.rs
+// ├── crates/jcode-message-types/src/message_hash_tests.rs
+// ├── crates/jcode-message-types/tests/provider_native_lookup_probe.rs
+// ├── crates/jcode-provider-anthropic/src/native_display_probe.rs
+// ├── crates/jcode-provider-core/src/fingerprint_borrowed_tests.rs
+// ├── crates/jcode-provider-gemini-runtime/src/request_body_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_owned_request_tests.rs
+// ├── crates/jcode-provider-openai/src/request_normalization_tests.rs
+// ├── crates/jcode-session-types/src/prelowercased_tokenization_probe.rs
+// └── crates/jcode-session-types/tests/search_traversals.rs
 //!
 //! Install it with
 //!

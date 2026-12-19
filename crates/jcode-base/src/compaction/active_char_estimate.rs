@@ -1,3 +1,16 @@
+// Purpose: Keep the character estimate and its dirty flag together across appends, resets and rescans.
+// Invariants: Invalidation requires a recount. Exact updates clear the flag and appends saturate.
+// Outbound module/file tree:
+// crates/jcode-base/src/compaction/active_char_estimate.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-base/src/compaction/active_char_estimate.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/compaction/accounting.rs
+// ├── crates/jcode-base/src/compaction/background.rs
+// ├── crates/jcode-base/src/compaction/persistence_tests.rs
+// ├── crates/jcode-base/src/compaction/recovery.rs
+// └── crates/jcode-base/src/compaction/recovery_tests.rs
 /// Purpose: Rolling character-count estimate for the active (non-compacted) message
 /// suffix.
 ///

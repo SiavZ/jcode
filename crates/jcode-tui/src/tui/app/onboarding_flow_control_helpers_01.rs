@@ -1,9 +1,38 @@
-// Purpose: Keep onboarding flow control helpers in bounded source units.
+// Purpose: Advance pending validations, serverless signup, import watchdog and timed decisions on redraw.
+// Invariants: Poll outstanding validation even after the visible flow ends and recover stalled imports.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/imports.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/validation.rs
+// └── crates/jcode-tui/src/tui/app/onboarding_serverless_part_01.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_eval/recovery_timing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/onboarding_liveness.rs
+// └── crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs
+use super::{App, OnboardingFlow, OnboardingPhase};
+use std::time::Duration;
+
 impl App {
+    /// How long the onboarding flow waits on an in-flight login import before
+    /// the tick watchdog assumes the async `LoginCompleted` event is never
+    /// coming and recovers into the failure screen. Generous enough that a slow
+    /// (network) credential validation completes normally, short enough that a
+    /// genuinely wedged import can't trap a first-run user.
+    const ONBOARDING_IMPORT_WATCHDOG: Duration = Duration::from_secs(20);
 
     /// Drive auto-advancing phases. Call once per tick/redraw. Returns true if
     /// the flow state changed (so the caller can request a redraw).
-    pub(super) fn onboarding_tick(&mut self) -> bool {
+    pub(in crate::tui::app) fn onboarding_tick(&mut self) -> bool {
         // A rehearsal ticks exactly like a first run (countdowns, the import
         // watchdog, model validation), so there is no special case here.
         // Fresh-install bootstrap: if we were already logged in at the CLI before

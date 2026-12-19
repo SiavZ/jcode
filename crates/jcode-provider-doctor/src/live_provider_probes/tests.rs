@@ -1,4 +1,17 @@
-use super::*;
+// Purpose: Check Gemini ID normalization, reasoning classification and parallel tool replay.
+// Invariants: Leave other providers’ IDs intact and preserve every tool ID and signature in replay order.
+// Outbound module/file tree:
+// crates/jcode-provider-doctor/src/live_provider_probes/tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/compatible.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/stream.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes_tool_replay.rs
+// └── crates/jcode-provider-metadata/src/lib.rs
+use super::compatible::normalize_openai_compatible_model_id;
+use super::stream::*;
+use super::tool_replay::*;
+use jcode_base::message::{ContentBlock, Role};
 use jcode_base::provider_catalog::resolve_openai_compatible_profile;
 use jcode_provider_metadata::{GEMINI_OPENAI_COMPAT_PROFILE, OPENAI_NATIVE_OPENAI_COMPAT_PROFILE};
 

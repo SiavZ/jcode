@@ -1,3 +1,41 @@
+// Purpose: Multiplex terminal, socket, bus, scroll and redraw events for an attached session.
+// Invariants: Bound event batches, respect focus and startup deadlines and avoid blocking first paint on Git.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// ├── crates/jcode-app-core/src/startup_profile.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/handoff.rs
+// ├── crates/jcode-tui/src/tui/app/handterm_native_scroll.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/git_cache.rs
+// ├── crates/jcode-tui/src/tui/app/input/redraw.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/spinner_ticker.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_liveness.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/wake_stats.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/terminal_events.rs
+// ├── crates/jcode-tui/src/tui/window_visibility.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: ratatui [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// └── crates/jcode-tui/src/tui/app/run_shell.rs
 //! Remote shell command execution.
 
 use super::*;

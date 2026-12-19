@@ -1,22 +1,20 @@
-//! Purpose: Shadow-publish the global native skills as one process-wide extension-runtime generation for observation only.
-//! Invariants: Only the global registry enters, under Scope::User; trust covers exactly the directories load_global scans; nothing here changes skill loading or tool exposure.
-//! Outbound module/file tree:
-//! crates/jcode-app-core/src/tool/skill_generation.rs
-//! ├── crates/jcode-app-core/src/tool/mod.rs
-//! ├── crates/jcode-app-core/src/tool/skill_generation_tests.rs
-//! ├── crates/jcode-base/src/extension_ports.rs
-//! ├── crates/jcode-base/src/extension_runtime/mod.rs
-//! ├── crates/jcode-base/src/logging.rs
-//! ├── crates/jcode-base/src/plugin.rs
-//! ├── crates/jcode-base/src/skill.rs
-//! ├── crates/jcode-base/src/storage.rs
-//! ├── external: serde_json [runtime]
-//! └── external: std [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-app-core/src/tool/skill_generation.rs
-//! ├── crates/jcode-app-core/src/agent/prompting.rs
-//! ├── crates/jcode-app-core/src/tool/mod.rs
-//! └── crates/jcode-app-core/src/tool/skill_generation_tests.rs
+// Purpose: Report the observed global skill generation and its blocking diagnostics.
+// Invariants: Trust only user skill and plugin roots, exclude project overlays and retain the prior generation on refresh failure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/skill_generation.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/skill_generation_tests.rs
+// ├── crates/jcode-base/src/extension_ports.rs
+// ├── crates/jcode-base/src/extension_runtime/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/skill_generation.rs
+// └── crates/jcode-app-core/src/tool/mod.rs
 
 use super::Registry;
 use crate::extension_ports::Scope;

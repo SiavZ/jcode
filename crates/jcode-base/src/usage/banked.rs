@@ -1,3 +1,19 @@
+// Purpose: Read saved Claude offers and OpenAI reset credits for compact status displays.
+// Invariants: Use nonblocking cache reads and omit errored OpenAI credits.
+// Outbound module/file tree:
+// crates/jcode-base/src/usage/banked.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/usage/accounts.rs
+// ├── crates/jcode-base/src/usage/active.rs
+// ├── crates/jcode-usage-types/src/lib.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/usage/banked.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-base/src/usage/anthropic_fetch.rs
+// ├── crates/jcode-base/src/usage/anthropic_reset.rs
+// └── crates/jcode-base/src/usage/remote_accounts.rs
 //! Per-account banked usage resets for compact status displays.
 //!
 //! OpenAI banked resets live in the OpenAI usage cache. Claude session-limit
@@ -86,7 +102,7 @@ pub fn cached_account_banked_resets(
             try_cache_lock(anthropic_offers())?.get(label).cloned()
         }
         super::MultiAccountProviderKind::OpenAI => {
-            let map = try_cache_lock(super::cache::openai_usage_cache())?;
+            let map = try_cache_lock(super::active::openai_usage_cache())?;
             let data = map.get(&format!("label:{label}"))?;
             if data.last_error.is_some() {
                 return None;

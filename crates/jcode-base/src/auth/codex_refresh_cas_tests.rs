@@ -1,3 +1,18 @@
+// Purpose: Exercise replacement, alias rotation, metadata enrichment and cross-process writer exclusion.
+// Invariants: Reject conflicting workspaces without mutation and keep the sidecar lock effective across file replacement.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/codex_refresh_cas_tests.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/codex/accounts.rs
+// ├── crates/jcode-base/src/auth/codex_refresh_cas.rs
+// ├── crates/jcode-base/src/auth/oauth/types.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: jcode_env [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: uuid [test]
 use super::*;
 use crate::auth::oauth::OAuthTokens;
 

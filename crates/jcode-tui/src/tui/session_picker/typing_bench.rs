@@ -1,3 +1,22 @@
+// Purpose: Check edit coalescing, early Enter and stable results while measuring large-history typing.
+// Invariants: Avoid foreground search work on each edit and never resume an old row before the next poll.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/session_picker/typing_bench.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── crates/jcode-tui/src/tui/session_picker/access.rs
+// ├── crates/jcode-tui/src/tui/session_picker/construct.rs
+// ├── crates/jcode-tui/src/tui/session_picker/filter.rs
+// ├── crates/jcode-tui/src/tui/session_picker/frame.rs
+// ├── crates/jcode-tui/src/tui/session_picker/keys.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/preview_state.rs
+// ├── crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/selection.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search.rs
+// ├── external: crossterm [test]
+// ├── external: ratatui [test]
+// └── external: serde_json [test]
 //! Manual typing-experience benchmark for resume search: what one keystroke
 //! costs on the UI thread, and how many frames show an emptied list while the
 //! background search catches up. Run alone with --ignored --nocapture.

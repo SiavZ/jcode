@@ -1,3 +1,11 @@
+// Purpose: Compare borrowed progress JSON with the materialized merge and verify generation checks.
+// Invariants: Check exact serialized order, skip no-ops and exercise both newer and stale revisions.
+// Outbound module/file tree:
+// crates/jcode-base/src/mobile_sync_progress_tests.rs
+// ├── crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-base/src/mobile_sync/state.rs
+// ├── crates/jcode-base/src/mobile_sync_progress.rs
+// └── external: serde_json [test]
 use super::super::merge_progress;
 use super::*;
 

@@ -1,3 +1,16 @@
+// Purpose: Round-trip plan graphs, task controls, agent rosters, session closure and status reports.
+// Invariants: Retain graph summaries and per-agent activity in the corresponding tagged events.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_tests/comm_responses.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/plan_status.rs
+// ├── crates/jcode-protocol/src/protocol_tests.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/transport.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: anyhow [test]
+// └── external: serde_json [test]
 #[test]
 fn test_swarm_plan_event_roundtrip_with_summary() -> Result<()> {
     let event = ServerEvent::SwarmPlan {

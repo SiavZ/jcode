@@ -1,3 +1,37 @@
+// Purpose: Fetch and decode OpenAI and Anthropic model lists and retain typed HTTP status errors.
+// Invariants: Use the selected endpoint and credential mode, bound request time and preserve catalog reasoning and context metadata.
+// Outbound module/file tree:
+// crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-base/src/provider/model_catalog_refresh.rs
+// ├── crates/jcode-base/src/provider/models/catalog_response_tests.rs
+// ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
+// ├── crates/jcode-base/src/provider/openai.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: Anthropic Models API [runtime]
+// ├── external: OpenAI Models API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-base/src/provider/models_catalog.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/models/catalog_metadata_tests.rs
+// ├── crates/jcode-base/src/provider/models/catalog_response_tests.rs
+// ├── crates/jcode-base/src/provider/models/catalog_scope_tests.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
+// ├── crates/jcode-base/src/provider/models/ownership_tests.rs
+// ├── crates/jcode-base/src/provider/tests/agent_failover.rs
+// ├── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
+// ├── crates/jcode-base/src/provider/tests/catalog_subscription.rs
+// ├── crates/jcode-base/src/provider/tests/model_metadata.rs
+// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests/catalog_binding.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
+// └── crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_review.rs
 //! Purpose: fetch native model catalogs using provider response schemas.
 //! Inbound: discovery refreshes and explicit endpoint-bound requests.
 //! Outbound: provider HTTP endpoints and parsed catalog values.
@@ -418,91 +452,8 @@ pub async fn fetch_openai_api_key_model_catalog_at_endpoint(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn openai_catalog_service_tiers_preserve_known_and_unknown() {
-        let catalog = parse_openai_model_catalog(&serde_json::json!({
-            "models": [
-                {"slug":"sol", "service_tiers":[{"id":"priority"}, "fast", " PRIORITY "]},
-                {"slug":"astra", "additional_speed_tiers":["fast"]},
-                {"slug":"empty", "service_tiers":[], "additional_speed_tiers":["fast"]},
-                {"slug":"missing"},
-                {"slug":"null", "service_tiers":null, "additional_speed_tiers":["fast"]},
-                {"slug":"wrong", "service_tiers":"priority"},
-                {"slug":"invalid", "service_tiers":[{}, 7]},
-                {"slug":"mixed", "service_tiers":["priority", {}]},
-                {"slug":"blank", "service_tiers":[" "]},
-                {"slug":"legacy-object", "additional_speed_tiers":[{"id":"fast"}]}
-            ]
-        }));
-        for model in ["sol", "astra", "legacy-object"] {
-            assert_eq!(
-                catalog.service_tiers.get(model),
-                Some(&vec!["priority".to_string()])
-            );
-        }
-        assert_eq!(catalog.service_tiers.get("empty"), Some(&vec![]));
-        for model in ["missing", "null", "wrong", "invalid", "mixed", "blank"] {
-            assert!(!catalog.service_tiers.contains_key(model), "{model}");
-        }
-    }
-
-    #[test]
-    fn openai_catalog_parses_string_and_object_reasoning_efforts() {
-        let catalog = parse_openai_model_catalog(&serde_json::json!({
-            "models": [
-                {
-                    "slug": "gpt-5.6",
-                    "supported_reasoning_levels": [
-                        { "reasoning_effort": "minimal" },
-                        { "reasoning_effort": "high" },
-                        { "reasoning_effort": "max" }
-                    ]
-                },
-                {
-                    "slug": "gpt-5.4",
-                    "supported_reasoning_efforts": ["none", "low", "xhigh"]
-                }
-            ]
-        }));
-
-        assert_eq!(
-            catalog.reasoning_efforts.get("gpt-5.6"),
-            Some(&vec![
-                "minimal".to_string(),
-                "high".to_string(),
-                "max".to_string()
-            ])
-        );
-        assert_eq!(
-            catalog.reasoning_efforts.get("gpt-5.4"),
-            Some(&vec![
-                "none".to_string(),
-                "low".to_string(),
-                "xhigh".to_string()
-            ])
-        );
-    }
-
-    #[test]
-    fn advertised_reasoning_ladder_is_sorted_from_both_response_schemas() {
-        for field in ["supported_reasoning_efforts", "supported_reasoning_levels"] {
-            let mut model = serde_json::json!({"slug": "future-ordering-model"});
-            model[field] = serde_json::json!([
-                "max", {"reasoning_effort": "medium"}, "minimal",
-                {"effort": "high"}, "medium", null, "unknown"
-            ]);
-            let catalog = parse_openai_model_catalog(&serde_json::json!({"models": [model]}));
-            assert_eq!(
-                catalog.reasoning_efforts["future-ordering-model"],
-                ["minimal", "medium", "high", "max"],
-                "schema {field}"
-            );
-        }
-    }
-}
+#[path = "models/catalog_response_tests.rs"]
+mod tests;
 
 /// Fetch context window sizes from the Codex backend API.
 /// Returns a map of model slug -> context_window tokens.

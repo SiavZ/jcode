@@ -6,10 +6,11 @@
 // ├── crates/jcode-base/src/provider/models/model_catalog_state.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-provider-openai-runtime/src/lib.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_provider_impl/provider.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_idle_policy.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_input.rs
+// ├── crates/jcode-provider-openai-runtime/src/ws_keepalive.rs
 // ├── external: serde_json [test]
 // ├── external: std [test]
 // └── external: tokio [test]

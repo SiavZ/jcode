@@ -1,3 +1,19 @@
+// Purpose: Capture the model, defaults, effort and remote catalog markers used to reuse rows.
+// Invariants: Include catalog revision and route endpoints even when list lengths match.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/cache_signature.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/pending_actions.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/inline_interactive/cache_signature.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/route_load.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_picker.rs
+// └── crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs
 use super::*;
 
 impl App {

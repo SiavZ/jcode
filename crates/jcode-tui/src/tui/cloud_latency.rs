@@ -1,3 +1,21 @@
+// Purpose: Measure connection-local request waits, event decoding and deferred paint completion.
+// Invariants: Limit pending request history and log timing labels without recording payloads.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/cloud_latency.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/cloud_latency_tests.rs
+// ├── external: serde_json [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/cloud_latency.rs
+// ├── crates/jcode-tui/src/tui/app/remote/latency.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
+// ├── crates/jcode-tui/src/tui/backend_protocol_io.rs
+// ├── crates/jcode-tui/src/tui/cloud_git.rs
+// ├── crates/jcode-tui/src/tui/cloud_latency_tests.rs
+// └── crates/jcode-tui/src/tui/mod.rs
 //! Content-free client-side cloud latency milestones.
 use crate::protocol::{Request, ServerEvent};
 use std::cell::RefCell;

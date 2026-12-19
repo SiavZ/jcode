@@ -1,3 +1,21 @@
+// Purpose: Exercise complete and torn control reports through text, paste and key paths.
+// Invariants: Preserve printable bracket text and discard stale parser state on undo.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs
+// ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input/terminal_replies.rs
+// ├── crates/jcode-tui/src/tui/app/input/terminal_reports.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/input_selection/tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: crossterm [test]
+// └── external: tokio [test]
 use super::strip_terminal_control_sequences;
 
 /// Remnants of terminal reports must never reach the composer (#540).

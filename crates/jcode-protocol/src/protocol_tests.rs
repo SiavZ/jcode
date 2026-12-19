@@ -1,3 +1,28 @@
+// Purpose: Exercise reusable encoding, control defaults, swarm status and command errors and register protocol fixtures.
+// Invariants: Compare encoded bytes with legacy output, retain the opt-in benchmark and verify old control frames still parse.
+// Outbound module/file tree:
+// crates/jcode-protocol/src/protocol_tests.rs
+// ├── crates/jcode-protocol/src/command/mod.rs
+// ├── crates/jcode-protocol/src/protocol_tests/agent_control.rs
+// ├── crates/jcode-protocol/src/protocol_tests/comm_format_awaited.rs
+// ├── crates/jcode-protocol/src/protocol_tests/comm_requests.rs
+// ├── crates/jcode-protocol/src/protocol_tests/comm_responses.rs
+// ├── crates/jcode-protocol/src/protocol_tests/core_events.rs
+// ├── crates/jcode-protocol/src/protocol_tests/history_events.rs
+// ├── crates/jcode-protocol/src/protocol_tests/misc_events.rs
+// ├── crates/jcode-protocol/src/protocol_tests/model_usage.rs
+// ├── crates/jcode-protocol/src/protocol_tests/randomized.rs
+// ├── crates/jcode-protocol/src/protocol_tests/rewind_and_stream.rs
+// ├── crates/jcode-protocol/src/protocol_tests/session_accounts.rs
+// ├── crates/jcode-protocol/src/protocol_tests/subscription.rs
+// ├── crates/jcode-protocol/src/protocol_tests/turn_identity.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/transport.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 /// A transport prototype only. Real clients negotiate turn identity separately,
@@ -171,11 +196,22 @@ fn parse_event_json(json: &str) -> Result<ServerEvent> {
     serde_json::from_str(json).map_err(Into::into)
 }
 
-include!("protocol_tests/core_events.rs");
-include!("protocol_tests/comm_requests.rs");
+#[path = "protocol_tests/agent_control.rs"]
+mod agent_control;
+#[path = "protocol_tests/comm_requests.rs"]
+mod comm_requests;
+#[path = "protocol_tests/core_events.rs"]
+mod core_events;
+#[path = "protocol_tests/history_events.rs"]
+mod history_events;
+#[path = "protocol_tests/misc_events.rs"]
+mod misc_events;
+#[path = "protocol_tests/rewind_and_stream.rs"]
+mod rewind_and_stream;
+#[path = "protocol_tests/subscription.rs"]
+mod subscription;
 include!("protocol_tests/comm_responses.rs");
 include!("protocol_tests/comm_format_awaited.rs");
-include!("protocol_tests/misc_events.rs");
 include!("protocol_tests/randomized.rs");
 include!("protocol_tests/model_usage.rs");
 include!("protocol_tests/session_accounts.rs");
