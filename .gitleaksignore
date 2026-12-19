@@ -1,4 +1,15 @@
-# Purpose: Record one confirmed public TLC checksum false positive by immutable fingerprint.
+# Purpose: Record confirmed false positives by immutable fingerprint; all other detections remain enabled.
 # TLC v1.7.4 JAR verified from https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
 # SHA-256 matches the workflow cache identifier; all other detections remain enabled.
 5438bd31b853da4a09e8c4c849b0fa3e2e9a01f0:.github/workflows/session-formal-verification.yml:generic-api-key:73
+# Seven confirmed false positives in 4f8a2a6764 (owner-approved 2026-12-19):
+# an alg-none test JWT with an empty signature, moved unchanged from auth/tests.rs;
+# the documented fake key sk-test-0123456789abcdef; and generic-api-key matches on
+# identifier lists, fuzzy-search test strings and an audit table row.
+4f8a2a676485cc001bb5db29e932f624c2596ae9:architecture/final-provider-core-ownership.json:generic-api-key:45
+4f8a2a676485cc001bb5db29e932f624c2596ae9:crates/jcode-base/src/auth/tests/provider_status.rs:jwt:297
+4f8a2a676485cc001bb5db29e932f624c2596ae9:crates/jcode-fuzzy/src/tests.rs:generic-api-key:115
+4f8a2a676485cc001bb5db29e932f624c2596ae9:crates/jcode-fuzzy/src/tests.rs:generic-api-key:117
+4f8a2a676485cc001bb5db29e932f624c2596ae9:docs/audits/leftoversissue/12-migration-compatibility-and-legacy-cleanup.md:generic-api-key:157
+4f8a2a676485cc001bb5db29e932f624c2596ae9:docs/audits/leftoversissue/11-contract-convergence-and-integration.md:generic-api-key:321
+4f8a2a676485cc001bb5db29e932f624c2596ae9:docs/audits/leftoversissue/11-contract-convergence-and-integration.md:generic-api-key:342
