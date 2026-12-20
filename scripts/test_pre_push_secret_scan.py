@@ -43,4 +43,11 @@ with tempfile.TemporaryDirectory(prefix="jcode-push-hook-") as directory:
     assert push(unsafe) != 0, "Dummy secret on a new branch must block the push"
     assert push(unsafe, safe) != 0, "Dummy secret on an existing branch must block the push"
     assert push("0" * 40, unsafe) == 0, "Ref deletion must pass"
-print("Push hook passed safe-commit, new-branch secret, existing-branch secret, and deletion checks.")
+    git("update-ref", "refs/remotes/upstream/master", unsafe)
+    git("commit", "--allow-empty", "-qm", "Safe commit on a public upstream fixture")
+    assert push(git("rev-parse", "HEAD"), safe) == 0, "Commits already on a fetched remote must not block"
+    (root / "new.env").write_text("OPENAI_API_KEY=sk-" + secrets.token_hex(24) + "\n")
+    git("add", "new.env")
+    git("commit", "-qm", "New dummy credential on top of public commits")
+    assert push(git("rev-parse", "HEAD"), safe) != 0, "A new secret on top of public commits must block"
+print("Push hook passed safe-commit, new/existing-branch secret, deletion and already-public checks.")
