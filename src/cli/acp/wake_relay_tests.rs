@@ -724,3 +724,23 @@ async fn a_failed_post_reports_the_mcp_reason() {
     assert!(error.contains("thread not found"), "{error}");
     assert!(error.contains("warn"), "{error}");
 }
+
+#[test]
+fn only_the_current_full_access_thread_can_use_configured_bypass() {
+    let mut reply = json!({"structuredContent":{
+        "threadId":"here", "runtimeMode":"full-access", "interactionMode":"default"
+    }});
+    assert!(wake_relay::grants_full_access("here", &reply));
+    assert!(!wake_relay::grants_full_access("other", &reply));
+    assert!(!wake_relay::grants_full_access("here", &Value::Null));
+    reply["isError"] = json!(true);
+    assert!(!wake_relay::grants_full_access("here", &reply));
+    reply["isError"] = json!(false);
+    reply["structuredContent"]["interactionMode"] = json!("plan");
+    assert!(!wake_relay::grants_full_access("here", &reply));
+    reply["structuredContent"]["interactionMode"] = json!("default");
+    for mode in ["auto", "auto-accept-edits", "approval-required", "unknown"] {
+        reply["structuredContent"]["runtimeMode"] = json!(mode);
+        assert!(!wake_relay::grants_full_access("here", &reply));
+    }
+}

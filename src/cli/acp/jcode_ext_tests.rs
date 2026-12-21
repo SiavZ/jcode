@@ -656,6 +656,7 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
         fx.raw_request().await,
         Request::SetToolApproval {
             id: 0,
+            full_access: false,
             enabled: true
         }
     ));
@@ -671,6 +672,7 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
         fx.raw_request().await,
         Request::SetToolApproval {
             id: 0,
+            full_access: false,
             enabled: false
         }
     ));

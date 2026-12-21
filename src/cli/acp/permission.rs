@@ -176,7 +176,11 @@ pub(super) async fn set_tool_approval(session: &DaemonSession, enabled: bool) ->
     let id = session.next_id();
     let reply =
         match session
-            .send(&Request::SetToolApproval { id, enabled })
+            .send(&Request::SetToolApproval {
+                id,
+                enabled,
+                full_access: false,
+            })
             .await
         {
             // An older daemon rejects the unknown request with id 0.
@@ -242,9 +246,17 @@ pub(super) fn permission_request(
 /// decides by the session's own policy, as if no client were attached, and
 /// never asks a client that has nobody to show the request to, unless
 /// `routes_idle_approvals` keeps the route on.
-pub(super) async fn route_approvals_for_prompt(session: &DaemonSession, enabled: bool) {
+pub(super) async fn route_approvals_for_prompt(
+    session: &DaemonSession,
+    enabled: bool,
+    full_access: bool,
+) {
     // Id 0 takes no request id, so the reply and ack match nothing pending.
-    let request = Request::SetToolApproval { id: 0, enabled };
+    let request = Request::SetToolApproval {
+        id: 0,
+        enabled,
+        full_access,
+    };
     if let Err(error) = session.send(&request).await {
         crate::logging::warn(&format!(
             "ACP: could not {} tool approvals for session {}: {error:#}",

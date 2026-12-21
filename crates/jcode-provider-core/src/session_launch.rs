@@ -51,6 +51,8 @@ pub type ToolApprover = std::sync::Arc<
 pub struct ToolApprovalBinding {
     /// Planning mode: only read-only tools may run.
     pub planning: bool,
+    /// The attached client grants full access for this prompt.
+    pub full_access: bool,
     /// Set when the attached client answers approval prompts.
     pub approver: Option<ToolApprover>,
 }

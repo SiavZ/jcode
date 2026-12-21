@@ -291,7 +291,7 @@ pub(super) fn t3_poster() -> Option<WakePoster> {
 /// token dies when T3 releases the session or restarts, the CLI does not.
 async fn post_to_t3(thread: String, message: String) -> Result<()> {
     let args = json!({"threadId": thread, "message": message, "mode": "queue"}).to_string();
-    let via_mcp = match mcp_call(&args) {
+    let via_mcp = match mcp_call("t3_thread_send", &args) {
         Some((command, stdin)) => run(command, stdin).await,
         None => Err(anyhow::anyhow!("T3 set no MCP call command")),
     };
@@ -303,14 +303,42 @@ async fn post_to_t3(thread: String, message: String) -> Result<()> {
     ));
     let mut cli = jcode_env::tokio_command("t3");
     cli.args(["thread", "send", &thread, &message]);
-    run(cli, None).await.context("t3 thread send")
+    run(cli, None).await.map(|_| ()).context("t3 thread send")
 }
 
-fn mcp_call(args: &str) -> Option<(Command, Option<String>)> {
+/// With no modelSelection this only reads the calling thread. Never infer
+/// access from the prompt, client name, or a previous turn.
+pub(super) async fn t3_full_access() -> bool {
+    let Ok(thread) = jcode_env::var("T3CODE_THREAD_ID") else {
+        return false;
+    };
+    let Some((command, stdin)) = mcp_call("t3_thread_configure", "{}") else {
+        return false;
+    };
+    let timeout = std::time::Duration::from_secs(3);
+    if let Ok(Ok(bytes)) = tokio::time::timeout(timeout, run(command, stdin)).await
+        && let Ok(result) = serde_json::from_slice::<Value>(&bytes)
+    {
+        return grants_full_access(&thread, &result);
+    }
+    crate::logging::warn("ACP: could not read T3 access mode, keeping client approvals");
+    false
+}
+
+pub(super) fn grants_full_access(thread: &str, result: &Value) -> bool {
+    let config = &result["structuredContent"];
+    !thread.is_empty()
+        && result.get("isError").is_none_or(|error| error == false)
+        && config["threadId"] == thread
+        && config["runtimeMode"] == "full-access"
+        && config["interactionMode"] == "default"
+}
+
+fn mcp_call(tool: &str, args: &str) -> Option<(Command, Option<String>)> {
     if cfg!(windows) {
         // A wrapper that reads the tool arguments from stdin.
         let mut command = jcode_env::tokio_command(jcode_env::var_os("T3_ACP_MCP_CALL")?);
-        command.args(["t3_thread_send", "-"]);
+        command.args([tool, "-"]);
         return Some((command, Some(args.to_owned())));
     }
     let mut command = jcode_env::tokio_command(jcode_env::var_os("T3_ACP_MCP_NODE")?);
@@ -318,11 +346,11 @@ fn mcp_call(args: &str) -> Option<(Command, Option<String>)> {
     if let Some(entry) = jcode_env::var_os("T3_ACP_MCP_ENTRYPOINT").filter(|e| !e.is_empty()) {
         command.arg(entry);
     }
-    command.args(["acp-mcp-call", "t3_thread_send", args]);
+    command.args(["acp-mcp-call", tool, args]);
     Some((command, None))
 }
 
-pub(super) async fn run(mut command: Command, stdin: Option<String>) -> Result<()> {
+pub(super) async fn run(mut command: Command, stdin: Option<String>) -> Result<Vec<u8>> {
     // Never inherit stdout: it carries this process's JSON-RPC stream.
     command
         .stdin(if stdin.is_some() {
@@ -350,5 +378,5 @@ pub(super) async fn run(mut command: Command, stdin: Option<String>) -> Result<(
         String::from_utf8_lossy(&output.stderr).trim(),
         stdout.trim()
     );
-    Ok(())
+    Ok(output.stdout)
 }

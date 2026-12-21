@@ -225,8 +225,7 @@ impl ClaudeCodeProvider {
             };
             // The mode ensure_child matched; a reused child may have launched
             // with another one.
-            let permission_mode =
-                super::approval_permission_mode(&binding).unwrap_or(configured_mode);
+            let permission_mode = super::approval_permission_mode(&binding, configured_mode);
             let rate_limits = self.rate_limits.clone();
             let usage_key = child.launch.instance.id.clone();
             let generation = child

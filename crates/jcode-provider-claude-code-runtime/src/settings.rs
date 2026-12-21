@@ -207,12 +207,29 @@ pub fn build_argv(spec: &SpawnSpec) -> Vec<String> {
         argv.push(effort.into());
     }
 
-    let user_sets_permission = spec.launch_args.iter().any(|arg| {
+    let mode = normalize_permission_mode(&spec.permission_mode);
+    let mut launch_args =
+        crate::file_tool_routing::launch_args(&spec.launch_args, &spec.host_file_tools);
+    // Instance flags must not re-enable bypass after the host restricted this turn.
+    if mode == "plan"
+        || (mode != "bypassPermissions"
+            && effective_permission_mode(mode, &launch_args) == "bypassPermissions")
+    {
+        let mut skip_value = false;
+        launch_args.retain(|arg| {
+            let value = skip_value;
+            skip_value = arg == "--permission-mode";
+            !value
+                && !skip_value
+                && !arg.starts_with("--permission-mode=")
+                && arg != "--dangerously-skip-permissions"
+        });
+    }
+    let user_sets_permission = launch_args.iter().any(|arg| {
         arg == "--permission-mode"
             || arg.starts_with("--permission-mode=")
             || arg == "--dangerously-skip-permissions"
     });
-    let mode = normalize_permission_mode(&spec.permission_mode);
     if !user_sets_permission {
         argv.push("--permission-mode".into());
         argv.push(mode.into());
@@ -241,10 +258,7 @@ pub fn build_argv(spec: &SpawnSpec) -> Vec<String> {
         argv.push(config);
     }
 
-    argv.extend(crate::file_tool_routing::launch_args(
-        &spec.launch_args,
-        &spec.host_file_tools,
-    ));
+    argv.extend(launch_args);
     argv
 }
 

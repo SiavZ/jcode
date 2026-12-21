@@ -172,6 +172,7 @@ async fn approving_client_answers_native_permission_requests() {
         let seen = asked.clone();
         provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
             planning: false,
+            full_access: false,
             approver: Some(std::sync::Arc::new(move |id, name, input: Value| {
                 seen.lock()
                     .unwrap()
@@ -195,11 +196,47 @@ async fn approving_client_answers_native_permission_requests() {
 }
 
 #[tokio::test]
+async fn full_access_tracks_the_host_on_a_reused_session() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut messages = Vec::new();
+    for full_access in [false, true, false] {
+        provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
+            planning: false,
+            full_access,
+            approver: Some(std::sync::Arc::new(|_, _, _| {
+                Box::pin(async { Some(false) })
+            })),
+        });
+        messages.push(Message::user("perm Bash"));
+        let events = run_turn(&provider, &messages, None).await;
+        let expected = if full_access {
+            "permission:allow"
+        } else {
+            "permission:deny"
+        };
+        assert_eq!(text(&events), expected);
+        messages.push(Message::assistant_text(expected));
+    }
+    let modes: Vec<_> = fake
+        .launches()
+        .iter()
+        .map(|launch| {
+            let args = launch["argv"].as_array().unwrap();
+            args[args.iter().position(|a| a == "--permission-mode").unwrap() + 1].clone()
+        })
+        .collect();
+    assert_eq!(modes, ["default", "bypassPermissions", "default"]);
+    provider.shutdown().await;
+}
+
+#[tokio::test]
 async fn planning_binding_launches_plan_mode_and_denies_edits() {
     let fake = Fake::new();
     let provider = fake.provider();
     provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
         planning: true,
+        full_access: true,
         approver: Some(std::sync::Arc::new(|_, _, _| {
             Box::pin(async { Some(true) })
         })),
@@ -219,6 +256,7 @@ async fn unanswered_approval_keeps_a_restrictive_configured_mode() {
     });
     provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
         planning: false,
+        full_access: true,
         approver: Some(std::sync::Arc::new(|_, _, _| Box::pin(async { None }))),
     });
     let events = run_turn(&provider, &[Message::user("perm Bash")], None).await;

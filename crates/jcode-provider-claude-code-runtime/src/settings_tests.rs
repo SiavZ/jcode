@@ -200,6 +200,28 @@ fn bypass_adds_allow_flag_and_user_override_wins() {
 }
 
 #[test]
+fn host_restrictions_override_instance_bypass_flags() {
+    for mode in ["default", "plan"] {
+        for args in [
+            "--permission-mode bypassPermissions",
+            "--permission-mode=bypassPermissions",
+            "--dangerously-skip-permissions",
+        ] {
+            let mut s = spec(SessionStart::New("x".into()));
+            s.permission_mode = mode.into();
+            s.launch_args = parse_launch_args(&format!("{args} --fast"));
+            let argv = build_argv(&s);
+            assert!(
+                argv.windows(2)
+                    .any(|pair| pair == ["--permission-mode", mode])
+            );
+            assert_eq!(effective_permission_mode("bypassPermissions", &argv), mode);
+            assert_eq!(argv.last().unwrap(), "--fast");
+        }
+    }
+}
+
+#[test]
 fn effort_mapping() {
     assert_eq!(map_effort("none"), Some("low"));
     assert_eq!(map_effort("MEDIUM"), Some("medium"));

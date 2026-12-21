@@ -89,10 +89,11 @@ impl ClaudeCodeProvider {
             .launch_args
             .as_deref()
             .map_or_else(Vec::new, settings::parse_launch_args);
-        let permission_mode = approval_permission_mode(&self.tool_approval_binding())
-            .unwrap_or_else(|| {
-                settings::effective_permission_mode(&settings.permission_mode, &launch_args)
-            });
+        let binding = self.tool_approval_binding();
+        let permission_mode = approval_permission_mode(
+            &binding,
+            settings::effective_permission_mode(&settings.permission_mode, &launch_args),
+        );
         let session_context = self
             .session_context
             .lock()
@@ -105,7 +106,12 @@ impl ClaudeCodeProvider {
             // A token the live child has not received yet needs a restart.
             let same_token = child.account_token.lock().await.as_ref()
                 == instance.env.get(settings::OAUTH_TOKEN_ENV);
-            let serves_mode = serves_permission_mode(&launch.spec.permission_mode, permission_mode);
+            // Full access needs the native CLI mode, even on a previously supervised session.
+            let serves_mode = if binding.full_access && permission_mode == "bypassPermissions" {
+                launch.spec.permission_mode == permission_mode
+            } else {
+                serves_permission_mode(&launch.spec.permission_mode, permission_mode)
+            };
             let checks = [
                 ("alive", child.is_alive()),
                 ("account", same_home),
@@ -134,11 +140,13 @@ impl ClaudeCodeProvider {
                 .collect();
             // A follow-up Claude Code holds dies with its child. Serve it on
             // this child; the next turn finds nothing held and restarts. A
-            // switch into plan mode still restarts at once.
+            // permission downgrade still restarts at once.
             let keep_for_follow_up = child.is_alive()
                 && same_home
                 && child.holds_self_turn()
-                && (serves_mode || permission_mode != "plan");
+                && (serves_mode
+                    || (permission_mode != "plan"
+                        && launch.spec.permission_mode != "bypassPermissions"));
             let mut reusable = failed.is_empty() || keep_for_follow_up;
             if reusable && child.model() != model {
                 let request = serde_json::json!({"subtype": "set_model", "model": model});

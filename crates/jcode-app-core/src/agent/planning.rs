@@ -72,10 +72,7 @@ impl Agent {
 
     /// Planning and client approval for tools the provider runs itself.
     pub(super) fn tool_approval_binding(&self) -> jcode_provider_core::ToolApprovalBinding {
-        jcode_provider_core::ToolApprovalBinding {
-            planning: self.session.planning_mode,
-            approver: crate::tool::client_approval::approver(&self.session.id),
-        }
+        crate::tool::client_approval::binding(&self.session.id, self.session.planning_mode)
     }
 }
 

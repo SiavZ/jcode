@@ -311,7 +311,13 @@ macro_rules! settings_requests {
             /// Route approval of gated tool calls in this session to this client,
             /// which answers `tool_approval` events. Off when the client disconnects.
             #[serde(rename = "set_tool_approval")]
-            SetToolApproval { id: u64, enabled: bool },
+            SetToolApproval {
+                id: u64,
+                enabled: bool,
+                /// The host grants full access for this prompt.
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                full_access: bool,
+            },
 
             /// Answer to a `tool_approval` event.
             #[serde(rename = "tool_approval_response")]

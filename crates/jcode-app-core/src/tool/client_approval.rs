@@ -31,15 +31,15 @@ type Client = UnboundedSender<ClientInputRequest>;
 
 /// Session id -> the connection that answers its approvals. Kept apart from
 /// the Agent, whose input channel may belong to another attached client.
-static ROUTES: LazyLock<RwLock<HashMap<String, Client>>> = LazyLock::new(Default::default);
+static ROUTES: LazyLock<RwLock<HashMap<String, (Client, bool)>>> = LazyLock::new(Default::default);
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
 /// Route this session's approvals to `client` (`set_tool_approval`).
-pub fn route(session_id: &str, client: Client) {
+pub fn route(session_id: &str, client: Client, full_access: bool) {
     ROUTES
         .write()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(session_id.to_string(), client);
+        .insert(session_id.to_string(), (client, full_access));
 }
 
 /// Stop routing to `client`; a newer connection's route stays.
@@ -47,13 +47,13 @@ pub fn unroute(session_id: &str, client: &Client) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
     if routes
         .get(session_id)
-        .is_some_and(|current| current.same_channel(client))
+        .is_some_and(|(current, _)| current.same_channel(client))
     {
         routes.remove(session_id);
     }
 }
 
-fn client(session_id: &str) -> Option<Client> {
+fn client(session_id: &str) -> Option<(Client, bool)> {
     ROUTES
         .read()
         .unwrap_or_else(|e| e.into_inner())
@@ -108,7 +108,7 @@ pub(super) async fn admit(
     {
         return Ok(());
     }
-    let Some(client) = client(&ctx.session_id) else {
+    let Some((client, _)) = client(&ctx.session_id) else {
         return Ok(());
     };
     let answer = ask(
@@ -124,14 +124,21 @@ pub(super) async fn admit(
 }
 
 /// Approver for tools a provider runs itself (Claude Code), while routed.
-pub fn approver(session_id: &str) -> Option<jcode_provider_core::ToolApprover> {
-    client(session_id)?;
-    let session_id = session_id.to_string();
-    Some(Arc::new(move |tool_call_id, tool_name, input| {
-        // Resolved per call: the answering connection may have changed.
-        let client = client(&session_id);
-        Box::pin(async move { ask(&client?, tool_call_id, tool_name, input).await })
-    }))
+pub fn binding(session_id: &str, planning: bool) -> jcode_provider_core::ToolApprovalBinding {
+    let mut binding = jcode_provider_core::ToolApprovalBinding {
+        planning,
+        ..Default::default()
+    };
+    if let Some((_, full_access)) = client(session_id) {
+        binding.full_access = full_access;
+        let session_id = session_id.to_string();
+        binding.approver = Some(Arc::new(move |tool_call_id, tool_name, input| {
+            // Resolved per call: the answering connection may have changed.
+            let client = client(&session_id);
+            Box::pin(async move { ask(&client?.0, tool_call_id, tool_name, input).await })
+        }));
+    }
+    binding
 }
 
 #[cfg(test)]

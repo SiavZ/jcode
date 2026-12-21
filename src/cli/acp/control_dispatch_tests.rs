@@ -90,7 +90,7 @@ async fn auth_never_again_t3_open_model_effort_mode_then_prompt() {
                             "effort":effort, "model":model, "error":null})
                         }
                         Request::SetPlanningMode { id, .. } => json!({"type":"done", "id":id}),
-                        Request::SetToolApproval { id, enabled } => {
+                        Request::SetToolApproval { id, enabled, .. } => {
                             if !enabled {
                                 tokio::time::sleep(std::time::Duration::from_millis(25)).await;
                             }

@@ -183,7 +183,13 @@ impl AcpRuntime {
         let runtime = self.clone();
         tokio::spawn(async move {
             let mut guard = guard;
-            permission::route_approvals_for_prompt(&session, true).await;
+            let full_access = runtime.wake_poster.is_some()
+                && matches!(
+                    session.ui_state.lock().await.provider_name.as_deref(),
+                    Some("Claude Code" | "claude-code")
+                )
+                && wake_relay::t3_full_access().await;
+            permission::route_approvals_for_prompt(&session, true, full_access).await;
             let result = runtime
                 .run_prompt_inner(
                     id.clone(),
@@ -195,7 +201,12 @@ impl AcpRuntime {
                 )
                 .await;
             // The guard follows a reattached session through daemon restarts.
-            permission::route_approvals_for_prompt(&guard.0, runtime.routes_idle_approvals()).await;
+            permission::route_approvals_for_prompt(
+                &guard.0,
+                runtime.routes_idle_approvals(),
+                false,
+            )
+            .await;
             drop(guard);
             let output = match result {
                 Ok(response) => runtime.write_value(response).await,

@@ -165,16 +165,19 @@ fn write<T>(lock: &RwLock<T>, value: T) {
     *lock.write().unwrap_or_else(|p| p.into_inner()) = value;
 }
 
-/// The CLI permission mode a session binding requires, overriding the
-/// configured one: `plan` while planning, `default` (ask) when a client
-/// answers approval prompts.
+/// Only a full-access host may retain a configured bypass while attached.
 fn approval_permission_mode(
     binding: &jcode_provider_core::ToolApprovalBinding,
-) -> Option<&'static str> {
+    configured: &'static str,
+) -> &'static str {
     if binding.planning {
-        Some("plan")
+        "plan"
+    } else if binding.approver.is_some()
+        && !(binding.full_access && configured == "bypassPermissions")
+    {
+        "default"
     } else {
-        binding.approver.is_some().then_some("default")
+        configured
     }
 }
 

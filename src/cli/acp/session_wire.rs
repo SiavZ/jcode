@@ -191,6 +191,8 @@ impl DaemonSession {
                 Request::Cancel { .. }
                     | Request::CancelSoftInterrupts { .. }
                     | Request::SetToolApproval { enabled: false, .. }
+                    // Restore the ordinary idle route even after a cancelled full-access prompt.
+                    | Request::SetToolApproval { id: 0, full_access: false, .. }
             ) && self.cancel_requested.load(Ordering::SeqCst)
             {
                 anyhow::bail!("ACP request cancelled before send");

@@ -354,6 +354,7 @@ pub(super) async fn unseen_attachment(
 pub(super) async fn unbind_approver(provider: &ClaudeCodeProvider) -> (Vec<StreamEvent>, String) {
     provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
         planning: false,
+        full_access: false,
         approver: Some(std::sync::Arc::new(|_, _, _| {
             Box::pin(async { Some(false) })
         })),

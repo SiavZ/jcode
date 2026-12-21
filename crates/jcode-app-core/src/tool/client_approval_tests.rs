@@ -59,7 +59,7 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
     // Unrouted: nothing is asked.
     call(ctx.clone()).await.unwrap();
 
-    route(session, client.clone());
+    route(session, client.clone(), false);
     for allow in [false, true] {
         let gate = tokio::spawn(call(ctx.clone()));
         let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
@@ -78,15 +78,17 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
 
     // A newer connection keeps its route when the old one leaves.
     let (newer, _newer_requests) = unbounded_channel();
-    route(session, newer.clone());
+    route(session, newer.clone(), true);
     unroute(session, &client);
-    assert!(approver(session).is_some());
+    assert!(binding(session, false).full_access);
+    assert!(binding(session, false).approver.is_some());
     unroute(session, &newer);
-    assert!(approver(session).is_none());
+    assert!(!binding(session, false).full_access);
+    assert!(binding(session, false).approver.is_none());
 
     // A client that cannot answer leaves the call to the session's own
     // policy, which for an unrouted session is to run it.
-    route(session, client.clone());
+    route(session, client.clone(), false);
     let gate = tokio::spawn(call(ctx.clone()));
     let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
         panic!("expected a tool approval request");
@@ -103,9 +105,9 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
 async fn provider_approver_exists_only_while_routed() {
     let session = "client-approval-approver";
     let (client, mut requests) = unbounded_channel();
-    assert!(approver(session).is_none());
-    route(session, client.clone());
-    let approve = approver(session).unwrap();
+    assert!(binding(session, false).approver.is_none());
+    route(session, client.clone(), false);
+    let approve = binding(session, false).approver.unwrap();
     let answer = tokio::spawn(async move {
         let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
             panic!("expected a tool approval request");
