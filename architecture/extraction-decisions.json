@@ -8,7 +8,7 @@
       "expires": "2027-01-11",
       "disposition": "bounded-exception",
       "max_lines": 531,
-      "sha256": "f70596186871e592c8b56b5a18f25e14b47417e334dcabc14ca7eaff13abedfe",
+      "sha256": "b094f89efc9b9ef7f0960da7f28b61d765a14a19ea1fe49286b57822289375c8",
       "responsibilities": "The CI workflow: jobs for quality, release-automation, the new linux-release build, Linux/macOS build and test, windows-build-test, fmt, typescript-sdk, setup-friction, powershell-syntax and windows-cross-check, plus a call to architecture.yml. The merge added a linux-release job, a serverless isolation step, a top-level read-only permissions block and a comment, and dropped the compose_before_after script entries. It has no inline tests.",
       "caller_effect_paths": "GitHub runs it on push and pull_request to main/master and on workflow_dispatch. scripts/remote_release.py and the preview workflow look for an exact-SHA CI run before release, so job names and statuses here gate releases. It calls .github/scripts/ci_unix.sh, ci_windows.ps1 and run_with_timeout.py.",
       "state_authority": "It holds no state of its own. Run results and cache entries live in GitHub Actions.",

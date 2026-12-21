@@ -57,7 +57,7 @@ EOF
     # Run masking tests on real PTYs, including cold macOS builds.
     python3 .github/scripts/run_with_timeout.py 600 \
       bash scripts/justrust_ci_run.sh test --locked --target "$target" \
-      -p jcode-base --lib secret_input -- --nocapture
+      -p jcode-terminal-prompt --lib secret::pty_tests -- --nocapture
     ;;
   claude-refresh)
     python3 .github/scripts/run_with_timeout.py 600 \
@@ -66,7 +66,7 @@ EOF
     ;;
   browser)
     cargo test --locked --target "$target" -p jcode-base --lib browser_session -- --nocapture
-    cargo test --locked --target "$target" -p jcode-app-core --lib browser_session -- --nocapture
+    cargo test --locked --target "$target" -p jcode-app-core --lib -- browser_session browser_tests::macos_bridge_ --nocapture
     ;;
   history)
     python3 .github/scripts/run_with_timeout.py 600 \
@@ -117,10 +117,10 @@ EOF
     fi
     ;;
   stdin)
-    # The Linux and macOS stdin detectors use different OS APIs. Exercise both.
+    # Non-interactive commands must see EOF without waiting for input.
     python3 .github/scripts/run_with_timeout.py 600 \
       "$(rustup which cargo)" test --locked --target "$target" \
-      -p jcode-app-core --lib tool::bash::tests::test_stdin_forwarding -- --nocapture
+      -p jcode-app-core --lib stdin -- --nocapture
     ;;
   tui)
     # Tests share process-global state. Run serially with truecolor for RGB palette checks (#592).

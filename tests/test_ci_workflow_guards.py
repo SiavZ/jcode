@@ -148,7 +148,7 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertNotIn('needs:', build)
         self.assertIn("JUSTRUST_CI_DISABLE: ${{ matrix.os == 'macos-latest' && '1' || '0' }}", build)
         for cohort in ('Compile library and binary tests', 'Check shared hosted agent and reverse-worker isolation',
-                       'Run stdin-forwarding cohort', 'Run provider matrix tests', 'Run e2e tests'):
+                       'Run non-interactive stdin tests', 'Run provider matrix tests', 'Run e2e tests'):
             self.assertIn(f'- name: {cohort}', build)
 
     def test_exact_source_ci_can_be_manually_retried_after_bot_push(self):

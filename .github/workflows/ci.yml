@@ -329,7 +329,7 @@ jobs:
       - name: Run embedding numeric-stability cohort (Linux only)
         if: runner.os == 'Linux'
         run: bash .github/scripts/ci_unix.sh embedding "${{ matrix.target }}"
-      - name: Run stdin-forwarding cohort (all platforms)
+      - name: Run non-interactive stdin tests (all platforms)
         run: bash .github/scripts/ci_unix.sh stdin "${{ matrix.target }}"
       - name: Run TUI library tests (Linux only)
         if: runner.os == 'Linux'
