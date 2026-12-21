@@ -3,7 +3,6 @@
   "tracked_files": {
     "crates/jcode-app-core/src/server/client_state_tests.rs": 1493,
     "crates/jcode-app-core/src/server/comm_session_tests.rs": 1276,
-    "crates/jcode-app-core/src/server/runtime_ssh_loops_tests.rs": 1387,
     "crates/jcode-app-core/src/tool/browser_fast_tests.rs": 1286,
     "crates/jcode-app-core/src/tool/browser_tests.rs": 1273,
     "crates/jcode-tui/src/tui/ui_messages/tests.rs": 3651,

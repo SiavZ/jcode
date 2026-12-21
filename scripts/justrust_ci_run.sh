@@ -22,12 +22,11 @@ subcmd="$1"
 shift
 
 if [[ "${JUSTRUST_CI_DISABLE:-0}" != "1" ]] && [[ -n "${JCODE_API_KEY:-}" ]] && command -v justrust >/dev/null 2>&1; then
-  extra=()
   prev=""
   for arg in "$@"; do
     [[ "$arg" != "--" ]] || break
     if [[ "$arg" == "--target=aarch64-apple-darwin" ]] || [[ "$prev" == "--target" && "$arg" == "aarch64-apple-darwin" ]]; then
-      extra+=(--host-platform=macos)
+      set -- --host-platform=macos "$@"
       break
     fi
     prev="$arg"
@@ -40,7 +39,7 @@ if [[ "${JUSTRUST_CI_DISABLE:-0}" != "1" ]] && [[ -n "${JCODE_API_KEY:-}" ]] && 
   # Concurrent CI jobs share the same checkout path on hosted machines.
   # A daemon-private source tree prevents another job's sync replacing it.
   export JUSTRUST_HOSTED_MIRROR_ISOLATION=1
-  exec justrust "$subcmd" --remote "${extra[@]}" "$@"
+  exec justrust "$subcmd" --remote "$@"
 fi
 
 exec cargo "$subcmd" "$@"

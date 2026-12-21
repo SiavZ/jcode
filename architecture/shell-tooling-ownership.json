@@ -1695,6 +1695,7 @@
         {"target": "external: npx", "kind": "static", "usage": "test", "evidence": "run local tsc"},
         {"target": "external: pgrep", "kind": "conditional", "usage": "test", "evidence": "compare daemon counts"},
         {"target": "external: typescript", "kind": "static", "usage": "test", "evidence": "check consumer and event narrowing"},
+        {"target": "external: wc", "kind": "conditional", "usage": "test", "evidence": "count matching daemon process IDs"},
         {"target": "sdk/npm/linux-arm64/README.md", "kind": "conditional", "usage": "test", "evidence": "runtime package documentation on aarch64"},
         {"target": "sdk/npm/linux-arm64/package.json", "kind": "conditional", "usage": "test", "evidence": "runtime staging on aarch64"},
         {"target": "sdk/npm/linux-x64/README.md", "kind": "conditional", "usage": "test", "evidence": "runtime package documentation on x86_64"},

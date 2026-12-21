@@ -233,10 +233,15 @@ pub(crate) fn clear_quota_unavailability_observed_before(
 fn is_quota_failure(reason: &str) -> bool {
     let lower = reason.to_ascii_lowercase();
     // Unknown and mixed failure reasons remain unavailable conservatively.
+    // A reset timestamp may contain 401 or 403 without being an HTTP status.
+    if reason
+        .split(|c: char| !c.is_ascii_digit())
+        .any(|n| matches!(n, "401" | "403"))
+    {
+        return false;
+    }
     if [
         "auth",
-        "401",
-        "403",
         "forbidden",
         "access denied",
         "billing",

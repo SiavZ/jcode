@@ -127,6 +127,8 @@ fn live_quota_recovery_preserves_auth_transport_and_billing_failures() {
     let label = "usage-recovery-failure-test";
     for reason in [
         "401 unauthorized",
+        "HTTP 401: quota lookup failed",
+        "quota lookup failed (403)",
         "authentication failed",
         "403 forbidden",
         "connection failed",
@@ -153,6 +155,8 @@ fn live_quota_recovery_preserves_auth_transport_and_billing_failures() {
         "quota exhausted",
         "account is out of usage",
         "[account-usage-limit resets_at=4000000000]",
+        "[account-usage-limit resets_at=1797878401]",
+        "[account-usage-limit resets_at=1797878403]",
     ] {
         assert!(is_quota_failure(reason), "{reason}");
     }

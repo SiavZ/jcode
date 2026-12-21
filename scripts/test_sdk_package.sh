@@ -9,6 +9,7 @@
 # ├── external: npx [test]
 # ├── external: pgrep [test]
 # ├── external: typescript [test]
+# ├── external: wc [test]
 # ├── sdk/npm/linux-arm64/README.md
 # ├── sdk/npm/linux-arm64/package.json
 # ├── sdk/npm/linux-x64/README.md
@@ -197,10 +198,14 @@ if (fs.existsSync(home)) {
 console.log("launch ok");
 JS
 
-  daemons_before="$(pgrep -cf 'jcode --provider auto serve' || true)"
+  daemon_count() {
+    # BSD pgrep lacks -c. Only exit 1 means no matches.
+    { pgrep -f 'jcode --provider auto serve' || test "$?" -eq 1; } | wc -l
+  }
+  daemons_before="$(daemon_count)"
   node launch-consumer.mjs
   sleep 3
-  daemons_after="$(pgrep -cf 'jcode --provider auto serve' || true)"
+  daemons_after="$(daemon_count)"
   if [ "$daemons_before" != "$daemons_after" ]; then
     echo "FAIL: launch() leaked a daemon ($daemons_before -> $daemons_after)"
     exit 1
