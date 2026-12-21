@@ -56,9 +56,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/wheel_routing.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_expansion.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 
 impl App {

@@ -45,9 +45,7 @@
 // ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_navigation.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 
 pub(in crate::tui::app) fn handle_account_shortcut(

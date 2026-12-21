@@ -33,7 +33,10 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(language('verification/tla/ReloadRecovery.tla', b'MODULE Model'), 'tla')
         self.assertEqual(first_comment('\\* Purpose: Check recovery.\nMODULE Model', 'tla'),
                          ['Purpose: Check recovery.'])
-        self.assertTrue({'.ndjson', '.cfg', '.path'} <= DATA_SUFFIXES)
+        self.assertTrue({'.ndjson', '.cfg', '.path', '.cron', '.conf'} <= DATA_SUFFIXES)
+        self.assertEqual(language('test_needrestart.t', b'use strict;'), 'perl')
+        self.assertEqual(language('Policy.lean.in', b'import FormLang.Refine'), 'lean')
+        self.assertIsNone(language('unknown.in', b'opaque'))
         self.assertIsNone(language('docs/blob.weird', b'opaque'))
         self.assertNotIn('.weird', DATA_SUFFIXES)
 

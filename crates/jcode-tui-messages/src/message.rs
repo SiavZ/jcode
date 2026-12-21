@@ -103,8 +103,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_registry.rs, plan_replacement.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{background_rows.rs, pinned_layout.rs, todo_hit_testing.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{todo_snapshots.rs} ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs}
-// ├── ./crates/jcode-tui/src/tui/app/turn/{api_wait_input.rs, execute.rs, network.rs, response.rs, stream_input.rs}
-// ├── ./crates/jcode-tui/src/tui/app/turn/{tool_events.rs} ./crates/jcode-tui/src/tui/app/window_account/{local.rs, remote.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn/{execute.rs, response.rs, tool_events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs, remote.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{live_chrome_parity_tests.rs, performance_tests.rs, preview_render.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{preview_state.rs, session_view.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{resume_canvas.rs} ./crates/jcode-tui/src/tui/ui_tests/{agent_footer.rs}

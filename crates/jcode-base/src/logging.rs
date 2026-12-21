@@ -147,13 +147,12 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/tick/{idle.rs} ./crates/jcode-tui/src/tui/app/remote_followups/{idle_send.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote_notifications/{content.rs} ./crates/jcode-tui/src/tui/app/replay_export/{todos.rs}
 // ├── ./crates/jcode-tui/src/tui/app/run_shell/{execution.rs} ./crates/jcode-tui/src/tui/app/todos_view/{markdown.rs}
-// ├── ./crates/jcode-tui/src/tui/app/todos_view/{payload.rs} ./crates/jcode-tui/src/tui/app/turn/{api_wait_input.rs}
-// ├── ./crates/jcode-tui/src/tui/app/turn/{events.rs, execute.rs, stream_input.rs, tool_events.rs}
-// ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs} ./crates/jcode-tui/src/tui/{app_kv_cache_summary.rs}
-// ├── ./crates/jcode-tui/src/tui/{backend_cloud.rs, backend_protocol_io.rs, backend_screen.rs, cloud_git.rs}
-// ├── ./crates/jcode-tui/src/tui/{cloud_git_stderr.rs, cloud_latency.rs, cloud_status.rs, connection.rs, focus_carryover.rs}
-// ├── ./crates/jcode-tui/src/tui/{herdr.rs, justrust_status.rs, keybind.rs, markdown.rs, mermaid.rs, screenshot.rs}
-// ├── ./crates/jcode-tui/src/tui/{terminal_modes.rs, terminal_setup.rs, theme_detect.rs, window_visibility.rs}
+// ├── ./crates/jcode-tui/src/tui/app/todos_view/{payload.rs} ./crates/jcode-tui/src/tui/app/turn/{events.rs, execute.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn/{tool_events.rs} ./crates/jcode-tui/src/tui/app/window_account/{local.rs}
+// ├── ./crates/jcode-tui/src/tui/{app_kv_cache_summary.rs, backend_cloud.rs, backend_protocol_io.rs, backend_screen.rs}
+// ├── ./crates/jcode-tui/src/tui/{cloud_git.rs, cloud_git_stderr.rs, cloud_latency.rs, cloud_status.rs, connection.rs}
+// ├── ./crates/jcode-tui/src/tui/{focus_carryover.rs, herdr.rs, justrust_status.rs, keybind.rs, markdown.rs, mermaid.rs}
+// ├── ./crates/jcode-tui/src/tui/{screenshot.rs, terminal_modes.rs, terminal_setup.rs, theme_detect.rs, window_visibility.rs}
 // ├── ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs} ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
 // ├── ./crates/jcode-tui/src/tui/terminal_events/{background.rs, report.rs} ./crates/jcode-voice/src/{command_capture.rs}
 // ├── ./crates/jcode-voice/src/{continuous.rs, continuous_capture_loop.rs, dictation.rs, speech.rs}

@@ -7,6 +7,7 @@
 # scripts/architecture/physical_lines.py
 # ├── scripts/architecture/inventory.py
 # ├── scripts/architecture/ledger.py
+# ├── scripts/architecture/scope.py
 # ├── scripts/test_architecture.py
 # └── scripts/test_architecture_formats.py
 from __future__ import annotations
@@ -19,12 +20,13 @@ LANGUAGES = {
     '.sql': 'sql', '.swift': 'swift', '.ps1': 'powershell', '.nix': 'nix',
     '.html': 'html', '.css': 'css', '.c': 'c', '.h': 'c', '.cpp': 'cpp',
     '.go': 'go', '.rb': 'ruby', '.proto': 'protobuf', '.inc': 'embedded-source', '.tla': 'tla',
+    '.t': 'perl', '.lean': 'lean',
 }
 DATA_SUFFIXES = {
     '.md', '.json', '.toml', '.yml', '.yaml', '.txt', '.lock', '.png', '.mp4',
     '.svg', '.jsonl', '.gitkeep', '.gitignore', '.service', '.timer', '.tsv',
     '.sse', '.patch', '.icns', '.gif', '.gitattributes', '.ico', '.pdf', '.desktop',
-    '.ndjson', '.cfg', '.path',
+    '.ndjson', '.cfg', '.path', '.cron', '.conf',
 }
 
 
@@ -34,6 +36,8 @@ def physical_lines(data: bytes) -> int:
 
 
 def language(path: str, data: bytes) -> str | None:
+    if path.endswith('.lean.in'):
+        return 'lean'
     if Path(path).name == "Dockerfile":
         return "dockerfile"
     suffix = Path(path).suffix.lower()

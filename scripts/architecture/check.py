@@ -158,7 +158,7 @@ def main(argv=None):
             if args.ratchet:
                 added = scope.changed_paths(root, resolved, selected, 'A')[0]
                 files = owners.get('files')
-                report = scope.ratchet(report, added, set(files) if isinstance(files, dict) else set())
+                report = scope.ratchet(root, report, added, set(files) if isinstance(files, dict) else set())
         elif args.only:
             report = scope.apply(report, args.only, report['global_errors'])
         payload = json.dumps(report, indent=2, sort_keys=True) + '\n'

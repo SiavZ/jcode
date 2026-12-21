@@ -16,8 +16,8 @@
     },
     "scripts/architecture/scope.py": {
       "owner": "phase00-architecture", "kind": "first-party", "role": "changed revision selection with global failure preservation", "build_identity": "python-standard-library",
-      "purpose": "Select changed tracked files while retaining global architecture failures.", "invariants": "Git revisions resolve before diffing; scopes never erase release evidence.", "reusable": true, "public_api": ["changed_paths", "apply"], "tests": ["scripts/test_architecture.py"], "registrations": [],
-      "outbound": [{"target": "external: subprocess", "kind": "static", "usage": "runtime", "evidence": "import:subprocess"}]
+      "purpose": "Select changed tracked files while retaining global architecture failures.", "invariants": "Git revisions resolve before diffing; scopes never erase release evidence.", "reusable": true, "public_api": ["changed_paths", "apply", "inherited_debt", "ratchet"], "tests": ["scripts/test_architecture.py"], "registrations": [],
+      "outbound": [{"target": "external: json", "kind": "static", "usage": "runtime", "evidence": "import:json"}, {"target": "external: subprocess", "kind": "static", "usage": "runtime", "evidence": "import:subprocess"}, {"target": "scripts/architecture/headers.py", "kind": "static", "usage": "runtime", "evidence": "import:.headers"}, {"target": "scripts/architecture/physical_lines.py", "kind": "static", "usage": "runtime", "evidence": "import:.physical_lines"}]
     },
     "scripts/architecture/graph.py": {
       "owner": "phase00-architecture", "kind": "first-party", "role": "SCC and ownership layering verification", "build_identity": "python-standard-library",

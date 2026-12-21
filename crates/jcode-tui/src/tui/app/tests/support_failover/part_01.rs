@@ -180,8 +180,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{background_rows.rs, pinned_layout.rs, todo_expansion.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{todo_hit_testing.rs, todo_snapshots.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/voice_input/{voice_history.rs}
-// ├── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs, account_responses.rs}
-// └── ./crates/jcode-tui/src/tui/app/turn/{network.rs}
+// └── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs, account_responses.rs}
 use super::*;
 use crate::bus::{
     BackgroundTaskCompleted, BackgroundTaskProgress, BackgroundTaskProgressEvent,

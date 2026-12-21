@@ -30,8 +30,6 @@
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03.rs
 // ├── crates/jcode-tui/src/tui/app/tests/spinner_slash_commands.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/network.rs
 // └── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
 use super::idle_animation_repaint::{copy_cells_in, idle_animation_partial_repaint_allowed};
 #[path = "run_shell_remote_execution.rs"]

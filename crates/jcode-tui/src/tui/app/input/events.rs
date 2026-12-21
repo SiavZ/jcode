@@ -79,9 +79,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 
 impl App {

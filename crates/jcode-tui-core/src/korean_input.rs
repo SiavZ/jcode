@@ -7,9 +7,7 @@
 // crates/jcode-tui-core/src/korean_input.rs
 // ├── crates/jcode-tui-core/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 // └── crates/jcode-tui/src/tui/session_picker/keys.rs
 //! Korean 2-Set keyboard layout handling for modified terminal key events.
 

@@ -54,9 +54,7 @@
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// ├── crates/jcode-tui/src/tui/app/turn/network.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 // └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
 //! Streaming reasoning region: the live "thinking" block rendered as dim,

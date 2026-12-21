@@ -55,6 +55,6 @@
     {"patterns": ["scripts/**"], "cohort": "phase00-scripts-{language}", "build_identity": "repository-scripts"},
     {"patterns": ["docs/**", "changelog/**", "*.md", ".jcode/**"], "cohort": "phase00-docs", "build_identity": "repository-docs"},
     {"patterns": ["assets/**", "indian-man-portrait.svg"], "cohort": "phase00-assets", "build_identity": "repository-assets"},
-    {"patterns": ["score_shard.py", "fork-prompt-session-*.json", "verification/**"], "cohort": "phase00-repository-root", "build_identity": "repository"}
+    {"patterns": ["score_shard.py", "try.sh", "fork-prompt-session-*.json", "verification/**"], "cohort": "phase00-repository-root", "build_identity": "repository"}
   ]
 }

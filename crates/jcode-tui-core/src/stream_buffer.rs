@@ -19,7 +19,6 @@
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 // └── crates/jcode-tui/src/tui/stream_buffer.rs
 //! Semantic stream buffer - paces streaming text reveal at a smooth rate.
 //!

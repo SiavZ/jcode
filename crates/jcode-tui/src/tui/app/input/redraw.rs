@@ -32,9 +32,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 
 impl App {

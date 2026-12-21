@@ -38,8 +38,7 @@ def node(**updates):
              'build_identity': 'fixture', 'purpose': 'Parse a fixture revision before mutation.',
              'invariants': 'Revision validation precedes any write.', 'reusable': True,
              'public_api': ['parse'], 'tests': [], 'registrations': [], 'outbound': []}
-    value.update(updates)
-    return value
+    return value | updates
 
 
 def source(path, record, consumers=(), prefix='# '):
@@ -54,8 +53,8 @@ class ArchitectureTests(unittest.TestCase):
         self.git('init', '-q')
 
     def git(self, *args):
-        return subprocess.run(['git', *args], cwd=self.root, check=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        cmd = ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', *args]
+        return subprocess.run(cmd, cwd=self.root, check=True, capture_output=True)
 
     def put(self, path, data):
         target = self.root / path
@@ -209,8 +208,7 @@ class ArchitectureTests(unittest.TestCase):
 
     def test_changed_from_tracks_index_additions_and_worktree(self):
         self.put('base.py', 'x = 1\n')
-        self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                 'commit', '-qm', 'fixture baseline')
+        self.git('commit', '-qm', 'fixture baseline')
         self.put('new.py', 'x = 2\n')
         (self.root / 'base.py').write_text('x = 3\n')
         (self.root / 'untracked.py').write_text('ignored')
@@ -408,8 +406,7 @@ class ArchitectureTests(unittest.TestCase):
         self.put('src/gov.py', source('src/gov.py', record) + 'def parse():\n    return 1\n')
         self.put('src/legacy.py', 'x = 1\n' * 600)
         self.run_check('--write-ledger')
-        self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                 'commit', '-qm', 'fixture baseline')
+        self.git('commit', '-qm', 'fixture baseline')
 
     def test_ratchet_keeps_every_rule_for_governed_change(self):
         self.ratchet_repo()
@@ -431,18 +428,30 @@ class ArchitectureTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             check.main(['--root', str(self.root), '--ratchet'])
 
-    def test_ratchet_rejects_added_headerless_file(self):
+    def test_ratchet_rejects_added_headerless_or_large_file(self):
         self.ratchet_repo()
         self.put('src/new.py', 'x = 1\n')
-        status, report = self.run_check('--changed-from', 'HEAD', '--ratchet')
-        self.assertEqual((status, report['errors']), (1, ['src/new.py: missing first-comment Purpose header']))
-
-    def test_ratchet_rejects_added_large_file_without_decision(self):
-        self.ratchet_repo()
         self.put('src/big.py', '# Purpose: Fixture table.\n' + 'x = 1\n' * 600)
         status, report = self.run_check('--changed-from', 'HEAD', '--ratchet')
-        self.assertEqual((status, report['errors']),
-                         (1, ['src/big.py: >500 physical lines without reviewed extraction decision']))
+        self.assertEqual((status, report['errors']), (1, ['src/big.py: >500 physical lines without reviewed extraction decision',
+                                                          'src/new.py: missing first-comment Purpose header']))
+
+    def test_ratchet_skips_only_ungoverned_debt_the_upstream_baseline_carries(self):
+        self.ratchet_repo()
+        self.put('src/gov.py', (self.root / 'src/gov.py').read_text() + 'x = 1\n' * 600)
+        self.put('src/up.py', 'x = 1\n' * 600)
+        self.put('src/grown.py', 'x = 1\n' * 400)
+        self.git('commit', '-qm', 'incoming')
+        upstream = self.git('rev-parse', 'HEAD').stdout.decode().strip()
+        self.git('checkout', '-q', '--detach', 'HEAD^')
+        self.git('merge', '--no-ff', '-qm', 'merge', upstream)
+        self.put(scope.UPSTREAM_BASELINE, json.dumps({'version': 1, 'commit': upstream}))
+        self.put('src/grown.py', 'x = 1\n' * 601)
+        self.put('src/new.py', 'x = 1\n')
+        self.assertEqual(self.run_check('--changed-from', 'HEAD^', '--ratchet')[1]['errors'], [
+            'src/gov.py: ' + scope.NEW_FILE_RULES[1], 'src/grown.py: ' + scope.NEW_FILE_RULES[1], 'src/new.py: ' + scope.NEW_FILE_RULES[0]])
+        self.put(scope.UPSTREAM_BASELINE, json.dumps({'version': 1, 'commit': self.git('rev-parse', 'HEAD').stdout.decode().strip()}))
+        self.assertEqual(check.main(['--root', str(self.root), '--changed-from', 'HEAD^', '--ratchet']), 2)
 
     def test_unknown_owner_and_classification_fail_while_debt_is_named(self):
         self.inventory_repo()

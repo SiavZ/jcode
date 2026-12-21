@@ -17,10 +17,10 @@ Exit 0 means the selected gate passed, 1 means policy findings, 2 means invalid 
 `--ratchet` modifies `--changed-from` into a no-new-debt gate, so the legacy header, record and extraction debt (mostly upstream-origin files) is never paid by mass edits:
 
 - Governed paths, those recorded in the ownership manifests under `architecture/`, keep every finding.
-- Added paths (`git diff --find-renames --diff-filter=A` against the base) keep only `missing first-comment Purpose header` and `>500 physical lines without reviewed extraction decision`. Any `Purpose:` first comment satisfies the header rule until the file gets a record.
+- Added paths (`git diff --find-renames --diff-filter=A` against the base) keep only `missing first-comment Purpose header` and `>500 physical lines without reviewed extraction decision`. Any `Purpose:` first comment satisfies the header rule until the file gets a record. An added path outside the ownership manifests also skips either finding when that path already carries it in the merged upstream commit named by `architecture/upstream-baseline.json`; the pin must be the full hash of a merged side parent in the current history or the checker exits 2. Governed paths never take this exemption.
 - Modified ungoverned legacy paths, renames included, carry no header, record or extraction findings. Growth of legacy files stays bounded by `scripts/check_code_size_budget.py` (1,200 lines).
 - Stale, missing and removed inventory ledger rows are ignored. Root regenerates the ledger with `--write-ledger`.
-- Global findings (schema, graph/layering, cycles touching scope, unknown classification) still fail. The report lists the scoped `added` and `governed` paths under `ratchet`.
+- Global findings (schema, graph/layering, cycles touching scope, unknown classification) still fail. The report lists the scoped `added` and `governed` paths and each `inherited` finding under `ratchet`.
 
 CI runs the ratchet against the PR base or previous push SHA. `scripts/git-hooks/pre-push` runs it after the Gitleaks scan on each pushed commit, exported from the object store into a temporary tree so uncommitted edits never count. The base is the merge base of the remote and pushed commits; a new branch (all-zero remote oid) or an unknown remote oid uses the merge base with `origin/master`. Commits whose checker predates `--ratchet` are left to CI. Install the hook with `cp scripts/git-hooks/pre-push .git/hooks/pre-push`; linked worktrees share it.
 

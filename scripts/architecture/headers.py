@@ -8,6 +8,7 @@
 # scripts/architecture/headers.py
 # ├── scripts/architecture/check.py
 # ├── scripts/architecture/render_headers.py
+# ├── scripts/architecture/scope.py
 # ├── scripts/test_architecture.py
 # └── scripts/test_architecture_formats.py
 import re
@@ -16,9 +17,9 @@ from urllib.parse import quote
 ENCODING = re.compile(r'^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+')
 SLASH_COMMENTS = {'javascript', 'typescript', 'swift', 'c', 'cpp', 'go', 'protobuf'}
 MARKERS = {
-    **dict.fromkeys(('python', 'shell', 'powershell', 'nix', 'ruby', 'dockerfile', 'yaml'), ('#',)),
+    **dict.fromkeys(('python', 'shell', 'powershell', 'nix', 'ruby', 'perl', 'dockerfile', 'yaml'), ('#',)),
     **dict.fromkeys(SLASH_COMMENTS, ('//',)),
-    'rust': ('//!', '///', '//'), 'sql': ('--',), 'tla': ('\\*',),
+    'rust': ('//!', '///', '//'), 'sql': ('--',), 'lean': ('--',), 'tla': ('\\*',),
 }
 TREE_PREFIXES = ('├──', '└──', 'Inbound consuming', 'Outbound module')
 GROUP_WIDTH = 120  # Leave eight columns for the comment and branch markers.
@@ -26,7 +27,7 @@ GROUP_WIDTH = 120  # Leave eight columns for the comment and branch markers.
 
 def shebang(line, language):
     return line.startswith('#!') and (
-        language in ('javascript', 'typescript', 'swift', 'python', 'shell', 'ruby', 'powershell')
+        language in ('javascript', 'typescript', 'swift', 'python', 'shell', 'ruby', 'perl', 'powershell')
         or (language == 'rust' and not line.startswith('#![')))
 
 

@@ -22,6 +22,7 @@ LINE_LANGUAGES = {
     '.ts': 'typescript', '.tsx': 'typescript', '.sql': 'sql', '.swift': 'swift',
     '.ps1': 'powershell', '.nix': 'nix', '.c': 'c', '.h': 'c', '.cpp': 'cpp',
     '.go': 'go', '.rb': 'ruby', '.proto': 'protobuf', '.tla': 'tla',
+    '.t': 'perl', '.lean': 'lean',
 }
 
 
@@ -48,7 +49,9 @@ def render(text, path, node, consumers):
     lines = text.splitlines(keepends=True)
     file = Path(path)
     language = LINE_LANGUAGES.get(file.suffix.lower())
-    if file.name == 'Dockerfile':
+    if path.endswith('.lean.in'):
+        language = 'lean'
+    elif file.name == 'Dockerfile':
         language = 'dockerfile'
     elif (path.startswith('.github/workflows/') and file.suffix in ('.yml', '.yaml')
           and node.get('classification') == 'code' and node.get('language') == 'yaml'):
