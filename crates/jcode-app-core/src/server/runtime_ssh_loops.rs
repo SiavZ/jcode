@@ -687,6 +687,22 @@ fn reserve_policy_poke(
     })
 }
 
+fn provider_denied_action(agent: &Agent) -> bool {
+    // A native safety denial can precede successful reads and a normal end_turn.
+    agent
+        .messages()
+        .iter()
+        .rev()
+        .take_while(|message| !crate::session::is_authentic_user_prompt(message))
+        .flat_map(|message| message.content.iter())
+        .any(|block| {
+            matches!(block,
+                crate::message::ContentBlock::ToolResult { is_error: Some(true), content, .. }
+                    if content.starts_with("Permission for this action has been denied. Reason: [")
+            )
+        })
+}
+
 fn publish_skip(session_id: &str, event_tx: &mpsc::UnboundedSender<ServerEvent>, notice: String) {
     crate::logging::info(&format!(
         "Remote continuation paused for session {session_id}: {notice}"
@@ -769,13 +785,20 @@ pub(super) async fn run_reserved_followups(
             return Err(error);
         }
         let mut snapshot = snapshot(&session_id)?;
-        if lease.was_interrupted(&agent.graceful_shutdown_signal()) {
+        let pause = if lease.was_interrupted(&agent.graceful_shutdown_signal()) {
+            Some("the turn was interrupted.")
+        } else if provider_denied_action(agent) {
+            Some("the provider denied an action. Review the denial before continuing.")
+        } else {
+            None
+        };
+        if let Some(reason) = pause {
             if snapshot
                 .todos
                 .iter()
                 .any(todo::followup::is_incomplete_todo)
             {
-                let notice = "Auto-poke skipped: the turn was interrupted.".to_owned();
+                let notice = format!("Auto-poke skipped: {reason}");
                 update_state(&session_id, |state| {
                     state.last_notice = Some(notice.clone());
                     Ok(())

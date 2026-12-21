@@ -158,3 +158,58 @@ fn prepared_claude_code_switch_rechecks_identity_pool_and_saved_credentials() {
         );
     }
 }
+
+#[tokio::test]
+async fn auth_never_again_reapplying_claude_route_preserves_only_the_same_session() {
+    for (instance, model, expected) in [
+        ("first", "claude-opus-5-5", Some("native-session")),
+        ("second", "claude-opus-5-5", None),
+        ("first", "claude-sonnet-5-5", None),
+    ] {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let provider = ClaudeCodeInstances {
+            instance: Arc::new(StdMutex::new("first".into())),
+            ids: ["first", "second"],
+            spent: "second",
+            before_limit: BeforeLimit::Nothing,
+            calls: Arc::new(StdMutex::new(Vec::new())),
+        };
+        let mut saved =
+            crate::session::Session::create_with_id("session_acp_reapply".into(), None, None);
+        saved.model = Some("claude-opus-5-5".into());
+        saved.route_api_method = Some("claude-code:first".into());
+        saved.provider_key = saved.route_api_method.clone();
+        saved.provider_session_id = Some("native-session".into());
+        saved.save_prepared().unwrap();
+
+        let mut agent = Agent::new(Arc::new(provider), crate::tool::Registry::empty());
+        agent.restore_session(&saved.id).unwrap();
+        let agent = Arc::new(Mutex::new(agent));
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        let selection = RouteSelection {
+            model: model.into(),
+            runtime_key: jcode_provider_core::RuntimeKey::ClaudeCode {
+                instance: Some(instance.into()),
+            },
+            api_method: format!("claude-code:{instance}"),
+            provider_label: "Claude Code".into(),
+            detail: String::new(),
+        };
+        crate::server::provider_control::handle_set_route(1, selection, false, &agent, &tx).await;
+        assert!(matches!(
+            rx.try_recv().unwrap(),
+            ServerEvent::ModelChanged { error: None, .. }
+        ));
+        assert_eq!(
+            agent
+                .lock()
+                .await
+                .session_for_history()
+                .provider_session_id
+                .as_deref(),
+            expected,
+            "{instance} {model}"
+        );
+    }
+}

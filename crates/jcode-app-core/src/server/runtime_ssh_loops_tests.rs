@@ -221,6 +221,7 @@ fn launch_prompts_keep_plan_and_refactor_review_semantics() {
 struct RecordingProvider {
     calls: Arc<AtomicUsize>,
     tool_free_calls: &'static [usize],
+    deny_first_tool: bool,
     policy_failures: &'static [usize],
     owns_agent_loop: bool,
     progress_session: Arc<std::sync::Mutex<Option<String>>>,
@@ -272,6 +273,7 @@ impl Provider for RecordingProvider {
             // Relay a completed tool round and then a text-only final message,
             // as the serverless client does. The todo list need not change.
             let id = format!("call-{call}");
+            let denied = self.deny_first_tool && call == 1;
             events.extend([
                 Ok(StreamEvent::ToolUseStart {
                     id: id.clone(),
@@ -281,8 +283,12 @@ impl Provider for RecordingProvider {
                 Ok(StreamEvent::ToolUseEnd),
                 Ok(StreamEvent::ToolResult {
                     tool_use_id: id,
-                    content: "result".into(),
-                    is_error: call == 2,
+                    content: if denied {
+                        "Permission for this action has been denied. Reason: [Undermining Oversight].".into()
+                    } else {
+                        "result".into()
+                    },
+                    is_error: denied || call == 2,
                 }),
             ]);
         }
@@ -820,6 +826,33 @@ async fn cancelled_session_does_not_restart_for_unfinished_todos() {
         matches!(rx.try_recv(), Ok(ServerEvent::Notification { message, .. }) if message.contains("turn was interrupted"))
     );
     assert!(rx.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn provider_denial_stops_auto_pokes_only_until_new_user_input() {
+    use super::super::turn_failover::process_locked_message_with_server_failover as run;
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = RecordingProvider {
+        deny_first_tool: true,
+        ..Default::default()
+    };
+    let mut agent = Agent::new(Arc::new(provider.clone()), crate::tool::Registry::empty());
+    initialize_remote_session(agent.session_id(), true).unwrap();
+    todo::save_todos(agent.session_id(), &open_snapshot().todos).unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    run(&mut agent, "start", vec![], None, tx.clone())
+        .await
+        .unwrap();
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+    let state = read_state(&state_path(agent.session_id()).unwrap()).unwrap();
+    assert_eq!(state.turns, 0);
+    assert!(state.last_notice.unwrap().contains("provider denied"));
+
+    // Call two returns an ordinary tool error. The full retry budget survives.
+    run(&mut agent, "work on another task", vec![], None, tx)
+        .await
+        .unwrap();
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2 + RETRY_LIMIT);
 }
 
 #[tokio::test]

@@ -198,6 +198,23 @@ pub(super) fn apply_set_route(
     let current = agent.provider_model();
     let result = {
         let spec = selection.routed_model_spec();
+        // ACP reapplies its saved route after load. Still validate and pin it,
+        // but keep the native transcript when the same Claude instance serves it.
+        let matching_instance = |agent: &Agent| {
+            use jcode_provider_core::RuntimeKey;
+            let provider = agent.provider_handle();
+            if automatic_failover
+                || !matches!(selection.runtime_key, RuntimeKey::ClaudeCode { .. })
+                || !matches!(provider.name(), "Claude Code" | "claude-code")
+                || agent.provider_model() != selection.model
+                || agent.session_provider_key() != Some(selection.runtime_key.stable_id())
+                || agent.session_route_api_method().as_ref() != Some(&selection.api_method)
+            {
+                return None;
+            }
+            provider.resolved_account_label(crate::provider::AccountProviderKind::ClaudeCode)
+        };
+        let previous = matching_instance(agent);
         let result = if !automatic_failover {
             agent.set_route_selection(&selection)
         } else if crate::config::Config::load()
@@ -216,7 +233,7 @@ pub(super) fn apply_set_route(
             // Rechecks consent, source membership and the target pool.
             super::super::turn_failover::apply_automatic_switch(agent, &spec, Some(&selection))
         };
-        if result.is_ok() {
+        if result.is_ok() && (previous.is_none() || previous != matching_instance(agent)) {
             agent.reset_provider_session();
         }
         result.map(|_| {
