@@ -64,6 +64,12 @@ fn runtime_worker_threads(args: &Args) -> Option<usize> {
 pub fn run_with_runtime() -> Result<()> {
     let args = Args::parse();
     let mut builder = tokio::runtime::Builder::new_multi_thread();
+    // A selfdev daemon can exhaust the default worker stack starting a Claude Code turn.
+    if matches!(args.command, Some(Command::Serve { .. }))
+        && jcode_env::var_os("RUST_MIN_STACK").is_none()
+    {
+        builder.thread_stack_size(8 * 1024 * 1024);
+    }
     if let Some(workers) = runtime_worker_threads(&args) {
         builder.worker_threads(workers);
     }
