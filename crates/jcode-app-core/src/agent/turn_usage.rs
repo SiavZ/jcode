@@ -14,11 +14,11 @@ pub(super) fn turn_token_usage_after(
     start_message_index: usize,
 ) -> Option<TurnTokenUsage> {
     let mut usage = TurnTokenUsage {
-        prompt_tokens: None,
+        prompt_tokens: Some(0),
         input_tokens: 0,
         output_tokens: 0,
-        cache_read_input_tokens: None,
-        cache_creation_input_tokens: None,
+        cache_read_input_tokens: Some(0),
+        cache_creation_input_tokens: Some(0),
     };
     let mut saw_usage = false;
 
@@ -26,21 +26,20 @@ pub(super) fn turn_token_usage_after(
         if !matches!(&message.role, Role::Assistant) {
             continue;
         }
-        let Some(message_usage) = message.token_usage.as_ref() else {
-            continue;
-        };
+        // The hook has no coverage field. A missing, partial or last-response
+        // round makes the required totals unknown, even if others reported usage.
+        let message_usage = message
+            .token_usage
+            .as_ref()
+            .filter(|u| !u.partial && !u.response_only)?;
 
         saw_usage = true;
-        let add = |acc: Option<u64>, v: Option<u64>| {
-            v.map(|v| acc.unwrap_or(0).saturating_add(v)).or(acc)
-        };
+        let add = |acc: Option<u64>, v: Option<u64>| acc?.checked_add(v?);
         usage.prompt_tokens = add(usage.prompt_tokens, message_usage.prompt_tokens);
-        usage.input_tokens = usage
-            .input_tokens
-            .saturating_add(message_usage.input_tokens);
+        usage.input_tokens = usage.input_tokens.checked_add(message_usage.input_tokens)?;
         usage.output_tokens = usage
             .output_tokens
-            .saturating_add(message_usage.output_tokens);
+            .checked_add(message_usage.output_tokens)?;
         usage.cache_read_input_tokens = add(
             usage.cache_read_input_tokens,
             message_usage.cache_read_input_tokens,
@@ -77,9 +76,9 @@ impl Agent {
 
     /// Fire the `turn_end` observer hook with turn outcome metadata.
     /// No-op (without building the payload) when the hook is not configured.
-    pub(super) fn fire_turn_end_hook(
+    pub(super) fn fire_turn_end_hook<T>(
         &self,
-        result: &Result<()>,
+        result: &Result<T>,
         started_at: Instant,
         start_message_index: usize,
     ) {
@@ -105,7 +104,9 @@ impl Agent {
             let snippet: String = text.chars().take(LAST_TEXT_LIMIT).collect();
             event = event.field("LAST_ASSISTANT_TEXT", snippet);
         }
-        if let Some(usage) = turn_token_usage_after(&self.session.messages, start_message_index) {
+        if !self.session.has_omitted_response_since(start_message_index)
+            && let Some(usage) = turn_token_usage_after(&self.session.messages, start_message_index)
+        {
             if let Some(value) = usage.prompt_tokens {
                 event = event.field("PROMPT_TOKENS", value.to_string());
             }

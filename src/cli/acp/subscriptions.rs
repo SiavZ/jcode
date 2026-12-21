@@ -275,6 +275,7 @@ fn subscription(
         working_dir: Some(cwd.display().to_string()),
         selfdev: None,
         target_session_id,
+        require_live: false,
         client_instance_id: Some("acp".into()),
         client_has_local_history: false,
         history_base: None,

@@ -11,6 +11,7 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs
 // ├── crates/jcode-provider-copilot-runtime/src/catalog.rs
+// ├── crates/jcode-provider-copilot-runtime/src/catalog_tests.rs
 // ├── crates/jcode-provider-copilot-runtime/src/copilot_tests.rs
 // ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
 // ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs
@@ -56,6 +57,7 @@
 mod catalog;
 mod lifecycle;
 mod transport;
+use catalog::{ModelCatalog, ModelSelection};
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -96,16 +98,15 @@ const DEFAULT_CONTEXT_WINDOW: usize = 128_000;
 /// Copilot API provider - uses GitHub Copilot's OpenAI-compatible API.
 /// Authenticates via GitHub OAuth token, exchanges for Copilot bearer token,
 /// and pins requests to the configured public or enterprise endpoints.
+#[derive(Clone)]
 pub struct CopilotApiProvider {
     client: reqwest::Client,
     endpoints: copilot_auth::CopilotEndpoints,
-    model: Arc<RwLock<String>>,
-    /// Set by an env pin or `set_model`; catalog refreshes must keep that choice.
-    model_selected: Arc<std::sync::atomic::AtomicBool>,
+    /// An env pin or `set_model` is `Pinned`; catalog refreshes must keep that choice.
+    selection: Arc<RwLock<ModelSelection>>,
     github_token: String,
     bearer_token: Arc<tokio::sync::RwLock<Option<copilot_auth::CopilotApiToken>>>,
-    fetched_models: Arc<RwLock<Vec<String>>>,
-    catalog_source: Arc<RwLock<CatalogSource>>,
+    catalog: Arc<RwLock<ModelCatalog>>,
     session_id: String,
     machine_id: String,
     init_ready: Arc<tokio::sync::Notify>,
@@ -308,10 +309,8 @@ impl CopilotApiProvider {
     }
 
     fn selected_model(&self) -> String {
-        self.model
-            .try_read()
-            .map(|m| m.clone())
-            .unwrap_or_else(|_| DEFAULT_MODEL.to_string())
+        let selection = self.selection.read().unwrap_or_else(|p| p.into_inner());
+        selection.resolve(&self.catalog.read().unwrap_or_else(|p| p.into_inner()))
     }
 
     fn lookup_metadata(&self, model: &str) -> Option<ModelMetadata> {
@@ -425,9 +424,11 @@ impl CopilotApiProvider {
         Ok(token_str)
     }
 
-    /// Check if an error indicates token expiration
-    fn is_auth_error(status: reqwest::StatusCode) -> bool {
-        status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN
+    fn should_refresh_bearer(status: reqwest::StatusCode, body: &str) -> bool {
+        matches!(
+            status,
+            reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
+        ) && jcode_provider_core::recovery::turn_stop(body).is_none()
     }
 
     /// Build OpenAI-compatible messages array from our message format.
@@ -449,6 +450,8 @@ impl CopilotApiProvider {
     }
 }
 
+#[cfg(test)]
+mod catalog_tests;
 #[cfg(test)]
 #[path = "enterprise_tests.rs"]
 mod enterprise_tests;

@@ -328,6 +328,81 @@ async fn communicate_status_returns_busy_snapshot_for_running_member() {
     server_task.abort();
 }
 
+// A text-only provider never finishes the assigned todo. The headless server
+// correctly keeps such a worker busy with reserved followups. Finish through
+// the real tool so these tests exercise progress sync before the ready report.
+pub(super) struct FinishingLaneProvider {
+    task: &'static str,
+    started: std::sync::atomic::AtomicBool,
+}
+
+impl FinishingLaneProvider {
+    pub(super) fn new(task: &'static str) -> Self {
+        Self {
+            task,
+            started: false.into(),
+        }
+    }
+}
+
+#[async_trait]
+impl Provider for FinishingLaneProvider {
+    async fn complete(
+        &self,
+        _: &[Message],
+        _: &[ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<EventStream> {
+        let events = if !self
+            .started
+            .swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            let input = json!({
+                "intent": "Finish assigned lane",
+                "future_work": [],
+                "update": [{"name": self.task, "status": "completed", "completion_confidence": "verified"}]
+            });
+            vec![
+                StreamEvent::ToolUseStart {
+                    id: "finish-lane".into(),
+                    name: "todo".into(),
+                },
+                StreamEvent::ToolInputDelta(input.to_string()),
+                StreamEvent::ToolUseEnd,
+                StreamEvent::MessageEnd {
+                    stop_reason: Some("tool_use".into()),
+                },
+            ]
+        } else {
+            vec![
+                StreamEvent::TextDelta("AUTH_TEST_OK".into()),
+                StreamEvent::MessageEnd {
+                    stop_reason: Some("end_turn".into()),
+                },
+            ]
+        };
+        Ok(Box::pin(futures::stream::iter(events.into_iter().map(Ok))))
+    }
+
+    fn name(&self) -> &str {
+        "test"
+    }
+
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(Self::new(self.task))
+    }
+}
+
+pub(super) fn assert_lane_finished(owner: &str, worker: &str, name: &str) {
+    for session in [owner, worker] {
+        let tasks = crate::todo::load_todos(session).expect("seeded lane should remain readable");
+        assert_eq!(tasks.len(), 1, "unexpected lane contents for {session}");
+        assert_eq!(tasks[0].content, name);
+        assert_eq!(tasks[0].status, "completed", "stale progress for {session}");
+    }
+}
+
 #[tokio::test]
 async fn communicate_spawn_reports_completion_back_to_spawner() {
     let _env_lock = crate::storage::lock_test_env();
@@ -340,9 +415,7 @@ async fn communicate_spawn_reports_completion_back_to_spawner() {
     let _socket = EnvGuard::set("JCODE_SOCKET", &socket_path);
     let _debug = EnvGuard::set("JCODE_DEBUG_CONTROL", "1");
 
-    let provider: Arc<dyn Provider> = Arc::new(DelayedTestProvider {
-        delay: Duration::from_millis(100),
-    });
+    let provider: Arc<dyn Provider> = Arc::new(FinishingLaneProvider::new("report-back worker"));
     let server = Arc::new(Server::new(provider));
     let mut server_task = {
         let server = Arc::clone(&server);
@@ -405,6 +478,7 @@ async fn communicate_spawn_reports_completion_back_to_spawner() {
         })
         .await
         .expect("spawner should receive completion report-back notification");
+    assert_lane_finished(&watcher_session, &spawned_session, "report-back worker");
 
     server_task.abort();
 }

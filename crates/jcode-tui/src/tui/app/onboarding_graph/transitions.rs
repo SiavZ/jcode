@@ -19,8 +19,8 @@ pub struct Edge {
     pub edge: EdgeId,
     /// In-TUI keystrokes to traverse this edge on the default path.
     pub keystrokes: u32,
-    /// Whether this edge is an escape hatch (skip/defer/continue-degraded).
-    /// Every non-terminal node needs at least one, so nobody is ever trapped.
+    /// An explicit alternative to the primary action (defer, decline or
+    /// continue degraded), not a binding for the Esc key.
     pub is_escape: bool,
 }
 
@@ -124,13 +124,6 @@ pub fn graph() -> Vec<Edge> {
             keystrokes: 1,
             is_escape: false,
         },
-        Edge {
-            from: LoginImport,
-            to: Done,
-            edge: E::Skip,
-            keystrokes: 1,
-            is_escape: true,
-        },
         // ---- Manual recovery: pick a provider yourself ----
         Edge {
             from: LoginRecovery,
@@ -145,13 +138,6 @@ pub fn graph() -> Vec<Edge> {
             edge: E::LoginFail,
             keystrokes: 0,
             is_escape: false,
-        },
-        Edge {
-            from: LoginRecovery,
-            to: Done,
-            edge: E::Skip,
-            keystrokes: 1,
-            is_escape: true,
         },
         // ---- A login failed: every exit here must be actionable ----
         // Try the method the environment probe says can actually work.
@@ -169,13 +155,6 @@ pub fn graph() -> Vec<Edge> {
             edge: E::HandOffToAgent,
             keystrokes: 1,
             is_escape: false,
-        },
-        Edge {
-            from: LoginFailed,
-            to: Done,
-            edge: E::Skip,
-            keystrokes: 1,
-            is_escape: true,
         },
         // ---- Credential permanently rejected by the provider ----
         // Re-login mints a new token, which clears the terminal state.
@@ -222,13 +201,6 @@ pub fn graph() -> Vec<Edge> {
             edge: E::LoginOk,
             keystrokes: 2,
             is_escape: false,
-        },
-        Edge {
-            from: Serverless,
-            to: ModelSelect,
-            edge: E::Skip,
-            keystrokes: 1,
-            is_escape: true,
         },
         // ---- Transient / legacy ----
         Edge {

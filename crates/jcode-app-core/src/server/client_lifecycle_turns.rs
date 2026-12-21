@@ -30,6 +30,7 @@ impl Connection<'_> {
                 // The terminal the user types in is the one to ask.
                 tool::ask_user_route::touch(&self.client_connection_id);
                 if no_reply {
+                    self.account_retry = Default::default();
                     append_context_message(
                         id,
                         &content,
@@ -108,7 +109,12 @@ impl Connection<'_> {
                 }
                 let peer_content = content.clone();
                 let accepted = start_processing_message_with_lease(
+                    self.control.sessions,
+                    Some(&mut self.account_retry),
                     ProcessingMessage {
+                        inline_html: crate::tool::inline_html::advertised(
+                            self.connection_client_name.as_deref(),
+                        ),
                         jarvis_voice,
                         id,
                         content,
@@ -136,12 +142,18 @@ impl Connection<'_> {
                 // Other windows attached to this session only see the turn's
                 // stream events, never the message that started it. Tell them
                 // so the prompt (or auto-poke notice) shows up everywhere.
-                if let Some(turn) = accepted {
+                // Input reused across an account switch was already shown:
+                // only tag the turn.
+                if let Some((turn, reused_input)) = accepted {
                     crate::server::state::announce_peer_turn(
                         self.control.swarm_members,
                         &self.client_session_id,
                         &self.client_connection_id,
-                        peer_content,
+                        if reused_input {
+                            String::new()
+                        } else {
+                            peer_content
+                        },
                         jarvis_voice,
                         turn,
                     )
@@ -189,7 +201,12 @@ impl Connection<'_> {
                     self.send_event(ServerEvent::Ack { id });
                     let accepted_content = content.clone();
                     let accepted = start_processing_message(
+                        self.control.sessions,
+                        None,
                         ProcessingMessage {
+                            inline_html: crate::tool::inline_html::advertised(
+                                self.connection_client_name.as_deref(),
+                            ),
                             jarvis_voice,
                             id,
                             content,
@@ -216,7 +233,7 @@ impl Connection<'_> {
                     // have no SDK client_id, but still retain a queued preview
                     // until this pickup event. Publish only after acceptance:
                     // a rejected prompt must remain recoverable by its caller.
-                    if let Some(turn) = accepted {
+                    if let Some((turn, _)) = accepted {
                         // The other windows learn whose turn this is, as for a message.
                         crate::server::state::announce_peer_turn(
                             self.control.swarm_members,
@@ -290,7 +307,12 @@ impl Connection<'_> {
                     return Ok(Dispatch::Next);
                 }
                 let accepted = start_processing_message(
+                    self.control.sessions,
+                    None,
                     ProcessingMessage {
+                        inline_html: crate::tool::inline_html::advertised(
+                            self.connection_client_name.as_deref(),
+                        ),
                         jarvis_voice: false,
                         id,
                         content: task,
@@ -313,7 +335,7 @@ impl Connection<'_> {
                     &self.control.swarm_status(),
                 )
                 .await;
-                if let Some(turn) = accepted {
+                if let Some((turn, _)) = accepted {
                     // Tag only: other clients leave this turn's approvals to this one.
                     crate::server::state::announce_peer_turn(
                         self.control.swarm_members,

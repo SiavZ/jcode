@@ -288,6 +288,108 @@ fn openai_oauth_app() -> App {
     app
 }
 
+fn finish_openai_reset(app: &mut App, account: Option<&str>) {
+    let (sender, receiver) = oneshot::channel();
+    app.usage_reset.receiver = Some(receiver);
+    app.usage_reset.redeeming = true;
+    app.usage_reset.redeem_account = account.map(str::to_owned);
+    sender
+        .send(Reply::Redeemed(Ok("Reset complete".into())))
+        .unwrap();
+    assert!(app.poll_usage_reset());
+}
+
+fn report(name: &str, key: Option<&str>) -> crate::usage::ProviderUsage {
+    crate::usage::ProviderUsage {
+        provider_name: name.into(),
+        oauth_source_key: key.map(str::to_owned),
+        ..Default::default()
+    }
+}
+
+fn usage_titles(app: &App) -> Vec<&str> {
+    app.display_messages
+        .iter()
+        .filter(|m| m.role == "usage")
+        .filter_map(|m| m.title.as_deref())
+        .collect()
+}
+
+#[test]
+fn usage_reset_shows_only_the_pinned_login_until_manual_usage() {
+    use super::super::commands::handle_usage_command;
+
+    let mut app = openai_oauth_app();
+    finish_openai_reset(&mut app, Some("work"));
+    assert_eq!(
+        app.usage_reset.invalidate_account,
+        Some((Provider::OpenAi, Some("work".into())))
+    );
+
+    let mut reports = vec![
+        report("OpenAI API key", None),
+        report("OpenAI - a***z@example.com ✦", Some("openai:oauth:work-2")),
+        report("Cursor", None),
+        report("Anthropic (Claude)", Some("claude:oauth:work")),
+    ];
+    app.handle_usage_report_progress(crate::usage::ProviderUsageProgress {
+        results: reports.clone(),
+        from_cache: true,
+        ..Default::default()
+    });
+    assert_eq!(usage_titles(&app), ["Usage"]);
+    let loading = app.display_messages.last().unwrap();
+    assert!(loading.content.starts_with("*busy"));
+    assert_eq!(app.status_notice.as_ref().unwrap().0, "Usage → refreshing");
+
+    let name = "OpenAI - a***z@example.com";
+    reports.push(report(name, Some("openai:oauth:work")));
+    app.handle_usage_report_progress(crate::usage::ProviderUsageProgress {
+        results: reports.clone(),
+        ..Default::default()
+    });
+    assert_eq!(usage_titles(&app), [name]);
+    app.handle_usage_report(reports.clone());
+    assert_eq!(usage_titles(&app), [name]);
+
+    // Supply reports ourselves rather than launching live probes.
+    app.usage_report_refreshing = true;
+    assert!(handle_usage_command(&mut app, "/usage cursor"));
+    app.handle_usage_report(reports.clone());
+    assert_eq!(usage_titles(&app), ["Cursor"]);
+    app.usage_report_refreshing = true;
+    assert!(handle_usage_command(&mut app, "/usage"));
+    app.handle_usage_report(reports.clone());
+    assert_eq!(usage_titles(&app).len(), reports.len());
+}
+
+#[test]
+fn usage_reset_default_login_never_falls_back_to_another_account() {
+    let mut app = crate::tui::app::tests::create_test_app();
+    app.usage_provider_filter = Some("cursor".into());
+    finish_openai_reset(&mut app, None);
+    let other = report("OpenAI - other", Some("openai:oauth:other"));
+    app.handle_usage_report(vec![other.clone(), report("OpenAI API key", None)]);
+    assert_eq!(usage_titles(&app), ["Usage"]);
+    let missing = app.display_messages.last().unwrap();
+    assert!(missing.content.starts_with("*none"));
+    assert_eq!(app.status_notice.as_ref().unwrap().0, "Usage → unavailable");
+
+    let name = "OpenAI (ChatGPT)";
+    app.handle_usage_report(vec![other, report(name, Some("openai:oauth:default"))]);
+    assert_eq!(usage_titles(&app), [name]);
+    assert_eq!(app.status_notice.as_ref().unwrap().0, "Usage → updated");
+}
+
+#[test]
+fn usage_reset_late_report_does_not_restore_a_cleared_card() {
+    let mut app = openai_oauth_app();
+    finish_openai_reset(&mut app, Some("work"));
+    app.clear_display_messages();
+    app.handle_usage_report(vec![report("OpenAI - work", Some("openai:oauth:work"))]);
+    assert!(usage_titles(&app).is_empty());
+}
+
 #[test]
 fn quota_rejection_overrides_widget_even_without_runtime_or_usage_snapshot() {
     let mut app = openai_oauth_app();
@@ -415,6 +517,11 @@ fn redeemed_claude_reset_invalidates_daemon_claude_state_for_pinned_account() {
         assert!(app.is_processing);
         assert!(app.usage_reset.invalidate_requests.is_empty());
         assert!(app.usage_reset.refresh_usage);
+        app.handle_usage_report(vec![
+            report("OpenAI", Some("openai:oauth:work")),
+            report("Claude", Some("claude:oauth:work")),
+        ]);
+        assert_eq!(usage_titles(&app), ["Claude"]);
     });
 }
 

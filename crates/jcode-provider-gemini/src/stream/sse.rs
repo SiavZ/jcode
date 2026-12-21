@@ -103,16 +103,25 @@ impl GeminiSseParser {
 
 /// Decode a single SSE `data` JSON payload into a [`VertexGenerateContentResponse`].
 ///
-/// Surfaces inline JSON error frames (`{"error": {"message": ...}}`) as `Err`.
+/// Surfaces inline errors at `error` or, for CodeAssist, `response.error` as `Err`.
 pub fn decode_sse_chunk(
     envelope: GeminiSseEnvelope,
     data: &str,
 ) -> Result<Option<VertexGenerateContentResponse>> {
-    // Fast check for inline SSE error payloads before typed decoding.
+    // Only inspect protocol error slots, never model output or function arguments.
+    let error_paths: &[&str] = match envelope {
+        GeminiSseEnvelope::CodeAssist => &["/error", "/response/error"],
+        GeminiSseEnvelope::DeveloperApi => &["/error"],
+    };
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(data)
-        && let Some(err_obj) = value.get("error")
-        && !err_obj.is_null()
+        && let Some(err_obj) = error_paths
+            .iter()
+            .filter_map(|path| value.pointer(path))
+            .find(|err| !err.is_null())
     {
+        if let Some(stop) = jcode_tool_types::recovery::error_envelope_stop(&value) {
+            anyhow::bail!("{} Gemini stream error", stop.marker());
+        }
         let message = err_obj
             .get("message")
             .and_then(|v| v.as_str())

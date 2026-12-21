@@ -1,36 +1,46 @@
-//! Startup-only credential inventory. No credential probes or usage refreshes.
+//! Local credential inventory. Rendering never probes credentials or refreshes usage.
 use super::*;
 #[path = "account_router_inventory.rs"]
 mod inventory;
-pub(super) use inventory::fit_account_row;
+#[path = "account_router_limits.rs"]
+pub(in crate::tui) mod limits;
+#[path = "openai_key_budget.rs"]
+mod openai_key_budget;
 use inventory::inventory_lines;
 use inventory::load_inventory;
-#[cfg(test)]
-use inventory::remaining_bars;
 use inventory::remote_inventory_lines;
+#[cfg(test)]
+pub(crate) use inventory::set_test_logins;
+#[cfg(test)]
+use inventory::{inline_account_row, priority_row, remaining_bars};
 
 use crate::auth::account_pool::{AccountPool, OAuthLogin, account_key};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-#[cfg(not(test))]
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+static CACHE: OnceLock<Mutex<InventoryCache>> = OnceLock::new();
 
-pub(super) fn generation() -> u64 {
+pub(in crate::tui::ui) fn generation() -> u64 {
+    if crate::tui::is_ssh_remote() {
+        return 0;
+    }
     let _ = cached_inventory();
     GENERATION.load(Ordering::Acquire)
 }
 
-#[derive(Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq)]
 struct Inventory {
     logins: Vec<OAuthLogin>,
     pool: AccountPool,
     expired: Vec<(&'static str, String)>,
+    startup_limits: Vec<(&'static str, crate::usage::AccountUsageSnapshot)>,
     /// Antigravity quota pools from the persisted model catalog, read on the
     /// inventory worker so rendering never touches disk.
     antigravity: Option<AntigravityQuota>,
+    openai_key: Option<openai_key_budget::Scope>,
+    openai_remaining_usd: Option<f64>,
 }
 
 #[derive(Default, PartialEq, Eq, Clone, Debug)]
@@ -47,6 +57,8 @@ struct InventoryCache {
     inventory: Arc<Inventory>,
     updated: Option<Instant>,
     refreshing: bool,
+    budget: openai_key_budget::Monitor,
+    budget_cleared: bool,
 }
 
 impl InventoryCache {
@@ -54,18 +66,52 @@ impl InventoryCache {
         Arc::clone(&self.inventory)
     }
 
-    fn replace_inventory(&mut self, inventory: Inventory) -> bool {
+    fn replace_inventory(&mut self, mut inventory: Inventory) -> bool {
+        if self.inventory.openai_key == inventory.openai_key {
+            inventory.openai_remaining_usd = self.inventory.openai_remaining_usd;
+        } else {
+            // A different key or month must not inherit an in-flight lookup.
+            self.budget_cleared |= self.inventory.openai_remaining_usd.is_some();
+            self.budget = Default::default();
+        }
         if *self.inventory == inventory {
             return false;
         }
         self.inventory = Arc::new(inventory);
         true
     }
+
+    fn poll_budget(&mut self, scope: openai_key_budget::Scope) -> bool {
+        let std::task::Poll::Ready(remaining) = self.budget.poll(scope) else {
+            return false;
+        };
+        if self.inventory.openai_remaining_usd == remaining {
+            return false;
+        }
+        Arc::make_mut(&mut self.inventory).openai_remaining_usd = remaining;
+        true
+    }
+}
+
+/// Only the live client polls. No admin calls from replay, SSH, or layout code.
+pub(in crate::tui) fn poll_openai_key_budget(app: &dyn TuiState) -> bool {
+    let Some(Ok(mut state)) = CACHE.get().map(Mutex::try_lock) else {
+        return false;
+    };
+    if let Some(scope) = state.inventory.openai_key
+        && !crate::tui::is_ssh_remote()
+        && (state.inventory.pool.is_member("openai-api", false)
+            || app.confirmed_serverless_account_key().as_deref() == Some("openai-api"))
+        && state.poll_budget(scope)
+    {
+        GENERATION.fetch_add(1, Ordering::Release);
+        return true;
+    }
+    std::mem::take(&mut state.budget_cleared)
 }
 
 #[cfg(not(test))]
 fn cached_inventory() -> Arc<Inventory> {
-    static CACHE: OnceLock<Mutex<InventoryCache>> = OnceLock::new();
     static EMPTY: OnceLock<Arc<Inventory>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     let Ok(mut state) = cache.try_lock() else {
@@ -101,39 +147,6 @@ fn cached_inventory() -> Arc<Inventory> {
 #[cfg(test)]
 thread_local! {
     static TEST_INVENTORY: std::cell::RefCell<Option<Arc<Inventory>>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Test-only fixture: render the router from these `(provider, label, email)`
-/// logins, in priority order, instead of the saved auth files.
-#[cfg(test)]
-pub(crate) fn set_test_logins(logins: &[(&'static str, &str, &str)]) {
-    let inventory = Inventory {
-        logins: logins
-            .iter()
-            .map(|(provider, label, email)| OAuthLogin {
-                provider,
-                label: (*label).into(),
-                email: Some((*email).into()),
-                active: true,
-            })
-            .collect(),
-        pool: AccountPool {
-            members: logins
-                .iter()
-                .map(|(provider, label, _)| account_key(provider, Some(label)))
-                .collect(),
-            priorities: logins
-                .iter()
-                .zip(1..)
-                .map(|((provider, label, _), priority)| {
-                    (account_key(provider, Some(label)), priority)
-                })
-                .collect(),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    TEST_INVENTORY.with(|slot| *slot.borrow_mut() = Some(Arc::new(inventory)));
 }
 
 /// Tests load on the caller's thread and cache per thread: the shared
@@ -181,11 +194,20 @@ fn masked_identity(email: Option<&str>) -> String {
     format!("{local}@{domain}")
 }
 
+/// A receipt identifies a route, not its present health or a local login.
+pub(super) fn replay_row(label: String, selected: bool) -> Line<'static> {
+    let mut row = detail(CredentialStatus::Unknown, label, selected);
+    inventory::insert_location_glyph(&mut row, inventory::Location::ServerlessOnly);
+    row.alignment(Alignment::Left)
+}
+
 pub(super) fn lines(
     auth: &AuthStatus,
     active: ActiveCredentialOverrides,
     provider_name: &str,
     selected_label: Option<&str>,
+    serving_key: Option<&str>,
+    budget: usize,
 ) -> Vec<Line<'static>> {
     inventory_lines(
         auth,
@@ -193,6 +215,8 @@ pub(super) fn lines(
         &cached_inventory(),
         provider_name,
         selected_label,
+        serving_key,
+        budget,
     )
 }
 
@@ -201,58 +225,19 @@ pub(super) fn lines(
 pub(super) fn remote_lines(
     provider_name: &str,
     selected_label: Option<&str>,
+    serving_key: Option<&str>,
+    budget: usize,
 ) -> Option<Vec<Line<'static>>> {
-    let (anthropic, openai) = crate::usage::remote_account_list()?;
+    let (anthropic, openai) =
+        crate::usage::remote_account_list().or_else(|| serving_key.map(|_| Default::default()))?;
     Some(remote_inventory_lines(
         &anthropic,
         &openai,
         provider_name,
         selected_label,
+        serving_key,
+        budget,
     ))
-}
-
-const QUOTA_SEPARATOR: &str = "  ";
-
-fn inline_account_row(mut identity: Line<'static>, quotas: Vec<Line<'static>>) -> Line<'static> {
-    if quotas.is_empty() {
-        return identity;
-    }
-    // Keep status/error and banked-reset telemetry after the quotas, so fitting
-    // cannot sacrifice a model window just to retain a countdown.
-    let suffix = identity.spans.split_off(3);
-    for quota in quotas {
-        identity.spans.push(Span::styled(
-            QUOTA_SEPARATOR,
-            Style::default().fg(dim_color()),
-        ));
-        identity.spans.extend(quota.spans);
-    }
-    identity.spans.extend(suffix);
-    identity
-}
-
-fn priority_row(mut row: Line<'static>, priority: u32, tiers: &[u32]) -> Line<'static> {
-    let rank = tiers.binary_search(&priority).unwrap_or(0);
-    let dimming = if tiers.len() < 2 {
-        0
-    } else {
-        rank * 40 / (tiers.len() - 1)
-    };
-    // Only decorate the identity span. Arrows, status dots and the info widget's
-    // usage-limit bars retain their established glyphs and colors.
-    if let Some(identity) = row.spans.get_mut(2)
-        && dimming > 0
-        && let Some(base) = identity.style.fg
-    {
-        let (r, g, b) = match base {
-            Color::Rgb(r, g, b) => (r, g, b),
-            Color::Indexed(index) => jcode_tui_style::indexed_to_rgb(index),
-            _ => return row,
-        };
-        let scale = |value: u8| (usize::from(value) * (100 - dimming) / 100) as u8;
-        identity.style = identity.style.fg(Color::Rgb(scale(r), scale(g), scale(b)));
-    }
-    row
 }
 
 // Quotas already use the daemon mirror for connected local clients. Resets must
@@ -286,33 +271,34 @@ fn banked_expiry_color(expires_at: Option<&str>, now: chrono::DateTime<chrono::U
     }
 }
 
-/// Compact banked-reset suffix: "2 resets" when claimable, otherwise when the
-/// next one unlocks. Nothing is shown when no reset is known or upcoming.
-fn banked_resets_span(banked: &crate::usage::AccountBankedResets) -> Option<Span<'static>> {
+/// Keep expiry separate so a narrow row can still show the claimable count.
+fn append_banked_resets(row: &mut Line<'static>, banked: &crate::usage::AccountBankedResets) {
     if banked.available > 0 {
         let noun = if banked.available == 1 {
             "reset"
         } else {
             "resets"
         };
-        let expiry = banked
-            .expires_at
-            .as_deref()
-            .map(|at| format!(" · exp {}", crate::usage::format_reset_time(at)))
-            .unwrap_or_default();
-        return Some(Span::styled(
-            format!("↻ {} {noun}{expiry}", banked.available),
-            Style::default().fg(banked_expiry_color(
-                banked.expires_at.as_deref(),
-                chrono::Utc::now(),
-            )),
+        let style = Style::default().fg(banked_expiry_color(
+            banked.expires_at.as_deref(),
+            chrono::Utc::now(),
+        ));
+        row.spans.push(Span::styled(
+            format!(" · ↻ {} {noun}", banked.available),
+            style,
+        ));
+        if let Some(at) = banked.expires_at.as_deref() {
+            row.spans.push(Span::styled(
+                format!(" · exp {}", crate::usage::format_reset_time(at)),
+                style,
+            ));
+        }
+    } else if let Some(at) = banked.next_available_at.as_deref() {
+        row.spans.push(Span::styled(
+            format!(" · ↻ in {}", crate::usage::format_reset_time(at)),
+            Style::default().fg(dim_color()),
         ));
     }
-    let at = banked.next_available_at.as_deref()?;
-    Some(Span::styled(
-        format!("↻ in {}", crate::usage::format_reset_time(at)),
-        Style::default().fg(dim_color()),
-    ))
 }
 
 /// Explain missing bars without exposing raw endpoint errors or implying zero usage.
@@ -343,7 +329,10 @@ fn remaining_bar(
     if rows.is_empty() {
         return None;
     }
-    let mut spans: Vec<_> = rows.into_iter().flat_map(|row| row.spans).collect();
+    let mut spans: Vec<_> = rows
+        .into_iter()
+        .flat_map(inventory::Quota::into_spans)
+        .collect();
     if usage.error.is_some() {
         spans.push(Span::styled(
             format!(" · {}", usage_status_label(Some(usage))),

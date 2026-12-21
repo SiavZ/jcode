@@ -574,6 +574,7 @@
       "tests": ["crates/jcode-base/src/mcp/manager_part_01_tests.rs", "crates/jcode-base/src/mcp/protocol_tests.rs", "crates/jcode-base/src/mcp/remote/transport_tests.rs"],
       "registrations": ["lib.rs mod mcp"],
       "outbound": [
+        {"target": "crates/jcode-base/src/mcp/discovery.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod discovery"},
         {"target": "crates/jcode-base/src/mcp/budget.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod budget", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/mcp/client.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client and reexports", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/mcp/manager.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod manager and reexports", "relation": "module-declaration"},

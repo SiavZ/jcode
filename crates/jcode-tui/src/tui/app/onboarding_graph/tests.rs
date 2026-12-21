@@ -79,7 +79,7 @@ fn invariant_exemptions_stay_narrow() {
     assert_eq!(
         transient,
         vec!["model_select"],
-        "only genuinely auto-advancing screens may skip the escape-hatch rule"
+        "only genuinely auto-advancing screens need no forward action"
     );
 
     let legacy: Vec<&str> = NodeId::all()

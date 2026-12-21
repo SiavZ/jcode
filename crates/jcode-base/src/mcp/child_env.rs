@@ -30,6 +30,8 @@ pub(super) fn is_sensitive_inherited_env_key(key: &str) -> bool {
             "AWS_ACCESS_KEY_ID"
                 | "AWS_SECRET_ACCESS_KEY"
                 | "AZURE_CLIENT_SECRET"
+                | "JCODE_SERVERLESS_GRANT"
+                | "JCODE_SERVERLESS_VAULT_KEYS"
                 | "GOOGLE_APPLICATION_CREDENTIALS"
         )
 }

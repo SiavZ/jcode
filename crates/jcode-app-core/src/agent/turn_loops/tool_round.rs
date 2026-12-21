@@ -13,20 +13,40 @@ use super::*;
 use crate::{terminal_eprintln as eprintln, terminal_print as print, terminal_println as println};
 
 impl Agent {
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn execute_blocking_tools(
         &mut self,
+        lease: &TurnLease,
         mut round: StreamRound,
         assistant_message_id: Option<String>,
         tools: &[ToolDefinition],
         consecutive_malformed_tool_rounds: &mut u32,
         print_output: bool,
         trace: bool,
-    ) -> Result<()> {
+    ) -> Result<std::ops::ControlFlow<()>> {
         // Execute tools and add results
         let mut malformed_calls: Vec<MalformedToolCallInfo> = Vec::new();
         let mut executed_valid_call = false;
         let mut tool_results_dirty = false;
-        for tc in round.tool_calls {
+        for (index, tc) in round.tool_calls.into_iter().enumerate() {
+            if self.is_graceful_shutdown() {
+                self.checkpoint_stopped_tools()?;
+                return Ok(std::ops::ControlFlow::Break(()));
+            }
+            if index > 0
+                && crate::agent::turn_streaming_mpsc::has_user_prompt(&self.soft_interrupt_queue)
+            {
+                self.add_message(
+                    Role::User,
+                    vec![ContentBlock::ToolResult {
+                        tool_use_id: tc.id,
+                        content: "[Skipped: user interrupted]".into(),
+                        is_error: Some(true),
+                    }],
+                );
+                tool_results_dirty = true;
+                continue;
+            }
             let message_id = assistant_message_id
                 .clone()
                 .unwrap_or_else(|| self.session.id.clone());
@@ -66,63 +86,6 @@ impl Agent {
             // bound in handle_malformed_tool_round below.
             executed_valid_call = true;
             self.validate_tool_allowed(&tc.name)?;
-
-            let is_native_tool = JCODE_NATIVE_TOOLS.contains(&tc.name.as_str());
-
-            // Check if SDK already executed this tool
-            if let Some((sdk_content, sdk_is_error)) = round.sdk_tool_results.remove(&tc.id) {
-                // For native tools, ignore SDK errors and execute locally
-                if is_native_tool && sdk_is_error {
-                    if trace {
-                        eprintln!(
-                            "[trace] sdk_error_for_native_tool name={} id={}, executing locally",
-                            tc.name, tc.id
-                        );
-                    }
-                    // Fall through to local execution below
-                } else {
-                    if trace {
-                        eprintln!(
-                            "[trace] using_sdk_result name={} id={} is_error={}",
-                            tc.name, tc.id, sdk_is_error
-                        );
-                    }
-                    if print_output {
-                        print!("\n  → ");
-                        let preview = if sdk_content.len() > 200 {
-                            format!("{}...", crate::util::truncate_str(&sdk_content, 200))
-                        } else {
-                            sdk_content.clone()
-                        };
-                        println!("{}", preview.lines().next().unwrap_or("(done via SDK)"));
-                    }
-
-                    Bus::global().publish(BusEvent::ToolUpdated(ToolEvent {
-                        session_id: self.session.id.clone(),
-                        message_id: message_id.clone(),
-                        tool_call_id: tc.id.clone(),
-                        tool_name: tc.name.clone(),
-                        status: if sdk_is_error {
-                            ToolStatus::Error
-                        } else {
-                            ToolStatus::Completed
-                        },
-                        intent: tc.intent.clone(),
-                        title: None,
-                    }));
-
-                    self.add_message(
-                        Role::User,
-                        vec![ContentBlock::ToolResult {
-                            tool_use_id: tc.id,
-                            content: sdk_content,
-                            is_error: if sdk_is_error { Some(true) } else { None },
-                        }],
-                    );
-                    tool_results_dirty = true;
-                    continue;
-                }
-            }
 
             // SDK didn't execute this tool, run it locally
             if print_output {
@@ -168,6 +131,7 @@ impl Agent {
                 tc.name.clone(),
                 tc.input.clone(),
                 ctx,
+                self.soft_interrupt_queue(),
             )
             .await;
             crate::telemetry::record_tool_call();
@@ -215,7 +179,7 @@ impl Agent {
                     );
                     tool_results_dirty = true;
                 }
-                Err(e) => {
+                Err(mut e) => {
                     crate::telemetry::record_tool_failure();
                     Bus::global().publish(BusEvent::ToolUpdated(ToolEvent {
                         session_id: self.session.id.clone(),
@@ -227,7 +191,7 @@ impl Agent {
                         title: None,
                     }));
 
-                    let error_msg = format!("Error: {}", e);
+                    let (error_msg, blocks) = tool_error_result(&tc.id, &mut e);
                     if trace {
                         eprintln!(
                             "[trace] tool_exec_error name={} id={} {}",
@@ -239,13 +203,13 @@ impl Agent {
                     }
                     self.add_message_with_duration(
                         Role::User,
-                        vec![ContentBlock::ToolResult {
-                            tool_use_id: tc.id,
-                            content: error_msg,
-                            is_error: Some(true),
-                        }],
+                        blocks,
                         Some(tool_elapsed.as_millis() as u64),
                     );
+                    if e.is::<crate::tool::remote_exec::UnknownToolOutcome>() {
+                        self.checkpoint_stopped_tools()?;
+                        return Err(e);
+                    }
                     tool_results_dirty = true;
                 }
             }
@@ -278,7 +242,15 @@ impl Agent {
         }
 
         // Check for soft interrupts (e.g. Telegram messages) and inject them for the next turn
+        self.maybe_queue_swarm_nudge(&lease.swarm_nudge, tools);
         let injected = self.inject_soft_interrupts();
+        if print_output {
+            for item in &injected {
+                if let Some(summary) = crate::todo::auto_poke_display_summary(&item.content) {
+                    eprintln!("{summary}");
+                }
+            }
+        }
         if !injected.is_empty() {
             let total_chars: usize = injected.iter().map(|item| item.content.len()).sum();
             logging::info(&format!(
@@ -288,6 +260,6 @@ impl Agent {
             ));
         }
 
-        Ok(())
+        Ok(std::ops::ControlFlow::Continue(()))
     }
 }

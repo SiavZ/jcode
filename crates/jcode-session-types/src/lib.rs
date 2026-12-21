@@ -10,7 +10,9 @@
 // ├── crates/jcode-session-types/src/search_results.rs
 // ├── crates/jcode-session-types/src/session_search_tests.rs
 // ├── crates/jcode-session-types/src/title.rs
+// ├── crates/jcode-session-types/src/transcript.rs
 // ├── crates/jcode-session-types/src/transcription.rs
+// ├── crates/jcode-session-types/src/usage.rs
 // ├── external: chrono [runtime]
 // ├── external: serde [runtime]
 // └── external: std [runtime]
@@ -84,11 +86,14 @@ pub use search_results::*;
 mod rewind;
 pub use rewind::{RewindCheckpoint, RewindMode, RewindResult, RewindTargetKind};
 mod title;
+pub mod transcript;
 mod transcription;
+mod usage;
 pub use title::prompt_title;
 pub use transcription::{
     TRANSCRIPTION_CLOSE, TRANSCRIPTION_OPEN, strip_transcription, wrap_transcription,
 };
+pub use usage::StoredTokenUsage;
 
 /// Identifies a session to resume, across the agent backends jcode can import
 /// from. This is pure data (only ids/paths) with no UI dependency; it lives in
@@ -137,7 +142,7 @@ impl ResumeTarget {
 /// Input is the raw provider-reported count, not normalized across providers.
 /// Cache reads may be included in input (OpenAI) or separate (Anthropic).
 /// Missing telemetry is unknown, not zero. Counts are absent if any assistant
-/// round lacks that metric. This is not a session total or a billing estimate.
+/// round lacks that metric. This is not a session total or a bill.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ResponseStats {
     /// Whole-turn wall-clock seconds, including tools. Currently not persisted,
@@ -148,6 +153,12 @@ pub struct ResponseStats {
     pub input_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_tokens: Option<u64>,
+    /// Sum of request-local full prompts, already including cache reads and writes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_tokens: Option<u64>,
+    /// Sum of recorded API-equivalent estimates in billionths of a US dollar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metered_cost_nanos: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_read_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -384,25 +395,6 @@ impl StoredMessage {
             )
         )
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StoredTokenUsage {
-    /// Full prompt size resolved per request, before provider identity can change.
-    /// Older records lack this and cannot safely reconstruct mixed-provider totals.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt_tokens: Option<u64>,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_read_input_tokens: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_creation_input_tokens: Option<u64>,
-    /// Wall-clock time for the provider request that produced this usage,
-    /// in milliseconds. Raw input for throughput calculations; absent for
-    /// older records.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_elapsed_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

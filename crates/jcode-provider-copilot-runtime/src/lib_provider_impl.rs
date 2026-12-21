@@ -40,6 +40,7 @@ impl Provider for CopilotApiProvider {
         self.wait_for_init().await;
 
         let model = self.model();
+        validate_copilot_model(&model)?;
         if let Some(metadata) = self.model_metadata(&model) {
             anyhow::ensure!(
                 metadata.supports_streaming != Some(false),
@@ -99,27 +100,7 @@ impl Provider for CopilotApiProvider {
 
         let (tx, rx) = mpsc::channel::<Result<StreamEvent>>(100);
 
-        let provider = CopilotApiProvider {
-            client: self.client.clone(),
-            endpoints: self.endpoints.clone(),
-            model: self.model.clone(),
-            model_selected: self.model_selected.clone(),
-            github_token: self.github_token.clone(),
-            bearer_token: self.bearer_token.clone(),
-            fetched_models: self.fetched_models.clone(),
-            catalog_source: self.catalog_source.clone(),
-            session_id: self.session_id.clone(),
-            machine_id: self.machine_id.clone(),
-            init_ready: self.init_ready.clone(),
-            init_done: self.init_done.clone(),
-            premium_mode: self.premium_mode.clone(),
-            user_turn_count: self.user_turn_count.clone(),
-            reasoning_effort: self.reasoning_effort.clone(),
-            model_efforts: self.model_efforts.clone(),
-            model_endpoints: self.model_endpoints.clone(),
-            model_metadata: self.model_metadata.clone(),
-            created_at: self.created_at,
-        };
+        let provider = self.clone();
 
         tokio::spawn(async move {
             provider
@@ -156,16 +137,48 @@ impl Provider for CopilotApiProvider {
                 "1M context window models are not supported via Copilot. Use the Anthropic API directly."
             );
         }
-        if let Ok(mut current) = self.model.try_write() {
-            self.model_selected
-                .store(true, std::sync::atomic::Ordering::Release);
-            *current = trimmed.to_string();
-            self.reconcile_reasoning_effort(trimmed);
-            Ok(())
-        } else {
-            Err(anyhow::anyhow!(
-                "Cannot change model while a request is in progress"
-            ))
+        validate_copilot_model(trimmed)?;
+        *self.selection.write().unwrap_or_else(|p| p.into_inner()) =
+            ModelSelection::Pinned(trimmed.to_owned());
+        self.reconcile_reasoning_effort(trimmed);
+        Ok(())
+    }
+
+    fn set_onboarding_route(&self, route: &jcode_provider_core::RouteSelection) -> Result<()> {
+        {
+            let mut current = self.selection.write().unwrap_or_else(|p| p.into_inner());
+            if !matches!(*current, ModelSelection::Pinned(_)) {
+                *current = self
+                    .catalog
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .onboarding_choice(&route.model);
+            }
+        }
+        self.reconcile_reasoning_effort(&self.selected_model());
+        Ok(())
+    }
+
+    fn automatic_model_fallback(&self) -> bool {
+        !self.model_selected()
+    }
+
+    fn set_automatic_model_fallback_for(&self, model: &str, method: Option<&str>) {
+        if method.is_some_and(|method| method != "copilot") {
+            return;
+        }
+        let mut current = self.selection.write().unwrap_or_else(|p| p.into_inner());
+        if matches!(&*current, ModelSelection::Pinned(id) if id == model) {
+            // Session restoration sets the model first, then restores its intent.
+            // A current environment pin still wins over a saved automatic choice.
+            *current = match ModelSelection::from_env() {
+                pin @ ModelSelection::Pinned(_) => pin,
+                _ => self
+                    .catalog
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .onboarding_choice(model),
+            };
         }
     }
 
@@ -174,15 +187,11 @@ impl Provider for CopilotApiProvider {
     }
 
     fn available_models_display(&self) -> Vec<String> {
-        if let Ok(models) = self.fetched_models.read()
-            && !models.is_empty()
-        {
-            return models.clone();
-        }
-        FALLBACK_MODELS
-            .iter()
-            .map(|model| model.to_string())
-            .collect()
+        self.catalog
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .models
+            .clone()
     }
 
     fn available_models_for_switching(&self) -> Vec<String> {
@@ -276,26 +285,15 @@ impl Provider for CopilotApiProvider {
     }
 
     fn fork(&self) -> Arc<dyn Provider> {
+        let selection = self
+            .selection
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
         Arc::new(CopilotApiProvider {
-            client: self.client.clone(),
-            endpoints: self.endpoints.clone(),
-            model: Arc::new(RwLock::new(self.model())),
-            model_selected: Arc::new(std::sync::atomic::AtomicBool::new(self.model_selected())),
-            github_token: self.github_token.clone(),
-            bearer_token: self.bearer_token.clone(),
-            fetched_models: self.fetched_models.clone(),
-            catalog_source: self.catalog_source.clone(),
-            session_id: self.session_id.clone(),
-            machine_id: self.machine_id.clone(),
-            init_ready: self.init_ready.clone(),
-            init_done: self.init_done.clone(),
-            premium_mode: self.premium_mode.clone(),
-            user_turn_count: self.user_turn_count.clone(),
+            selection: Arc::new(RwLock::new(selection)),
             reasoning_effort: Arc::new(RwLock::new(self.current_reasoning_effort())),
-            model_efforts: self.model_efforts.clone(),
-            model_endpoints: self.model_endpoints.clone(),
-            model_metadata: self.model_metadata.clone(),
-            created_at: self.created_at,
+            ..self.clone()
         })
     }
 

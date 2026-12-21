@@ -35,7 +35,12 @@ impl App {
         &mut self,
         result: ClipboardPasteCompleted,
     ) -> bool {
-        if self.active_client_session_id() != Some(result.session_id.as_str()) {
+        // An unassigned client has no server ID yet. Its private startup
+        // target stays valid across the first attach, not a session switch.
+        let startup = self.is_remote
+            && self.accept_startup_pastes
+            && result.session_id == self.remote_client_instance_id;
+        if !startup && active_clipboard_session_id(self) != result.session_id {
             return false;
         }
 
@@ -45,43 +50,41 @@ impl App {
                 base64_data,
             } => {
                 attach_image(self, media_type, base64_data);
-                true
             }
             ClipboardPasteContent::Text(text) => {
-                handle_text_paste(self, text);
-                true
+                if matches!(&self.status_notice, Some((notice, _)) if notice == READING_CLIPBOARD) {
+                    self.status_notice = None;
+                }
+                if let Some(drop) = DroppedFiles::parse(&text, self.pending_images.len()) {
+                    drop.insert(self);
+                } else {
+                    handle_text_paste(self, text);
+                }
             }
-            ClipboardPasteContent::Empty => {
-                match result.kind {
-                    ClipboardPasteKind::Smart => {
-                        self.set_status_notice("No text or image in clipboard");
-                    }
-                    ClipboardPasteKind::ImageOnly => {
-                        self.set_status_notice("No image in clipboard")
-                    }
-                    ClipboardPasteKind::ImageUrl { fallback_text } => {
-                        if let Some(text) = fallback_text {
-                            handle_text_paste(self, text);
-                        } else {
-                            self.set_status_notice("Failed to download image");
-                        }
+            ClipboardPasteContent::Empty => match result.kind {
+                ClipboardPasteKind::Smart => {
+                    self.set_status_notice("No text or image in clipboard");
+                }
+                ClipboardPasteKind::ImageOnly => self.set_status_notice("No image in clipboard"),
+                ClipboardPasteKind::ImageUrl { fallback_text } => {
+                    if let Some(text) = fallback_text {
+                        handle_text_paste(self, text);
+                    } else {
+                        self.set_status_notice("Failed to download image");
                     }
                 }
-                true
-            }
+            },
             ClipboardPasteContent::Error(message) => {
+                self.set_status_notice(message);
                 if let ClipboardPasteKind::ImageUrl {
                     fallback_text: Some(text),
                 } = result.kind
                 {
-                    self.set_status_notice(message);
                     handle_text_paste(self, text);
-                } else {
-                    self.set_status_notice(message);
                 }
-                true
             }
         }
+        true
     }
 }
 

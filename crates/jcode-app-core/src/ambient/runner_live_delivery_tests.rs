@@ -325,7 +325,12 @@ async fn direct_delivery_distinguishes_interruption_from_empty_success_while_sto
                 interrupt_on_bind: interrupted,
                 ..Default::default()
             };
-            mock.queue_response(vec![StreamEvent::MessageEnd { stop_reason: None }]);
+            // The reminder prompt reads as a tool result, so each empty reply
+            // earns an empty-post-tool continuation up to the cap. Upstream's
+            // stream rule needs a MessageEnd for every one of those requests.
+            for _ in 0..=crate::agent::Agent::MAX_EMPTY_POST_TOOL_CONTINUATION_ATTEMPTS {
+                mock.queue_response(vec![StreamEvent::MessageEnd { stop_reason: None }]);
+            }
             let provider: Arc<dyn Provider> = Arc::new(mock);
             let offline = async {
                 #[cfg(unix)]

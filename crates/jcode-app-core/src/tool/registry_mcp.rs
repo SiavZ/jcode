@@ -75,13 +75,15 @@ impl Registry {
                     let registry = self.clone();
                     let manager = Arc::clone(&previous);
                     tokio::spawn(crate::hooks::inherit_client_terminal_env(async move {
+                        // Deferred shared helpers still start only on first call.
+                        let cache = crate::mcp::McpSchemaCache::load();
                         let configs: Vec<_> = manager
                             .read()
                             .await
                             .config()
                             .servers
                             .iter()
-                            .filter(|(_, c)| c.is_enabled())
+                            .filter(|(n, c)| c.is_enabled() && !cache.can_defer(n, c))
                             .map(|(n, c)| (n.clone(), c.clone()))
                             .collect();
                         // Join existing attempts too: an unchanged reconnect must not announce ready early.
@@ -114,11 +116,46 @@ impl Registry {
         } else {
             None
         };
+        let new_registration = retained_tool.is_none();
         let mcp_tool: Arc<dyn Tool> = retained_tool.unwrap_or_else(|| {
             Arc::new(
                 mcp::McpManagementTool::new(Arc::clone(&mcp_manager)).with_registry(self.clone()),
             )
         });
+        if new_registration {
+            // A deferred helper may have added or removed tools since the last
+            // probe. Reconcile on its first real connection, without making the
+            // registry or its proxies keep their own manager alive. A reused
+            // manager keeps this observer and its registration identity.
+            let registry = self.downgrade();
+            let manager = Arc::downgrade(&mcp_manager);
+            let registration = Arc::downgrade(&mcp_tool);
+            mcp_manager
+                .write()
+                .await
+                .on_lazy_connect(Box::new(move |name, defs| {
+                    let registry = registry.upgrade();
+                    let manager = manager.upgrade();
+                    let registration = registration.upgrade();
+                    Box::pin(async move {
+                        if let (Some(registry), Some(manager), Some(registration)) =
+                            (registry, manager, registration)
+                        {
+                            let tools =
+                                crate::mcp::create_mcp_tools_from_cached(&name, &defs, manager);
+                            // A retired registration cannot publish into its replacement.
+                            registry
+                                .refresh_mcp_tools_inner(
+                                    tools,
+                                    std::slice::from_ref(&name),
+                                    true,
+                                    Some(&registration),
+                                )
+                                .await;
+                        }
+                    })
+                }));
+        }
         self.register("mcp".to_string(), Arc::clone(&mcp_tool))
             .await;
         if let Some(changed) = &changed {
@@ -191,67 +228,50 @@ impl Registry {
             // (cold start, or reconfigured) fall back to the post-connect
             // registration + one-shot late-register rebuild below.
             let schema_cache = crate::mcp::McpSchemaCache::load();
-            let mut advertised_servers: std::collections::BTreeSet<String> =
-                std::collections::BTreeSet::new();
-            {
-                let config_servers: Vec<(String, crate::mcp::McpServerConfig)> = {
-                    let manager = mcp_manager.read().await;
-                    manager
-                        .config()
-                        .servers
+            let configs: Vec<(String, crate::mcp::McpServerConfig)> = mcp_manager
+                .read()
+                .await
+                .config()
+                .servers
+                .iter()
+                .filter(|(name, cfg)| {
+                    cfg.is_enabled() && changed.as_ref().is_none_or(|names| names.contains(name))
+                })
+                .map(|(name, cfg)| (name.clone(), cfg.clone()))
+                .collect();
+            let mut server_counts = std::collections::BTreeMap::new();
+            let mut cached_tools = Vec::new();
+            for (server, config) in &configs {
+                if let Some(cached) = schema_cache.tools_for(server, config)
+                    && !cached.is_empty()
+                {
+                    server_counts.insert(server.clone(), cached.len());
+                    cached_tools.extend(cached.iter().cloned().map(|tool| (server.clone(), tool)));
+                }
+            }
+            let cached = crate::mcp::create_mcp_tools_from_cached_many(
+                &cached_tools,
+                Arc::clone(&mcp_manager),
+            );
+            if let Some(changed) = &changed {
+                self.refresh_mcp_tools(cached, changed).await;
+            } else {
+                self.reconcile_mcp_tools(cached).await;
+            }
+            if !cached_tools.is_empty() {
+                crate::logging::info(&format!(
+                    "MCP: advertised {} cached tool(s) from {} server(s) at spawn (connect-on-first-call)",
+                    cached_tools.len(),
+                    server_counts.len()
+                ));
+                if let Some(ref tx) = event_tx {
+                    let servers = server_counts
                         .iter()
-                        .filter(|(name, cfg)| {
-                            cfg.is_enabled()
-                                && changed.as_ref().is_none_or(|names| names.contains(name))
-                        })
-                        .map(|(name, cfg)| (name.clone(), cfg.clone()))
-                        .collect()
-                };
-                let mut advertised_tool_count = 0usize;
-                let mut cached_tools = Vec::new();
-                for (server, cfg) in &config_servers {
-                    if let Some(cached) = schema_cache.tools_for(server, cfg) {
-                        advertised_tool_count += cached.len();
-                        cached_tools
-                            .extend(cached.iter().cloned().map(|tool| (server.clone(), tool)));
-                        advertised_servers.insert(server.clone());
-                    }
-                }
-                let cached = crate::mcp::create_mcp_tools_from_cached_many(
-                    &cached_tools,
-                    Arc::clone(&mcp_manager),
-                );
-                if let Some(changed) = &changed {
-                    self.refresh_mcp_tools(cached, changed).await;
-                } else {
-                    self.reconcile_mcp_tools(cached).await;
-                }
-                if advertised_tool_count > 0 {
-                    crate::logging::info(&format!(
-                        "MCP: advertised {} cached tool(s) from {} server(s) at spawn \
-                         (connect-on-first-call); zero prompt-cache miss expected (#206)",
-                        advertised_tool_count,
-                        advertised_servers.len()
-                    ));
-                    // Reflect the advertised tools in the status indicator
-                    // immediately so the UI shows them before connections settle.
-                    if let Some(ref tx) = event_tx {
-                        let mut counts: std::collections::BTreeMap<String, usize> =
-                            std::collections::BTreeMap::new();
-                        for (server, cfg) in &config_servers {
-                            if let Some(cached) = schema_cache.tools_for(server, cfg) {
-                                counts.insert(server.clone(), cached.len());
-                            }
-                        }
-                        let servers: Vec<String> = counts
-                            .into_iter()
-                            .map(|(name, count)| format!("{}:{}", name, count))
-                            .collect();
-                        if let Err(error) =
-                            tx.send(crate::protocol::ServerEvent::McpStatus { servers })
-                        {
-                            crate::logging::debug(&format!("MCP status receiver closed: {error}"));
-                        }
+                        .map(|(name, count)| format!("{name}:{count}"))
+                        .collect();
+                    if let Err(error) = tx.send(crate::protocol::ServerEvent::McpStatus { servers })
+                    {
+                        crate::logging::debug(&format!("MCP status receiver closed: {error}"));
                     }
                 }
             }
@@ -264,20 +284,24 @@ impl Registry {
             tokio::spawn(crate::hooks::inherit_client_terminal_env(async move {
                 use futures::StreamExt;
 
-                let configs: Vec<_> = mcp_manager
+                // Prune cache entries for servers no longer configured, once.
+                let configured: Vec<String> = mcp_manager
                     .read()
                     .await
                     .config()
                     .servers
-                    .iter()
-                    .filter(|(name, cfg)| {
-                        cfg.is_enabled()
-                            && changed.as_ref().is_none_or(|names| names.contains(name))
-                    })
-                    .map(|(name, cfg)| (name.clone(), cfg.clone()))
+                    .keys()
+                    .cloned()
                     .collect();
+                crate::mcp::McpSchemaCache::prune(&configured);
                 let mut connections = futures::stream::FuturesUnordered::new();
                 for (name, config) in configs {
+                    // Shared stdio proxies already know how to connect on first
+                    // call. Do not also start a full helper tree per terminal.
+                    if !config.is_enabled() || schema_cache.can_defer(&name, &config) {
+                        continue;
+                    }
+                    server_counts.remove(&name);
                     let manager = Arc::clone(&mcp_manager);
                     // Own task per connect: its read guard must still be
                     // released while the loop below waits behind a writer.
@@ -290,50 +314,39 @@ impl Registry {
                                 if manager.config().servers.get(&name).is_some_and(|current| {
                                     current.is_enabled() && current == &config
                                 }) {
-                                    manager.connect(&name, &config).await
+                                    manager.discover_tools(&name, &config).await.map(Some)
                                 } else {
-                                    return (name, Ok(()));
+                                    Ok(None)
                                 };
-                            (name, result)
+                            (name, config, result)
                         },
                     )));
                 }
-
-                // Prune cache entries for servers no longer configured, once.
-                {
-                    let configured: Vec<String> = mcp_manager
-                        .read()
-                        .await
-                        .config()
-                        .servers
-                        .keys()
-                        .cloned()
-                        .collect();
-                    let mut cache = crate::mcp::McpSchemaCache::load();
-                    if cache.retain_servers(&configured) {
-                        cache.save();
-                    }
-                }
-                let mut server_counts: std::collections::BTreeMap<String, usize> =
-                    std::collections::BTreeMap::new();
+                drop(schema_cache);
+                let mut live = std::collections::BTreeMap::<String, usize>::new();
                 for (name, _) in mcp_manager.read().await.all_tools().await {
-                    *server_counts.entry(name).or_default() += 1;
+                    *live.entry(name).or_default() += 1;
                 }
+                // A deferred helper that already connected on first call reports live tools.
+                server_counts.extend(live);
                 while let Some(joined) = connections.next().await {
-                    let Ok((name, result)) = joined else {
+                    let Ok((name, config, result)) = joined else {
                         continue;
                     };
-                    if let Err(error) = result {
-                        crate::logging::event_rate_limited(
-                            crate::logging::LogLevel::Error,
-                            &format!("mcp_register_failed:{name}"),
-                            std::time::Duration::from_secs(60),
-                            "MCP_REGISTER_FAILED",
-                            vec![("server", name), ("error", format!("{error:#}"))],
-                        );
-                        continue;
-                    }
-                    crate::logging::info(&format!("MCP: Connected to '{name}'"));
+                    let defs = match result {
+                        Ok(Some(defs)) => defs,
+                        Ok(None) => continue,
+                        Err(error) => {
+                            crate::logging::event_rate_limited(
+                                crate::logging::LogLevel::Error,
+                                &format!("mcp_register_failed:{name}"),
+                                std::time::Duration::from_secs(60),
+                                "MCP_REGISTER_FAILED",
+                                vec![("server", name), ("error", format!("{error:#}"))],
+                            );
+                            continue;
+                        }
+                    };
 
                     // Only this server changed. Rebuilding every server's
                     // proxies and re-reconciling the whole schema cache on each
@@ -341,11 +354,17 @@ impl Registry {
                     // most of its CPU here.
                     let handler_cpu = crate::server::thread_cpu_ms();
                     let handler_start = std::time::Instant::now();
+                    // Hold the snapshot until publication: a reload that replaced
+                    // this server's config owns its catalog now.
                     let manager = mcp_manager.read().await;
-                    let Some(defs) = manager.server_tools(&name).await else {
+                    if !manager
+                        .config()
+                        .servers
+                        .get(&name)
+                        .is_some_and(|current| current.is_enabled() && current == &config)
+                    {
                         continue;
-                    };
-                    let defs_cpu = crate::server::thread_cpu_ms() - handler_cpu;
+                    }
                     let tools = crate::mcp::create_mcp_tools_from_cached(
                         &name,
                         &defs,
@@ -376,33 +395,13 @@ impl Registry {
                     let refresh_cpu = crate::server::thread_cpu_ms() - handler_cpu;
 
                     let refresh_ms = handler_start.elapsed().as_millis();
-                    // Keep the on-disk schema cache in sync so the next spawn can
-                    // advertise up-to-date tools with zero cache miss (#206).
-                    // A connected server with zero tools is still cached so a
-                    // later startup cannot advertise removed tools.
-                    let config = mcp_manager
-                        .read()
-                        .await
-                        .config()
-                        .servers
-                        .get(&name)
-                        .cloned();
-                    if let Some(config) = config
-                        && crate::mcp::McpSchemaCache::sync_server(&name, &config, &defs)
-                    {
-                        crate::logging::info(
-                            "MCP: updated on-disk tool-schema cache from live connection (#206)",
-                        );
-                    }
-
                     crate::logging::info(&format!(
-                        "[TIMING] mcp_connected: server={}, tools={}, refresh={}ms, total={}ms, cpu~{:.0}ms (defs~{:.0} build~{:.0} refresh~{:.0})",
+                        "[TIMING] mcp_discovered: server={}, tools={}, refresh={}ms, total={}ms, cpu~{:.0}ms (build~{:.0} refresh~{:.0})",
                         name,
                         server_counts.get(&name).copied().unwrap_or(0),
                         refresh_ms,
                         handler_start.elapsed().as_millis(),
                         crate::server::thread_cpu_ms() - handler_cpu,
-                        defs_cpu,
                         build_cpu,
                         refresh_cpu,
                     ));
@@ -441,15 +440,24 @@ impl Registry {
         };
         let manager = manager.read().await;
         let connected = manager.connected_servers().await;
-        let mut failed_servers: Vec<_> = manager
-            .config()
-            .servers
-            .iter()
-            .filter(|(name, config)| config.is_enabled() && !connected.contains(name))
-            .map(|(name, _)| name.clone())
-            .collect();
+        let cache = crate::mcp::McpSchemaCache::load();
+        let mut tool_count = manager.all_tools().await.len();
+        let mut failed_servers = Vec::new();
+        for (name, config) in &manager.config().servers {
+            if !config.is_enabled() || connected.contains(name) {
+                continue;
+            }
+            // A deferred shared helper has not failed: its verified cached
+            // catalog is advertised and it connects on first call.
+            match cache
+                .tools_for(name, config)
+                .filter(|_| cache.can_defer(name, config))
+            {
+                Some(tools) => tool_count += tools.len(),
+                None => failed_servers.push(name.clone()),
+            }
+        }
         failed_servers.sort();
-        let tool_count = manager.all_tools().await.len();
         // A retired registration cannot announce readiness for its replacement.
         let tools = self.tools.read().await;
         if tools

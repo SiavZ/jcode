@@ -474,6 +474,12 @@ server_resumes: false,
                                 },
                             )
                             .await;
+                            jcode_base::swarm_traffic::record(
+                                &from_session,
+                                session_id,
+                                false,
+                                &message,
+                            );
                             delivered_targets += 1;
                             continue;
                         }
@@ -505,6 +511,7 @@ server_resumes: false,
                         }
                     }
                 }
+                jcode_base::swarm_traffic::record(&from_session, session_id, false, &message);
                 delivered_targets += 1;
             }
         }

@@ -2,6 +2,7 @@
 // Invariants: Bind server-stored state to the original request and expire receipts before admitting a resume.
 // Outbound module/file tree:
 // crates/jcode-serverless/src/gateway/handoff.rs
+// ├── crates/jcode-serverless/src/gateway/handoff_tests.rs
 // ├── crates/jcode-serverless/src/gateway/metrics/host.rs
 // ├── crates/jcode-serverless/src/gateway/oplog.rs
 // ├── crates/jcode-serverless/src/gateway/session_usage.rs
@@ -25,39 +26,74 @@
 //! Purpose: Cooperative rolling upgrade. Never accept a continuation supplied by a client.
 //! The client only carries a one-use receipt for state stored by the old executor.
 use super::*;
-use anyhow::{Context, ensure};
+use anyhow::ensure;
 use serde_json::Value;
-use std::io::Write;
+use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+#[cfg(test)]
+#[path = "handoff_tests.rs"]
+mod tests;
+
+const RECEIPT_TTL_SECS: u64 = 120;
 
 #[derive(Default)]
 pub(super) struct Headers {
     pub enabled: bool,
     pub resume: Option<String>,
+    pub grant_expires: u64,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
-struct Pending {
+pub(super) struct Pending {
     tenant: String,
     session: String,
     turn: String,
     token: String,
     expires: u64,
-    request: TurnRequest,
-    state: Value,
-    usage: Option<TurnUsage>,
+    #[serde(default)]
+    reserved_routes: bool,
+    // A typed round trip drops fields unknown to the draining generation.
+    // Bind the receipt to the original bytes, but execute only the saved policy.
+    #[serde(default)]
+    request_sha256: Option<[u8; 32]>,
+    pub request: TurnRequest,
+    pub state: Value,
+    pub usage: Option<TurnUsage>,
+}
+
+impl Pending {
+    fn matches_request(&self, body: &[u8]) -> Result<bool> {
+        if let Some(expected) = self.request_sha256 {
+            return Ok(expected == <[u8; 32]>::from(Sha256::digest(body)));
+        }
+        // Pre-digest gateways could ignore these client opt-ins. Never enable
+        // them retroactively, or relax route, worker, history or input checks.
+        let mut submitted: TurnRequest = serde_json::from_slice(body)?;
+        if let (Some(saved), Some(incoming)) = (&self.request.context, &mut submitted.context) {
+            incoming.feedback_enabled &= saved.feedback_enabled;
+            incoming.supports_inline_html &= saved.supports_inline_html;
+            incoming.retry_recoverable_rate_limits &= saved.retry_recoverable_rate_limits;
+        }
+        Ok(self.request.provider == submitted.provider
+            && self.request.prompt == submitted.prompt
+            && self.request.context == submitted.context)
+    }
 }
 
 /// Held until the agent, its registry and its room lease have been dropped.
 /// Different generations share the tenant volume but not their cancellation maps.
 pub(super) struct Lease {
-    _lock: std::fs::File,
+    lock: std::fs::File,
+    store: crate::TenantStore,
+    routes: LiveVaultRoutes,
+    session: String,
     path: PathBuf,
 }
 impl Drop for Lease {
     fn drop(&mut self) {
         // Close alone waits for inherited duplicates; this private owner never delegates.
-        if let Err(error) = self._lock.unlock() {
+        if let Err(error) = self.lock.unlock() {
             super::oplog::log(format!("Turn lease release failed: {error}"));
         }
     }
@@ -78,7 +114,7 @@ mod lease_tests {
         )
         .unwrap();
         let owner = Lease::acquire(&ctx, "session").unwrap().unwrap();
-        let inherited = owner._lock.try_clone().unwrap();
+        let inherited = owner.lock.try_clone().unwrap();
         assert!(Lease::acquire(&ctx, "session").unwrap().is_none());
         drop(owner);
         let next = Lease::acquire(&ctx, "session")
@@ -93,93 +129,92 @@ mod lease_tests {
 impl Lease {
     /// None means a live owner. Never conflate a storage failure with contention.
     pub fn acquire(ctx: &TenantContext, session: &str) -> Result<Option<Self>> {
-        ensure!(
-            ctx.store.tenant_id() == &ctx.tenant_id && valid_session_id(session),
-            "invalid turn scope"
-        );
-        let dir = ctx.store.resolve("handoffs")?;
-        std::fs::create_dir_all(&dir)?;
-        let lock = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(dir.join(format!("{session}.lock")))?;
+        ensure!(valid_session_id(session), "invalid turn scope");
+        let lock = ctx
+            .store()
+            .scoped_lock_file(format!("handoffs/{session}.lock"))?;
         match lock.try_lock() {
             Ok(()) => {}
             Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
             Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
         }
         Ok(Some(Self {
-            _lock: lock,
-            path: dir.join(format!("{session}.json")),
+            lock,
+            store: ctx.store().clone(),
+            routes: ctx.vault_routes().clone(),
+            session: session.to_owned(),
+            path: PathBuf::from(format!("handoffs/{session}.json")),
         }))
     }
-    pub fn admit(
+    pub async fn admit(
         &self,
-        ctx: &TenantContext,
-        session: &str,
         turn: &str,
-        request: &TurnRequest,
-        token: Option<&str>,
-    ) -> Result<Option<(Value, Option<TurnUsage>)>> {
-        let raw = match std::fs::read(&self.path) {
-            Ok(raw) => raw,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                ensure!(token.is_none(), "no pending handoff");
-                return Ok(None);
-            }
-            Err(e) => return Err(e.into()),
+        resume: Option<(&str, &[u8])>,
+    ) -> Result<Option<Pending>> {
+        let Some(raw) = self.store.read_optional(&self.path)? else {
+            ensure!(resume.is_none(), "no pending handoff");
+            return Ok(None);
         };
         let pending: Pending = serde_json::from_slice(&raw)?;
-        if pending.expires < now_unix_s() {
-            ensure!(token.is_none() && pending.turn != turn, "expired handoff");
-            std::fs::remove_file(&self.path)?;
-            return Ok(None);
-        }
-        let token = token.context("session waiting for handoff")?;
-        ensure!(
-            pending.tenant == ctx.tenant_id.as_key()
-                && pending.session == session
-                && pending.turn == turn
-                && ct_eq(pending.token.as_bytes(), token.as_bytes())
-                && pending.request.provider == request.provider
-                && pending.request.prompt == request.prompt
-                && serde_json::to_value(&pending.request.context)?
-                    == serde_json::to_value(&request.context)?,
-            "handoff mismatch"
+        let owned = crate::isolation::owns_session(
+            self.store.tenant_id().as_key(),
+            &self.session,
+            &pending.tenant,
+            &pending.session,
         );
+        let expired = pending.expires < now_unix_s();
+        let receipt = resume.map(|(token, _)| ct_eq(pending.token.as_bytes(), token.as_bytes()));
+        let matches = match resume {
+            Some((_, body))
+                if owned && !expired && receipt == Some(true) && pending.turn == turn =>
+            {
+                pending.matches_request(body)?
+            }
+            _ => false,
+        };
+        match crate::isolation::handoff(owned, expired, pending.turn == turn, receipt, matches) {
+            crate::isolation::Handoff::Reject => anyhow::bail!("handoff mismatch"),
+            crate::isolation::Handoff::DiscardExpired => {
+                self.store.remove_scoped(&self.path)?;
+                return Ok(None);
+            }
+            crate::isolation::Handoff::Resume => {}
+        }
         // Consume under the exclusive lease before admitting any new side effects.
-        std::fs::remove_file(&self.path)?;
-        Ok(Some((pending.state, pending.usage)))
+        let consume = || self.store.remove_scoped(&self.path);
+        if pending.reserved_routes {
+            self.routes
+                .reclaim(&pending.token, pending.expires, consume)
+                .await?;
+        } else {
+            consume()?;
+        }
+        Ok(Some(pending))
     }
-    pub fn publish(
+    pub async fn publish(
         &self,
-        ctx: &TenantContext,
-        session: &str,
         turn: &str,
         request: &TurnRequest,
+        body: &[u8],
         state: Value,
         usage: Option<TurnUsage>,
     ) -> Result<String> {
         let token = uuid::Uuid::new_v4().to_string();
+        let expires = now_unix_s() + RECEIPT_TTL_SECS;
         let pending = Pending {
-            tenant: ctx.tenant_id.as_key().into(),
-            session: session.into(),
+            tenant: self.store.tenant_id().as_key().into(),
+            session: self.session.clone(),
             turn: turn.into(),
             token: token.clone(),
-            expires: now_unix_s() + 120,
+            expires,
+            reserved_routes: self.routes.bridge(&token, expires).await?,
+            request_sha256: Some(Sha256::digest(body).into()),
             request: request.clone(),
             state,
             usage,
         };
-        let mut tmp = tempfile::NamedTempFile::new_in(
-            self.path.parent().context("handoff path has no parent")?,
-        )?;
-        serde_json::to_writer(&mut tmp, &pending)?;
-        tmp.flush()?;
-        tmp.as_file().sync_all()?;
-        tmp.persist(&self.path)?;
+        self.store
+            .replace_scoped(&self.path, &serde_json::to_vec(&pending)?)?;
         Ok(token)
     }
 }
@@ -187,20 +222,29 @@ impl Lease {
 tokio::task_local! {static CURRENT: Boundary;}
 pub(super) struct Boundary {
     pub drain: Arc<AtomicBool>,
-    pub enabled: bool,
+    pub progress: Arc<super::cancellation::LiveProgress>,
+    pub grant_expires: Option<u64>,
     pub resumed: std::cell::RefCell<Option<Value>>,
     pub outgoing: Arc<StdMutex<Option<Value>>>,
 }
 impl Boundary {
+    fn can_yield(&self) -> bool {
+        // Both the worker and /resume must reconnect with the original client
+        // grant. The gateway's longer-lived internal grant cannot do that.
+        self.drain.load(Ordering::Acquire)
+            && self
+                .grant_expires
+                .is_some_and(|expires| expires >= now_unix_s().saturating_add(RECEIPT_TTL_SECS))
+            && !self.progress.snapshot().delivery_lost
+    }
+
     pub async fn run<T>(self, task: impl Future<Output = T>) -> T {
         CURRENT.scope(self, task).await
     }
 }
 /// Local agents and old clients never yield execution.
 pub fn requested() -> bool {
-    CURRENT
-        .try_with(|b| b.enabled && b.drain.load(Ordering::Acquire))
-        .unwrap_or(false)
+    CURRENT.try_with(Boundary::can_yield).unwrap_or(false)
 }
 pub fn take_resume() -> Option<Value> {
     // Ordinary turns run without a handoff task-local scope.
@@ -209,7 +253,7 @@ pub fn take_resume() -> Option<Value> {
 pub fn yield_state(state: Value) -> bool {
     CURRENT
         .try_with(|b| {
-            if !b.enabled || !b.drain.load(Ordering::Acquire) {
+            if !b.can_yield() {
                 return false;
             }
             *b.outgoing.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);

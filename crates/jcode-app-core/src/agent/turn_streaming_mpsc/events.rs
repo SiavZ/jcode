@@ -17,11 +17,14 @@ impl Agent {
         round: &mut StreamRound,
         live: &mut LiveStream,
         usage_recorder: &mut StreamUsageRecorder,
+        usage: &mut AttemptUsage,
+        receipts: &mut ToolReceipts,
+        route: &mut RequestRoute,
         event_tx: &BatchingSender,
         api_start: Instant,
         message_ended: &mut bool,
         event: StreamEvent,
-    ) -> EventAction {
+    ) -> Result<EventAction> {
         let input_tool_id = match &event {
             StreamEvent::ToolInputDeltaFor { id, .. } | StreamEvent::ToolUseEndFor { id } => {
                 Some(id.clone())
@@ -105,9 +108,9 @@ impl Agent {
             StreamEvent::ProviderNative { provider, item } => {
                 self.relay_native_item(round, live, event_tx, provider, item);
             }
-            StreamEvent::TextDelta(text) => return self.relay_text(round, live, event_tx, text),
+            StreamEvent::TextDelta(text) => return Ok(self.relay_text(round, live, event_tx, text)),
             StreamEvent::ToolUseStart { id, name } => {
-                self.start_streamed_tool(round, live, event_tx, id, name)
+                self.start_streamed_tool(round, live, event_tx, id, name)?
             }
             StreamEvent::ToolInputDelta(delta) | StreamEvent::ToolInputDeltaFor { delta, .. } => {
                 send_turn_event(
@@ -171,7 +174,6 @@ impl Agent {
                 content,
                 is_error,
             } => {
-                round.executed_native_tool = true;
                 if !is_error {
                     self.mirror_native_todo_write(&round.tool_calls, &tool_use_id);
                 }
@@ -196,6 +198,12 @@ impl Agent {
                 round
                     .sdk_tool_results
                     .insert(tool_use_id, (content, is_error));
+                self.checkpoint_receipts(
+                    &mut round.text_content,
+                    &mut round.tool_calls,
+                    &mut round.sdk_tool_results,
+                    Some(event_tx),
+                )?;
             }
             StreamEvent::GeneratedImage {
                 id,
@@ -214,67 +222,52 @@ impl Agent {
                     revised_prompt,
                 );
             }
+            StreamEvent::CacheWriteTtls(ttls) => live.cache_write_ttls = Some(ttls),
+            StreamEvent::InputIncludesCache(inclusive) => usage.observe_layout(inclusive),
+            StreamEvent::MeteredCost(nanos) => usage.observe_cost(nanos),
             StreamEvent::TokenUsage {
                 input_tokens,
                 output_tokens,
                 cache_read_input_tokens,
                 cache_creation_input_tokens,
             } => {
-                if let Some(input) = input_tokens {
-                    round.usage_input = Some(input);
-                }
-                if let Some(output) = output_tokens {
-                    round.usage_output = Some(output);
-                }
-                if cache_read_input_tokens.is_some() {
-                    round.usage_cache_read = cache_read_input_tokens;
-                }
-                if cache_creation_input_tokens.is_some() {
-                    round.usage_cache_creation = cache_creation_input_tokens;
-                }
-                // Publish observed counters immediately, not only when
-                // the response finishes. Do not manufacture a missing
-                // input or output count from context/session totals.
-                if let (Some(input), Some(output)) = (round.usage_input, round.usage_output) {
-                    send_turn_event(
-                        event_tx,
-                        ServerEvent::TokenUsage {
-                            input,
-                            output,
-                            cache_read_input: round.usage_cache_read,
-                            cache_creation_input: round.usage_cache_creation,
-                            effective_budget: Some(self.effective_context_budget().await),
-                        },
-                    );
-                }
-                usage_recorder.observe(
-                    self.provider.name(),
-                    &self.provider.model(),
-                    [
-                        round.usage_input,
-                        round.usage_output,
-                        round.usage_cache_read,
-                        round.usage_cache_creation,
-                    ],
+                let accepted = usage.observe(
+                    usage_recorder,
+                    input_tokens,
+                    output_tokens,
+                    cache_read_input_tokens,
+                    cache_creation_input_tokens,
                 );
-                if let Some(input) = round.usage_input {
-                    self.update_compaction_usage_from_stream(
-                        input,
-                        round.usage_cache_read,
-                        round.usage_cache_creation,
-                    );
+                // Don't hold output updates until the provider reports
+                // its prompt. Use the same wire zero as the final flush,
+                // never a previous request's context or session totals.
+                if accepted && usage.has_output() {
+                    // A model-only terminal can invalidate a progress or
+                    // prior-turn account. Do not lag the usage snapshot.
+                    if usage.mirror {
+                        self.publish_serving_identity(event_tx, route, true);
+                    }
+                    let budget = self.effective_context_budget().await;
+                    live.last_published_usage =
+                        Some((usage.pricing(), budget, live.cache_write_ttls));
+                    send_turn_event(event_tx, usage.live_event(budget, live.cache_write_ttls));
                 }
             }
+            StreamEvent::CacheObservation(observation) => {
+                self.kv_cache_monitor.observe_wire(observation);
+            }
             StreamEvent::ConnectionType { connection } => {
+                let cache = self.kv_cache_monitor.note_connection(&connection);
                 crate::telemetry::record_connection_type(&connection);
                 self.last_connection_type = Some(connection.clone());
-                send_turn_event(event_tx, ServerEvent::ConnectionType { connection });
+                send_turn_event(event_tx, ServerEvent::ConnectionType { connection, cache });
             }
             StreamEvent::SoftInterruptRelayed {
                 content,
+                display_role,
                 client_ids,
             } => {
-                let event = self.record_relayed_soft_interrupt(content, client_ids);
+                let event = self.record_relayed_soft_interrupt(content, display_role, client_ids);
                 send_turn_event(event_tx, event);
             }
             StreamEvent::ConnectionPhase { phase } => {
@@ -295,13 +288,61 @@ impl Agent {
                     ServerEvent::ServiceTierReported { requested, tier },
                 );
             }
-            StreamEvent::ResolvedModel { model } => {
-                usage_recorder.resolve_model(model);
+            StreamEvent::ServingAccount { .. } => {
+                // A hosted turn can span hours and many inferences. The
+                // provider applied the receipt before yielding this item.
+                // Do not wait for MessageEnd or change the requested pin.
+                // A future/opaque model id cannot identify the provider.
+                // Supply its family before the account so the router can
+                // mark the right row even on a legacy gateway.
+                let selected = self.provider.model();
+                if jcode_provider_core::core_provider_for_model(&selected).is_none()
+                    && let Some(family) = self.provider.serving_provider()
+                {
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::UpstreamProvider {
+                            provider: family,
+                            auth_method: None,
+                            model: Some(
+                                self.provider
+                                    .serving_model()
+                                    .unwrap_or_else(|| selected.clone()),
+                            ),
+                        },
+                    );
+                }
+                self.publish_serving_identity(event_tx, route, false);
+            }
+            StreamEvent::ServingRoute { ref model, .. }
+            | StreamEvent::ResolvedModel { ref model } => {
+                if let StreamEvent::ServingRoute { auth_method, .. } = event {
+                    live.serving_auth = Some(auth_method);
+                }
+                // Only a provider's response model can refine usage.
+                // The accepted request is for display, never a pin.
+                if let Some(model) = jcode_provider_core::display_response_model(model) {
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::UpstreamProvider {
+                            provider: self
+                                .provider
+                                .serving_provider()
+                                .unwrap_or_else(|| self.provider.display_name()),
+                            model: Some(model.to_owned()),
+                            auth_method: live.serving_auth,
+                        },
+                    );
+                }
+                if let StreamEvent::ResolvedModel { model } = event {
+                    usage_recorder.resolve_model(model);
+                }
             }
             StreamEvent::RetryRollback { attempt, max } => {
                 // Preserve reported usage from the failed attempt, but
-                // never let its model or counters bleed into the retry.
+                // never let its model, counters or cost bleed into the retry.
                 usage_recorder.finish();
+                usage.rollback();
 
                 self.rollback_client_output(round, live, event_tx, api_start, attempt, max);
             }
@@ -369,15 +410,14 @@ impl Agent {
                 encrypted_content,
                 status,
             } => {
-                if round.store_reasoning_content {
-                    round
-                        .openai_reasoning_items
-                        .push(ContentBlock::OpenAIReasoning {
-                            id,
-                            summary,
-                            encrypted_content,
-                            status,
-                        });
+                if round.store_reasoning_content && !live.relays_remote {
+                    round.provider_native_items.push_openai_reasoning(
+                        round.text_content.len(),
+                        id,
+                        summary,
+                        encrypted_content,
+                        status,
+                    );
                 }
             }
             StreamEvent::Compaction {
@@ -416,21 +456,33 @@ impl Agent {
                 tool_name,
                 input,
             } => {
-                round.executed_native_tool = true;
-
-                self.execute_native_bridge_call(request_id, tool_name, input)
-                    .await;
+                anyhow::ensure!(
+                    !round.streaming_tools.contains_key(&request_id)
+                        && !round.tool_calls.iter().any(|tc| tc.id == request_id),
+                    "{}: native call duplicates a drafted tool",
+                    crate::network_retry::INFERENCE_NO_REPLAY
+                );
+                self.run_native_callback(receipts, request_id, tool_name, input)
+                    .await?;
             }
             StreamEvent::UpstreamProvider { provider } => {
                 self.last_upstream_provider = Some(provider.clone());
-                send_turn_event(event_tx, ServerEvent::UpstreamProvider { provider });
+                send_turn_event(
+                    event_tx,
+                    ServerEvent::UpstreamProvider {
+                        provider,
+                        model: None,
+                        auth_method: None,
+                    },
+                );
             }
 
+            // prepare_stream_item normalizes both error representations.
             StreamEvent::Error {
                 message,
                 retry_after_secs,
-            } => return EventAction::Error(message, retry_after_secs),
+            } => return Ok(EventAction::Error(message, retry_after_secs)),
         }
-        EventAction::Next
+        Ok(EventAction::Next)
     }
 }

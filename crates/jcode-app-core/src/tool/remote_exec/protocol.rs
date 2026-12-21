@@ -49,10 +49,29 @@ pub(super) enum Frame {
         messages: Vec<crate::message::Message>,
         tools: Vec<crate::message::ToolDefinition>,
         system: String,
+        /// The worker acknowledges support by using InferCallback, never a
+        /// generic event that a legacy runtime might execute without a reply.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        callback_v1: Option<super::inference::Mode>,
+    },
+    InferCallback {
+        id: u64,
+        request_id: String,
+        tool_name: String,
+        input: Value,
+    },
+    InferReceipt {
+        id: u64,
+        request_id: String,
+        content: String,
+        is_error: bool,
     },
     InferEvent {
         id: u64,
         event: Box<crate::message::StreamEvent>,
+        /// Token counter layout only, never an account, provider or price.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        input_includes_cache: Option<bool>,
     },
     InferEnd {
         id: u64,

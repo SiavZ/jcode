@@ -11,66 +11,6 @@
 use super::*;
 
 #[test]
-fn token_usage_preserves_cache_creation_and_missing_counters() {
-    let mut state = BridgeState {
-        session_id: Some("s1".into()),
-        ..Default::default()
-    };
-    for cache_creation_input in [None, Some(0), Some(42)] {
-        let mut legacy = json!({
-            "type": "tokens", "input": 10, "output": 5, "cache_read_input": 2
-        });
-        if let Some(tokens) = cache_creation_input {
-            legacy["cache_creation_input"] = json!(tokens);
-        }
-        let frames = state.legacy_event_to_api(&legacy);
-        assert_eq!(frames.len(), 1);
-        assert_eq!(
-            frames[0].event,
-            ApiEvent::TokenUsage {
-                session_id: "s1".into(),
-                input: 10,
-                output: 5,
-                cache_read_input: Some(2),
-                cache_creation_input,
-                effective_budget: None,
-            }
-        );
-    }
-}
-
-#[test]
-fn kv_cache_miss_is_forwarded_with_session() {
-    let mut state = BridgeState {
-        session_id: Some("s1".into()),
-        ..Default::default()
-    };
-    let wire = serde_json::to_value(jcode_protocol_like_kv_miss()).unwrap();
-    let frames = state.legacy_event_to_api(&wire);
-    assert_eq!(
-        frames.iter().map(|f| f.event.clone()).collect::<Vec<_>>(),
-        vec![ApiEvent::KvCacheMiss {
-            session_id: "s1".into(),
-            reason: "prefix_changed".into(),
-            harness_caused: true,
-            missed_tokens: 46_000,
-            expected_tokens: 50_000,
-            read_tokens: 4_000,
-            documented_cause: None,
-            message: "KV cache miss: ~46K tokens resent".into(),
-        }]
-    );
-}
-
-fn jcode_protocol_like_kv_miss() -> Value {
-    json!({
-        "type": "kv_cache_miss", "reason": "prefix_changed", "harness_caused": true,
-        "missed_tokens": 46_000, "expected_tokens": 50_000, "read_tokens": 4_000,
-        "message": "KV cache miss: ~46K tokens resent"
-    })
-}
-
-#[test]
 fn connection_phase_is_forwarded_to_api_clients() {
     let mut state = state_with_session();
     let frames = state.legacy_event_to_api(&json!({

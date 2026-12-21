@@ -24,6 +24,21 @@
 //! Live model discovery and persistent catalog lifecycle.
 
 use super::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedCatalog {
+    models: Vec<String>,
+    inference_profiles: Vec<String>,
+    #[serde(default)]
+    profile_required_models: Vec<String>,
+    #[serde(default)]
+    inference_profile_routes: HashMap<String, String>,
+    #[serde(default)]
+    legacy_models: Vec<String>,
+    region: Option<String>,
+    fetched_at_rfc3339: String,
+}
 
 #[derive(Serialize)]
 struct BorrowedCatalog<'a> {
@@ -52,6 +67,7 @@ impl BedrockProvider {
         let model =
             jcode_env::var("JCODE_BEDROCK_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.to_string());
         let provider = Self {
+            usage_recorder: None,
             model: Arc::new(RwLock::new(model)),
             effort: Arc::new(RwLock::new(Self::env_or_config("JCODE_BEDROCK_EFFORT"))),
             fetched_models: Arc::new(RwLock::new(Vec::new())),
@@ -192,7 +208,7 @@ impl BedrockProvider {
         Ok(jcode_storage::app_config_dir()?.join("bedrock_models_cache.json"))
     }
 
-    pub(super) fn load_persisted_catalog() -> Option<PersistedCatalog> {
+    fn load_persisted_catalog() -> Option<PersistedCatalog> {
         // The persisted catalog is an optional warm-start hint. Missing or
         // unreadable configuration/cache data must leave live discovery usable.
         let path = match Self::persisted_catalog_path() {

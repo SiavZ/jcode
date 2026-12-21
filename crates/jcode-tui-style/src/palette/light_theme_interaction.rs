@@ -26,6 +26,8 @@ fn configured_colors_survive_the_light_theme_pass() {
     let _lock = crate::STYLE_TEST_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    // The assertions compare exact truecolor output; never depend on the runner's COLORTERM.
+    crate::color::pin_truecolor_for_tests();
     struct Restore;
     impl Drop for Restore {
         fn drop(&mut self) {

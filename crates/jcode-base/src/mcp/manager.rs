@@ -77,6 +77,8 @@ const CONNECT_ON_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_s
 type OwnedConnectionResult = Option<std::result::Result<(), String>>;
 type OwnedConnectionSender = watch::Sender<OwnedConnectionResult>;
 type OwnedConnecting = Arc<Mutex<HashMap<String, OwnedConnectionSender>>>;
+type LazyCatalogObserver =
+    Box<dyn Fn(String, Vec<McpToolDef>) -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct McpManagerMemoryProfile {
@@ -104,6 +106,7 @@ pub struct McpManager {
     /// background startup and a manual connect from spawning two processes for
     /// the same session server at the same time.
     connecting: OwnedConnecting,
+    lazy_catalog_observer: Option<LazyCatalogObserver>,
     config: McpConfig,
     /// The session this manager serves. `/clear` moves a connection to a new
     /// session, so it can change; a lock rather than `&mut self`, because
@@ -187,6 +190,7 @@ impl McpManager {
             pool_handles: RwLock::new(HashMap::new()),
             owned_clients: RwLock::new(HashMap::new()),
             connecting: Arc::new(Mutex::new(HashMap::new())),
+            lazy_catalog_observer: None,
             config: McpConfig::load_for_dir(project_dir.as_deref()),
             session_id: std::sync::Mutex::new("owned".to_string()),
             project_dir,
@@ -213,6 +217,7 @@ impl McpManager {
             pool_handles: RwLock::new(HashMap::new()),
             owned_clients: RwLock::new(HashMap::new()),
             connecting: Arc::new(Mutex::new(HashMap::new())),
+            lazy_catalog_observer: None,
             config: McpConfig::load_for_dir(project_dir.as_deref()),
             session_id: std::sync::Mutex::new(session_id),
             project_dir,
@@ -228,6 +233,7 @@ impl McpManager {
             pool_handles: RwLock::new(HashMap::new()),
             owned_clients: RwLock::new(HashMap::new()),
             connecting: Arc::new(Mutex::new(HashMap::new())),
+            lazy_catalog_observer: None,
             config,
             session_id: std::sync::Mutex::new("owned".to_string()),
             project_dir: None,
@@ -296,6 +302,11 @@ impl McpManager {
     /// Whether this manager has a shared pool available
     pub fn is_shared(&self) -> bool {
         self.pool.is_some()
+    }
+
+    /// Install a non-owning registry callback for proxy-initiated connections.
+    pub fn on_lazy_connect(&mut self, observer: LazyCatalogObserver) {
+        self.lazy_catalog_observer = Some(observer);
     }
 
     /// Project directory project-local config is resolved against.

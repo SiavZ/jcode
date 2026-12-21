@@ -23,20 +23,6 @@
 // └── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
 use super::*;
 
-pub(super) fn state_lock() -> Result<std::fs::File> {
-    let dir = storage::jcode_dir()?;
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join("mobile_sync.lock");
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path)?;
-    file.lock()?;
-    Ok(file)
-}
-
 pub(super) fn state_path() -> Result<PathBuf> {
     Ok(storage::jcode_dir()?.join("mobile_sync.json"))
 }
@@ -158,6 +144,13 @@ pub(super) fn commit_progress(
 
 pub fn is_enabled() -> bool {
     load_state_snapshot().enabled
+}
+
+/// Pollers need two flags from the same current read, not an owned copy of
+/// every session's upload progress in every per-run server.
+pub(crate) fn phone_messages_enabled() -> bool {
+    let state = load_state_snapshot();
+    state.enabled && !state.phone_messages_off
 }
 
 pub(super) fn sync_still_enabled(generation: u64) -> bool {

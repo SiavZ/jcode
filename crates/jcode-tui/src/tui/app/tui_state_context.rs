@@ -182,7 +182,7 @@ impl App {
                                 + encrypted_content.as_ref().map(String::len).unwrap_or(0)
                                 + status.as_ref().map(String::len).unwrap_or(0);
                         }
-                        ContentBlock::Image { data, .. } => {
+                        ContentBlock::Image { data, .. } | ContentBlock::Video { data, .. } => {
                             user_chars += data.len();
                         }
                         ContentBlock::OpenAICompaction { encrypted_content } => {

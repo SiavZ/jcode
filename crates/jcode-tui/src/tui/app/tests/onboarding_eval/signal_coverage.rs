@@ -67,7 +67,7 @@ fn all_probe_surface_texts() -> Vec<(&'static str, String)> {
 
 /// Drive the real app into the open provider-login picker and render the FULL
 /// app frame (welcome card + inline picker overlay) to text.
-fn render_login_picker_overlay_text() -> String {
+pub(super) fn render_login_picker_overlay_text() -> String {
     use crossterm::event::KeyCode;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;

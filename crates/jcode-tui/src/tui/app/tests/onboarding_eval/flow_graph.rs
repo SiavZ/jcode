@@ -108,7 +108,7 @@ pub(super) fn node_props(n: GraphNode) -> NodeProps {
             is_ready: false,
             is_terminal: false,
         },
-        // Optional account offer: Esc/Skip continues without it.
+        // The account chooser waits for the user to sign in.
         Serverless => NodeProps {
             is_decision: true,
             has_default: false,
@@ -211,7 +211,7 @@ pub(super) fn flow_edges() -> Vec<Edge> {
             to: StartChoice,
             keystrokes: 1,
         },
-        // Serverless account offer (first run only). Skip is one key.
+        // First-run account setup advances on successful sign-in.
         Edge {
             from: LoginOpenAi,
             to: Serverless,
@@ -230,7 +230,7 @@ pub(super) fn flow_edges() -> Vec<Edge> {
         Edge {
             from: Serverless,
             to: ModelSelect,
-            keystrokes: 1,
+            keystrokes: 2,
         },
         // Transient model-select auto-advances with no keystroke.
         Edge {

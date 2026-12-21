@@ -173,6 +173,21 @@ async fn idle_upgrade_excludes_new_work_until_released() {
 }
 
 #[test]
+fn activity_hint_ignores_only_the_request_reservation() {
+    let gate = ActivityGate::default();
+    let request = gate.try_enter_session("client").unwrap();
+    assert!(!gate.has_other_activity());
+    for session in ["client", "worker"] {
+        let _worker = gate.try_enter_session(session).unwrap();
+        assert!(gate.has_other_activity());
+    }
+    let _global = gate.try_enter_global().unwrap();
+    assert!(gate.has_other_activity());
+    drop(request);
+    assert!(!gate.has_other_activity());
+}
+
+#[test]
 fn busy_upgrade_never_waits_or_interrupts_and_nested_work_is_safe() {
     let gate = ActivityGate::default();
     let turn = gate.try_enter().unwrap();
@@ -265,7 +280,7 @@ fn busy_summary_names_unscoped_origin_and_clears_it() {
     let selected = BTreeSet::from(["a".to_owned()]);
     let held = gate.try_enter_global().unwrap();
     let summary = gate.busy_summary(&selected);
-    assert!(summary.contains("runtime_activity.rs:"), "{summary}");
+    assert!(summary.contains(concat!(file!(), ":")), "{summary}");
     drop(held);
     assert_eq!(gate.busy_summary(&selected), "nothing (transient)");
     let scoped = gate.try_enter_session("b").unwrap();

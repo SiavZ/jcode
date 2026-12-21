@@ -119,7 +119,7 @@ impl BridgeState {
         // Daemon-originated injections (background task results,
         // system notes) are also turn boundaries an embedder may care
         // about, so forward every injection, not only id-bearing ones.
-        let client_ids = event["client_ids"].as_array().map_or_else(Vec::new, |ids| {
+        let client_ids: Vec<String> = event["client_ids"].as_array().map_or_else(Vec::new, |ids| {
             ids.iter()
                 .filter_map(|id| id.as_str().map(str::to_string))
                 .collect()
@@ -129,12 +129,35 @@ impl BridgeState {
         let mut frames = self.finish_text();
         self.observed_turn_active = true;
         self.activity_version += 1;
+        let display_role = event["display_role"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| {
+                if !client_ids.is_empty() {
+                    return None;
+                }
+                let role =
+                    jcode_harness_api::transcript::history_role("user", event["content"].as_str()?);
+                (role != "user").then(|| role.to_owned())
+            });
+        // A context injection is a boundary too, but its model-only
+        // payload must never be rendered as a peer's prompt.
+        let content = event["content"]
+            .as_str()
+            .filter(|text| {
+                !text.trim().is_empty()
+                    && self.pending_attach_id.is_none()
+                    && self.session_id.as_deref().is_some_and(|id| !id.is_empty())
+                    && jcode_harness_api::transcript::confirms_input(display_role.as_deref())
+            })
+            .map(str::to_owned);
         frames.push(ServerFrame::event(ApiEvent::SoftInterruptInjected {
             session_id: self.session(),
+            content,
             client_ids,
             point: event["point"].as_str().unwrap_or("").to_string(),
             tools_skipped: event["tools_skipped"].as_u64().map(|n| n as u32),
-            display_role: event["display_role"].as_str().map(str::to_string),
+            display_role,
         }));
         frames
     }

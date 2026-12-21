@@ -25,17 +25,27 @@ pub(super) async fn dispatch_idle_work(
     remote: &mut RemoteConnection,
     mut needs_redraw: bool,
 ) -> bool {
+    if let Some(deadline) = app.remote_queue_retry_not_before {
+        if Instant::now() < deadline {
+            return needs_redraw;
+        }
+        app.remote_queue_retry_not_before = None;
+        // No further server event is guaranteed after a deferred reload.
+        // The ordinary tick only handles the visible and hidden queues.
+        if !app.is_processing
+            && remote.has_loaded_history()
+            && (app.pending_prompt_before_history.is_some()
+                || app.pending_prompt_after_model_switch.is_some()
+                || app.submit_input_on_startup)
+        {
+            app.pending_queued_dispatch = true;
+            return true;
+        }
+    }
+
     if dispatch_due_remote_retry(app, remote).await {
         return true;
     }
-
-    if app
-        .remote_queue_retry_not_before
-        .is_some_and(|deadline| Instant::now() < deadline)
-    {
-        return needs_redraw;
-    }
-    app.remote_queue_retry_not_before = None;
 
     // Esc redirect hold. On timeout this arms pending_queued_dispatch, which
     // the next check hands to the normal follow-up path.
@@ -51,12 +61,14 @@ pub(super) async fn dispatch_idle_work(
         return needs_redraw;
     }
 
-    if !app.is_processing && !app.queued_commands.is_empty() {
+    let hold_queue = !app.is_processing && followups::hold_unsupported_video(app, remote);
+    if !app.is_processing && !hold_queue && !app.queued_commands.is_empty() {
         // Commands queued with Ctrl+Enter run before queued prompts. Hand them
         // to the follow-up dispatcher, which runs them one at a time.
         app.pending_queued_dispatch = true;
         needs_redraw = true;
     } else if !app.is_processing
+        && !hold_queue
         && !app.queued_messages.is_empty()
         && !app.reload_recovery_blocks_queue()
     {
@@ -119,6 +131,8 @@ pub(super) async fn dispatch_idle_work(
                 app.queued_messages.insert(0, combined);
                 app.queued_message_images.splice(0..0, queued_images);
             }
+        } else {
+            app.start_queued_turn_timing(&messages);
         }
         needs_redraw = true;
     }
@@ -158,7 +172,8 @@ pub(super) async fn dispatch_idle_work(
     }
 
     detect_and_cancel_stall(app, remote).await;
-    needs_redraw |= recover_stuck_remote_history(app, remote).await;
+    // The stuck-history watchdog runs earlier in `handle_tick`, before any
+    // queue or turn gate can return on missing history.
     needs_redraw |= detect_starved_queued_followup(app);
     needs_redraw |= app.maybe_finish_background_client_reload();
     needs_redraw |= app.maybe_hot_reload_onto_new_binary();

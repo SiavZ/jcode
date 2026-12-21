@@ -295,10 +295,62 @@ impl crate::tui::TuiState for App {
     }
 
     fn input_image_attached(&self, number: usize) -> bool {
+        self.input_has_attachment("image", number)
+    }
+
+    fn input_has_attachment(&self, kind: &str, number: usize) -> bool {
         number
             .checked_sub(1)
             .and_then(|index| self.pending_images.get(index))
-            .is_some_and(|(media_type, data)| !media_type.is_empty() && !data.is_empty())
+            .is_some_and(|(media_type, data)| {
+                !media_type.is_empty()
+                    && !data.is_empty()
+                    && crate::tui::attachment::kind(media_type) == kind
+            })
+    }
+
+    fn has_live_todo_worker(&self) -> bool {
+        self.live_todo_worker_session.as_deref().is_some_and(|id| {
+            Some(id)
+                == self
+                    .active_client_session_id()
+                    .or(self.resume_session_id.as_deref())
+                && (self.pinned_todos_payload.is_some() || self.latest_todo_card_index().is_some())
+        })
+    }
+
+    fn replay_snapshot(&self) -> Option<&super::ReplayFacts> {
+        self.replay_facts().filter(|f| self.is_replay && f.snapshot)
+    }
+
+    fn serving_route(&self) -> Option<(&str, &str, Option<jcode_provider_core::ServingAuth>)> {
+        let route = self.serving_route.as_ref()?;
+        Some((&route.provider, &route.model, route.auth_method))
+    }
+
+    fn confirmed_serverless_account_key(&self) -> Option<String> {
+        use jcode_provider_core::ResolvedCredential;
+        if self.is_replay || !self.is_serverless_session() {
+            return None;
+        }
+        if !self.is_remote {
+            return self.provider.serving_account_key();
+        }
+        if !self.remote_serverless_account_confirmed {
+            return None;
+        }
+        let family = self.hosted_family(self.remote_provider_model.as_deref())?;
+        match (family, self.remote_resolved_credential?) {
+            ("openai", ResolvedCredential::ApiKey) => Some("openai-api".into()),
+            ("claude", ResolvedCredential::ApiKey) => Some("anthropic-api".into()),
+            ("openai" | "claude", ResolvedCredential::Oauth) => {
+                Some(crate::auth::account_pool::account_key(
+                    family,
+                    Some(&self.startup_oauth_account_label()?),
+                ))
+            }
+            _ => None,
+        }
     }
 
     fn advance_command_suggestions_epoch(&self) {
@@ -310,9 +362,12 @@ impl crate::tui::TuiState for App {
     }
 
     fn total_session_tokens(&self) -> Option<(u64, u64)> {
-        // In remote mode, use tokens from server
-        // Independent mode doesn't currently track total tokens
-        self.remote_total_tokens
+        let totals = self.checked_session_tokens()?;
+        (!self.cost.tokens_partial()
+            && (self.remote_total_tokens.is_some()
+                || self.cost.observed_tokens
+                || totals != (0, 0)))
+            .then_some(totals)
     }
 
     fn reset_hint_visible(&self, key: &str) -> bool {

@@ -28,9 +28,10 @@ pub(super) async fn wait_for_reload_handoff_before_reconnect(
     app: &mut App,
     terminal: &mut DefaultTerminal,
     event_stream: &mut EventStream,
+    bus: &mut broadcast::Receiver<BusEvent>,
     state: &mut RemoteRunState,
 ) -> Result<Option<ConnectOutcome>> {
-    if !reload_handoff_active(state) {
+    if app.awaiting_local_history() || !reload_handoff_active(state) {
         return Ok(None);
     }
 
@@ -53,7 +54,7 @@ pub(super) async fn wait_for_reload_handoff_before_reconnect(
         .as_deref()
         .unwrap_or("server reload in progress");
     set_disconnect_status_message(app, state, reload_wait_status_message(app, state, detail));
-    terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
+    app.draw_connecting(terminal)?;
 
     let socket_path = crate::server::socket_path();
     match crate::server::inspect_reload_wait_status(
@@ -117,11 +118,8 @@ pub(super) async fn wait_for_reload_handoff_before_reconnect(
             loop {
                 tokio::select! {
                     _ = &mut wait => break,
-                    _ = redraw.tick() => {
-                        terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
-                    }
-                    event = event_stream.next() => {
-                        if handle_terminal_event_while_disconnected(app, terminal, event)? {
+                    quit = disconnected_input(app, terminal, event_stream, bus, &mut redraw) => {
+                        if quit? {
                             return Ok(Some(ConnectOutcome::Quit));
                         }
                     }
@@ -155,10 +153,10 @@ pub(super) async fn recover_reloading_server(
         app.push_display_message(DisplayMessage::system(content));
         state.disconnect_msg_idx = Some(app.display_messages.len() - 1);
     }
-    terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
+    app.draw_connecting(terminal)?;
 
     crate::logging::warn(&format!(
-        "Reload reconnect failed definitively ({}); spawning a replacement shared server",
+        "Reload reconnect failed definitively ({}); spawning a replacement server",
         detail
     ));
 
@@ -167,7 +165,7 @@ pub(super) async fn recover_reloading_server(
             state.initial_server_start = true;
             state.last_disconnect_reason =
                 Some("replacement server started; reconnecting".to_string());
-            crate::logging::info("Replacement shared server started after stalled reload");
+            crate::logging::info("Replacement server started after stalled reload");
             Ok(true)
         }
         Err(error) => {
@@ -206,9 +204,9 @@ pub(super) async fn respawn_dead_server(
 
     let detail = "server is not running; starting a replacement server";
     set_disconnect_status_message(app, state, reconnect_status_message(app, state, detail));
-    terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
+    app.draw_connecting(terminal)?;
     crate::logging::warn(&format!(
-        "Reconnect: no live server after {} attempts; spawning a replacement shared server",
+        "Reconnect: no live server after {} attempts; spawning a replacement server",
         state.reconnect_attempts
     ));
 
@@ -222,7 +220,7 @@ pub(super) async fn respawn_dead_server(
             state.initial_server_start = true;
             state.last_disconnect_reason =
                 Some("replacement server started; reconnecting".to_string());
-            crate::logging::info("Replacement shared server started after server loss");
+            crate::logging::info("Replacement server started after server loss");
             Ok(true)
         }
         Err(error) => {

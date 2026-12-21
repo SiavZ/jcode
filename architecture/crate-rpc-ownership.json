@@ -565,6 +565,8 @@
       "tests": ["crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs", "crates/jcode-harness-api/src/harness_api_tests/session_frames.rs", "crates/jcode-harness-api/src/harness_api_tests/sdk_parity.rs", "sdk/typescript/test/schema-parity.test.ts"],
       "registrations": ["jcode-harness-api library root"],
       "outbound": [
+        {"target": "crates/jcode-harness-api/src/transcript.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod transcript"},
+        {"target": "crates/jcode-harness-api/src/inline_html.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod inline_html"},
         {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "public applet types"},
         {"target": "crates/jcode-harness-api/src/client.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client", "relation": "module-declaration"},
         {"target": "crates/jcode-harness-api/src/edit_stats.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod edit_stats", "relation": "module-declaration"},
@@ -1461,6 +1463,10 @@
       "tests": ["crates/jcode-serverless-tui/src/runtime.rs", "crates/jcode-serverless-tui/src/dashboard_tests.rs", "crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs"],
       "registrations": ["main.rs mod runtime and use runtime::run as main"],
       "outbound": [
+        {"target": "crates/jcode-serverless-tui/src/runtime/status.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod status"},
+        {"target": "crates/jcode-serverless-tui/src/runtime/open.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod open"},
+        {"target": "crates/jcode-serverless-tui/src/runtime/job.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod job"},
+        {"target": "crates/jcode-serverless-tui/src/runtime/input.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod input"},
         {"target": "crates/jcode-serverless-tui/src/billing.rs", "kind": "static", "usage": "runtime", "evidence": "start with report publication callback"},
         {"target": "crates/jcode-serverless-tui/src/demo.rs", "kind": "static", "usage": "runtime", "evidence": "demo_snapshot"},
         {"target": "crates/jcode-serverless-tui/src/history.rs", "kind": "static", "usage": "runtime", "evidence": "start gateway session poller"},
@@ -1492,6 +1498,10 @@
       "tests": ["crates/jcode-serverless-tui/src/dashboard_tests.rs", "crates/jcode-serverless-tui/src/dashboard_part_01_tests.rs", "crates/jcode-serverless-tui/src/session_columns_part_01.rs", "crates/jcode-serverless-tui/src/session_columns.rs"],
       "registrations": ["main.rs mod session_columns"],
       "outbound": [
+        {"target": "crates/jcode-serverless-tui/src/session_columns/viewport.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod viewport"},
+        {"target": "crates/jcode-serverless-tui/src/session_columns/versions.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod versions"},
+        {"target": "crates/jcode-serverless-tui/src/session_columns/order.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod order"},
+        {"target": "crates/jcode-serverless-tui/src/session_columns/accounts.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod accounts"},
         {"target": "crates/jcode-serverless-tui/src/session_columns_part_01.rs", "kind": "static", "usage": "runtime", "evidence": "token and cost colors, thresholds and build flags"},
         {"target": "crates/jcode-serverless-tui/src/session_columns_part_02.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod rows", "relation": "module-declaration"},
         {"target": "crates/jcode-serverless-tui/src/widgets.rs", "kind": "static", "usage": "runtime", "evidence": "fit_line, clip_str and palette"},
@@ -1557,6 +1567,11 @@
       "tests": ["crates/jcode-serverless-tui/src/transcript.rs"],
       "registrations": ["main.rs mod transcript"],
       "outbound": [
+        {"target": "crates/jcode-serverless-tui/src/transcript/startup.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod startup"},
+        {"target": "crates/jcode-serverless-tui/src/transcript/history.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod history"},
+        {"target": "crates/jcode-serverless-tui/src/transcript/follow.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod follow"},
+        {"target": "crates/jcode-serverless-tui/src/transcript/display.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod display"},
+        {"target": "crates/jcode-serverless-tui/src/transcript/attempts.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod attempts"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode command builder"},
         {"target": "crates/jcode-serverless-tui/src/demo.rs", "kind": "static", "usage": "test", "evidence": "demo_snapshot"},
         {"target": "crates/jcode-serverless-tui/src/sources.rs", "kind": "static", "usage": "runtime", "evidence": "admin_get for saved transcript"},

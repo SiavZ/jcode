@@ -19,8 +19,8 @@ use super::checks::*;
 use super::report::*;
 use super::wiring::{WiringContract, run_wiring_checks_for_contract};
 use crate::live_provider_probes::{
-    run_live_antigravity_native_reasoning_smoke, run_live_antigravity_native_smoke,
-    run_live_antigravity_native_stream_smoke, run_live_antigravity_native_tool_smoke,
+    antigravity_native_reasoning_smoke, antigravity_native_smoke, antigravity_native_stream_smoke,
+    antigravity_native_tool_smoke,
 };
 use jcode_base::live_tests::{LiveVerificationAuth, checkpoints};
 
@@ -291,9 +291,8 @@ async fn run_native_antigravity_api_checks(
     spend: &mut DoctorSpend,
 ) {
     // Non-streaming completion.
-    match run_live_antigravity_native_smoke(selected).await {
-        Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
+    match antigravity_native_smoke(spend.probe(), selected).await {
+        Ok(_) => {
             checks.push(DoctorCheck::passed(
                 checkpoints::NON_STREAMING_CHAT_COMPLETION,
                 label_for(checkpoints::NON_STREAMING_CHAT_COMPLETION),
@@ -308,9 +307,8 @@ async fn run_native_antigravity_api_checks(
     }
 
     // Streaming completion.
-    match run_live_antigravity_native_stream_smoke(selected).await {
-        Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
+    match antigravity_native_stream_smoke(spend.probe(), selected).await {
+        Ok(_) => {
             checks.push(DoctorCheck::passed(
                 checkpoints::STREAMING_CHAT_COMPLETION,
                 label_for(checkpoints::STREAMING_CHAT_COMPLETION),
@@ -325,9 +323,8 @@ async fn run_native_antigravity_api_checks(
     }
 
     // Tool call + derived execution/result/smoke checkpoints (one round-trip).
-    match run_live_antigravity_native_tool_smoke(selected).await {
+    match antigravity_native_tool_smoke(spend.probe(), selected).await {
         Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
             let detail = tool_stage_detail(&stage);
             for checkpoint in [
                 checkpoints::TOOL_CALL_PARSE,
@@ -360,8 +357,7 @@ async fn run_native_antigravity_api_checks(
 
     // Reasoning capability (observe-only; never gates readiness).
     push_reasoning_check(
-        run_live_antigravity_native_reasoning_smoke(selected).await,
+        antigravity_native_reasoning_smoke(spend.probe(), selected).await,
         checks,
-        spend,
     );
 }

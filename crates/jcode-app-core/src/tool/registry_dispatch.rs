@@ -35,9 +35,10 @@ impl Registry {
         // tool-output repair paths do not mistake a slow tool for an
         // interrupted one and inject a duplicate synthetic result. See
         // `tool::inflight`.
-        let _in_flight = inflight::mark_tool_in_flight(&ctx.tool_call_id);
+        let _in_flight = inflight::mark_tool_in_flight(&ctx.session_id, &ctx.tool_call_id);
         let tools = self.tools.read().await;
         let resolved_name = Self::resolve_tool_name_for_session(&ctx.session_id, name);
+        remote_exec::sandbox::check(&ctx.session_id, resolved_name)?;
         let is_custom = sdk::custom(&ctx.session_id, resolved_name);
         anyhow::ensure!(
             creation_allows(&ctx.session_id, resolved_name),
@@ -83,6 +84,8 @@ impl Registry {
         self.admit_session_action(resolved_name, &input, &ctx, is_custom, false)?;
         let tool: Arc<dyn Tool> = if is_custom {
             Arc::new(sdk::CallbackTool(resolved_name.into()))
+        } else if resolved_name == inline_html::NAME && inline_html::enabled(&ctx.session_id) {
+            Arc::new(inline_html::InlineHtml)
         } else {
             match tools.get(resolved_name) {
                 Some(tool) => tool.clone(),
@@ -180,7 +183,7 @@ impl Registry {
                 fields.push(("elapsed_ms".to_string(), latency_ms.to_string()));
                 fields.push(("error".to_string(), crate::util::format_error_chain(&error)));
                 crate::logging::event_warn("TOOL_LIFECYCLE", fields);
-                if gate_context.is_empty() {
+                if gate_context.is_empty() || error.is::<remote_exec::UnknownToolOutcome>() {
                     return Err(error);
                 }
                 return Err(anyhow::anyhow!(

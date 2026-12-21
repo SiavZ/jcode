@@ -61,7 +61,6 @@
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
 // └── crates/jcode-tui/src/tui/app/turn_system_reminder.rs
 mod features;
@@ -338,8 +337,9 @@ impl App {
         if self.is_remote {
             return (self.messages.clone(), None);
         }
-        let base_messages = self.materialized_provider_messages();
+        let mut base_messages = self.materialized_provider_messages();
         if !self.provider.supports_compaction() && self.session.compaction.is_none() {
+            crate::compaction::compact_request_images(&mut base_messages);
             return (base_messages, None);
         }
         let compaction = self.registry.compaction();
@@ -367,7 +367,10 @@ impl App {
                 }
                 (messages, event)
             }
-            Err(_) => (base_messages, None),
+            Err(_) => {
+                crate::compaction::compact_request_images(&mut base_messages);
+                (base_messages, None)
+            }
         }
     }
 
@@ -412,16 +415,20 @@ impl App {
         self.push_display_message(DisplayMessage::system(message));
     }
 
-    fn invalidate_kv_cache_after_compaction(&mut self) {
+    pub(super) fn invalidate_kv_cache_after_compaction(&mut self) {
         // Compaction intentionally replaces the provider-facing transcript
         // (typically hundreds of messages become summary + recent tail). The
         // previous request is therefore not a valid append-only cache baseline.
         // Advance the generation as well as clearing the current baseline so a
         // pre-compaction request that completes later cannot restore stale state.
         self.kv_cache.cache_generation = self.kv_cache.cache_generation.wrapping_add(1);
-        self.kv_cache.kv_cache_baseline = None;
+        self.cost.remote_call.prompt_invalidated = true;
+        self.retire_cache_baseline();
+        self.last_turn_input_tokens = None;
+        if !self.is_remote && !self.is_replay {
+            crate::session_telemetry::clear_context(&self.session.id);
+        }
         self.kv_cache.kv_cache_tail.reset();
-        self.token_accounting.cache_next_optimal_input_tokens = None;
         self.kv_cache.cold_cache_warned_baseline_completed_at = None;
         self.provider_session_id = None;
         self.session.provider_session_id = None;

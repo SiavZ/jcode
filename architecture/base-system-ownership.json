@@ -889,6 +889,7 @@
         "lib.rs pub mod kv_cache_monitor"
       ],
       "outbound": [
+        {"target": "crates/jcode-base/src/kv_cache_monitor/wire.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod wire"},
         {
           "target": "crates/jcode-base/src/cache_invalidation.rs",
           "kind": "static",
@@ -2670,6 +2671,7 @@
         "lib.rs pub mod todo"
       ],
       "outbound": [
+        {"target": "crates/jcode-base/src/todo/poke_guard.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod poke_guard"},
         {
           "target": "crates/jcode-base/src/bus.rs",
           "kind": "static",

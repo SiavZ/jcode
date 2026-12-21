@@ -43,7 +43,7 @@
 use super::commits::commits_has_data;
 use super::git::changes_has_data;
 use super::model::runtime_has_data;
-use super::{InfoWidgetData, MemoryActivity, MemoryInfo, UsageProvider};
+use super::{InfoWidgetData, MemoryActivity, MemoryInfo, UsageInfo, UsageProvider};
 use ratatui::layout::Rect;
 
 /// Types of info widgets that can be displayed
@@ -234,10 +234,25 @@ impl InfoWidgetData {
         matches!(kind, WidgetKind::AmbientMode | WidgetKind::Tips)
     }
 
+    pub(in crate::tui) fn visible_usage(&self) -> Option<&UsageInfo> {
+        self.usage_info.as_ref().filter(|info| info.should_render())
+    }
+
+    fn has_usage(&self) -> bool {
+        self.visible_usage().is_some()
+            || crate::tui::info_widget_overview::startup_usage_pending(self)
+            // Anthropic shows "Usage unavailable" rather than hiding its card.
+            || self
+                .usage_info
+                .as_ref()
+                .is_some_and(|u| u.provider == UsageProvider::Anthropic)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.context_info.is_none()
             && self.queue_mode.is_none()
             && self.model.is_none()
+            && !self.has_usage()
             && self.memory_info.is_none()
             && self.swarm_info.is_none()
             && self.background_info.is_none()
@@ -271,15 +286,7 @@ impl InfoWidgetData {
                 if self.queue_mode.is_some() {
                     sections += 1;
                 }
-                if crate::tui::info_widget_overview::startup_usage_pending(self)
-                    || self
-                        .usage_info
-                        .as_ref()
-                        .map(|u| {
-                            u.available || u.limit_reached || u.provider == UsageProvider::Anthropic
-                        })
-                        .unwrap_or(false)
-                {
+                if self.has_usage() {
                     sections += 1;
                 }
                 if self.cache_hit_info.is_some() {
@@ -318,16 +325,7 @@ impl InfoWidgetData {
                 .unwrap_or(false),
             WidgetKind::Compaction => self.compaction_info.is_some(),
             WidgetKind::AmbientMode => false,
-            WidgetKind::UsageLimits => {
-                crate::tui::info_widget_overview::startup_usage_pending(self)
-                    || self
-                        .usage_info
-                        .as_ref()
-                        .map(|u| {
-                            u.available || u.limit_reached || u.provider == UsageProvider::Anthropic
-                        })
-                        .unwrap_or(false)
-            }
+            WidgetKind::UsageLimits => self.has_usage(),
             WidgetKind::KvCache => self.cache_hit_info.is_some(),
             WidgetKind::ModelInfo => runtime_has_data(self),
             WidgetKind::Tips => false,

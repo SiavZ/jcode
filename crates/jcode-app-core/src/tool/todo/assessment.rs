@@ -85,6 +85,7 @@ pub(super) fn merge_plan(stored: &TodoPlan, incoming: Option<TodoPlan>) -> TodoP
     if plan.understands_user_intent.is_none() {
         plan.understands_user_intent = stored.understands_user_intent;
     }
+    plan.future_work = stored.future_work.clone();
     plan.understands_user_intent_history = stored.understands_user_intent_history.clone();
     record_score_observation(
         &mut plan.understands_user_intent_history,

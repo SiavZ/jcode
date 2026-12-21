@@ -42,6 +42,7 @@ pub(super) fn handle(
                 return eager_stream_redraw;
             }
             app.stream_message_ended = false;
+            app.note_output_for_cost(&text);
             app.streaming.response_output.text(&text);
             let mut needs_redraw = false;
             if matches!(
@@ -82,6 +83,7 @@ pub(super) fn handle(
             true
         }
         ServerEvent::ReasoningDelta { text } => {
+            app.note_output_for_cost(&text);
             // Reasoning streams live (dim+italic) before the answer, paced through
             // the same segment-aware StreamBuffer as normal text so provider
             // bursts trickle in smoothly and ordering is preserved without
@@ -142,6 +144,7 @@ pub(super) fn handle(
             eager_stream_redraw
         }
         ServerEvent::ToolInput { id, delta } => {
+            app.note_output_for_cost(&delta);
             remote.handle_tool_input(id.as_deref(), &delta);
             if let Some(id) = id.as_deref() {
                 let input = remote.get_tool_input(id);

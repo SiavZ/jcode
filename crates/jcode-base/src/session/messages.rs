@@ -62,7 +62,6 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 // ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/tests/benchmarks.rs
@@ -76,6 +75,13 @@
 use super::*;
 
 impl Session {
+    /// Finish every user fork with both the inherited transcript and its independent plan.
+    pub fn save_fork(&mut self, parent_id: &str, parent_name: &str) -> anyhow::Result<()> {
+        self.append_fork_notice(parent_id, parent_name);
+        self.save()?;
+        crate::todo::copy_fork_todo_state(parent_id, &self.id)
+    }
+
     /// Append a model-visible notice telling the agent this session is a fork
     /// of `parent_session_id`'s conversation.
     ///
@@ -85,7 +91,11 @@ impl Session {
     /// it owns the in-flight request, duplicating the parent's work. The
     /// notice is wrapped in `<system-reminder>` so it stays out of the visible
     /// transcript while still reaching the model on the next turn.
-    pub fn append_fork_notice(&mut self, parent_session_id: &str, parent_display_name: &str) {
+    pub(crate) fn append_fork_notice(
+        &mut self,
+        parent_session_id: &str,
+        parent_display_name: &str,
+    ) {
         let text = format!(
             "<system-reminder>\nThis session was forked (split) from session {parent} ({parent_id}) by the user. \
 The full conversation above is inherited from that session, but the original agent in {parent} \
@@ -103,39 +113,6 @@ request in this new forked session, using the inherited conversation only as con
             }],
             Some(StoredDisplayRole::System),
         );
-    }
-
-    pub fn token_usage_totals(&self) -> crate::protocol::TokenUsageTotals {
-        let mut totals = crate::protocol::TokenUsageTotals {
-            cache_prompt_tokens: Some(0),
-            ..Default::default()
-        };
-        for message in &self.messages {
-            let Some(usage) = message.token_usage.as_ref() else {
-                continue;
-            };
-            totals.messages_with_token_usage = totals.messages_with_token_usage.saturating_add(1);
-            totals.input_tokens = totals.input_tokens.saturating_add(usage.input_tokens);
-            totals.output_tokens = totals.output_tokens.saturating_add(usage.output_tokens);
-            if usage.cache_read_input_tokens.is_some()
-                || usage.cache_creation_input_tokens.is_some()
-            {
-                totals.cache_prompt_tokens = totals
-                    .cache_prompt_tokens
-                    .zip(usage.prompt_tokens)
-                    .map(|(total, prompt)| total.saturating_add(prompt));
-                totals.cache_reported_input_tokens = totals
-                    .cache_reported_input_tokens
-                    .saturating_add(usage.input_tokens);
-            }
-            totals.cache_read_input_tokens = totals
-                .cache_read_input_tokens
-                .saturating_add(usage.cache_read_input_tokens.unwrap_or(0));
-            totals.cache_creation_input_tokens = totals
-                .cache_creation_input_tokens
-                .saturating_add(usage.cache_creation_input_tokens.unwrap_or(0));
-        }
-        totals
     }
 
     pub fn add_message(
@@ -266,6 +243,28 @@ request in this new forked session, using the inherited conversation only as con
         self.messages = messages;
         self.mark_memory_profile_dirty();
         self.mark_messages_full_dirty();
+    }
+
+    /// Copy the live transcript into a child, not the parent's rewind-only gaps.
+    pub fn inherit_history(&mut self, parent: &Self) {
+        self.replace_messages(parent.messages.clone());
+        self.compaction = parent.compaction.clone();
+        self.omitted_response_after.clear();
+        if !parent.omitted_response_after.is_empty() {
+            for msg in &parent.messages {
+                if parent.has_omitted_response_after(&msg.id) {
+                    self.omitted_response_after.insert(msg.id.clone());
+                }
+            }
+        }
+    }
+
+    /// Recovery assigns a fresh ID, so move the gap with the surviving row.
+    pub fn add_recovered_message(&mut self, source: &Self, msg: StoredMessage) {
+        let id = self.add_message_ext(msg.role, msg.content, msg.tool_duration_ms, msg.token_usage);
+        if source.has_omitted_response_after(&msg.id) {
+            self.omitted_response_after.insert(id);
+        }
     }
 
     pub fn truncate_messages(&mut self, len: usize) {

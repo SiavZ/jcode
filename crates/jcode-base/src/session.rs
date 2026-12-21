@@ -4,6 +4,7 @@
 // crates/jcode-base/src/session.rs
 // ├── crates/jcode-base/src/id.rs
 // ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session/account_route.rs
 // ├── crates/jcode-base/src/session/agent_models.rs
 // ├── crates/jcode-base/src/session/clone_policy.rs
 // ├── crates/jcode-base/src/session/crash.rs
@@ -35,6 +36,7 @@
 // ├── crates/jcode-base/src/session/storage_paths.rs
 // ├── crates/jcode-base/src/session/streaming.rs
 // ├── crates/jcode-base/src/session/transcript.rs
+// ├── crates/jcode-base/src/session/usage.rs
 // ├── crates/jcode-base/src/session/window_closures.rs
 // ├── crates/jcode-base/src/session_redaction.rs
 // ├── crates/jcode-base/src/session_tests/mod.rs
@@ -170,12 +172,13 @@ mod streaming;
 mod window_closures;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 pub use streaming::StreamingGuard;
 pub use window_closures::{clear_window_closed, recent_window_closures, record_window_closed};
 
 pub use jcode_provider_core::AccountPin;
+mod account_route;
 mod agent_models;
 mod clone_policy;
 mod crash;
@@ -197,6 +200,7 @@ pub use metadata::MetadataCommitOutcome;
 mod memory_profile;
 mod model;
 mod parallel_messages;
+pub use parallel_messages::enable_daemon_snapshot_sharing;
 mod persistence;
 pub mod ports;
 pub mod prewarm;
@@ -207,6 +211,7 @@ mod render;
 mod rewind;
 mod storage_paths;
 mod transcript;
+mod usage;
 pub use crash::{
     CrashedSessionsInfo, detect_crashed_sessions, find_recent_crashed_sessions,
     recover_crashed_sessions, recover_crashed_sessions_by_ids,
@@ -227,10 +232,12 @@ pub use model::{AgentModelOverrides, StoredReplayEvent, StoredReplayEventKind};
 pub use render::{
     RenderedCompactedHistoryInfo, RenderedImage, RenderedImageAnchor, RenderedImageSource,
     RenderedMessage, has_rendered_images, is_attached_image_label_text, is_authentic_user_input,
-    is_authentic_user_prompt, render_images, render_messages, render_messages_and_images,
-    render_messages_and_images_with_compacted_history, summarize_tool_calls,
+    is_authentic_user_prompt, last_user_prompt, render_images, render_messages,
+    render_messages_and_images, render_messages_and_images_with_compacted_history,
+    summarize_tool_calls,
 };
 pub use storage_paths::session_journal_path_from_snapshot;
+pub use usage::stored_token_usage;
 pub(crate) mod resume_cache;
 pub use reload_handoff::{
     has_reload_handoff, prune_expired_reload_handoffs, remove_reload_handoff, save_reload_handoff,
@@ -244,6 +251,7 @@ pub use {jcode_session_types::prompt_title, persistence::drain_saves_for_shutdow
 
 #[path = "session/message_helpers.rs"]
 mod message_helpers;
+pub(crate) use message_helpers::display_role;
 pub use message_helpers::{derive_session_provider_key, is_scheduled_task_message};
 use message_helpers::{
     is_visible_conversation_message, message_has_tool_image, stored_messages_to_messages,

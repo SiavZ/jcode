@@ -766,6 +766,7 @@
       "tests": ["crates/jcode-tui/src/tui/info_widget_render.rs", "crates/jcode-tui/src/tui/info_widget_gallery_tests.rs", "crates/jcode-tui/src/tui/info_widget_footer_tests.rs", "crates/jcode-tui/src/tui/info_widget_tests.rs", "crates/jcode-tui/src/tui/info_widget_placement_tests.rs"],
       "registrations": ["info_widget.rs mod render"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/info_widget/tight_rect_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path info_widget/tight_rect_tests.rs mod tight_rect_tests"},
         {"target": "crates/jcode-base/src/kv_cache_monitor.rs", "kind": "static", "usage": "runtime", "evidence": "format_token_count for remaining context"},
         {"target": "crates/jcode-base/src/prompt.rs", "kind": "static", "usage": "runtime", "evidence": "ContextInfo::estimated_tokens"},
         {"target": "crates/jcode-tui-mermaid/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "render_image_widget_scale"},
@@ -1185,6 +1186,7 @@
       "tests": ["crates/jcode-tui/src/tui/info_widget_tests.rs"],
       "registrations": ["info_widget.rs mod tests"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/info_widget_cost_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path info_widget_cost_tests.rs mod cost_tests"},
         {"target": "crates/jcode-memory-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "pipeline and event fixture imports"},
         {"target": "crates/jcode-protocol/src/swarm_status.rs", "kind": "static", "usage": "test", "evidence": "SwarmMemberStatus and SwarmMemberRuntime"},
         {"target": "crates/jcode-tui-core/src/graph_topology.rs", "kind": "static", "usage": "test", "evidence": "GraphNode and GraphEdge imports"},

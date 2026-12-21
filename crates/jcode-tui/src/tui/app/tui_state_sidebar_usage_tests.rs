@@ -96,6 +96,24 @@ fn local_sidebar_preserves_distinct_reset_windows_and_legacy_remote_primary() {
 }
 
 #[test]
+fn remote_sidebar_usage_renders_both_window_countdowns() {
+    let mut usage = snapshot();
+    let now = chrono::Utc::now();
+    usage.five_hour_ratio = Some(0.4);
+    usage.seven_day_ratio = Some(1.0);
+    usage.five_hour_resets_at = Some((now + chrono::Duration::minutes(126)).to_rfc3339());
+    usage.seven_day_resets_at =
+        Some((now + chrono::Duration::hours(85) + chrono::Duration::minutes(30)).to_rfc3339());
+    for (provider, _) in providers() {
+        let info = remote_oauth_widget_usage(provider, Some(&usage), false, None);
+        let rows = crate::tui::info_widget::compact_usage_rows(&info, 38, false);
+        assert!(rows[1].to_string().contains("60% left · 2h"));
+        assert!(rows[2].to_string().contains("0% left · 3d 13h"));
+        assert!(rows.iter().all(|row| row.width() <= 38));
+    }
+}
+
+#[test]
 fn remote_sidebar_usage_uses_daemon_label_without_saved_route() {
     for (provider, method) in providers() {
         let stale_route = format!("{method}@stale-personal-account");
@@ -315,6 +333,8 @@ fn sidebar_switches_account_identity_and_usage_with_daemon_binding() {
         five_hour_ratio: Some(ratio),
         secondary_label: Some("7d".into()),
         seven_day_ratio: Some(ratio / 2.0),
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: None,
         error: error.map(str::to_string),
         additional_windows: Vec::new(),

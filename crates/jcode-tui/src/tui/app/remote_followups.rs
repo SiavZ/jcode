@@ -111,8 +111,12 @@ pub(in super::super) async fn process_remote_followups(
     // history would stay unloaded forever, and every typed prompt would be stuck
     // behind "Loading session..." until the user restarted (server/client binary
     // mismatch reload-handoff stall).
-    if app.pending_server_reload && !app.is_processing {
-        dispatch_pending_server_reload(app, remote).await;
+    // A catalog History can repeat the update hint while a prompt waits for
+    // admission. A notice alone must not consume the only wakeup on expiry.
+    if app.pending_server_reload
+        && !app.is_processing
+        && dispatch_pending_server_reload(app, remote).await
+    {
         return;
     }
 
@@ -141,6 +145,10 @@ pub(in super::super) async fn process_remote_followups(
         return;
     }
 
+    if app.dispatch_local_resume(remote).await {
+        return;
+    }
+
     if !app.remote_model_switch_in_flight
         && !app.is_processing
         && let Some(payload) = app.pending_fallback_resend.take()
@@ -164,7 +172,7 @@ pub(in super::super) async fn process_remote_followups(
             "route_confirmed",
         );
         let recovery_payload = payload.clone();
-        if let Err(error) = begin_remote_send(
+        let resend = begin_remote_send(
             app,
             remote,
             payload.content,
@@ -174,8 +182,9 @@ pub(in super::super) async fn process_remote_followups(
             payload.auto_retry,
             payload.retry_attempts.saturating_add(1),
         )
-        .await
-        {
+        .await;
+        let account_notice = app.finish_account_retry_notice(resend.is_ok());
+        if let Err(error) = resend {
             app.log_recovery_event(
                 crate::logging::LogLevel::Warn,
                 "RECOVERY_FALLBACK_SEND_FAILED",
@@ -187,6 +196,10 @@ pub(in super::super) async fn process_remote_followups(
                 error
             )));
             app.set_status_notice("Fallback resend failed");
+        } else if !payload.is_system && !account_notice {
+            app.push_display_message(DisplayMessage::system(
+                "Retrying your message after switching routes. No need to send it again.",
+            ));
         }
         return;
     }
@@ -255,14 +268,28 @@ pub(in super::super) async fn process_remote_followups(
         if !app.restore_remote_replay_skill() {
             return;
         }
+        // A split child's History can precede the capability Pong. Keep
+        // auto-submit armed until we can distinguish an old daemon from a
+        // connection that is still starting up.
+        input::promote_dropped_images(app);
+        let video_error = remote.video_send_error(&app.pending_images);
+        if video_error.is_some() && remote.video_capability_pending() {
+            note_startup_submit_deferred(app, "waiting for video support");
+            return;
+        }
         app.submit_input_on_startup = false;
         app.startup_submit_deferred_reason = None;
+        if let Some(reason) = video_error {
+            app.push_display_message(DisplayMessage::error(reason));
+            return;
+        }
         if !app.input.is_empty() || !app.pending_images.is_empty() {
             crate::logging::info(&format!(
                 "Startup auto-submit firing: input_chars={} pending_images={}",
                 app.input.chars().count(),
                 app.pending_images.len(),
             ));
+            // Dropped paths were promoted above; promoting again is a no-op.
             let mut prepared = input::take_prepared_input(app);
             if let Some((_, original)) = app.last_submitted_draft.take()
                 && original.raw_input == prepared.raw_input
@@ -347,6 +374,13 @@ pub(in super::super) async fn process_remote_followups(
         return;
     }
 
+    if app.interleave_message.is_some()
+        && let Some(reason) = remote.video_send_error(&app.interleave_images)
+    {
+        app.set_status_notice(reason);
+        return;
+    }
+
     if app.is_processing {
         if let Some(interleave_msg) = app.interleave_message.take()
             && (!interleave_msg.trim().is_empty() || !app.interleave_images.is_empty())
@@ -376,10 +410,30 @@ pub(in super::super) async fn process_remote_followups(
         return;
     }
 
+    if hold_unsupported_video(app, remote) {
+        return;
+    }
     if !app.queued_commands.is_empty() {
         run_next_queued_remote_command(app, remote).await;
         return;
     }
 
     idle_send::dispatch_idle_followup(app, remote).await;
+}
+
+/// A queued clip may have crossed a reconnect. Hold it before dequeue and
+/// echo, not in the automatic write-retry loop. Ctrl+Up can still recall it.
+pub(super) fn hold_unsupported_video(app: &mut App, remote: &RemoteConnection) -> bool {
+    let images = if app.queued_commands.is_empty() {
+        &app.queued_message_images
+    } else if let Some(attachments) = app.queued_command_attachments.first() {
+        attachments
+    } else {
+        return false;
+    };
+    if let Some(reason) = remote.video_send_error(images) {
+        app.set_status_notice(reason);
+        return true;
+    }
+    false
 }

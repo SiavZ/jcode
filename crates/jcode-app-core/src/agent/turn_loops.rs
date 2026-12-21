@@ -1,6 +1,7 @@
+use super::messages::AttemptUsage;
 use super::response_recovery::MalformedToolCallInfo;
 use super::streaming::{
-    ContinuationCounts, EventAction, StreamOutcome, StreamRound, StreamUsageRecorder,
+    ContinuationCounts, EventAction, StreamOutcome, StreamRound, StreamUsageRecorder, ToolReceipts,
     wait_for_provider,
 };
 use super::turn_streaming_mpsc::NetworkRecoveryAction;
@@ -27,25 +28,46 @@ pub(crate) struct CapturedTurn {
 }
 
 impl Agent {
-    /// Run turns until no more tool calls.
+    #[cfg(test)]
     pub(super) async fn run_turn(&mut self, print_output: bool) -> Result<String> {
-        Ok(self.run_turn_with_outcome(print_output).await?.text)
+        self.run_turn_observed(&self.claim_server_turn()?, print_output, None)
+            .await
+    }
+
+    /// Run turns until no more tool calls.
+    pub(super) async fn run_turn_observed(
+        &mut self,
+        lease: &TurnLease,
+        print_output: bool,
+        status: Option<&crate::server::CaptureStatus>,
+    ) -> Result<String> {
+        Ok(self
+            .run_turn_with_outcome(lease, print_output, status)
+            .await?
+            .text)
     }
 
     pub(super) async fn run_turn_with_outcome(
         &mut self,
+        lease: &TurnLease,
         print_output: bool,
+        status: Option<&crate::server::CaptureStatus>,
     ) -> Result<CapturedTurn> {
         let _runtime_activity =
             crate::runtime_activity::global().try_enter_session(&self.session.id)?;
         self.return_account_home_at_turn_start(None);
-        let result = self.run_turn_inner(print_output).await;
+        let result = self.run_turn_inner(lease, print_output, status).await;
         // Persist an account move made by failover, on success and on error.
         self.sync_account_pins_after_stream(None);
         result
     }
 
-    async fn run_turn_inner(&mut self, print_output: bool) -> Result<CapturedTurn> {
+    async fn run_turn_inner(
+        &mut self,
+        lease: &TurnLease,
+        print_output: bool,
+        status: Option<&crate::server::CaptureStatus>,
+    ) -> Result<CapturedTurn> {
         self.ensure_provider_conversation_reset().await?;
         let ownership = crate::session::Session::lock_persistence(&self.session.id)?;
         self.ensure_session_lease()?;
@@ -66,11 +88,13 @@ impl Agent {
         // Answers that were already final before a late soft interrupt continued
         // the turn; callers that capture the result must still get them.
         let mut answered_before_interrupt: Vec<String> = Vec::new();
+        let mut preview_shown = false;
         let trace = trace_enabled();
         let mut context_limit_retries = 0u32;
 
         let mut retries = ContinuationCounts::default();
         let mut nudges = ToolNudges::default();
+        let mut receipts = ToolReceipts::default();
         let mut network_recovery = crate::network_retry::NetworkRecoveryTracker::new();
 
         // The active-turn guard resets the signal on drop. Record the actual exit here.
@@ -98,11 +122,7 @@ impl Agent {
             }
             self.bind_provider_workspace();
             let (tools, split_prompt, messages) = if self.provider.owns_agent_loop() {
-                (
-                    Vec::new(),
-                    self.native_agent_system_prompt(),
-                    self.native_agent_messages(),
-                )
+                self.native_agent_request()
             } else {
                 // Start provider transport setup before deriving and potentially
                 // compacting the request history. This is the first point where the
@@ -141,6 +161,8 @@ impl Agent {
             if self.provider.owns_agent_loop() && messages.is_empty() {
                 break false;
             }
+            let messages =
+                crate::message::video::request_snapshot(messages, self.provider.as_ref())?;
             let messages: std::sync::Arc<[Message]> = messages.into();
             // Non-blocking memory: uses pending result from last turn, spawns check for next turn
             let memory_pending = if self.provider.owns_agent_loop() {
@@ -211,6 +233,9 @@ impl Agent {
                 tools.len()
             ));
             let api_start = Instant::now();
+            if let Some(status) = status {
+                status.request();
+            }
 
             // Publish status for TUI to show during Task execution
             Bus::global().publish(BusEvent::SubagentStatus(SubagentStatus {
@@ -237,6 +262,7 @@ impl Agent {
             self.provider.set_session_id(&self.session.id);
             self.provider
                 .set_soft_interrupt_queue(self.soft_interrupt_queue());
+            let mut usage = AttemptUsage::for_provider(self.provider.as_ref());
             let Some(completion) = wait_for_provider(
                 &self.graceful_shutdown,
                 self.provider.complete_split(
@@ -254,21 +280,18 @@ impl Agent {
             self.sync_bound_account_route();
             let mut stream = match completion {
                 Ok(stream) => stream,
-                Err(e) if self.provider.owns_agent_loop() => return Err(e),
+                Err(e) if self.provider.owns_agent_loop() => {
+                    self.checkpoint_relay_error(&crate::util::format_error_chain(&e));
+                    return Err(e);
+                }
+                Err(e) if self.provider.handles_tools_internally() => {
+                    return Err(e.context(crate::network_retry::INFERENCE_NO_REPLAY));
+                }
                 Err(e) => {
                     let err_chain = crate::util::format_error_chain(&e);
                     if self.try_auto_compact_after_context_limit(&err_chain, &request_images) {
                         self.record_failed_account_route(&err_chain);
-                        context_limit_retries += 1;
-                        if context_limit_retries > Self::MAX_CONTEXT_LIMIT_RETRIES {
-                            logging::warn(
-                                "Context-limit compaction retry limit reached; giving up",
-                            );
-                            return Err(anyhow::anyhow!(
-                                "Context limit exceeded after {} compaction retries",
-                                Self::MAX_CONTEXT_LIMIT_RETRIES
-                            ));
-                        }
+                        Self::count_compaction_retry(&mut context_limit_retries)?;
                         continue 'turn_loop;
                     }
                     if let Some(reason) =
@@ -303,9 +326,6 @@ impl Agent {
             drop(messages);
             drop(split_prompt);
 
-            // Successful API call - reset retry counter
-            context_limit_retries = 0;
-
             logging::info(&format!(
                 "API stream opened in {:.2}s",
                 api_start.elapsed().as_secs_f64()
@@ -329,6 +349,10 @@ impl Agent {
                 .receive_blocking_stream(
                     &mut stream,
                     &mut round,
+                    &mut usage,
+                    &mut receipts,
+                    status,
+                    &mut preview_shown,
                     api_start,
                     &request_images,
                     &mut context_limit_retries,
@@ -345,6 +369,7 @@ impl Agent {
             match self
                 .finish_blocking_response(
                     &mut round,
+                    &usage,
                     api_start,
                     &usage_turn_id,
                     prompt_has_recent_tool_result,
@@ -373,15 +398,21 @@ impl Agent {
                         nudges.batch_nudge_pending = true;
                     }
 
-                    self.execute_blocking_tools(
-                        round,
-                        assistant_message_id,
-                        &tools,
-                        &mut retries.consecutive_malformed_tool_rounds,
-                        print_output,
-                        trace,
-                    )
-                    .await?;
+                    if self
+                        .execute_blocking_tools(
+                            lease,
+                            round,
+                            assistant_message_id,
+                            &tools,
+                            &mut retries.consecutive_malformed_tool_rounds,
+                            print_output,
+                            trace,
+                        )
+                        .await?
+                        .is_break()
+                    {
+                        break true;
+                    }
                 }
             }
         };

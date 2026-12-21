@@ -2522,6 +2522,7 @@
         "tests.rs include!(\"tests/todo_card.rs\")"
       ],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/todo_card_remote.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "include! todo_card_remote.rs"},
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config::invalidate_config_cache"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env::remove_var, crate::env::set_var"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::lock_test_env"},

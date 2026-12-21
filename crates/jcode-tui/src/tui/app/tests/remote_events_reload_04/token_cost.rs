@@ -43,6 +43,7 @@ fn test_info_widget_local_direct_api_runtime_shows_cost_based_usage() {
         }
     }
     let tracked_env = [
+        "JCODE_HOME",
         "JCODE_RUNTIME_PROVIDER",
         "JCODE_OPENROUTER_ALLOW_NO_AUTH",
         "JCODE_OPENROUTER_API_BASE",
@@ -62,6 +63,23 @@ fn test_info_widget_local_direct_api_runtime_shows_cost_based_usage() {
     for key in tracked_env {
         crate::env::remove_var(key);
     }
+
+    let home = tempfile::tempdir().unwrap();
+    crate::env::set_var("JCODE_HOME", home.path());
+    // Unknown rates are not spend. Give the non-native routes explicit prices.
+    let rate = serde_json::json!({"input_usd_per_mtok":1.0, "output_usd_per_mtok":2.0});
+    crate::storage::write_json(
+        &home.path().join("cache/models_dev_pricing.json"),
+        &serde_json::json!({
+            "cached_at_unix_secs":u64::MAX,
+            "providers":{
+                "openrouter":{"anthropic/claude-sonnet-4":rate, "direct-compatible-model":rate},
+                "cerebras":{"gpt-oss-120b":rate},
+                "amazon-bedrock":{"anthropic.claude-3-5-sonnet-20241022-v2:0":rate}
+            }
+        }),
+    )
+    .unwrap();
 
     let cases = [
         (
@@ -132,6 +150,11 @@ fn test_info_widget_local_direct_api_runtime_shows_cost_based_usage() {
         assert_eq!(usage.input_tokens, 12_000);
         assert_eq!(usage.output_tokens, 3_400);
         assert!(usage.total_cost > 0.0);
+        drop(app);
+        assert!(
+            !home.path().join("provider_activity.json").exists(),
+            "{runtime_provider} clients must not write spend"
+        );
     }
 
     crate::env::set_var("JCODE_RUNTIME_PROVIDER", "jcode");
@@ -194,6 +217,10 @@ fn test_anthropic_api_cost_accounts_for_split_cache_tokens() {
     app.streaming.streaming_cache_read_tokens = Some(40_000); // served from cache
     app.streaming.streaming_cache_creation_tokens = Some(100_000); // written to cache (premium)
     app.streaming.streaming_output_tokens = 2_000;
+    app.cost.remote_call.cache_write_ttls = Some(crate::message::CacheWriteTtls {
+        five_minutes: 0,
+        one_hour: 100_000,
+    });
     app.update_cost_impl();
 
     // Expected:
@@ -238,6 +265,13 @@ fn test_remote_anthropic_api_key_accrues_cost_from_token_usage() {
     // One completed call with split-accounting cache telemetry.
     app.handle_server_event(
         crate::protocol::ServerEvent::TokenUsage {
+            response_only: false,
+            prompt_tokens: None,
+            pricing: None,
+            cache_write_ttls: Some(crate::message::CacheWriteTtls {
+                five_minutes: 0,
+                one_hour: 100_000,
+            }),
             effective_budget: None,
             input: 1_000,
             output: 2_000,
@@ -267,6 +301,10 @@ fn test_remote_anthropic_api_key_accrues_cost_from_token_usage() {
     oauth_app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::Oauth);
     oauth_app.handle_server_event(
         crate::protocol::ServerEvent::TokenUsage {
+            response_only: false,
+            prompt_tokens: None,
+            pricing: None,
+            cache_write_ttls: None,
             effective_budget: None,
             input: 1_000,
             output: 2_000,
@@ -281,20 +319,12 @@ fn test_remote_anthropic_api_key_accrues_cost_from_token_usage() {
 
 #[test]
 fn test_resumed_session_seeds_cost_from_history_token_totals() {
-    // Reopening an older session restores token totals from history but never
-    // ran the live per-call cost path, so the cost widget showed $0. The resume
-    // path must price the restored totals once to seed total_cost.
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let _guard = rt.enter();
-
     let mut app = create_test_app();
     app.is_remote = true;
-    app.remote_provider_name = Some("Claude".to_string());
-    app.remote_provider_model = Some("claude-sonnet-4-6".to_string());
+    app.remote_provider_name = Some("Claude".into());
+    app.remote_provider_model = Some("claude-sonnet-4-6".into());
     app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::ApiKey);
-    crate::provider::anthropic::set_cache_ttl_1h(true);
-
-    let totals = crate::protocol::TokenUsageTotals {
+    let mut totals = crate::protocol::TokenUsageTotals {
         cache_prompt_tokens: Some(141_000),
         messages_with_token_usage: 3,
         input_tokens: 1_000,
@@ -302,33 +332,27 @@ fn test_resumed_session_seeds_cost_from_history_token_totals() {
         cache_reported_input_tokens: 1_000,
         cache_read_input_tokens: 40_000,
         cache_creation_input_tokens: 100_000,
+        ..Default::default()
     };
     app.seed_cost_from_history_totals(&totals);
-
-    // Same split-accounting math as the live-call test above.
-    let expected = 0.003 + 0.030 + 0.012 + 0.600;
-    assert!(
-        (app.cost.total_cost - expected).abs() < 1e-4,
-        "resumed session cost should be seeded to ~${expected:.4}, got ${:.4}",
-        app.cost.total_cost
-    );
-
-    // Idempotent: a repeated history snapshot must not double the cost.
+    assert!(app.cost.incomplete, "no repricing of legacy aggregates");
+    totals.metered_cost_nanos = Some(153_000_000);
+    for credential in [
+        jcode_provider_core::ResolvedCredential::ApiKey,
+        jcode_provider_core::ResolvedCredential::Oauth,
+    ] {
+        app.remote_resolved_credential = Some(credential);
+        app.seed_cost_from_history_totals(&totals);
+        assert_eq!(
+            app.cost.total_cost, 0.153,
+            "a route switch cannot rewrite the past"
+        );
+        assert!(!app.cost.incomplete);
+    }
+    totals.metered_cost_nanos = Some(0);
     app.seed_cost_from_history_totals(&totals);
-    assert!(
-        (app.cost.total_cost - expected).abs() < 1e-4,
-        "re-seeding must overwrite (not accrue), got ${:.4}",
-        app.cost.total_cost
-    );
-
-    // OAuth subscription sessions are not metered per token; cost stays $0.
-    let mut oauth_app = create_test_app();
-    oauth_app.is_remote = true;
-    oauth_app.remote_provider_name = Some("Claude".to_string());
-    oauth_app.remote_provider_model = Some("claude-sonnet-4-6".to_string());
-    oauth_app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::Oauth);
-    oauth_app.seed_cost_from_history_totals(&totals);
-    assert_eq!(oauth_app.cost.total_cost, 0.0);
+    assert!(app.cost.priced && !app.cost.incomplete);
+    assert_eq!(app.cost.total_cost, 0.0);
 }
 
 #[test]
@@ -346,22 +370,16 @@ fn test_remote_fast_mode_tier_bills_premium_rates_and_reprices_on_toggle() {
     app.remote_provider_model = Some("claude-opus-4-6".to_string());
     app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::ApiKey);
 
-    // Each TokenUsage below simulates a separate completed API call, so reset
-    // the per-call usage bookkeeping between them (a real session does this at
-    // call start).
-    let reset_call_state = |app: &mut App| {
-        app.kv_cache.current_api_usage_recorded = false;
-        app.streaming.streaming_input_tokens = 0;
-        app.streaming.streaming_output_tokens = 0;
-        app.streaming.streaming_cache_read_tokens = None;
-        app.streaming.streaming_cache_creation_tokens = None;
-    };
-
+    // Each TokenUsage below simulates a separate provider request.
     // Standard tier first: 1k in / 1k out = $0.005 + $0.025 = $0.030.
     app.remote_service_tier = None;
-    reset_call_state(&mut app);
+    app.mark_stream_usage_call_boundary();
     app.handle_server_event(
         crate::protocol::ServerEvent::TokenUsage {
+            response_only: false,
+            prompt_tokens: None,
+            pricing: None,
+            cache_write_ttls: None,
             effective_budget: None,
             input: 1_000,
             output: 1_000,
@@ -378,9 +396,13 @@ fn test_remote_fast_mode_tier_bills_premium_rates_and_reprices_on_toggle() {
 
     // Fast mode on: same usage now bills $0.030 + $0.150 = $0.180.
     app.remote_service_tier = Some("auto".to_string());
-    reset_call_state(&mut app);
+    app.mark_stream_usage_call_boundary();
     app.handle_server_event(
         crate::protocol::ServerEvent::TokenUsage {
+            response_only: false,
+            prompt_tokens: None,
+            pricing: None,
+            cache_write_ttls: None,
             effective_budget: None,
             input: 1_000,
             output: 1_000,
@@ -397,10 +419,14 @@ fn test_remote_fast_mode_tier_bills_premium_rates_and_reprices_on_toggle() {
 
     // Fast mode off again: pricing drops back to standard rates.
     app.remote_service_tier = None;
-    reset_call_state(&mut app);
+    app.mark_stream_usage_call_boundary();
     let before = app.cost.total_cost;
     app.handle_server_event(
         crate::protocol::ServerEvent::TokenUsage {
+            response_only: false,
+            prompt_tokens: None,
+            pricing: None,
+            cache_write_ttls: None,
             effective_budget: None,
             input: 1_000,
             output: 1_000,

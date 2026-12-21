@@ -5,11 +5,13 @@
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/mobile_runner/cloud.rs
 // ├── crates/jcode-base/src/mobile_runner/tests.rs
+// ├── crates/jcode-base/src/mobile_runner_context.rs
 // ├── crates/jcode-base/src/mobile_runner_events.rs
 // ├── crates/jcode-base/src/mobile_runner_local.rs
 // ├── crates/jcode-base/src/mobile_runner_poll_tests.rs
 // ├── crates/jcode-base/src/mobile_runner_process.rs
 // ├── crates/jcode-base/src/mobile_runner_process_tests.rs
+// ├── crates/jcode-base/src/mobile_runner_usage.rs
 // ├── crates/jcode-base/src/mobile_sync/host.rs
 // ├── crates/jcode-base/src/session.rs
 // ├── crates/jcode-base/src/session/creation.rs
@@ -51,15 +53,22 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
+#[path = "mobile_runner_context.rs"]
+mod context;
 #[path = "mobile_runner_events.rs"]
 mod events;
 #[path = "mobile_runner_local.rs"]
 mod local;
+#[path = "mobile_runner_usage.rs"]
+mod usage;
+pub use context::{LiveSessionContext, MobileRuntime};
+pub use usage::LiveAccountUsage;
 #[cfg(test)]
 #[path = "mobile_runner_poll_tests.rs"]
 mod poll_tests;
 pub use local::{
-    LiveSession, LocalSessionHost, MAX_REPORTED_SESSIONS, run_local_once, spawn_local_runner,
+    LiveSession, LocalSessionAction, LocalSessionActions, LocalSessionHost, MAX_REPORTED_SESSIONS,
+    enabled as local_commands_enabled, run_local_once, spawn_local_runner,
 };
 #[path = "mobile_runner_process.rs"]
 mod process;
@@ -116,6 +125,9 @@ pub struct MobileCommand {
     pub kind: String,
     pub session_id: Option<String>,
     pub text: String,
+    /// Supplied only by an opted-in phone on a single local message.
+    #[serde(default)]
+    pub supports_inline_html: bool,
     #[serde(default)]
     pub images: Vec<MobileImage>,
     #[serde(default)]
@@ -133,27 +145,31 @@ pub struct MobileImage {
 impl MobileCommand {
     fn validated_images(&self) -> Result<Vec<(String, String)>> {
         use base64::Engine;
-        anyhow::ensure!(self.images.len() <= 4, "at most 4 images are allowed");
+        anyhow::ensure!(self.images.len() <= 4, "at most 4 attachments are allowed");
         let mut bytes = 0usize;
         self.images
             .iter()
             .map(|image| {
                 anyhow::ensure!(
-                    matches!(
-                        image.media_type.as_str(),
-                        "image/jpeg" | "image/png" | "image/webp" | "image/gif"
-                    ),
-                    "unsupported image media type"
-                );
-                anyhow::ensure!(
                     !image.data.is_empty() && image.data.len() <= 1_398_104,
-                    "invalid image size"
+                    "invalid attachment size"
                 );
-                let decoded = base64::engine::general_purpose::STANDARD
-                    .decode(&image.data)
-                    .context("invalid image base64")?;
+                let decoded = match image.media_type.as_str() {
+                    "image/jpeg" | "image/png" | "image/webp" | "image/gif" => {
+                        base64::engine::general_purpose::STANDARD
+                            .decode(&image.data)
+                            .context("invalid image base64")?
+                    }
+                    "video/mp4" | "video/webm" | "video/quicktime" => {
+                        crate::message::video::decode(&image.media_type, &image.data)?
+                    }
+                    _ => anyhow::bail!("unsupported attachment media type"),
+                };
                 bytes += decoded.len();
-                anyhow::ensure!(bytes <= 1024 * 1024, "images exceed 1 MiB decoded total");
+                anyhow::ensure!(
+                    bytes <= 1024 * 1024,
+                    "attachments exceed 1 MiB decoded total"
+                );
                 Ok((image.media_type.clone(), image.data.clone()))
             })
             .collect()

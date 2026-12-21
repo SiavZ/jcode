@@ -12,6 +12,7 @@
 // ├── crates/jcode-provider-core/src/catalog_snapshot_tests.rs
 // ├── crates/jcode-provider-core/src/chat_tool_calls.rs
 // ├── crates/jcode-provider-core/src/cli_usage.rs
+// ├── crates/jcode-provider-core/src/completion_usage.rs
 // ├── crates/jcode-provider-core/src/credentials.rs
 // ├── crates/jcode-provider-core/src/failover.rs
 // ├── crates/jcode-provider-core/src/fallback_pick.rs
@@ -28,6 +29,7 @@
 // ├── crates/jcode-provider-core/src/provider.rs
 // ├── crates/jcode-provider-core/src/provider_ports.rs
 // ├── crates/jcode-provider-core/src/reasoning.rs
+// ├── crates/jcode-provider-core/src/recovery.rs
 // ├── crates/jcode-provider-core/src/request_compression.rs
 // ├── crates/jcode-provider-core/src/retry_after.rs
 // ├── crates/jcode-provider-core/src/route_labels.rs
@@ -208,6 +210,7 @@ pub mod openai_schema;
 pub mod pricing;
 pub mod provider_ports;
 pub mod reasoning;
+pub mod recovery;
 pub mod request_compression;
 pub mod retry_after;
 pub mod selection;
@@ -215,10 +218,13 @@ pub mod service_tier;
 pub use native_tool::{NativeToolResult, NativeToolResultPayload, NativeToolResultSender};
 mod session_launch;
 pub use session_launch::{SessionLaunchContext, ToolApprovalBinding, ToolApprover};
+mod completion_usage;
+pub use completion_usage::{
+    SimpleCompletionUsage, display_response_model, nonempty_response_model,
+};
 mod simple_completion;
 pub use simple_completion::{
-    NativeCompactionResult, SimpleCompletionError, SimpleCompletionUsage, is_guardrail_stop_reason,
-    nonempty_response_model,
+    NativeCompactionResult, SimpleCompletionError, is_guardrail_stop_reason,
 };
 mod provider;
 pub use provider::{EventStream, Provider, collect_simple_completion};
@@ -228,9 +234,11 @@ pub mod ws_deflate;
 
 pub use account_routing::{
     VAULT_ROUTING_MANIFEST_VERSION, VaultAccountRoute, VaultRoutingManifest, account_routing_rank,
-    order_account_candidates, rotate_account_candidates,
+    oauth_account_label, order_account_candidates, rotate_account_candidates,
 };
 
+pub use jcode_message_types::ServingAuth;
+pub use jcode_message_types::cache::input_includes_cache;
 pub use jcode_usage_types::{ModelUsage, compare_model_usage};
 pub use transport::is_transient_transport_error;
 pub use usage_limit::{
@@ -270,8 +278,8 @@ pub use models::{
     DEFAULT_CONTEXT_LIMIT, DEFAULT_OPENAI_MODEL, ModelCapabilities, OPENAI_API_ONLY_PRO_MODELS,
     context_limit_for_model, context_limit_for_model_with_provider,
     context_limit_for_model_with_provider_and_cache, is_chatgpt_web_model, is_listable_model_name,
-    is_openai_api_only_pro_model, normalize_chatgpt_web_model_label, normalize_copilot_model_name,
-    provider_for_model as core_provider_for_model,
+    is_model_picker_placeholder, is_openai_api_only_pro_model, normalize_chatgpt_web_model_label,
+    normalize_copilot_model_name, provider_for_model as core_provider_for_model,
     provider_for_model_with_hint as core_provider_for_model_with_hint, provider_key_from_hint,
 };
 pub use reasoning::{
@@ -300,7 +308,7 @@ pub use http_client::{JCODE_USER_AGENT, http_error_body};
 pub use http_client::{fresh_http1_transport_client, fresh_transport_client};
 
 mod route_method;
-pub use route_method::{ModelRouteApiMethod, oauth_account_label};
+pub use route_method::ModelRouteApiMethod;
 mod route_selection;
 pub use route_selection::{
     RouteSelection, RuntimeKey, claude_code_api_method, claude_code_model_spec,
@@ -314,7 +322,6 @@ pub use route_labels::{
     normalize_model_route_provider_label,
 };
 
-#[path = "route_pricing.rs"]
 mod route_pricing;
 pub use route_pricing::{
     CHEAPNESS_REFERENCE_INPUT_TOKENS, CHEAPNESS_REFERENCE_OUTPUT_TOKENS, RouteBillingKind,
@@ -322,7 +329,6 @@ pub use route_pricing::{
 };
 
 #[cfg(test)]
-#[path = "saved_account_route_tests.rs"]
 mod saved_account_route_tests;
 
 #[cfg(test)]

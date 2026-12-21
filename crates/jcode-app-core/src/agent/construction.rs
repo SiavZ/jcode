@@ -89,6 +89,7 @@ impl Agent {
             registry,
             skills,
             session,
+            auto_poke_guard: Default::default(),
             active_skill: None,
             allowed_tools,
             disabled_tools,
@@ -136,6 +137,7 @@ impl Agent {
             telemetry_session_deferred: false,
             reasoning_effort_user_override: false,
             jarvis_default_effort_applied: false,
+            hosted_jarvis: None,
             concurrency_session: None,
         };
         let t = Instant::now();
@@ -263,7 +265,7 @@ impl Agent {
         mark("mark_active", &mut lap);
         agent.session.model = Some(agent.provider_model());
         agent.session.provider_key = agent.provider_key_for_new_session();
-        agent.session.route_api_method = agent.provider.active_route_api_method();
+        agent.session.capture_route(agent.provider.as_ref());
         agent.reconcile_explicit_provider_pin_route();
         mark("provider", &mut lap);
         // A provisional Agent is usually replaced by a resumed session (every

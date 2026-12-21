@@ -119,8 +119,16 @@ impl App {
                 Ok(true)
             }
             KeyCode::Enter => {
+                self.note_picker_command();
                 if let Some(ref mut picker) = self.inline_interactive_state {
                     if picker.filtered.is_empty() {
+                        if picker.is_loading_model_picker() {
+                            // Focus the picker so the catalog can replace it in place.
+                            picker.preview = false;
+                            self.input.clear();
+                            self.cursor_pos = 0;
+                            return Ok(true);
+                        }
                         if matches!(picker.kind, PickerKind::Account | PickerKind::Model) {
                             return Ok(true);
                         }

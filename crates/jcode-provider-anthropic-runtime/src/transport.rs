@@ -200,9 +200,10 @@ pub(super) async fn attempt_client(
     client: &Client,
     attempt: u32,
     retry_http1: bool,
+    tenant: bool,
     tx: &mpsc::Sender<Result<StreamEvent>>,
 ) -> Option<Client> {
-    Some(if attempt == 0 {
+    Some(if attempt == 0 || tenant {
         client.clone()
     } else if retry_http1 {
         match jcode_provider_core::fresh_http1_transport_client() {
@@ -265,7 +266,7 @@ pub(super) async fn stream_response(
     }
 
     let connect_start = std::time::Instant::now();
-    let stream_idle_timeout = jcode_base::provider::stream_idle_timeout();
+    let stream_idle_timeout = direct_transport.stream_idle_timeout();
     // Build request with appropriate auth headers
     let url = if direct_transport.tenant {
         direct_transport.api_url.clone()
@@ -415,7 +416,15 @@ pub(super) async fn stream_response(
         while let Some(event) = parse_sse_event(&mut buffer) {
             let events = process_sse_event(&event, &mut sse_state, is_oauth);
             if event.event_type == "message_stop" {
-                usage_recording::record(usage_label, &request.model, &sse_state).await;
+                if !direct_transport.tenant
+                    && (is_oauth || direct_transport.auth_mode != "none")
+                    && let Some(receipt) =
+                        usage_recording::record(is_oauth, usage_label, &request.model, &sse_state)
+                            .await
+                    && tx.send(Ok(receipt)).await.is_err()
+                {
+                    return Ok(());
+                }
                 usage_recording::send_final_usage(&tx, &sse_state).await;
                 return Ok(());
             }
@@ -425,8 +434,9 @@ pub(super) async fn stream_response(
                 {
                     anyhow::bail!("Retryable stream error: {}", message);
                 }
-                if tx.send(Ok(stream_event)).await.is_err() {
-                    return Ok(()); // Receiver dropped
+                let failed = matches!(stream_event, StreamEvent::Error { .. });
+                if tx.send(Ok(stream_event)).await.is_err() || failed {
+                    return Ok(());
                 }
             }
         }

@@ -6,6 +6,31 @@
 use super::*;
 
 #[test]
+fn temporary_model_access_check_does_not_rotate_or_cool_down_the_account() {
+    for message in [
+        r#"OpenAI API error 403 Forbidden: {"error":{"message":"Unable to verify model access right now. Please retry."}}"#,
+        "turn failed: HTTP 403: Could not verify model access. Try again later.",
+    ] {
+        assert_eq!(
+            classify_failover_error_message(message),
+            FailoverDecision::None
+        );
+    }
+    for message in [
+        "OpenAI API error 403 Forbidden: Your account does not have access to this model",
+        "403 Forbidden: unable to verify credentials, please retry",
+        "401 Unauthorized: could not verify model access",
+        "403 Forbidden: account suspended, unable to verify model access",
+        "429 Too Many Requests: unable to verify model access",
+    ] {
+        assert_eq!(
+            classify_failover_error_message(message),
+            FailoverDecision::RetryAndMarkUnavailable
+        );
+    }
+}
+
+#[test]
 fn disabled_accounts_trigger_rotation_without_http_status() {
     for message in [
         "account_deactivated: contact support",
@@ -36,6 +61,8 @@ fn disabled_accounts_trigger_rotation_without_http_status() {
 #[test]
 fn definitive_exhaustion_excludes_ambiguous_rate_limits() {
     for message in [
+        "hosted turn not replayable: selected serverless account has exhausted its usage quota",
+        "hosted turn outcome unknown: selected serverless account has exhausted its usage quota",
         "429 rate_limit_error: This request would exceed your account's rate limit. Please try again later.",
         "429 Too Many Requests",
         "quota exceeded",
@@ -46,6 +73,7 @@ fn definitive_exhaustion_excludes_ambiguous_rate_limits() {
         assert!(!is_definitive_usage_exhaustion(message), "{message}");
     }
     for message in [
+        "turn failed (429 Too Many Requests): turn execution or persistence failed: selected serverless account has exhausted its usage quota (retry_after_secs=60)",
         "usage_limit_reached: The usage limit has been reached",
         "You have reached your usage limit",
         "You have reached your weekly limit",
@@ -263,6 +291,7 @@ fn classifier_marks_cached_refresh_rejection_unavailable() {
         "Claude OAuth refresh token was previously rejected by Anthropic and cannot be refreshed. Run `jcode login --provider claude` to mint a fresh token.",
         "claude refresh token was previously rejected by the provider and cannot be refreshed. Run `jcode login`.",
         "Failed to load credentials: REFRESH TOKEN WAS PREVIOUSLY REJECTED by the provider",
+        "OpenAI token refresh failed: refresh_token_reused",
     ] {
         assert_eq!(
             classify_failover_error_message(message),

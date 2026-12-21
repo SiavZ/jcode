@@ -32,6 +32,8 @@ pub(crate) use turn_ownership::{
     RuntimeMutationLease, TurnLease, TurnObserver, TurnPublicationPin, TurnReleaseSignal,
 };
 mod turn_streaming_mpsc;
+pub use tools::tool_error_result;
+pub use turn_streaming_mpsc::{JCODE_NATIVE_TOOLS, take_relayed_round};
 mod utils;
 
 use self::streaming::{send_stream_keepalive_mpsc, stream_keepalive_ticker};
@@ -69,7 +71,6 @@ pub use jcode_agent_runtime::{
     SoftInterruptQueue, SoftInterruptSource, StreamError,
 };
 
-const JCODE_NATIVE_TOOLS: &[&str] = &["selfdev", "desktop_selfdev", "communicate"];
 static JCODE_REPO_SOURCE_STATE: LazyLock<(Option<String>, Option<bool>)> = LazyLock::new(|| {
     crate::build::get_repo_dir()
         .map(|repo_dir| {
@@ -102,6 +103,10 @@ pub struct TokenUsage {
     pub output_tokens: u64,
     pub cache_read_input_tokens: Option<u64>,
     pub cache_creation_input_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pricing: Option<crate::protocol::UsagePricingStatus>,
 }
 
 #[derive(Debug, Clone)]
@@ -117,6 +122,7 @@ pub struct Agent {
     registry: Registry,
     skills: Arc<SkillRegistry>,
     session: Session,
+    auto_poke_guard: crate::todo::AutoPokeGuard,
     active_skill: Option<String>,
     allowed_tools: Option<HashSet<String>>,
     disabled_tools: HashSet<String>,
@@ -246,6 +252,8 @@ pub struct Agent {
     reasoning_effort_user_override: bool,
     /// Whether the Jarvis default reasoning effort (`none`) has already been applied to this session.
     jarvis_default_effort_applied: bool,
+    /// Per-turn gateway policy. Never stored in the conversation or given to children.
+    pub(crate) hosted_jarvis: Option<jcode_serverless::gateway::JarvisMode>,
     /// One logical runtime session, independent of the process-global legacy
     /// telemetry slot and of any TUI clients viewing this agent.
     concurrency_session: Option<crate::telemetry::ConcurrencySession>,

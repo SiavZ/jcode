@@ -92,6 +92,26 @@ fn line_text(line: &Line<'_>) -> String {
 }
 
 #[test]
+fn partial_copilot_tokens_do_not_imply_a_cost_or_output_share() {
+    let info = UsageInfo {
+        provider: UsageProvider::Copilot,
+        available: true,
+        tokens_partial: true,
+        input_tokens: 42,
+        ..Default::default()
+    };
+    let rows = render_usage_compact(&info, 40, false);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(line_text(&rows[0]), "42 in + ? out · partial tokens");
+    let data = InfoWidgetData {
+        usage_info: Some(info),
+        ..Default::default()
+    };
+    let card = render_usage_widget(&data, Rect::new(0, 0, 27, 1));
+    assert_eq!(line_text(card.footer.as_ref().unwrap()), "partial tokens");
+}
+
+#[test]
 fn usage_bar_shows_reset_countdown_before_exhaustion() {
     let text = line_text(&render_labeled_bar(
         "5-hour",

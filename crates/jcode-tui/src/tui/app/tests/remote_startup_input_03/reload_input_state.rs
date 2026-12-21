@@ -339,11 +339,15 @@ fn test_new_for_remote_requeues_restored_pending_soft_interrupts() {
         let mut app = create_test_app();
         let session_id = "test-remote-restore";
 
+        let image = |data: &str| ("image/png".to_string(), data.to_string());
         app.interleave_message = Some("local interleave".to_string());
+        app.interleave_images = vec![image("interleave")];
         app.pending_soft_interrupts = vec!["sent one".to_string(), "sent two".to_string()];
         app.pending_soft_interrupt_requests =
             vec![(101, "sent one".to_string()), (102, "sent two".to_string())];
+        app.pending_soft_interrupt_images = vec![(102, vec![image("interrupt")])];
         app.queued_messages.push("queued later".to_string());
+        app.queued_message_images = vec![image("queued")];
         app.save_input_for_reload(session_id);
 
         let restored = App::new_for_remote(Some(session_id.to_string()));
@@ -351,6 +355,11 @@ fn test_new_for_remote_requeues_restored_pending_soft_interrupts() {
         assert_eq!(
             restored.queued_messages(),
             &["local interleave", "sent one", "sent two", "queued later"]
+        );
+        // Attachments of an unacknowledged interrupt survive reload, in text order.
+        assert_eq!(
+            restored.queued_message_images,
+            vec![image("interleave"), image("interrupt"), image("queued")]
         );
     });
 }

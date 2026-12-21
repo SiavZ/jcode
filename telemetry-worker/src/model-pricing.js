@@ -35,12 +35,16 @@ export const CATALOG_URL = "https://models.dev/api.json";
 // subset of `prompt_tokens`, so pricing input and cache-read separately would
 // bill the cached portion twice. Anthropic's Messages API reports
 // `input_tokens` and `cache_read_input_tokens` as disjoint buckets.
-// The two legacy token-value queries apply this rule per session.
+// The two legacy token-value queries apply this rule per session; keep them in
+// sync. A single model label can appear under multiple providers.
 export const CACHE_INCLUSIVE_PROVIDERS = new Set([
   "openai",
   "openai-api",
   "codex",
   "azure-openai",
+  "chatgpt",
+  "opencode-go",
+  "jcode",
   "openrouter",
   "copilot",
   "gemini",
@@ -57,6 +61,50 @@ export const CACHE_INCLUSIVE_PROVIDERS = new Set([
   "ollama",
   "openai-compatible",
 ]);
+
+// Published short-context standard list rates, USD per million tokens:
+// [input, output, cache read, cache write]. See jcode-provider-core/src/pricing.rs
+// and jcode-base/src/provider/usage_pricing.rs (2026-12-19). Anthropic writes use
+// the 5-minute list reference, not a claim about actual TTLs. Aggregates do
+// not identify per-request speeds, prompt sizes or retention premiums.
+// Keep this separate from the downloaded index: no fuzzy family inheritance,
+// and a truncated catalog must still fail the nightly sync's size check.
+const NATIVE_LIST_RATES = new Map([
+  ["gpt-6.3-astra", [8, 40, 0.4, 10]],
+  ["gpt-6.2-astra", [8, 40, 0.4, 10]],
+  ["gpt-6.2-sol", [2, 10, 0.1, 2.5]],
+  ["gpt-6.1-sol", [2, 10, 0.1, 2.5]],
+  ["gpt-6.1-terra", [1, 5, 0.05, 1.25]],
+  ["gpt-6-luna", [0.1, 0.5, 0.01, 0.125]],
+  ["gpt-6-astra", [10, 50, 1, 12.5]],
+  ["gpt-6-sol", [2, 10, 0.2, 2.5]],
+  ["gpt-5.6-sol", [5, 30, 0.5, 6.25]],
+  ["gpt-5.6-terra", [2, 12, 0.2, 2.5]],
+  ["gpt-5.6-luna", [0.2, 1.2, 0.02, 0.25]],
+  ["claude-opus-5-5", [4, 20, 0.2, 5]],
+  ["claude-sonnet-5-5", [2, 10, 0.1, 2.5]],
+  ["claude-haiku-5-5", [0.1, 0.5, 0.01, 0.125]],
+  ["claude-fable-5-2", [8, 40, 0.2, 10]],
+  ["claude-mythos-5-2", [8, 40, 0.2, 10]],
+  ["claude-fable-5-1", [10, 50, 0.25, 12.5]],
+  ["claude-mythos-5-1", [10, 50, 0.25, 12.5]],
+  ["claude-fable-5", [10, 50, 1, 12.5]],
+  ["claude-mythos-5", [10, 50, 1, 12.5]],
+  ["claude-opus-5", [5, 25, 0.5, 6.25]],
+  ["claude-sonnet-5", [2, 10, 0.2, 2.5]],
+]);
+
+function nativeListEntry(candidates) {
+  for (const name of candidates) {
+    const candidate = name.toLowerCase();
+    const rates = NATIVE_LIST_RATES.get(candidate);
+    if (!rates) continue;
+    const [input, output, cache_read, cache_write] = rates;
+    return { candidate, provider: candidate.startsWith("gpt-") ? "openai" : "anthropic",
+      cost: { input, output, cache_read, cache_write } };
+  }
+  return null;
+}
 
 // Catalog ids by token form. Only names specific enough to identify a release:
 // a real word plus a version, never a bare word that an alias could contain.
@@ -106,13 +154,24 @@ function tokenEstimate(candidates, tokenIndex) {
 // publish a catalog id with the same name (`auto`), which must not price them.
 const ROUTER_LABEL = /^(auto|default|unknown|router|pool\d*)$/i;
 
+function catalogRate(value) {
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 export function buildPriceIndex(catalog) {
   // model id (lowercased) -> [{provider, cost}], provider-preference sorted.
   const index = new Map();
   for (const [providerId, provider] of Object.entries(catalog ?? {})) {
     for (const [modelId, model] of Object.entries(provider?.models ?? {})) {
-      const cost = model?.cost;
-      if (!cost || typeof cost.input !== "number") continue;
+      // A response can use only output or cache. Preserve those rates even
+      // when fresh input is unknown, and never coerce a malformed rate to $0.
+      const raw = model?.cost;
+      if (!raw) continue;
+      const cost = {
+        input: catalogRate(raw.input), output: catalogRate(raw.output),
+        cache_read: catalogRate(raw.cache_read), cache_write: catalogRate(raw.cache_write),
+      };
+      if (Object.values(cost).every((rate) => rate === null)) continue;
       const key = modelId.toLowerCase();
       if (!index.has(key)) index.set(key, []);
       index.get(key).push({ provider: providerId, cost });
@@ -128,7 +187,7 @@ const PROVIDER_PREFERENCE = [
 ];
 
 function isZeroCost(cost) {
-  return !(cost.input > 0) && !(cost.output > 0);
+  return !Object.values(cost).some((rate) => rate > 0);
 }
 
 function compareEntries(a, b) {
@@ -143,7 +202,8 @@ function compareEntries(a, b) {
   // Known first-party providers first, then the cheapest-listed as a proxy
   // for "most likely the real rate" rather than an arbitrary map order.
   if (ai !== bi) return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
-  return a.cost.input - b.cost.input;
+  if (a.cost.input === b.cost.input) return 0;
+  return (a.cost.input ?? Infinity) - (b.cost.input ?? Infinity);
 }
 
 // Catalog ids that exist only with a vendor prefix (`meituan/longcat-2.5`),
@@ -183,6 +243,19 @@ function pickEntry(candidates, source) {
   return fallback ?? zero;
 }
 
+function priceRow(base, sourceModel, { provider, cost }, kind) {
+  return {
+    ...base,
+    sourceModel,
+    sourceProvider: provider,
+    input: cost.input ?? null,
+    output: cost.output ?? null,
+    cacheRead: cost.cache_read ?? null,
+    cacheWrite: cost.cache_write ?? null,
+    kind,
+  };
+}
+
 // Resolve observed {model, provider} rows to one price row per label.
 export function resolvePriceRows(observed, index) {
   const families = buildFamilyIndex(index);
@@ -213,7 +286,7 @@ export function resolvePriceRows(observed, index) {
     const candidates = normalizeLabel(label);
     const router = ROUTER_LABEL.test(String(label).trim());
     const match = router ? null
-      : pickEntry(candidates, index) ?? pickEntry(candidates, basenames);
+      : nativeListEntry(candidates) ?? pickEntry(candidates, index) ?? pickEntry(candidates, basenames);
     if (!match) {
       // A router placeholder gets no estimate either: `pool12` is not a model.
       let estimate = router ? null : familyEstimate(label, families);
@@ -236,17 +309,7 @@ export function resolvePriceRows(observed, index) {
         estimate = best ? { modelId: best.candidate, provider: best.provider, cost: best.cost } : wrapped;
       }
       if (estimate) {
-        const cost = estimate.cost;
-        rows.set(label, {
-          ...base,
-          sourceModel: estimate.modelId,
-          sourceProvider: estimate.provider,
-          input: cost.input,
-          output: cost.output ?? null,
-          cacheRead: cost.cache_read ?? cost.input * 0.1,
-          cacheWrite: cost.cache_write ?? cost.input * 1.25,
-          kind: "family_estimate",
-        });
+        rows.set(label, priceRow(base, estimate.modelId, estimate, "family_estimate"));
         continue;
       }
       rows.set(label, {
@@ -255,19 +318,7 @@ export function resolvePriceRows(observed, index) {
       });
       continue;
     }
-    const cost = match.cost;
-    rows.set(label, {
-      ...base,
-      sourceModel: match.candidate,
-      sourceProvider: match.provider,
-      input: cost.input ?? null,
-      output: cost.output ?? null,
-      // Anthropic-style caching: a cache read costs 0.1x input when the
-      // catalog omits an explicit rate.
-      cacheRead: cost.cache_read ?? (cost.input != null ? cost.input * 0.1 : null),
-      cacheWrite: cost.cache_write ?? (cost.input != null ? cost.input * 1.25 : null),
-      kind: "catalog",
-    });
+    rows.set(label, priceRow(base, match.candidate, match, "catalog"));
   }
   return rows;
 }
@@ -275,8 +326,8 @@ export function resolvePriceRows(observed, index) {
 // A brand-new release (say `claude-opus-6`) is used by people on day one, but
 // models.dev often lists it days later. Until then, price it like the newest
 // first-party model in the same family (`claude-opus-*`) and tag the row
-// `family_estimate`, so it is counted instead of silently reading $0. The
-// nightly sync replaces it with the exact catalog price once one exists.
+// `family_estimate`. This is a diagnostic hint, not a covered price. Nightly
+// sync replaces it with the exact catalog price once one exists.
 const FAMILY_PROVIDERS = new Set(["anthropic", "openai", "google", "xai", "deepseek", "zai", "moonshotai", "minimax"]);
 
 function familyKey(id) {
@@ -372,8 +423,16 @@ export const PRICE_KIND_RANK_SQL = (col) =>
 // preserved. Mirrors ROUTER_LABEL.
 export const ROUTER_LABEL_SQL = (col) =>
   `(lower(${col}) IN ('auto', 'default', 'unknown', 'router', 'pool') OR (lower(${col}) GLOB 'pool[0-9]*' AND lower(${col}) NOT GLOB 'pool*[^0-9]*'))`;
+// Older syncs stripped these suffixes and marked the base rate as exact.
+// Repair that specific mapping, but preserve an exact variant entry through
+// a transient catalog miss. A label may carry a gateway prefix.
+const LEGACY_BASE_MATCH_SQL = ["-fast", "-highspeed", "-preview"].map(suffix => {
+  const variant = `lower(model_prices.source_model || '${suffix}')`;
+  return `substr(lower(model_prices.model), -length(${variant})) = ${variant}`;
+}).join(" OR ");
 export const PRICE_UPSERT_GUARD_SQL = `${PRICE_KIND_RANK_SQL("excluded.price_kind")} >= ${PRICE_KIND_RANK_SQL("model_prices.price_kind")}
    OR (model_prices.price_kind = 'free' AND excluded.price_kind = 'unpriced')
+   OR (model_prices.price_kind = 'catalog' AND (${LEGACY_BASE_MATCH_SQL}))
    OR (excluded.price_kind = 'unpriced' AND ${ROUTER_LABEL_SQL("model_prices.model")})`;
 export const UPSERT_PRICE_SQL = `INSERT INTO model_prices (model, source_model, source_provider, input_usd_per_mtok, output_usd_per_mtok, cache_read_usd_per_mtok, cache_write_usd_per_mtok, input_includes_cache_read, price_kind, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
@@ -387,12 +446,12 @@ export function upsertParams(r) {
   ];
 }
 
-const OBSERVED_LABELS_SQL = `SELECT model_end AS model, provider_end AS provider, COUNT(*) AS sessions,
-  SUM(input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens) AS tokens
+// Legacy sources only discover labels. Never add them to response coverage.
+const OBSERVED_LABELS_SQL = `SELECT model_end AS model, provider_end AS provider, COUNT(*) AS sessions
 FROM events
 WHERE event = 'session_end' AND created_at >= datetime('now', ?) AND model_end IS NOT NULL
 GROUP BY model_end, provider_end
-ORDER BY tokens DESC`;
+ORDER BY sessions DESC, provider_end`;
 
 // Per-response usage (usage_report) also covers compaction and sidecar calls,
 // whose models may never appear as a session_end model.
@@ -435,6 +494,6 @@ export async function syncModelPrices(env, { days = 3, fetchImpl = fetch, batchS
   }
   return {
     labels: rows.length,
-    priced: rows.filter((r) => r.kind !== "unpriced").length,
+    priced: rows.filter((r) => r.kind === "catalog" || r.kind === "free").length,
   };
 }

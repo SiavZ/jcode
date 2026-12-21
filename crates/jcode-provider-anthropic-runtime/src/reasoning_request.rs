@@ -72,7 +72,7 @@ pub(super) struct RetrySettings {
 impl RetrySettings {
     pub(super) fn from_provider(provider: &AnthropicProvider) -> Self {
         Self {
-            effort: provider.stored_reasoning_effort(),
+            effort: provider.request_reasoning_effort(),
             show_thinking: provider.tenant.is_none()
                 && jcode_base::config::config().display.show_thinking,
             max_tokens_override: provider.max_tokens_override,
@@ -157,7 +157,7 @@ impl AnthropicProvider {
         show_thinking: bool,
     ) -> (Option<ApiThinking>, Option<ApiOutputConfig>, Option<f32>) {
         let effort = self
-            .stored_reasoning_effort()
+            .request_reasoning_effort()
             .or_else(|| Self::default_reasoning_effort_for_model(model));
         let resolved = effort.as_deref().map(|effort| {
             jcode_base::prompt::swarm_root_reasoning_effort(effort).unwrap_or(effort)

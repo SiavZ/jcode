@@ -144,6 +144,7 @@ pub(super) struct ModelPickerBuildContext {
     pub(super) current_provider: String,
     pub(super) remote_provider_name: Option<String>,
     pub(super) current_api_method: Option<String>,
+    pub(super) serverless_account_key: Option<String>,
     pub(super) recent_authenticated_provider: Option<String>,
 }
 
@@ -161,6 +162,7 @@ pub(super) struct ModelPickerCacheSignature {
     pub(super) is_remote: bool,
     pub(super) provider_name: String,
     pub(super) current_model: String,
+    pub(super) serverless_account_key: Option<String>,
     pub(super) config_default_model: Option<String>,
     pub(super) config_default_provider: Option<String>,
     pub(super) reasoning_effort: Option<String>,
@@ -203,6 +205,14 @@ pub(super) struct PendingProviderFailover {
     pub(super) remote_resend: Option<FallbackResendPayload>,
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct AutomaticFailoverAttempt {
+    /// A quota failure exhausts a login, not just one of its models. The
+    /// first failed account is not itself a target and must be remembered too.
+    pub(super) exhausted_account: Option<String>,
+    pub(super) target: String,
+}
+
 /// An interactive "switch to the next best model/method and resend" offer shown
 /// after a provider turn error (auth failure, broken API key, rate limit, etc.).
 ///
@@ -232,7 +242,7 @@ pub(super) struct FallbackResendPayload {
     pub(super) retry_attempts: u8,
     /// Expanded message content that was sent to the server.
     pub(super) content: String,
-    /// Inline image attachments that accompanied the message.
+    /// Image and video attachments that accompanied the message.
     pub(super) images: Vec<(String, String)>,
     /// Whether the failed send was a system continuation (poke/reminder).
     pub(super) is_system: bool,

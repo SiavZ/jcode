@@ -189,6 +189,10 @@ pub trait TuiState {
     fn pinned_todos_payload(&self) -> Option<&str> {
         None
     }
+    /// Hosted workers do not appear in the local swarm roster.
+    fn has_live_todo_worker(&self) -> bool {
+        false
+    }
     /// Whether the pinned todo band is temporarily expanded to show every row.
     fn pinned_todos_expanded(&self) -> bool {
         false
@@ -224,6 +228,9 @@ pub trait TuiState {
     /// This does not acknowledge delivery to a provider.
     fn input_image_attached(&self, _number: usize) -> bool {
         false
+    }
+    fn input_has_attachment(&self, kind: &str, number: usize) -> bool {
+        kind == "image" && self.input_image_attached(number)
     }
     fn cursor_pos(&self) -> usize;
     fn is_processing(&self) -> bool;
@@ -304,6 +311,16 @@ pub trait TuiState {
         None
     }
 
+    /// Display-only pool key from a successful hosted inference, never a requested route.
+    fn confirmed_serverless_account_key(&self) -> Option<String> {
+        None
+    }
+
+    /// Display-only provider and response model, independent of route selection.
+    fn serving_route(&self) -> Option<(&str, &str, Option<jcode_provider_core::ServingAuth>)> {
+        None
+    }
+
     // ---- Stream / status ----
     fn streaming_tokens(&self) -> (u64, u64);
     fn streaming_cache_tokens(&self) -> (Option<u64>, Option<u64>);
@@ -371,6 +388,10 @@ pub trait TuiState {
     fn is_canary(&self) -> bool;
     /// Whether running in replay mode
     fn is_replay(&self) -> bool;
+    /// Only dashboard exports replace the composer with read-only client facts.
+    fn replay_snapshot(&self) -> Option<&ReplayFacts> {
+        None
+    }
     /// Diff display mode (off/inline/full-inline/file)
     fn diff_mode(&self) -> crate::config::DiffDisplayMode;
     /// Current session ID (if available)

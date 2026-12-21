@@ -43,6 +43,7 @@
 // ├── crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/terminal_replies.rs
 // ├── crates/jcode-tui/src/tui/app/input/terminal_reports.rs
+// ├── crates/jcode-tui/src/tui/app/input/video_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/word_boundaries.rs
 // ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
 // ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
@@ -163,8 +164,9 @@
 
 #[path = "input_dropped_files.rs"]
 mod dropped_files;
+use crate::tui::attachment;
+use dropped_files::DroppedFiles;
 pub(super) use dropped_files::parse_dropped_paths;
-use dropped_files::{dropped_image_files, format_dropped_path};
 
 #[path = "input_submission_limits.rs"]
 mod submission_limits;
@@ -184,7 +186,7 @@ pub(super) use terminal_replies::strip_osc_color_replies;
 mod key_dispatch;
 
 use super::{
-    App, ContentBlock, DisplayMessage, Message, ProcessingStatus, Role, SendAction, commands,
+    App, DisplayMessage, Message, ProcessingStatus, Role, SendAction, commands,
     ctrl_bracket_fallback_to_esc, is_context_limit_error, is_request_payload_too_large_error,
     remote,
 };
@@ -207,6 +209,8 @@ mod drop_tests;
 /// Streaming reasoning region, split out to keep this file under the
 /// code-size budget. See the module docs for the byte-offset invariant.
 mod reasoning_region;
+#[cfg(test)]
+mod video_tests;
 
 const INPUT_SHELL_MAX_OUTPUT_LEN: usize = 30_000;
 
@@ -270,7 +274,6 @@ mod paste_guard;
 pub(super) use paste_dispatch::{handle_paste, handle_text_paste};
 #[cfg(test)]
 pub(in crate::tui::app) use paste_guard::expire_for_test as paste_guard_expire_for_test;
-use paste_guard::load_dropped_image;
 #[cfg(test)]
 pub(crate) use paste_guard::tiny_png_bytes_for_test;
 

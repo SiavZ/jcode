@@ -19,7 +19,7 @@
 // ├── crates/jcode-base/src/usage.rs
 // └── crates/jcode-base/src/usage/tasks.rs
 //! ACP does not expose a subscription quota. Report measured local turns instead.
-use super::{ProviderUsage, attach_activity, auth};
+use super::{ProviderUsage, auth, sourced};
 use tokio::task::JoinSet;
 
 pub(super) fn enqueue(tasks: &mut JoinSet<Option<ProviderUsage>>) -> usize {
@@ -37,9 +37,7 @@ pub(super) fn enqueue(tasks: &mut JoinSet<Option<ProviderUsage>>) -> usize {
                 Some,
             )
             .map(|counts| counts.get("antigravity").copied().unwrap_or(0));
-        let mut report = local_report(turns);
-        attach_activity(&mut report, "antigravity");
-        Some(report)
+        Some(sourced(local_report(turns), "antigravity"))
     });
     1
 }

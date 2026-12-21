@@ -144,6 +144,7 @@ fn run_request_encodes_base_id_and_fast_param() {
         &[],
         "req",
     )
+    .unwrap()
     .into_iter()
     .next()
     .unwrap();
@@ -177,6 +178,7 @@ fn run_request_uses_current_model_metadata_shape() {
         &[],
         "request-id",
     )
+    .unwrap()
     .into_iter()
     .next()
     .unwrap();
@@ -314,7 +316,8 @@ fn frames_are_well_formed_connect_frames() {
         "/tmp",
         &[],
         "req",
-    );
+    )
+    .unwrap();
     assert!(!frames.is_empty());
     for frame in &frames {
         assert!(frame.len() >= 5);
@@ -336,7 +339,8 @@ fn frame0_contains_prompt_and_model() {
         "/tmp",
         &[],
         "req",
-    );
+    )
+    .unwrap();
     let frame0 = &frames[0];
     let hay = String::from_utf8_lossy(frame0);
     assert!(hay.contains("PROMPT_MARKER"));
@@ -357,7 +361,8 @@ fn frame0_advertises_mcp_tools() {
         "/tmp",
         &[tool],
         "req",
-    );
+    )
+    .unwrap();
     let frame0 = &frames[0];
     let hay = String::from_utf8_lossy(frame0);
     assert!(hay.contains("read_file"));
@@ -423,10 +428,10 @@ fn heartbeat_is_stable() {
     assert_eq!(heartbeat_frame(), vec![0, 0, 0, 0, 2, 0x3a, 0x00]);
 }
 
-#[tokio::test]
-async fn context_ack_is_framed_once_and_mcp_calls_are_forwarded() {
+#[test]
+fn context_ack_is_framed_once_and_mcp_calls_are_forwarded() {
     use crate::wire::{ExecServerMessage, ExecServerMessageVariant, McpArgs, RequestContextArgs};
-    let (tx, mut rx) = mpsc::channel(2);
+    let mut sent = Vec::new();
     let request = |variant| ExecServerMessage {
         id: 7,
         exec_id: "exec:step".into(),
@@ -435,14 +440,18 @@ async fn context_ack_is_framed_once_and_mcp_calls_are_forwarded() {
     let context = request(ExecServerMessageVariant::RequestContext(
         RequestContextArgs {},
     ));
-    assert!(exec::handle_exec(context, &[], &tx).await.is_none());
+    let forwarded = exec::handle_exec(context, &[], |frame| {
+        sent.push(frame);
+        Ok(())
+    });
+    assert!(forwarded.unwrap().is_none());
     assert_eq!(
-        rx.try_recv().unwrap(),
-        connect_frame(&crate::wire::encode_request_context_result(
+        sent,
+        vec![connect_frame(&crate::wire::encode_request_context_result(
             7,
             "exec:step",
             &[]
-        ))
+        ))]
     );
     let args = McpArgs {
         name: "cc_read".into(),
@@ -452,31 +461,37 @@ async fn context_ack_is_framed_once_and_mcp_calls_are_forwarded() {
         tool_name: "read".into(),
     };
     let call = request(ExecServerMessageVariant::Mcp(args.clone()));
-    assert_eq!(
-        exec::handle_exec(call, &[], &tx).await,
-        Some((7, "exec:step".into(), args))
-    );
-    assert!(rx.try_recv().is_err());
+    let forwarded = exec::handle_exec(call, &[], |frame| {
+        sent.push(frame);
+        Ok(())
+    });
+    assert_eq!(forwarded.unwrap(), Some((7, "exec:step".into(), args)));
+    assert_eq!(sent.len(), 1);
 }
 
-#[tokio::test]
-async fn blob_exchange_preserves_opaque_bytes_and_request_ids() {
+#[test]
+fn blob_exchange_preserves_opaque_bytes_and_request_ids() {
     use crate::wire::{encode_kv_get_blob_result, encode_kv_set_blob_ack, field_varint};
-    let (tx, mut rx) = mpsc::channel(2);
+    let mut sent = Vec::new();
     let mut store = HashMap::new();
     let key = field_ld(1, &[0, 255]);
     let value = [255, 0, 1];
     let entry = [key.clone(), field_ld(2, &value)].concat();
     let set = [field_varint(1, 12), field_ld(3, &entry)].concat();
     let get = [field_varint(1, 13), field_ld(2, &key)].concat();
-    blobs::handle_blob(&set, &mut store, &tx).await;
-    blobs::handle_blob(&get, &mut store, &tx).await;
+    for request in [&set, &get] {
+        blobs::handle_blob(request, &mut store, |frame| {
+            sent.push(frame);
+            Ok(())
+        })
+        .unwrap();
+    }
     assert_eq!(
-        rx.try_recv().unwrap(),
-        connect_frame(&encode_kv_set_blob_ack(12))
+        sent,
+        vec![
+            connect_frame(&encode_kv_set_blob_ack(12)),
+            connect_frame(&encode_kv_get_blob_result(13, &value)),
+        ]
     );
-    assert_eq!(
-        rx.try_recv().unwrap(),
-        connect_frame(&encode_kv_get_blob_result(13, &value))
-    );
+    assert!(blobs::handle_blob(&[], &mut store, |_| Ok(())).is_err());
 }

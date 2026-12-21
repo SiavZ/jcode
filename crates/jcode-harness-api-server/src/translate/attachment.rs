@@ -50,6 +50,7 @@ impl BridgeState {
                 }
                 if self.session_id.as_deref() != Some(&session_id) {
                     self.turn_stop_reason = None;
+                    self.turn_usage = Default::default();
                     self.text_message_id = None;
                     self.text_attempt.clear();
                 }

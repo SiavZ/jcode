@@ -230,7 +230,7 @@ fn dock_member_label(member: &SwarmMemberStatus) -> String {
     super::swarm_members::member_icon(member).unwrap_or_else(|| swarm_member_label(member))
 }
 
-fn render_swarm_dock(info: &SwarmInfo, inner: Rect) -> Framed {
+pub(super) fn render_swarm_dock(info: &SwarmInfo, inner: Rect) -> Framed {
     use jcode_tui_render::swarm_gallery::{humanize_age, status_accent, status_glyph};
     let members = &info.managed_members;
     let width = inner.width as usize;
@@ -371,10 +371,9 @@ fn render_swarm_dock(info: &SwarmInfo, inner: Rect) -> Framed {
     if hidden > 0 {
         framed = framed.footer(frame::more(hidden));
     } else {
-        let output: Option<u64> = members
+        let output = members
             .iter()
-            .filter_map(|m| m.runtime.output_tokens)
-            .fold(None, |total, n| Some(total.unwrap_or(0).saturating_add(n)));
+            .try_fold(0u64, |total, m| total.checked_add(m.runtime.output_tokens?));
         let footer = if let Some(output) = output {
             format!(
                 "{} out",

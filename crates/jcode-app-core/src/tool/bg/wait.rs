@@ -20,20 +20,22 @@ const USER_INPUT_WAIT_NOTE: &str = "Wait ended early because the user sent a mes
 async fn user_input_wait_output(
     manager: &background::BackgroundTaskManager,
     task_id: &str,
-) -> ToolOutput {
+    ctx: &ToolContext,
+) -> Result<ToolOutput> {
     let task = manager.status(task_id).await;
     let mut output = format!("{USER_INPUT_WAIT_NOTE}\n\n");
     if let Some(task) = &task {
+        require_wait_receipt(ctx, task)?;
         output.push_str(&format_task_details(task));
     }
-    ToolOutput::new(output)
+    Ok(ToolOutput::new(output)
         .with_title(format!("bg wait {}", task_id))
         .with_metadata(json!({
             "task_id": task_id,
             "wait_reason": "user_message",
             "timed_out": false,
             "status": task.as_ref().map(|task| status_label(&task.status)),
-        }))
+        })))
 }
 
 fn wait_reason_label(reason: background::BackgroundTaskWaitReason) -> &'static str {
@@ -47,7 +49,7 @@ fn wait_reason_label(reason: background::BackgroundTaskWaitReason) -> &'static s
     }
 }
 
-fn task_label(task: &background::TaskStatusFile) -> String {
+pub(super) fn task_label(task: &background::TaskStatusFile) -> String {
     crate::message::background_task_display_label(&task.tool_name, task.display_name.as_deref())
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -55,84 +57,8 @@ fn task_label(task: &background::TaskStatusFile) -> String {
 }
 
 /// Name what is being waited on so status rows say more than "a background task".
-fn task_wait_reason(task: &background::TaskStatusFile) -> String {
+pub(super) fn task_wait_reason(task: &background::TaskStatusFile) -> String {
     format!("Waiting for {}", task_label(task))
-}
-
-pub(super) async fn wait_many_polling(
-    manager: &background::BackgroundTaskManager,
-    session_id: &str,
-    task_ids: &[String],
-    max_wait: Duration,
-    return_on_progress: bool,
-    mode: &str,
-) -> Result<(String, Vec<background::TaskStatusFile>)> {
-    let deadline = Instant::now() + max_wait;
-    let mut last_progress = std::collections::HashMap::new();
-    let mut wait_guard = None;
-    for task_id in task_ids {
-        if let Some(task) = manager.status(task_id).await {
-            last_progress.insert(task_id.clone(), task.progress.clone());
-        }
-    }
-
-    loop {
-        let mut tasks = Vec::new();
-        for task_id in task_ids {
-            if let Some(task) = manager.status(task_id).await {
-                tasks.push(task);
-            }
-        }
-
-        if mode == "first_failure"
-            && tasks
-                .iter()
-                .any(|task| matches!(task.status, BackgroundTaskStatus::Failed))
-        {
-            return Ok(("first_failure".to_string(), tasks));
-        }
-        if mode == "all" && tasks.iter().all(|task| is_terminal(&task.status)) {
-            return Ok(("all_finished".to_string(), tasks));
-        }
-        if mode != "all" && tasks.iter().any(|task| is_terminal(&task.status)) {
-            return Ok(("any_finished".to_string(), tasks));
-        }
-        if return_on_progress {
-            for task in &tasks {
-                let previous = last_progress.get(&task.task_id).cloned().unwrap_or(None);
-                if task.progress != previous {
-                    return Ok(("progress".to_string(), tasks));
-                }
-            }
-        }
-
-        if Instant::now() >= deadline {
-            return Ok(("timeout".to_string(), tasks));
-        }
-        for task in &tasks {
-            last_progress.insert(task.task_id.clone(), task.progress.clone());
-        }
-        wait_guard.get_or_insert_with(|| {
-            let running: Vec<_> = tasks
-                .iter()
-                .filter(|task| !is_terminal(&task.status))
-                .collect();
-            let reason = match running.as_slice() {
-                [task] => task_wait_reason(task),
-                _ => format!(
-                    "Waiting for {} background tasks: {}",
-                    running.len(),
-                    running
-                        .iter()
-                        .map(|task| task_label(task))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            };
-            crate::wait_registry::register(session_id, &reason)
-        });
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
 }
 
 pub(super) async fn wait(
@@ -155,7 +81,7 @@ pub(super) async fn wait(
             "any"
         };
         let user_input = crate::wait_registry::user_input_arrived(&ctx.session_id);
-        let polled = wait_many_polling(
+        let wait = wait_many(
             manager,
             &ctx.session_id,
             &task_ids,
@@ -166,7 +92,7 @@ pub(super) async fn wait(
             mode,
         );
         let (reason, tasks) = tokio::select! {
-            result = polled => result?,
+            result = wait => result?,
             _ = user_input, if capped_wait > 0 => {
                 let mut tasks = Vec::new();
                 for task_id in &task_ids {
@@ -183,6 +109,7 @@ pub(super) async fn wait(
             output.push_str("\n\n");
         }
         for task in &tasks {
+            require_wait_receipt(&ctx, task)?;
             output.push_str(&format!(
                 "- {} · {} · {}\n",
                 task.task_id,
@@ -239,7 +166,7 @@ pub(super) async fn wait(
             drop(wait_guard);
             // The task keeps running; its completion must still reach the model.
             drop(hold);
-            return Ok(user_input_wait_output(manager, &task_id).await);
+            return user_input_wait_output(manager, &task_id, &ctx).await;
         }
     };
     drop(wait_guard);
@@ -247,6 +174,7 @@ pub(super) async fn wait(
     match wait_result {
         Some(wait_result) => {
             let task = wait_result.task;
+            require_wait_receipt(&ctx, &task)?;
             let reason = wait_result.reason;
             let reason_str = wait_reason_label(reason);
             let mut output = match reason {

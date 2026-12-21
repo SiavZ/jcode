@@ -28,6 +28,9 @@ impl App {
     ) {
         self.usage_report_refreshing = false;
         crate::tui::ui::prepare::invalidate_header_prep_cache();
+        if self.update_reset_usage_card(&results) {
+            return;
+        }
         self.clear_usage_transient_ui();
         let shown = self.filter_usage_reports(&results);
         let cards = self.usage_cards(&shown, false, results.len(), results.len(), false);
@@ -44,6 +47,9 @@ impl App {
         progress: crate::usage::ProviderUsageProgress,
     ) {
         self.usage_report_refreshing = !progress.done;
+        if self.update_reset_usage_card(&progress.results) {
+            return;
+        }
         self.clear_usage_transient_ui();
         let shown = self.filter_usage_reports(&progress.results);
         let cards = self.usage_cards(
@@ -76,11 +82,47 @@ impl App {
 
     pub(in crate::tui::app) fn push_usage_loading_card(&mut self) {
         self.clear_usage_transient_ui();
+        if self.usage_reset.display_source_key.is_some() {
+            self.push_display_message(DisplayMessage::usage(
+                "*busy\trefreshing\n- Checking this account's limits…",
+            ));
+            self.set_status_notice("Usage → refreshing");
+            return;
+        }
         for (title, content) in self.usage_cards(&[], true, 0, 0, false) {
             let mut message = DisplayMessage::usage(content);
             message.title = Some(title);
             self.push_display_message(message);
         }
+    }
+
+    /// A reset owns one card. Ignore other logins, including their progress
+    /// and errors, even if a previous `/usage` request is still in flight.
+    fn update_reset_usage_card(&mut self, reports: &[crate::usage::ProviderUsage]) -> bool {
+        let Some(key) = &self.usage_reset.display_source_key else {
+            return false;
+        };
+        let report = reports
+            .iter()
+            .find(|r| r.oauth_source_key.as_ref() == Some(key));
+        let card = match report {
+            Some(report) => (
+                report.provider_name.clone(),
+                Self::format_usage_provider_card(report),
+            ),
+            None if self.usage_report_refreshing => return true,
+            None => (
+                "Usage".into(),
+                "*none\tunavailable\n- Usage is unavailable for this account.".into(),
+            ),
+        };
+        self.replace_usage_cards(vec![card]);
+        self.set_status_notice(if report.is_some_and(|r| r.error.is_none()) {
+            "Usage → updated"
+        } else {
+            "Usage → unavailable"
+        });
+        true
     }
 
     fn clear_usage_transient_ui(&mut self) {
@@ -110,6 +152,10 @@ impl App {
                         .is_some_and(|title| title == "Usage" || title.starts_with("Usage · ")))
         };
         let Some(end) = self.display_messages.iter().rposition(is_report) else {
+            // A cleared transcript or a new session no longer owns this reset.
+            if self.usage_reset.display_source_key.is_some() {
+                return;
+            }
             for (title, content) in cards {
                 let mut message = DisplayMessage::usage(content);
                 message.title = Some(title);
@@ -208,16 +254,31 @@ impl App {
     /// (`*%\tpeak` for utilization), `= label\tpct\treset` gauges,
     /// `: key\tvalue` details (`+` highlights the value), `! alert`, `- note`,
     /// and blank spacer rows.
-    fn format_usage_provider_card(provider: &crate::usage::ProviderUsage) -> String {
+    pub(in crate::tui::app) fn format_usage_provider_card(
+        provider: &crate::usage::ProviderUsage,
+    ) -> String {
         let one_line = |text: &str| text.replace(['\t', '\n'], " ");
         let mut lines = vec![Self::format_usage_provider_summary(provider)];
 
         if let Some(error) = &provider.error {
             lines.push(format!("! {}", one_line(error)));
+            // Local estimates do not depend on the provider's quota endpoint.
+            for (key, value) in &provider.extra_info {
+                if crate::usage::is_local_usage_detail(key) {
+                    lines.push(format!(": {}\t{}", one_line(key), one_line(value)));
+                }
+            }
             return lines.join("\n");
         }
         if provider.hard_limit_reached {
-            lines.push("! Hard limit reached".to_string());
+            lines.push(
+                if provider.openai_credits.is_some() {
+                    "! Included limit reached"
+                } else {
+                    "! Hard limit reached"
+                }
+                .to_string(),
+            );
         }
 
         for limit in &provider.limits {
@@ -235,6 +296,13 @@ impl App {
         }
 
         let mut details = Vec::new();
+        if let Some(credits) = &provider.openai_credits {
+            details.push(format!(
+                ": {}\t{}",
+                credits.label(),
+                credits.display_value()
+            ));
+        }
         if let Some(credits) = &provider.openai_reset_credits {
             let marker = if credits.available_count > 0 {
                 '+'
@@ -285,6 +353,9 @@ impl App {
             return "*crit\terror".to_string();
         }
         if provider.hard_limit_reached {
+            if provider.openai_credits.is_some() {
+                return "*crit\tincluded limit".to_string();
+            }
             return "*crit\thard limit".to_string();
         }
         if let Some(peak) = provider
@@ -294,11 +365,38 @@ impl App {
             .reduce(f32::max)
         {
             format!("*%\t{:.0}", peak.clamp(0.0, 100.0))
-        } else if provider.extra_info.is_empty()
+        } else if let Some((_, status)) =
+            provider.extra_info.iter().find(|(k, _)| k == "Key status")
+        {
+            // Key probes report failures as details rather than provider errors.
+            match status.as_str() {
+                "valid" | "valid (balance available)" => "*ok\tconnected",
+                s if s.starts_with("invalid") => "*crit\tkey error",
+                "balance exhausted" => "*crit\texhausted",
+                s if s.starts_with("rate limited") => "*warn\trate limited",
+                _ => "*warn\tunverified",
+            }
+            .to_string()
+        } else if provider
+            .extra_info
+            .iter()
+            .any(|(_, value)| value.starts_with("unavailable") || value.starts_with("Unavailable"))
+        {
+            "*warn\tunavailable".to_string()
+        } else if provider
+            .extra_info
+            .iter()
+            .all(|(key, _)| crate::usage::is_local_usage_detail(key))
+            && provider.openai_credits.is_none()
             && provider.openai_reset_credits.is_none()
             && provider.anthropic_limit_reset.is_none()
         {
-            "*none\tno data".to_string()
+            // The local ledger outlives a credential. It is not a live probe.
+            if provider.extra_info.is_empty() {
+                "*none\tno data".to_string()
+            } else {
+                "*none\tlocal only".to_string()
+            }
         } else {
             "*ok\tconnected".to_string()
         }

@@ -1047,10 +1047,9 @@
       "tests": ["crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs"],
       "registrations": [],
       "outbound": [
+        {"target": "crates/jcode-compose/Cargo.toml", "kind": "static", "usage": "build", "evidence": "cargo run compositor renders captured cells"},
         {"target": "crates/jcode-tui/src/tui/ui_tests/release_screenshots.rs", "kind": "static", "usage": "build", "evidence": "frame producer"},
-        {"target": "external: cargo", "kind": "static", "usage": "build", "evidence": "run ignored release_screenshots tests"},
-        {"target": "external: python3", "kind": "static", "usage": "build", "evidence": "invoke compositor"},
-        {"target": "scripts/compose_before_after.py", "kind": "static", "usage": "build", "evidence": "render captured cells"}
+        {"target": "external: cargo", "kind": "static", "usage": "build", "evidence": "run ignored release_screenshots tests and the compositor"}
       ]
     },
     "scripts/replay_recording.sh": {

@@ -1142,6 +1142,8 @@
       "tests": ["crates/jcode-tui-tool-display/src/tests.rs"],
       "registrations": ["jcode-tui-tool-display library target"],
       "outbound": [
+        {"target": "crates/jcode-tui-tool-display/src/shell.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod shell"},
+        {"target": "crates/jcode-tui-tool-display/src/diagnostic_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) mod diagnostic_tests"},
         {"target": "external: unicode_width", "kind": "static", "usage": "runtime", "evidence": "UnicodeWidthChar and UnicodeWidthStr for display cuts"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value checks for edits and patch_text"},
         {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "debug on malformed exit status tokens"},

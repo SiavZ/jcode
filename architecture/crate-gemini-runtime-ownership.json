@@ -208,6 +208,7 @@
       "tests": ["crates/jcode-provider-gemini-runtime/src/interactions.rs", "crates/jcode-provider-gemini/src/interactions_tests.rs"],
       "registrations": ["crates/jcode-provider-gemini-runtime/src/lib.rs mod interactions", "inline receiver closure test"],
       "outbound": [
+        {"target": "crates/jcode-provider-gemini-runtime/src/interaction_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path interaction_tests.rs mod interaction_tests"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "Report receiver closure when forwarding interaction events"},
         {"target": "crates/jcode-provider-gemini-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "GeminiProvider auth_mode and developer_api_base_url"},
         {"target": "crates/jcode-provider-gemini-runtime/src/http.rs", "kind": "static", "usage": "runtime", "evidence": "post_json_api_key posts to the interactions endpoint"},

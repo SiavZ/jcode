@@ -50,28 +50,18 @@ impl OpenAIProvider {
         self.sync_credentials().await?;
         let selected_model = self.current_model();
         if is_chatgpt_web_model(&selected_model) {
+            let messages = jcode_base::message::video::for_provider(messages, self)?;
             let effort = self.effective_reasoning_effort();
             let effort = self.api_reasoning_effort(effort.as_deref());
             return Arc::clone(&self.chatgpt_web)
-                .complete(messages, tools, system, &selected_model, effort.as_deref())
+                .complete(&messages, tools, system, &selected_model, effort.as_deref())
                 .await;
         }
 
-        let mut input = build_responses_input(messages);
-        insert_additional_tools(&mut input, messages, tools);
-        {
-            // Stored hosted-search items are replayed only when this request
-            // also declares the hosted tool; otherwise send their summary.
-            let model_id = self.model_id().await;
-            let is_chatgpt_mode = Self::is_chatgpt_mode(&*self.credentials.read().await);
-            if native_web_search::hosted_tools_for_request(&model_id, is_chatgpt_mode, tools)
-                .is_empty()
-            {
-                native_web_search::downgrade_web_search_calls(&mut input);
-            }
-        }
-        let mut request = self.response_request(input, tools, system).await;
-        Self::apply_codex_budget(&mut request, messages)?;
+        let (mut request, mut persistent_fallback) =
+            self.response_request(messages, tools, system).await;
+        let is_chatgpt_mode = Self::is_chatgpt_mode(&*self.credentials.read().await);
+        let video = video::Turn::attach(&mut request, messages, is_chatgpt_mode, false)?;
         let input = request["input"]
             .as_array()
             .context("OpenAI request input is not an array")?;
@@ -79,24 +69,30 @@ impl OpenAIProvider {
         // must count the same wire items that are hashed for prefix checks.
         let input_item_count = input.len();
         let model_id = openai_request_model(&request);
-        let is_chatgpt_mode = Self::is_chatgpt_mode(&*self.credentials.read().await);
 
         // --- Persistent WebSocket continuation path ---
         // Try to reuse an existing WebSocket connection with previous_response_id
         // to send only incremental input items instead of the full conversation.
         let persistent_ws = Arc::clone(&self.persistent_ws);
-        let transport_mode_snapshot = self
-            .transport_mode
-            .try_read()
-            .map(|g| *g)
-            .unwrap_or(OpenAITransportMode::HTTPS)
-            .for_request(&request);
+        let transport_mode_snapshot = if video.is_some() {
+            // Native video uses stateless output replay. Never send unsampled
+            // Codex references or partial continuations to a warmed socket.
+            OpenAITransportMode::HTTPS
+        } else {
+            self.transport_mode
+                .try_read()
+                .map(|g| *g)
+                .unwrap_or(OpenAITransportMode::HTTPS)
+                .for_request(&request)
+        };
         let use_websocket_transport = match transport_mode_snapshot {
             OpenAITransportMode::HTTPS => false,
             OpenAITransportMode::WebSocket => true,
             OpenAITransportMode::Auto => Self::should_prefer_websocket(&model_id),
         };
         if use_websocket_transport {
+            // A later HTTPS fallback may follow a live WebSocket response.
+            persistent_fallback = None;
             let warmed = transport_scope::with_api_base(self.api_base.clone(), async {
                 self.prewarm
                     .take_ready(&request, &*self.credentials.read().await)
@@ -129,7 +125,7 @@ impl OpenAIProvider {
         let prompt_cache_key_hash = request
             .get("prompt_cache_key")
             .map(jcode_provider_core::fingerprint::stable_hash_json);
-        jcode_provider_core::fingerprint::log_provider_canonical_input_fields(
+        let wire_input = jcode_provider_core::fingerprint::log_provider_canonical_input_fields(
             "openai",
             &model_id,
             "openai_responses_full",
@@ -249,6 +245,18 @@ impl OpenAIProvider {
                     }
                     return;
                 };
+                // Video turns rewrite input across sampling rounds. Do not use
+                // the pre-sampling request as positive prefix evidence.
+                if video.is_none()
+                    && tx
+                        .send(Ok(StreamEvent::CacheObservation(CacheObservation::Input(
+                            wire_input,
+                        ))))
+                        .await
+                        .is_err()
+                {
+                    return;
+                }
                 let mut retry_diagnostics =
                     openai_retry_diagnostics::OpenAIRetryDiagnostics::default();
                 // Attempt persistent WebSocket continuation first
@@ -274,10 +282,21 @@ impl OpenAIProvider {
                         return;
                     };
                     drop(attempt_tx);
-                    let saw_output = attempt_guard.finish().await;
+                    let failure = match &continuation_result {
+                        PersistentWsResult::Failed(message) => Some(message.as_str()),
+                        PersistentWsResult::OpaqueWsRejection => Some("WebSocket request rejected"),
+                        PersistentWsResult::NotAvailable => {
+                            Some("WebSocket continuation unavailable")
+                        }
+                        PersistentWsResult::Success | PersistentWsResult::TerminalError => None,
+                    };
+                    let Some(saw_output) = attempt_guard.finish_checked(&tx, failure).await else {
+                        return;
+                    };
 
                     match continuation_result {
                         PersistentWsResult::OpaqueWsRejection => {
+                            note_socket_reset(&tx, WebSocketReset::ReuseFailed).await;
                             recover_opaque_ws_rejection(
                                 Arc::clone(&credentials),
                                 account_pin.clone(),
@@ -346,6 +365,7 @@ impl OpenAIProvider {
                                 )
                                 .await;
                             }
+                            note_socket_reset(&tx, WebSocketReset::ReuseFailed).await;
                             if let Some(notice) = retry_diagnostics.record(&err) {
                                 emit_status_detail(&tx, notice).await;
                             }
@@ -364,6 +384,8 @@ impl OpenAIProvider {
                     persistent_ws,
                     request,
                     input_item_count,
+                    video,
+                    persistent_fallback,
                     tx,
                 }
                 .run_fresh(retry_diagnostics)

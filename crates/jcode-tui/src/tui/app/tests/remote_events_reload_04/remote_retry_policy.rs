@@ -14,6 +14,115 @@
 // └── external: tokio [test]
 use super::*;
 
+#[test]
+fn hosted_terminal_failure_is_not_a_whole_turn_retry_or_poke_off() {
+    for marker in [
+        crate::network_retry::HOSTED_NO_REPLAY,
+        crate::network_retry::HOSTED_RETRIES_EXHAUSTED,
+    ] {
+        let mut app = create_test_app();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.auto_poke_incomplete_todos = true;
+        app.auto_poke_default_on = true;
+        app.rate_limit_pending_message =
+            Some(test_pending_remote_message("original", false, true, 0));
+        app.handle_server_event(crate::protocol::ServerEvent::Error {
+            id: 11,
+            message: format!("turn failed (429 Too Many Requests): turn execution or persistence failed: {marker} connection reset"),
+            retry_after_secs: Some(1),
+            server_resumes: false,
+        }, &mut remote);
+        assert!(app.auto_poke_default_on && app.auto_poke_incomplete_todos);
+        assert!(app.rate_limit_pending_message.is_none());
+        assert!(app.rate_limit_reset.is_none());
+        assert!(app.pending_fallback_offer.is_none());
+        assert_eq!(app.input, "original");
+    }
+}
+
+#[test]
+fn committed_inference_cannot_start_payload_context_or_account_recovery() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    for reason in [
+        "413 Payload Too Large",
+        "context_length_exceeded: prompt is too long",
+        "429 Too Many Requests",
+    ] {
+        let mut app = create_test_app();
+        let error = format!("{}: {reason}", crate::network_retry::INFERENCE_NO_REPLAY);
+        assert!(!is_request_payload_too_large_error(&error));
+        assert!(!is_context_limit_error(&error));
+        assert!(!app.offer_fallback_after_error(&error));
+        app.last_submitted_input = Some("original".into());
+        app.queued_messages.push("user follow-up".into());
+        app.handle_turn_error(error);
+        assert_eq!(app.input, "original");
+        assert_eq!(app.queued_messages, ["user follow-up"]);
+        assert!(app.pending_provider_failover.is_none());
+        assert!(app.pending_fallback_offer.is_none());
+        assert!(app.rate_limit_reset.is_none());
+    }
+}
+
+#[test]
+fn hosted_route_rejection_explains_receipt_and_never_replays_the_same_route() {
+    for (status, detail, hint) in [
+        (
+            "409 Conflict",
+            "None of the accounts enabled for automatic switching are available. Check /account for usage and reset times, or select an account with /model.",
+            "automatic pool",
+        ),
+        (
+            "409 Conflict",
+            "selected serverless account is cooling down",
+            "temporarily unavailable",
+        ),
+        (
+            "429 Too Many Requests",
+            "selected serverless account has exhausted its usage quota",
+            "out of quota",
+        ),
+        (
+            "502 Bad Gateway",
+            r#"OpenAI API error 400 Bad Request: {"detail":"The model is not supported when using Codex with a ChatGPT account."}"#,
+            "cannot use",
+        ),
+    ] {
+        let mut app = create_test_app();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        app.rate_limit_pending_message =
+            Some(test_pending_remote_message("original", false, true, 0));
+        app.auto_poke_incomplete_todos = true;
+        app.handle_server_event(
+            crate::protocol::ServerEvent::Error {
+                id: 11,
+                message: format!(
+                    "turn failed ({status}): turn execution or persistence failed: {detail}"
+                ),
+                retry_after_secs: None,
+                server_resumes: false,
+            },
+            &mut remote,
+        );
+        assert!(app.rate_limit_pending_message.is_none());
+        assert!(app.rate_limit_reset.is_none());
+        assert!(!app.auto_poke_incomplete_todos);
+        assert!(
+            app.display_messages()
+                .iter()
+                .any(|m| m.content.contains("received your message")
+                    && m.content.contains(hint)
+                    && m.content.contains("/model")),
+            "{detail}"
+        );
+    }
+}
+
 fn gateway_byok_rate_limit_error(status: &str) -> String {
     format!(
         "turn failed ({status}): turn execution or persistence failed: Anthropic BYOK error (429 Too Many Requests): This request would exceed your account's rate limit. Please try again later."

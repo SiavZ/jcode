@@ -59,7 +59,7 @@ pub(super) fn promote_bedrock_placeholder_default(bedrock: &bedrock::BedrockProv
 /// Build a Bedrock provider whose default is already the newest flagship in its
 /// cached catalog, instead of the stale placeholder.
 pub(crate) fn new_bedrock_provider() -> bedrock::BedrockProvider {
-    let provider = bedrock::BedrockProvider::new();
+    let provider = bedrock::metered_provider();
     promote_bedrock_placeholder_default(&provider);
     provider
 }

@@ -13,7 +13,7 @@
 #[test]
 fn test_parse_openai_response_completed_captures_incomplete_stop_reason() {
     let data = r#"{"type":"response.completed","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}"#;
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -21,7 +21,7 @@ fn test_parse_openai_response_completed_captures_incomplete_stop_reason() {
 
     let event = parse_openai_response_event(
         data,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -39,7 +39,7 @@ fn test_parse_openai_response_completed_captures_incomplete_stop_reason() {
 #[test]
 fn test_parse_openai_response_completed_without_stop_reason() {
     let data = r#"{"type":"response.completed","response":{"status":"completed"}}"#;
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -47,7 +47,7 @@ fn test_parse_openai_response_completed_without_stop_reason() {
 
     let event = parse_openai_response_event(
         data,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -65,7 +65,7 @@ fn test_parse_openai_response_completed_without_stop_reason() {
 #[test]
 fn test_parse_openai_response_completed_commentary_phase_sets_stop_reason() {
     let data = r#"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Still working"}]}]}}"#;
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -73,7 +73,7 @@ fn test_parse_openai_response_completed_commentary_phase_sets_stop_reason() {
 
     let event = parse_openai_response_event(
         data,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -91,7 +91,7 @@ fn test_parse_openai_response_completed_commentary_phase_sets_stop_reason() {
 #[test]
 fn test_parse_openai_response_incomplete_emits_message_end_with_reason() {
     let data = r#"{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}}"#;
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -99,7 +99,7 @@ fn test_parse_openai_response_incomplete_emits_message_end_with_reason() {
 
     let event = parse_openai_response_event(
         data,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -116,7 +116,7 @@ fn test_parse_openai_response_incomplete_emits_message_end_with_reason() {
 
 #[test]
 fn test_parse_openai_response_function_call_arguments_streaming() {
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -125,7 +125,7 @@ fn test_parse_openai_response_function_call_arguments_streaming() {
     let added = r#"{"type":"response.output_item.added","item":{"id":"fc_123","type":"function_call","call_id":"call_123","name":"batch","arguments":""}}"#;
     let first = parse_openai_response_event(
         added,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -139,7 +139,7 @@ fn test_parse_openai_response_function_call_arguments_streaming() {
     let delta = r#"{"type":"response.function_call_arguments.delta","item_id":"fc_123","delta":"{\"tool_calls\":[{\"tool\":\"read\"}]"}"#;
     let event = parse_openai_response_event(
         delta,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -155,7 +155,7 @@ fn test_parse_openai_response_function_call_arguments_streaming() {
     let done = r#"{"type":"response.function_call_arguments.done","item_id":"fc_123","arguments":"{\"tool_calls\":[{\"tool\":\"read\"}]}"}"#;
     let event = parse_openai_response_event(
         done,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -175,7 +175,7 @@ fn test_parse_openai_response_function_call_arguments_streaming() {
 
 #[test]
 fn test_parse_openai_response_output_item_done_skips_duplicate_after_arguments_done() {
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::from(["fc_123".to_string()]);
@@ -184,7 +184,7 @@ fn test_parse_openai_response_output_item_done_skips_duplicate_after_arguments_d
     let duplicate_done = r#"{"type":"response.output_item.done","item":{"id":"fc_123","type":"function_call","call_id":"call_123","name":"batch","arguments":"{\"tool_calls\":[]}"}}"#;
     let event = parse_openai_response_event(
         duplicate_done,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -198,7 +198,7 @@ fn test_parse_openai_response_output_item_done_skips_duplicate_after_arguments_d
 
 #[test]
 fn test_parse_openai_response_output_item_done_emits_native_compaction() {
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -207,7 +207,7 @@ fn test_parse_openai_response_output_item_done_emits_native_compaction() {
     let compaction_done = r#"{"type":"response.output_item.done","item":{"id":"cmp_123","type":"compaction","encrypted_content":"enc_abc"}}"#;
     let event = parse_openai_response_event(
         compaction_done,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -232,7 +232,7 @@ fn test_parse_openai_response_output_item_done_emits_native_compaction() {
 
 #[test]
 fn test_parse_openai_response_output_item_done_emits_reasoning_item() {
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -250,7 +250,7 @@ fn test_parse_openai_response_output_item_done_emits_reasoning_item() {
     }"#;
     let event = parse_openai_response_event(
         reasoning_done,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -291,7 +291,7 @@ fn test_reasoning_item_done_does_not_replay_summary_after_live_deltas() {
     // `response.reasoning_summary_text.delta`, then repeats the full summary
     // inside the `response.output_item.done` reasoning item. Replaying it
     // rendered the thinking text twice in the TUI.
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -301,7 +301,7 @@ fn test_reasoning_item_done_does_not_replay_summary_after_live_deltas() {
         r#"{"type":"response.reasoning_summary_text.delta","delta":"Checked the constraints."}"#;
     let event = parse_openai_response_event(
         delta,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -324,7 +324,7 @@ fn test_reasoning_item_done_does_not_replay_summary_after_live_deltas() {
     }"#;
     let event = parse_openai_response_event(
         reasoning_done,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,
@@ -353,7 +353,7 @@ fn test_parse_openai_response_image_generation_saves_metadata_and_emits_event() 
         .expect("tempdir");
     std::env::set_current_dir(temp.path()).expect("set temp cwd");
 
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -372,7 +372,7 @@ fn test_parse_openai_response_image_generation_saves_metadata_and_emits_event() 
 
     let event = parse_openai_response_event(
         data,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut streaming_tool_calls,
         &mut completed_tool_items,

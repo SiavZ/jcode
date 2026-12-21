@@ -36,23 +36,19 @@ impl MultiProvider {
         ))
     }
     pub(super) async fn runtime_prewarm(&self, tools: &[ToolDefinition], system_static: &str) {
-        let provider = match self.active_provider() {
-            ActiveProvider::Claude => self.anthropic_provider(),
-            ActiveProvider::OpenAI => self.openai_provider(),
-            ActiveProvider::Copilot => self.copilot_provider(),
-            ActiveProvider::Antigravity => self.antigravity_provider(),
-            ActiveProvider::Gemini => self.gemini_provider(),
-            ActiveProvider::Cursor => self.cursor_provider(),
-            ActiveProvider::ClaudeCode => self.claude_code_provider(),
-            ActiveProvider::Bedrock => self
-                .bedrock_provider()
-                .map(|provider| provider as Arc<dyn Provider>),
-            ActiveProvider::OpenRouter => self.active_openrouter_execution_provider(),
-        };
-        if let Some(provider) = provider {
+        if let Some(provider) = self.active_runtime_provider() {
             self.bind_provider_session(provider.as_ref());
             provider.prewarm(tools, system_static).await;
         }
+    }
+
+    pub(super) fn runtime_ensure_inference_ready(&self) -> Result<()> {
+        // A deferred-auth slot still displays a default model. Reconcile the
+        // selected runtime just as dispatch does, without choosing a fallback.
+        if !self.provider_is_configured(self.active_provider()) {
+            return Err(Self::missing_provider_error());
+        }
+        Ok(())
     }
 
     pub(super) async fn runtime_complete(

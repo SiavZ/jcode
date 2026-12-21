@@ -13,7 +13,7 @@
 // ├── crates/jcode-provider-doctor/src/provider_e2e/generic.rs
 // ├── crates/jcode-provider-doctor/src/provider_e2e/tests.rs
 // └── crates/jcode-provider-doctor/src/provider_e2e/wiring.rs
-use super::report::{DoctorCheck, DoctorSpend};
+use super::report::DoctorCheck;
 use jcode_base::live_tests::{LiveVerificationStage, checkpoints};
 
 const FULL_PIPELINE_LABELS: &[(&str, &str)] = &[
@@ -128,11 +128,9 @@ pub(super) fn reasoning_stage_detail(
 pub(super) fn push_reasoning_check(
     result: anyhow::Result<LiveVerificationStage>,
     checks: &mut Vec<DoctorCheck>,
-    spend: &mut DoctorSpend,
 ) {
     match result {
         Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
             let detail = reasoning_stage_detail(&stage);
             checks.push(DoctorCheck::passed(
                 checkpoints::REASONING_CAPABILITY,

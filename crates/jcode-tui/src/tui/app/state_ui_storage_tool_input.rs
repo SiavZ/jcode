@@ -21,7 +21,7 @@ pub(super) fn compact_tool_input_for_display(
         serde_json::Value::Object(map)
     };
 
-    match crate::tui::ui::tools_ui::canonical_tool_name(name) {
+    let mut compact = match crate::tui::ui::tools_ui::canonical_tool_name(name) {
         // Unlike an optional technical summary, the source is the codemode
         // card's body. Keep it on insertion and subsequent snapshot compaction
         // so completed calls and restored history render the same preview.
@@ -38,7 +38,15 @@ pub(super) fn compact_tool_input_for_display(
             input
                 .get("command")
                 .and_then(|v| v.as_str())
-                .map(|s| serde_json::Value::String(crate::util::truncate_str(s, 160).to_string()))
+                .map(|s| {
+                    const LIMIT: usize = 160;
+                    let command = if s.len() > LIMIT {
+                        format!("{}…", crate::util::truncate_str(s, LIMIT - '…'.len_utf8()))
+                    } else {
+                        s.to_string()
+                    };
+                    serde_json::Value::String(command)
+                })
                 .unwrap_or(serde_json::Value::Null),
         )]),
         "read" => obj(vec![
@@ -469,5 +477,7 @@ pub(super) fn compact_tool_input_for_display(
                 .cloned()
                 .unwrap_or(serde_json::Value::Null),
         )]),
-    }
+    };
+    jcode_tui_tool_display::retain_null_argument_context(name, input, &mut compact);
+    compact
 }

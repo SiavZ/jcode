@@ -77,7 +77,8 @@ pub(super) fn build_auth_status_uncached(
         // fall back to OAuth token state otherwise.
         let credential = gemini::resolved_credential();
         status.gemini_credential = Some(credential);
-        status.gemini = if credential == jcode_provider_core::ResolvedCredential::ApiKey {
+        status.gemini_uses_api_key = credential == jcode_provider_core::ResolvedCredential::ApiKey;
+        status.gemini = if status.gemini_uses_api_key {
             AuthState::Available
         } else {
             refreshable_token_state(
@@ -151,6 +152,7 @@ pub(super) fn apply_hidden_providers(status: &mut AuthStatus, hidden: &[String])
             "gemini" => {
                 status.gemini = AuthState::NotConfigured;
                 status.gemini_credential = None;
+                status.gemini_uses_api_key = false;
             }
             "cursor" => status.cursor = AuthState::NotConfigured,
             "grok" | "grok-build" | "grok_build" => status.grok_build = AuthState::NotConfigured,

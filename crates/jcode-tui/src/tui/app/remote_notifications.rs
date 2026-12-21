@@ -169,7 +169,7 @@ pub(super) fn normalize_swarm_delivery_messages(messages: &mut [crate::tui::Disp
             }
             continue;
         }
-        if !matches!(message.role.as_str(), "user" | "system") {
+        if !matches!(message.role.as_str(), "user" | "system" | "background_task") {
             continue;
         }
         if message.role == "system"

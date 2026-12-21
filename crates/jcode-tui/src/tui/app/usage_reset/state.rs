@@ -51,6 +51,8 @@ pub(in crate::tui::app) struct ResetState<P = Pending> {
     pub(super) redeeming: bool,
     pub(super) cancelled: bool,
     pub(super) redeem_account: Option<String>,
+    /// Exact login for the reset card, including any follow-up daemon refresh.
+    pub(in crate::tui::app) display_source_key: Option<String>,
     pub(in crate::tui::app) refresh_usage: bool,
     pub(in crate::tui::app) limit_wait: Option<(Instant, i64)>,
     pub(in crate::tui::app) remote_limit_wait: Option<RemoteUsageHold>,

@@ -21,7 +21,7 @@
 // ├── crates/jcode-tui/src/tui/info_widget_startup_tests.rs
 // └── crates/jcode-tui/src/tui/mod.rs
 use super::info_widget::{
-    AuthMethod, InfoWidgetData, changes_section_height, compact_usage_rows,
+    AuthMethod, InfoWidgetData, UsageProvider, changes_section_height, compact_usage_rows,
     is_traceworthy_memory_event, model_info_height,
 };
 
@@ -128,10 +128,7 @@ fn compact_background_height(data: &InfoWidgetData) -> u16 {
 pub(super) fn startup_usage_pending(data: &InfoWidgetData) -> bool {
     data.startup_usage_pending
         && matches!(data.auth_method, AuthMethod::OpenAIOAuth)
-        && !data
-            .usage_info
-            .as_ref()
-            .is_some_and(|info| info.available || info.limit_reached)
+        && data.visible_usage().is_none()
 }
 
 pub(super) fn render_overview_usage(
@@ -141,29 +138,48 @@ pub(super) fn render_overview_usage(
     if startup_usage_pending(data) {
         return super::info_widget::startup_usage_lines(width);
     }
-    data.usage_info
-        .as_ref()
-        .map(|info| compact_usage_rows(info, width, data.usage_display_used))
-        .unwrap_or_default()
+    // Unfiltered: compact rows show Anthropic's "unavailable" row and stale windows.
+    let Some(info) = data.usage_info.as_ref() else {
+        return Vec::new();
+    };
+    // Hosted models can change billing mid-turn. Token counts alone don't
+    // explain why the subscription windows just disappeared.
+    let hosted_key = data.provider_name.as_deref() == Some("serverless")
+        && matches!(
+            data.auth_method,
+            AuthMethod::OpenAIApiKey | AuthMethod::AnthropicApiKey
+        );
+    let prefix = ratatui::text::Span::raw("API key · ");
+    let token_width = if hosted_key {
+        width.saturating_sub(prefix.width() as u16)
+    } else {
+        width
+    };
+    let mut rows = compact_usage_rows(info, token_width, data.usage_display_used);
+    if hosted_key && let Some(row) = rows.first_mut() {
+        row.spans.insert(0, prefix);
+        *row = jcode_tui_render::truncate_line_with_ellipsis_to_width(row, usize::from(width));
+    }
+    rows
 }
 
 fn compact_usage_height(data: &InfoWidgetData) -> u16 {
     if startup_usage_pending(data) {
         return 2;
     }
+    // Mirrors render_overview_usage, which is not filtered by visible_usage.
     let Some(info) = data.usage_info.as_ref() else {
         return 0;
     };
-    if info.limit_reached {
-        return 1;
+    if !info.should_render() && !info.stale {
+        return u16::from(matches!(info.provider, UsageProvider::Anthropic));
     }
-    if !info.available && !info.stale {
-        return u16::from(matches!(
+    if info.limit_reached
+        || matches!(
             info.provider,
-            super::info_widget::UsageProvider::Anthropic
-        ));
-    }
-    if matches!(info.provider, super::info_widget::UsageProvider::CostBased) {
+            UsageProvider::CostBased | UsageProvider::Copilot
+        )
+    {
         return 1;
     }
     // Mirror render_usage_compact without formatting bars during measurement.

@@ -13,6 +13,10 @@
       "tests": ["crates/jcode-base/src/background/adopted_output_tests.rs", "crates/jcode-base/src/background/claim_tests.rs", "crates/jcode-base/src/background/handoff_exit_tests.rs", "crates/jcode-base/src/background/live_output_tests.rs", "crates/jcode-base/src/background/reload/tests.rs", "crates/jcode-base/src/background/responsiveness_tests.rs", "crates/jcode-base/src/background/tests.rs", "crates/jcode-base/src/background/tests/cancellation.rs", "crates/jcode-base/src/background/tests/progress.rs", "crates/jcode-base/src/background/tests/recovery.rs", "crates/jcode-base/src/background/transaction_tests.rs"],
       "registrations": ["lib.rs mod background"],
       "outbound": [
+        {"target": "crates/jcode-base/src/background/scoped.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod scoped"},
+        {"target": "crates/jcode-base/src/background/preview_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) mod preview_tests"},
+        {"target": "crates/jcode-base/src/background/preview.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod preview"},
+        {"target": "crates/jcode-base/src/background/ownership.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod ownership"},
         {"target": "crates/jcode-base/src/background/elapsed_review.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod elapsed_review", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/background/reconciliation.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod reconciliation", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/background/stall_watchdog.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod stall_watchdog", "relation": "module-declaration"},

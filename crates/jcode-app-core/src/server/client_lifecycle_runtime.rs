@@ -119,7 +119,12 @@ impl Connection<'_> {
                                 guard.set_stdin_request_tx(self.stdin_req_tx.clone());
                             }
                             let accepted = start_processing_message(
+                                self.control.sessions,
+                                None,
                                 ProcessingMessage {
+                                    inline_html: crate::tool::inline_html::advertised(
+                                        self.connection_client_name.as_deref(),
+                                    ),
                                     jarvis_voice: false,
                                     id,
                                     content,
@@ -142,7 +147,7 @@ impl Connection<'_> {
                                 &self.control.swarm_status(),
                             )
                             .await;
-                            if let Some(turn) = accepted {
+                            if let Some((turn, _)) = accepted {
                                 // Tag only: other clients leave this turn's approvals to this one.
                                 crate::server::state::announce_peer_turn(
                                     self.control.swarm_members,
@@ -197,9 +202,15 @@ impl Connection<'_> {
         }
         // Stop/status must remain available while a loop's model or
         // tool turn owns the Agent mutex.
-        if let Some(result) =
-            crate::server::runtime_ssh_loops::control(&self.client_session_id, command, args)?
-        {
+        let loop_busy = crate::server::runtime_ssh_loops::handles(command)
+            && (self.client_is_processing
+                || crate::turn_cancel_registry::has_active_turn(&self.client_session_id));
+        if let Some(result) = crate::server::runtime_ssh_loops::control_for_turn(
+            &self.client_session_id,
+            command,
+            args,
+            loop_busy,
+        )? {
             return Ok(result);
         }
         if command == "provider_tasks" {
@@ -224,10 +235,7 @@ impl Connection<'_> {
             || crate::server::runtime_ssh_accounts::handles(command)
             || crate::server::runtime_ssh_host::handles(command)
         {
-            if crate::server::runtime_ssh_loops::handles(command)
-                && (self.client_is_processing
-                    || crate::turn_cancel_registry::has_active_turn(&self.client_session_id))
-            {
+            if loop_busy {
                 anyhow::bail!(
                     "Session is busy. Stop/status are available now. Start or resume after the current turn."
                 );

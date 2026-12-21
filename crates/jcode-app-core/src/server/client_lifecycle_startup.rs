@@ -220,14 +220,21 @@ pub(in crate::server) async fn handle_client(
     let supports_session_accounts = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let client_start = std::time::Instant::now();
     // Restored sessions keep their own model; choosing a pool route would serialize reloads.
-    let resumes_persisted_session = match &initial_request {
+    let live_only = matches!(
+        &initial_request,
+        Request::Subscribe {
+            require_live: true,
+            ..
+        }
+    );
+    let resumes_existing_session = match &initial_request {
         Request::Subscribe {
             target_session_id: Some(target),
             ..
-        } => crate::session::session_exists(target),
+        } => live_only || crate::session::session_exists(target),
         _ => false,
     };
-    let provider = if resumes_persisted_session {
+    let provider = if resumes_existing_session {
         provider_template.fork()
     } else {
         provider_template.fork_for_new_session()
@@ -418,6 +425,8 @@ pub(in crate::server) async fn handle_client(
         supports_pdf_panels: false,
         supports_session_accounts,
         supports_server_failover: false,
+        account_retry: Default::default(),
+        live_only,
         supports_ask_user,
         recent_history_messages: None,
         client_is_processing: false,

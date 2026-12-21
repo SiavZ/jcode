@@ -142,9 +142,20 @@ pub fn strict_live_provider_model_coverage_summary(
     coverage: &LiveVerificationCoverage,
     coverage_source: impl Into<String>,
 ) -> LiveProviderModelCoverageSummary {
+    let mut summary = summarize_coverage_snapshot(coverage, coverage_source);
+    summary.provider_roster = build_provider_roster(&summary.providers);
+    summary
+}
+
+/// Summarize recorded evidence independently of this install's credentials.
+pub(super) fn summarize_coverage_snapshot(
+    coverage: &LiveVerificationCoverage,
+    coverage_source: impl Into<String>,
+) -> LiveProviderModelCoverageSummary {
     let mut builders: BTreeMap<(String, String), ProviderModelCoverageBuilder> = BTreeMap::new();
     let mut provider_only_entries = BTreeSet::new();
-    let latest_entries = latest_coverage_entries_by_provider_model_test(coverage);
+    let latest_entries = latest_coverage_entries_by_provider_model_test(&coverage.latest);
+    let recorded_spend = LiveCoverageRecordedSpend::from_entries(latest_entries.values().copied());
 
     for (key, entry) in latest_entries {
         let model = entry.model.as_deref().map(str::trim).unwrap_or("*");
@@ -259,15 +270,6 @@ pub fn strict_live_provider_model_coverage_summary(
     let total_provider_model_pairs = covered_pairs.len() + uncovered_pairs.len();
     let covered_provider_model_pairs = covered_pairs.len();
     let issue_driven_targets = issue_driven_target_summaries(&covered_pairs, &uncovered_pairs);
-    let provider_roster = build_provider_roster(&providers);
-
-    // Aggregate recorded spend across the current (deduped) ledger entries.
-    let mut recorded_spend = LiveCoverageRecordedSpend::default();
-    for entry in latest_coverage_entries_by_provider_model_test(coverage).values() {
-        if let Some(spend) = &entry.spend {
-            recorded_spend.accumulate(spend);
-        }
-    }
 
     LiveProviderModelCoverageSummary {
         schema_version: SCHEMA_VERSION,
@@ -287,13 +289,13 @@ pub fn strict_live_provider_model_coverage_summary(
         known_provider_ids_without_live_model_coverage,
         issue_driven_targets,
         recorded_spend,
-        provider_roster,
+        provider_roster: Vec::new(),
     }
 }
 
-fn latest_coverage_entries_by_provider_model_test(
-    coverage: &LiveVerificationCoverage,
-) -> BTreeMap<String, &LiveVerificationCoverageEntry> {
+pub(super) fn latest_coverage_entries_by_provider_model_test<'a>(
+    entries: impl IntoIterator<Item = (&'a String, &'a LiveVerificationCoverageEntry)>,
+) -> BTreeMap<String, &'a LiveVerificationCoverageEntry> {
     /// Coverage entries keyed by (provider identity, model, test name,
     /// expected checkpoints), each holding the latest (coverage key, entry).
     type LatestByTarget<'a> = BTreeMap<
@@ -301,7 +303,7 @@ fn latest_coverage_entries_by_provider_model_test(
         (&'a String, &'a LiveVerificationCoverageEntry),
     >;
     let mut latest_by_target_and_checkpoints: LatestByTarget = BTreeMap::new();
-    for (key, entry) in &coverage.latest {
+    for (key, entry) in entries {
         let provider_identity =
             canonical_live_provider_identity(&entry.provider_id, &entry.provider_label);
         let model = entry

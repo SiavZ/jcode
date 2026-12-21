@@ -91,9 +91,12 @@ impl BridgeState {
                     messages
                         .iter()
                         .map(|m| HistoryMessage {
-                            response_stats: serde_json::from_value(m["response_stats"].clone())
-                                .unwrap_or(None),
-                            role: m["role"].as_str().unwrap_or("").to_string(),
+                            response_stats: usage::response_stats(&m["response_stats"]),
+                            role: jcode_harness_api::transcript::history_role(
+                                m["role"].as_str().unwrap_or(""),
+                                m["content"].as_str().unwrap_or(""),
+                            )
+                            .to_owned(),
                             content: m["content"].as_str().unwrap_or("").to_string(),
                             tool: Self::history_tool(m),
                         })

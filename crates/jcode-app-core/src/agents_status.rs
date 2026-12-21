@@ -352,6 +352,7 @@ impl Tracker {
 mod worker;
 #[cfg(test)]
 use worker::host_source;
+pub(crate) use worker::plan_title;
 pub use worker::{
     host_id, load_plan_from_disk, mark_worker, sanitize_host, session_closed, todos_updated,
     tool_done, tool_started, turn_finished, turn_started, waiting,

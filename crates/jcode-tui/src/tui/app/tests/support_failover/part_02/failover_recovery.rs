@@ -82,7 +82,7 @@ fn test_local_failover_revalidates_pool_after_countdown() {
     });
 }
 
-fn failover_test_payload(raw_input: Option<&str>) -> FallbackResendPayload {
+pub(super) fn failover_test_payload(raw_input: Option<&str>) -> FallbackResendPayload {
     FallbackResendPayload {
         retry_attempts: 0,
         content: "expanded failed request".into(),

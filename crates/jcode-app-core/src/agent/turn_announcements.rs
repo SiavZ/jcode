@@ -32,11 +32,15 @@ impl Agent {
     /// deferred surfaces (native `defer_loading` and `mcp_search`/`mcp_call`),
     /// never in `eager` mode where every definition is already in the tool
     /// list. The cached tool list never changes. Each tool is announced once.
+    /// Agents that own their loop receive no local tools, so advertising local
+    /// names would tell them to call tools they cannot access (including on
+    /// serverless).
     pub(crate) async fn announce_late_mcp_tools(&mut self) {
         self.announce_mcp_server_problems().await;
         // A provider that runs its own tool loop (Claude Code) never offers
         // `mcp_search`/`mcp_call`, so a reminder naming them would mislead.
-        if self.mcp_tools_mode == crate::config::McpToolsMode::Eager
+        if self.provider.owns_agent_loop()
+            || self.mcp_tools_mode == crate::config::McpToolsMode::Eager
             || self.provider.handles_tools_internally()
         {
             return;

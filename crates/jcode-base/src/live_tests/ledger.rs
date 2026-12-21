@@ -37,7 +37,7 @@ pub fn append_event(event: &LiveVerificationEvent) -> Result<LiveVerificationPat
     Ok(paths)
 }
 
-fn append_event_to_paths(
+pub(super) fn append_event_to_paths(
     event: &LiveVerificationEvent,
     paths: &LiveVerificationPaths,
 ) -> Result<()> {
@@ -119,8 +119,8 @@ pub struct LiveVerificationCoverageEntry {
     pub checkpoint_statuses: BTreeMap<String, LiveVerificationStageStatus>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stage_statuses: Vec<String>,
-    /// Token/cost spend recorded for this run (from the producing command's
-    /// `spend` metadata). Present for billable runs (e.g. provider-doctor full).
+    /// Run-level `spend` metadata, including zero-call doctor runs. Keep it
+    /// verbatim so updating the snapshot does not strip new provider fields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spend: Option<Value>,
 }

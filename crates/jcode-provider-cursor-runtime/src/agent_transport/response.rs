@@ -25,8 +25,11 @@ pub(super) fn next_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>> {
         return Ok(None);
     }
     let flag = buf[0];
+    anyhow::ensure!(flag & !0x03 == 0, "Invalid Cursor agent frame flags");
     let len = u32::from_be_bytes([buf[1], buf[2], buf[3], buf[4]]) as usize;
-    let end = 5 + len;
+    let end = len
+        .checked_add(5)
+        .context("Cursor agent frame length overflow")?;
     if buf.len() < end {
         return Ok(None);
     }

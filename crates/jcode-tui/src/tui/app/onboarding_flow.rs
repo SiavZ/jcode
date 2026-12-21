@@ -141,7 +141,7 @@ pub(crate) enum OnboardingPhase {
     Login { import: Option<ImportReview> },
     /// Ask the user how to log in on a fresh install when no importable
     /// external logins were detected: OpenAI, Claude, API key, or Skip.
-    /// Defaults to OpenAI. Unlike the import/telemetry prompts this one has no
+    /// Defaults to OpenAI. Unlike the import summary this one has no
     /// auto-timeout: logging in is a meaningful first step, so we wait for the
     /// user rather than opening a browser on a countdown.
     LoginOpenAi {
@@ -149,7 +149,7 @@ pub(crate) enum OnboardingPhase {
         choice: crate::tui::OnboardingLoginChoice,
     },
     /// Offer the serverless Jcode runtime: create a Jcode account from a
-    /// detected email (or Google), with the free monthly hours. Skippable.
+    /// detected email (or Google), with the free monthly hours.
     Serverless {
         page: super::onboarding_serverless::ServerlessPage,
     },
@@ -441,8 +441,6 @@ mod tests {
                 shown_at: past,
             },
         };
-        // The continue prompt now shares the longer DECISION_TIMEOUT with the
-        // import and telemetry prompts (not the short AUTO_ADVANCE).
         assert_eq!(flow.decision_seconds_remaining(), Some(0));
         assert!(flow.decision_timed_out());
     }

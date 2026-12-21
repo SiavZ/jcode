@@ -9,10 +9,12 @@
 // ├── crates/jcode-harness-api/src/events/payloads.rs
 // ├── crates/jcode-harness-api/src/harness_api_tests/capability_coverage.rs
 // ├── crates/jcode-harness-api/src/harness_api_tests/schema_snapshot.rs
+// ├── crates/jcode-harness-api/src/inline_html.rs
 // ├── crates/jcode-harness-api/src/requests.rs
 // ├── crates/jcode-harness-api/src/runtime_commands.rs
 // ├── crates/jcode-harness-api/src/sockets.rs
 // ├── crates/jcode-harness-api/src/swarm_metadata.rs
+// ├── crates/jcode-harness-api/src/transcript.rs
 // ├── crates/jcode-session-types/src/lib.rs
 // ├── crates/jcode-side-panel-types/src/lib.rs
 // ├── crates/jcode-usage-types/src/lib.rs
@@ -128,6 +130,7 @@ use serde::{Deserialize, Serialize};
 mod client;
 mod edit_stats;
 mod events;
+pub mod inline_html;
 pub use edit_stats::{
     enrich_sessions_from_edit_stats, enrich_sessions_from_local_edit_stats, record_session_edit,
 };
@@ -136,6 +139,7 @@ mod runtime_commands;
 pub use runtime_commands::{RuntimeCommand, RuntimeCommandOutput};
 mod sockets;
 mod swarm_metadata;
+pub mod transcript;
 
 pub use client::{FrameError, HarnessClient, read_frame, write_frame};
 pub use events::*;
@@ -164,7 +168,7 @@ mod capability_coverage_tests;
 /// Protocol major version. Breaking changes only.
 pub const API_VERSION_MAJOR: u32 = 1;
 /// Protocol minor version. Additive changes.
-pub const API_VERSION_MINOR: u32 = 13;
+pub const API_VERSION_MINOR: u32 = 17;
 
 /// Envelope wrapping every client-to-server frame.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -254,6 +258,7 @@ impl ApiEvent {
             | TurnStopped { session_id, .. }
             | BackgroundProgress { session_id, .. }
             | MessageAccepted { session_id, .. }
+            | PeerUserMessage { session_id, .. }
             | PermissionRequest { session_id, .. }
             | SessionStatus { session_id, .. }
             | SessionRecovery { session_id, .. }

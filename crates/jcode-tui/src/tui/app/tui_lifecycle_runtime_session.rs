@@ -132,6 +132,7 @@ impl App {
             self.provider_session_id = None;
             self.invalidate_rewind_ui();
             self.session = session;
+            self.restore_local_usage();
             crate::memory::sync_injected_memories(
                 &self.session.id,
                 &self.session.injected_memory_ids(),
@@ -145,6 +146,7 @@ impl App {
                     &model,
                     self.session.provider_key.as_deref(),
                     self.session.route_api_method.as_deref(),
+                    self.session.allow_account_failover,
                 ) {
                     Err(e) => {
                         self.push_display_message(DisplayMessage {
@@ -157,6 +159,8 @@ impl App {
                         });
                     }
                     Ok(restore) => {
+                        self.session.allow_account_failover =
+                            self.provider.automatic_account_failover();
                         if let Some(healed) = restore.healed_route {
                             self.session.provider_key = healed.provider_key;
                             self.session.route_api_method = healed.route_api_method;

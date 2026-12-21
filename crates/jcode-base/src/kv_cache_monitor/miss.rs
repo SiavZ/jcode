@@ -8,6 +8,8 @@
 // ├── crates/jcode-base/src/kv_cache_monitor.rs
 // ├── crates/jcode-base/src/kv_cache_monitor/tests.rs
 // └── crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs
+use super::WireDiagnostics;
+
 /// Why a request missed the cache.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MissReason {
@@ -81,6 +83,7 @@ pub struct KvCacheMiss {
     /// Checked system, tool and prior-message fingerprints are unchanged.
     /// This is evidence about the prefix, not proof of a provider-side cause.
     pub prefix_unchanged: bool,
+    pub wire: WireDiagnostics,
     /// Tokens expected to be served from cache (previous reusable boundary).
     pub expected_tokens: u64,
     /// Tokens the provider reported as read from cache.
@@ -105,11 +108,12 @@ impl KvCacheMiss {
             );
         }
         let tokens = format_token_count(self.missed_tokens);
-        let prefix_tag = if self.prefix_unchanged {
-            " [prefix unchanged]"
-        } else {
-            ""
-        };
+        let tags = self.wire.tags(self.prefix_unchanged);
+        let usage = format!(
+            "{} cached / {} expected tokens",
+            format_token_count(self.read_tokens),
+            format_token_count(self.expected_tokens)
+        );
         let detail = if self.detail.is_empty() {
             self.reason.detail()
         } else {
@@ -120,11 +124,11 @@ impl KvCacheMiss {
                 format!("KV cache refresh [{cause}]: ~{tokens} tokens resent ({detail}).")
             }
             (None, true) => format!(
-                "KV cache miss [{}]: ~{tokens} tokens resent ({detail}). This is likely a harness bug.",
+                "KV cache miss [{}]{tags}: {usage}: ~{tokens} tokens resent ({detail}). This is likely a harness bug.",
                 self.reason.id()
             ),
             (None, false) => format!(
-                "KV cache miss [{}]{prefix_tag}: ~{tokens} tokens resent ({detail}).",
+                "KV cache miss [{}]{tags}: {usage}: ~{tokens} tokens resent ({detail}).",
                 self.reason.id()
             ),
         }

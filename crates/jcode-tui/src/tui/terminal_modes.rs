@@ -10,9 +10,7 @@
 // └── external: terminal [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/terminal_modes.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
 // ├── crates/jcode-tui/src/tui/terminal_modes/terminal_mode_tests.rs
@@ -113,7 +111,7 @@ pub fn adopt_keyboard_enhancement_ownership() {
     kitty_keyboard_push_active().store(true, Ordering::Release);
 }
 
-fn inside_tmux() -> bool {
+pub(super) fn inside_tmux() -> bool {
     jcode_env::var_os("TMUX").is_some_and(|value| !value.is_empty())
 }
 

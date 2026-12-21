@@ -86,6 +86,7 @@ impl OpenRouterProvider {
             &[],
         );
         let auth = (self.auth)()?;
+        let destination = self.usage_destination(&auth);
         let (tx, rx) = mpsc::channel::<Result<StreamEvent>>(100);
         let client = self.client.clone();
         let api_base = self.api_base.clone();
@@ -113,6 +114,7 @@ impl OpenRouterProvider {
                 provider_pin,
                 model,
                 false,
+                destination,
             )
             .await;
         });

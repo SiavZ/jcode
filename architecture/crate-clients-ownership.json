@@ -484,6 +484,7 @@
       "tests": ["crates/jcode-provider-bedrock/src/catalog.rs", "crates/jcode-provider-bedrock/src/tests.rs", "crates/jcode-provider-bedrock/src/tests/inference.rs", "crates/jcode-provider-bedrock/src/tests/routes.rs"],
       "registrations": ["jcode-provider-bedrock Cargo library root"],
       "outbound": [
+        {"target": "crates/jcode-provider-bedrock/src/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod usage"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "region, profile, enable and validation overrides"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "Message, ToolDefinition and StreamEvent::TokenUsage"},
         {"target": "crates/jcode-provider-bedrock/src/catalog.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod catalog", "relation": "module-declaration"},
@@ -868,6 +869,7 @@
       "tests": ["crates/jcode-provider-copilot-runtime/src/canonical_payload_tests.rs", "crates/jcode-provider-copilot-runtime/src/copilot_tests.rs", "crates/jcode-provider-copilot-runtime/src/copilot_tests/effort.rs", "crates/jcode-provider-copilot-runtime/src/copilot_tests/messages.rs", "crates/jcode-provider-copilot-runtime/src/copilot_tests/routing_tests.rs", "crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs"],
       "registrations": ["jcode-provider-copilot-runtime Cargo library root", "src/cli/startup.rs constructs CopilotApiProvider via external provider registration"],
       "outbound": [
+        {"target": "crates/jcode-provider-copilot-runtime/src/catalog_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) mod catalog_tests"},
         {"target": "crates/jcode-base/src/auth/copilot.rs", "kind": "static", "usage": "runtime", "evidence": "CopilotApiToken and is_expired"},
         {"target": "crates/jcode-base/src/auth/copilot_endpoints.rs", "kind": "static", "usage": "runtime", "evidence": "captured CopilotEndpoints"},
         {"target": "crates/jcode-base/src/auth/copilot_protocol.rs", "kind": "static", "usage": "runtime", "evidence": "exchange_github_token_with_endpoints"},
@@ -1174,6 +1176,7 @@
       "tests": ["crates/jcode-provider-openai/src/resolved_model_tests.rs", "crates/jcode-provider-openai/src/stream_benchmarks.rs", "crates/jcode-provider-openai/src/stream_citation_tests.rs", "crates/jcode-provider-openai/src/stream_tests.rs", "crates/jcode-provider-openai/src/stream_tests/usage.rs", "crates/jcode-provider-openai/src/stream_tool_tests.rs", "crates/jcode-provider-openai/src/stream_tool_tests/identity.rs", "crates/jcode-provider-openai/src/text_framing_tests.rs"],
       "registrations": ["crates/jcode-provider-openai/src/lib.rs mod stream", "impl Stream for OpenAIResponsesStream"],
       "outbound": [
+        {"target": "crates/jcode-provider-openai/src/stream_text.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path stream_text.rs mod text"},
         {"target": "crates/jcode-core/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "Utf8StreamDecoder and sse_data_line"},
         {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "redacted parse errors and allowlisted cache evidence"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent construction"},

@@ -48,7 +48,7 @@ pub(in crate::gateway) async fn handle_progress(
             .unwrap_or_else(|error| error.into_inner())
             .cancellations,
     );
-    match registry.progress(ctx.tenant_id.as_key(), session_id, turn_id) {
+    match registry.progress(ctx.tenant_id().as_key(), session_id, turn_id) {
         Some(progress) => {
             let body = serde_json::to_vec(&progress)?;
             respond(stream, "200 OK", "application/json", &body).await
@@ -99,13 +99,28 @@ pub(in crate::gateway) async fn handle_interleave(
     if request.content.trim().is_empty() && request.images.is_empty() {
         return respond(stream, "400 Bad Request", "text/plain", b"empty interleave").await;
     }
+    if let Some(warning) = jcode_provider_metadata::chat_key_warning(&request.content) {
+        return respond(stream, "400 Bad Request", "text/plain", warning.as_bytes()).await;
+    }
+    if !matches!(
+        request.display_role.as_deref(),
+        None | Some("user" | "jarvis_user")
+    ) {
+        return respond(
+            stream,
+            "400 Bad Request",
+            "text/plain",
+            b"invalid interleave role",
+        )
+        .await;
+    }
     let registry = Arc::clone(
         &metrics
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .cancellations,
     );
-    if registry.interleave(ctx.tenant_id.as_key(), session_id, turn_id, request) {
+    if registry.interleave(ctx.tenant_id().as_key(), session_id, turn_id, request) {
         respond(
             stream,
             "202 Accepted",
@@ -150,7 +165,7 @@ pub(in crate::gateway) async fn handle_cancel(
             .unwrap_or_else(|error| error.into_inner())
             .cancellations,
     );
-    match registry.cancel(ctx.tenant_id.as_key(), session_id, turn_id) {
+    match registry.cancel(ctx.tenant_id().as_key(), session_id, turn_id) {
         Ok(()) => {
             respond(
                 stream,

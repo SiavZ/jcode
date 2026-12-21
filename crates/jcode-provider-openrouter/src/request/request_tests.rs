@@ -28,6 +28,33 @@ fn tool_call(id: &str, output: &str) -> [Message; 2] {
 }
 
 #[test]
+fn chat_video_data_urls_preserve_media_types_and_order() {
+    let messages = [Message::user_with_images(
+        "Compare these",
+        vec![
+            ("video/mp4".into(), "+/8=".into()),
+            ("image/png".into(), "aW1n".into()),
+            ("video/webm".into(), "d2VibQ==".into()),
+            ("video/quicktime".into(), "bW92".into()),
+        ],
+    )];
+    let built = build_chat_messages(&messages, "", false, false, true);
+    assert_eq!(
+        built,
+        vec![json!({"role":"user", "content":[
+            {"type":"video_url", "video_url":{"url":"data:video/mp4;base64,+/8="}},
+            {"type":"image_url", "image_url":{"url":"data:image/png;base64,aW1n"}},
+            {"type":"video_url", "video_url":{"url":"data:video/webm;base64,d2VibQ=="}},
+            {"type":"video_url", "video_url":{"url":"data:video/mov;base64,bW92"}},
+            {"type":"text", "text":"Compare these"}
+        ]})]
+    );
+    let no_images = build_chat_messages(&messages, "", false, false, false);
+    assert_eq!(no_images[0]["content"][0], built[0]["content"][0]);
+    assert_eq!(no_images[0]["content"][1]["type"], "text");
+}
+
+#[test]
 fn repeated_tool_call_ids_get_their_own_outputs_in_order() {
     let messages = tool_call("read:0", "first output")
         .into_iter()

@@ -110,6 +110,10 @@ pub struct AuthStatus {
     pub gemini: AuthState,
     #[serde(default)]
     pub gemini_credential: Option<jcode_provider_core::ResolvedCredential>,
+    /// Process-local route bit for cache-only readers. Never re-read a key to
+    /// distinguish an API-key login from Code Assist OAuth during presence.
+    #[serde(skip)]
+    pub gemini_uses_api_key: bool,
     /// Cursor provider configured via Cursor Agent plus API key or CLI session
     pub cursor: AuthState,
     /// Grok Build CLI is installed. Runtime auth is delegated to its cached login.

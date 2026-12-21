@@ -2038,6 +2038,7 @@
       "tests": ["crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_fidelity.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_eval/recovery_timing.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_eval/screen_quality.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_flow.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_flow/onboarding_liveness.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_flow/startup_validation.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_flow_helpers_01.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_recent_project_tests.rs", "crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs"],
       "registrations": ["app.rs mod onboarding_flow_control"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/onboarding_validation.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path onboarding_validation.rs mod validation_rules"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "logging::info, logging::warn"},
         {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "runtime", "evidence": "App"},
         {"target": "crates/jcode-tui/src/tui/app/conversation_state/notices.rs", "kind": "static", "usage": "runtime", "evidence": "set_status_notice"},

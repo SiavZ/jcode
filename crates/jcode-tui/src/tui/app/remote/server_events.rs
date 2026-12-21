@@ -31,6 +31,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/runtime_command_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/runtime_identity.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/soft_interrupt.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/usage.rs
@@ -64,13 +65,13 @@ use super::*;
 #[path = "server_events_event_dispatch.rs"]
 mod event_dispatch;
 pub(in crate::tui::app) use event_dispatch::handle_server_event;
+use event_dispatch::hosted_route_rejection;
 
 #[cfg(test)]
 #[path = "turn_identity_tests.rs"]
 mod turn_identity_tests;
 
 use crate::tool::selfdev::ReloadContext;
-use crate::tui::TuiState;
 use crate::tui::app as app_mod;
 use crate::tui::app::remote::input_dispatch::restore_pending_startup_prompt_echo;
 use crate::tui::app::remote::swarm_plan_core::RemoteSwarmPlanSnapshot;
@@ -83,6 +84,8 @@ mod kv_cache_miss_tests;
 
 #[path = "server_events/cache_miss.rs"]
 mod cache_miss;
+#[path = "server_events/soft_interrupt.rs"]
+mod soft_interrupt;
 use cache_miss::handle_kv_cache_miss;
 #[cfg(test)]
 #[path = "runtime_identity_tests.rs"]
@@ -119,31 +122,7 @@ fn handle_server_event_inner(
     remote: &mut impl RemoteEventState,
     usage_recovery: Option<crate::protocol::UsageRecoveryCursor>,
 ) -> bool {
-    // Pure presence/catalog/telemetry traffic must not defeat a 30-minute idle
-    // period. Every other event may mutate the transcript or start active work.
-    if !matches!(
-        &event,
-        ServerEvent::Pong { .. }
-            | ServerEvent::Ack { .. }
-            | ServerEvent::SwarmStatus { .. }
-            | ServerEvent::SidePanelState { .. }
-            | ServerEvent::Todos { .. }
-            | ServerEvent::AccountUsage { .. }
-            | ServerEvent::ModelUsageUpdated { .. }
-            | ServerEvent::AvailableModelsUpdated { .. }
-            | ServerEvent::MemoryActivity { .. }
-            | ServerEvent::McpReady { .. }
-            | ServerEvent::McpStatus { .. }
-    ) {
-        let reason = match &event {
-            ServerEvent::History { .. } => "server_history",
-            ServerEvent::SidePaneImages { .. } => "server_images",
-            ServerEvent::SwarmPlan { .. } => "server_swarm_plan",
-            ServerEvent::Notification { .. } => "server_notification",
-            ServerEvent::ModelChanged { .. } => "server_model_changed",
-            ServerEvent::AgentModelsChanged { .. } => "server_agent_models_changed",
-            _ => "server_event",
-        };
+    if let Some(reason) = event_dispatch::wake_reason(&event) {
         app.wake_idle_hibernation_for(reason);
     }
     // Control responses are transcript notices, never conversation-turn activity.
@@ -196,56 +175,7 @@ fn handle_server_event_inner(
 
     let had_remote_resume_activity = app.remote_resume_activity.is_some();
 
-    // A turn can start in this session without this client sending a message:
-    // swarm wake delivery, background-task wakes, scheduled tasks, resume-all,
-    // or another window attached to the same session. When live turn-stream
-    // events arrive while this client thinks the session is idle, adopt the
-    // turn so the status line/spinner reflect the in-progress work and the
-    // terminal Done/Error event can settle it like a resumed remote turn.
-    let externally_started_turn_event = app.current_message_id.is_none()
-        && !app.is_processing
-        && matches!(
-            &event,
-            ServerEvent::TextDelta { .. }
-                | ServerEvent::TextReplace { .. }
-                | ServerEvent::TextSuffixReplace { .. }
-                | ServerEvent::ReasoningDelta { .. }
-                | ServerEvent::ReasoningDone { .. }
-                | ServerEvent::ToolStart { .. }
-                | ServerEvent::ToolInput { .. }
-                | ServerEvent::ToolExec { .. }
-                | ServerEvent::ToolDone { .. }
-                | ServerEvent::BatchProgress { .. }
-                | ServerEvent::ConnectionPhase { .. }
-                | ServerEvent::StatusDetail { .. }
-        );
-    if app.restored_failed_input.is_some()
-        && matches!(
-            &event,
-            ServerEvent::TextDelta { .. }
-                | ServerEvent::TextReplace { .. }
-                | ServerEvent::TextSuffixReplace { .. }
-                | ServerEvent::ReasoningDelta { .. }
-                | ServerEvent::ToolStart { .. }
-                | ServerEvent::ToolInput { .. }
-                | ServerEvent::ToolExec { .. }
-                | ServerEvent::ToolDone { .. }
-                | ServerEvent::BatchProgress { .. }
-        )
-    {
-        app.withdraw_restored_failed_input_on_resume();
-    }
-    if externally_started_turn_event {
-        app.streaming.response_output.reset();
-        crate::logging::info(
-            "Adopting externally started turn: stream event received while idle with no current_message_id",
-        );
-        app.is_processing = true;
-        if app.processing_started.is_none() {
-            app.processing_started = Some(Instant::now());
-        }
-        app.last_stream_activity = Some(Instant::now());
-    }
+    event_dispatch::observe_turn_stream(app, &event, remote);
 
     if matches!(
         &event,
@@ -352,7 +282,7 @@ fn handle_server_event_inner(
         | ServerEvent::Todos { .. }
         | ServerEvent::SwarmStatus { .. }
         | ServerEvent::SwarmPlan { .. }
-        | ServerEvent::SwarmPlanProposal { .. } => collaboration::handle(app, event),
+        | ServerEvent::SwarmPlanProposal { .. } => collaboration::handle(app, event, remote),
         ServerEvent::McpReady { .. }
         | ServerEvent::McpStatus { .. }
         | ServerEvent::ModelChanged { .. }

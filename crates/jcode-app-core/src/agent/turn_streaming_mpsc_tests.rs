@@ -36,7 +36,7 @@ fn reload_interrupted_bg_wait_is_non_error_and_resumable() {
     let (message, is_error) = reload_interrupted_tool_result(&tc, 1.2);
 
     assert!(!is_error);
-    assert!(message.contains("resume the wait"));
+    assert!(message.contains("Resume the wait"));
     assert!(message.contains("\"task_id\":\"bg-123\""));
 }
 

@@ -386,6 +386,10 @@ pub struct CopilotModelSupports {
 mod metadata;
 
 impl CopilotModelInfo {
+    pub fn is_selectable(&self) -> bool {
+        self.model_picker_enabled && crate::provider::copilot::is_selectable_model_id(&self.id)
+    }
+
     /// Reasoning effort levels advertised in the catalog, lowercased.
     /// Empty when the model does not advertise any.
     pub fn reasoning_efforts(&self) -> Vec<String> {

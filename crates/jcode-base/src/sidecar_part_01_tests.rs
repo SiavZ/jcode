@@ -25,7 +25,8 @@ async fn openai_private_request_preserves_wire_body_headers_and_results() {
     use std::io::{Read, Write};
     use std::time::Duration;
 
-    // Only loopback HTTP and explicit dummy auth, never credential discovery.
+    // Only loopback HTTP and a private home, never write real usage.
+    let _home = response_tests::isolated_home();
     for chatgpt in [false, true] {
         for success in [false, true] {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -116,13 +117,17 @@ async fn openai_private_request_preserves_wire_body_headers_and_results() {
                     (
                         "200 OK",
                         "text/event-stream",
-                        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: [DONE]\n\n",
+                        concat!(
+                            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n",
+                            "data: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-6.3-astra\",\"usage\":{\"input_tokens\":100000,\"output_tokens\":2000,\"input_tokens_details\":{\"cached_tokens\":80000,\"cache_write_tokens\":15000}}}}\n\n",
+                            "data: [DONE]\n\n",
+                        ),
                     )
                 } else {
                     (
                         "200 OK",
                         "application/json",
-                        "{\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}]}",
+                        r#"{"model":"gpt-6.3-astra","service_tier":"priority","usage":{"input_tokens":100000,"output_tokens":2000,"input_tokens_details":{"cached_tokens":80000,"cache_write_tokens":15000}},"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}"#,
                     )
                 };
                 write!(socket, "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
@@ -142,8 +147,17 @@ async fn openai_private_request_preserves_wire_body_headers_and_results() {
             let result = sidecar
                 .complete_openai_with_model(
                     &url,
-                    "test-only-token",
-                    Some("test-account"),
+                    &codex::CodexCredentials {
+                        access_token: "test-only-token".into(),
+                        refresh_token: if chatgpt {
+                            "mock".into()
+                        } else {
+                            String::new()
+                        },
+                        account_id: Some("test-account".into()),
+                        id_token: None,
+                        expires_at: None,
+                    },
                     chatgpt,
                     "system\n\"quoted\"",
                     "hello λ",
@@ -165,6 +179,13 @@ async fn openai_private_request_preserves_wire_body_headers_and_results() {
             }
         }
     }
+    let spend = crate::provider_activity::spend_snapshot("openai:api-key").unwrap();
+    assert!((spend.all_time_usd - 0.604).abs() < 1e-10, "{spend:?}");
+    let rows = crate::provider_activity::openai_oauth_usage_summary("default");
+    assert!(
+        rows[1].1.contains("15,000 cache creation · $0.30 est."),
+        "{rows:?}"
+    );
 }
 
 #[test]
@@ -207,12 +228,12 @@ fn parses_openai_responses_usage_with_cached_subset() {
         "output_tokens": 80,
         "total_tokens": 1280
     });
-    let parsed = parse_openai_usage(&usage).expect("usage parsed");
-    assert_eq!(parsed.input_tokens, 1200);
-    assert_eq!(parsed.output_tokens, 80);
-    assert_eq!(parsed.cache_read_input_tokens, Some(900));
-    assert_eq!(parsed.cache_creation_input_tokens, None);
-    assert!(parse_openai_usage(&serde_json::json!({})).is_none());
+    let parsed = parse_openai_usage(Some(&serde_json::json!({"usage":usage})));
+    assert_eq!(parsed.input, Some(1200));
+    assert_eq!(parsed.output, Some(80));
+    assert_eq!(parsed.read, Some(900));
+    assert_eq!(parsed.write, None);
+    assert!(!parse_openai_usage(Some(&serde_json::json!({}))).has_counts());
 }
 
 #[test]
@@ -223,25 +244,20 @@ fn sse_completed_event_exposes_response_usage() {
         openai_sidecar_response_model(event.response.as_ref()),
         Some("served-snapshot")
     );
-    let usage = event
-        .response
-        .as_ref()
-        .and_then(|r| r.get("usage"))
-        .and_then(parse_openai_usage)
-        .expect("usage");
-    assert_eq!(usage.input_tokens, 10);
-    assert_eq!(usage.output_tokens, 3);
+    let usage = parse_openai_usage(event.response.as_ref());
+    assert_eq!(usage.input, Some(10));
+    assert_eq!(usage.output, Some(3));
 }
 
 #[test]
 fn claude_response_usage_includes_cache_buckets() {
     let body = r#"{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":5,"output_tokens":2,"cache_read_input_tokens":400,"cache_creation_input_tokens":30}}"#;
     let parsed: ClaudeMessagesResponse = serde_json::from_str(body).expect("claude response");
-    let usage = parsed.usage.expect("usage");
-    assert_eq!(usage.input_tokens, 5);
-    assert_eq!(usage.output_tokens, 2);
-    assert_eq!(usage.cache_read_input_tokens, Some(400));
-    assert_eq!(usage.cache_creation_input_tokens, Some(30));
+    let usage = parse_claude_usage(&parsed.usage);
+    assert_eq!(usage.input, Some(5));
+    assert_eq!(usage.output, Some(2));
+    assert_eq!(usage.read, Some(400));
+    assert_eq!(usage.write, Some(30));
 }
 
 #[test]

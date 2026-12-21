@@ -79,10 +79,6 @@ fn import_review_collects_checked_logins() {
     // The default is the summary screen with Import preselected.
     assert!(!review.choosing);
     assert!(review.continue_focused);
-    assert_eq!(
-        review.summary_pill,
-        crate::tui::app::onboarding_flow::SummaryPill::Continue
-    );
     assert_eq!(review.total(), 3);
     // All candidates remain pre-checked when the user chooses an import action.
     assert_eq!(review.approved_indices(), vec![0, 1, 2]);
@@ -315,9 +311,15 @@ fn login_phase_enter_opens_login_picker() {
         // Enter from the welcome screen opens the interactive login picker.
         assert!(app.handle_onboarding_continue_prompt_key(KeyCode::Enter));
         assert!(app.inline_interactive_state.is_some());
-        // With a picker already open, Enter is no longer consumed by onboarding
-        // so the picker can commit the selection.
+        // The picker owns Enter and Esc while open. Closing it leaves onboarding active.
+        assert!(!app.onboarding_welcome_active());
+        let phase = app.onboarding_phase().cloned();
         assert!(!app.handle_onboarding_continue_prompt_key(KeyCode::Enter));
+        assert!(!app.handle_onboarding_continue_prompt_key(KeyCode::Esc));
+        app.handle_key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
+        assert!(app.inline_interactive_state.is_none());
+        assert!(app.onboarding_welcome_active());
+        assert_eq!(app.onboarding_phase(), phase.as_ref());
     });
 }
 
@@ -348,6 +350,7 @@ fn pending_login_entry_is_not_intercepted_by_onboarding_login_phase() {
         // Enter must fall through to the normal input/pending-login handler
         // instead of re-opening the provider picker.
         assert!(!app.handle_onboarding_continue_prompt_key(KeyCode::Enter));
+        assert!(!app.handle_onboarding_continue_prompt_key(KeyCode::Esc));
         assert!(app.inline_interactive_state.is_none());
         // Letters that double as Yes/No navigation must also fall through.
         assert!(!app.handle_onboarding_continue_prompt_key(KeyCode::Char('y')));

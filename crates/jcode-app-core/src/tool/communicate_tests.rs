@@ -151,6 +151,7 @@ impl RawClient {
             working_dir: Some(working_dir.display().to_string()),
             selfdev: None,
             target_session_id: None,
+            require_live: false,
             client_instance_id: None,
             client_has_local_history: false,
             history_base: None,
@@ -384,3 +385,5 @@ mod end_to_end;
 mod input_format;
 #[path = "communicate_tests/messaging.rs"]
 mod messaging;
+#[path = "communicate_tests/spawn_lanes.rs"]
+mod spawn_lanes;

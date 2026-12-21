@@ -30,7 +30,7 @@ use super::frontier::newest_frontier_release;
 use super::preferences::*;
 use super::{
     AuthActivationResult, ModelRoute, model_routing_policy, normalized_auth_provider_id,
-    ranked_flagship_for_provider, route_matches_activation,
+    ranked_flagship_for_provider, route_matches_activation, selectable_route,
 };
 
 pub fn provider_model_to_select_after_auth(
@@ -40,7 +40,7 @@ pub fn provider_model_to_select_after_auth(
 ) -> Option<String> {
     let matching_routes = routes
         .iter()
-        .filter(|route| route.available && route_matches_activation(route, activation))
+        .filter(|route| selectable_route(route) && route_matches_activation(route, activation))
         .collect::<Vec<_>>();
     if matching_routes.is_empty() {
         return None;
@@ -53,7 +53,7 @@ pub fn provider_model_to_select_after_auth(
         && matching_routes.iter().any(|route| route.model == selected)
     {
         let same_model_wrong_route_exists = routes.iter().any(|route| {
-            route.available
+            selectable_route(route)
                 && route.model == selected
                 && !route_matches_activation(route, activation)
         });
@@ -139,7 +139,7 @@ pub fn provider_model_to_select_after_auth_with_configured_default(
     });
     if let Some(configured) = configured_bare
         && routes.iter().any(|route| {
-            route.available
+            selectable_route(route)
                 && route.model == configured
                 && route_matches_activation(route, activation)
         })
@@ -200,7 +200,9 @@ pub fn onboarding_default_selection(provider_ids: &[&str]) -> Option<(String, St
                 catalog_metadata: None,
                 model: model.to_string(),
                 provider: id.trim().to_string(),
-                api_method: String::new(),
+                api_method: jcode_provider_core::AuthRoute::parse(id)
+                    .map_or("", |r| r.route_api_method())
+                    .to_owned(),
                 available: true,
                 detail: String::new(),
                 usage: None,
@@ -219,10 +221,25 @@ pub fn onboarding_default_selection(provider_ids: &[&str]) -> Option<(String, St
 /// accounts. Returning the complete route preserves OAuth/API-key/profile
 /// identity when the caller applies the selection.
 pub fn globally_preferred_default_route(routes: &[ModelRoute]) -> Option<ModelRoute> {
+    use jcode_provider_core::ModelRouteApiMethod::{
+        AnthropicApiKey, ClaudeOAuth, OpenAIApiKey, OpenAIOAuth,
+    };
+    // Importing both credential types isn't permission to upgrade from a
+    // subscription to metered requests when the catalogs differ or a login
+    // is cooling down. Explicit picker and API-only routes remain available.
+    let openai_login = routes.iter().any(|r| r.api_method_kind() == OpenAIOAuth);
+    let claude_login = routes.iter().any(|r| r.api_method_kind() == ClaudeOAuth);
     routes
         .iter()
         .enumerate()
-        .filter(|(_, route)| route.available)
+        .filter(|(_, route)| {
+            selectable_route(route)
+                && match route.api_method_kind() {
+                    OpenAIApiKey => !openai_login,
+                    AnthropicApiKey => !claude_login,
+                    _ => true,
+                }
+        })
         .min_by_key(|(catalog_index, route)| {
             (globally_preferred_model_rank(&route.model), *catalog_index)
         })

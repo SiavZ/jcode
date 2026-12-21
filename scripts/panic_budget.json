@@ -1,5 +1,5 @@
 {
-  "total": 155,
+  "total": 162,
   "tracked_files": {
     "crates/jcode-app-core/examples/tool_projection_probe.rs": 1,
     "crates/jcode-app-core/src/agent/conversation_reset.rs": 1,
@@ -7,6 +7,7 @@
     "crates/jcode-app-core/src/screen_context.rs": 1,
     "crates/jcode-app-core/src/server/runtime_commands.rs": 1,
     "crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs": 1,
+    "crates/jcode-app-core/src/serverless_runtime/sandbox/ssh.rs": 2,
     "crates/jcode-app-core/src/session_launch.rs": 1,
     "crates/jcode-app-core/src/tool/bash/streams.rs": 2,
     "crates/jcode-app-core/src/tool/browser.rs": 2,
@@ -14,6 +15,7 @@
     "crates/jcode-app-core/src/tool/browser_jev.rs": 1,
     "crates/jcode-app-core/src/tool/calendar.rs": 1,
     "crates/jcode-app-core/src/tool/mod.rs": 1,
+    "crates/jcode-app-core/src/tool/remote_exec/receipt_images.rs": 1,
     "crates/jcode-app-core/src/tool/sdk.rs": 1,
     "crates/jcode-app-core/src/tool/session_search/searchable_text.rs": 2,
     "crates/jcode-app-core/src/tool/withheld_identity.rs": 2,
@@ -40,6 +42,7 @@
     "crates/jcode-sdk/src/ssh.rs": 8,
     "crates/jcode-sdk/src/structured.rs": 1,
     "crates/jcode-sdk/src/worktrees.rs": 1,
+    "crates/jcode-serverless/src/gateway/mobile/store.rs": 5,
     "crates/jcode-session-types/src/prelowercased_tokenization_probe.rs": 1,
     "crates/jcode-telemetry-core/src/concurrency.rs": 2,
     "crates/jcode-tui-account-picker/src/overlay_prompt.rs": 1,
@@ -57,7 +60,6 @@
     "crates/jcode-tui/src/tui/app/input/terminal_reports.rs": 1,
     "crates/jcode-tui/src/tui/app/onboarding_flow.rs": 1,
     "crates/jcode-tui/src/tui/app/usage_reset.rs": 1,
-    "crates/jcode-tui/src/tui/jarvis.rs": 1,
     "crates/jcode-tui/src/tui/ui_inline_interactive.rs": 1,
     "crates/jcode-voice/src/speech.rs": 1,
     "src/bin/memory_recall_bench.rs": 14,

@@ -250,10 +250,7 @@ impl App {
         }
     }
 
-    /// Advance out of a login phase once credentials are available. Prompt and
-    /// transcript content sharing stays off unless the user explicitly opted in
-    /// on the "Telemetry settings" page, so we only write the default when no
-    /// choice has been recorded. Advance straight to model selection.
+    /// Advance after login without changing the user's telemetry preferences.
     /// No-op unless the flow is in a login phase.
     pub(in crate::tui::app) fn onboarding_after_login(&mut self) {
         if !matches!(

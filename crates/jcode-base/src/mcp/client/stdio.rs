@@ -13,6 +13,7 @@
 //! ├── external: std [runtime]
 //! └── external: tokio [runtime]
 
+use super::child_env::is_sensitive_inherited_env_key;
 use super::*;
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -22,6 +23,7 @@ impl McpClient {
         name: String,
         config: &McpServerConfig,
         working_dir: Option<&std::path::Path>,
+        #[cfg_attr(not(unix), allow(unused_variables))] pooled: bool,
     ) -> Result<Self> {
         let working_dir = working_dir.filter(|dir| dir.is_dir());
         crate::logging::info(&format!(
@@ -40,13 +42,40 @@ impl McpClient {
             suppress_browser_launch(&mut env, &config.env);
         }
 
+        // An MCP child shared between terminals must not inherit a particular
+        // terminal's private routing. An explicitly configured value still wins.
+        #[cfg(unix)]
+        let listener = if pooled && !interactive {
+            shared_stdio::remove_private_routing(&mut env, &config.env);
+            match shared_stdio::elect(&name, config, &env).await {
+                Ok(shared_stdio::Endpoint::Peer(stream)) => {
+                    return Self::attach_peer(name, config, stream).await;
+                }
+                Ok(shared_stdio::Endpoint::Owner(listener)) => Some(listener),
+                Err(error) => {
+                    crate::logging::debug(&format!("MCP: using daemon-local stdio: {error}"));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
         let mut command = jcode_env::tokio_command(&config.command);
-        if !interactive {
-            command.env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY");
+        // Use exactly the filtered environment, not the overlay on top of the
+        // original process environment (which would undo removed entries).
+        // Non-UTF-8 entries cannot be in `env`; pass them unless the name is a
+        // credential.
+        command.env_clear();
+        for (key, value) in jcode_env::vars_os() {
+            if (key.to_str().is_none() || value.to_str().is_none())
+                && !key.to_str().is_some_and(is_sensitive_inherited_env_key)
+            {
+                command.env(key, value);
+            }
         }
         command
             .args(&config.args)
-            .env_clear()
             .envs(&env)
             .env(crate::inherited_children::MCP_CHILD_MARKER_ENV, "1")
             .stdin(Stdio::piped())
@@ -91,14 +120,61 @@ impl McpClient {
             }
         });
 
-        // Setup channels
+        let (handle, reader, _) = Self::stream_handle(&name, config, stdin, stdout);
+        let mut client = Self {
+            handle,
+            backend: Backend::Stdio(child),
+            #[cfg(unix)]
+            relay: None,
+        };
+
+        client
+            .initialize()
+            .await
+            .with_context(|| format!("MCP server '{}' failed to initialize", name))?;
+
+        client
+            .handle
+            .refresh_tools()
+            .await
+            .with_context(|| format!("MCP server '{}' failed to list tools", name))?;
+        // Channel servers carry a per-session identity, so never lend them.
+        #[cfg(unix)]
+        if let Some(listener) = listener
+            && !client.handle.is_channel_server()
+        {
+            client.relay = Some(listener.serve(client.handle(), reader));
+        }
+        #[cfg(not(unix))]
+        drop(reader);
+
+        crate::logging::info(&format!(
+            "MCP: Connected to '{}' with {} tools",
+            name,
+            client.handle.tools().len()
+        ));
+
+        Ok(client)
+    }
+
+    /// Route newline-delimited JSON-RPC over any byte stream to a new handle.
+    /// Returns the reader task (ends at EOF) and the writer's abort handle.
+    pub(super) fn stream_handle(
+        name: &str,
+        config: &McpServerConfig,
+        mut stdin: impl tokio::io::AsyncWrite + Unpin + Send + 'static,
+        stdout: impl tokio::io::AsyncRead + Unpin + Send + 'static,
+    ) -> (
+        McpHandle,
+        tokio::task::JoinHandle<()>,
+        tokio::task::AbortHandle,
+    ) {
         let pending: Arc<Mutex<HashMap<u64, oneshot::Sender<JsonRpcResponse>>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let (writer_tx, mut writer_rx) = mpsc::channel::<String>(32);
 
         // Spawn writer task
-        let mut stdin = stdin;
-        tokio::spawn(async move {
+        let writer = tokio::spawn(async move {
             while let Some(msg) = writer_rx.recv().await {
                 if stdin.write_all(msg.as_bytes()).await.is_err() {
                     break;
@@ -110,14 +186,14 @@ impl McpClient {
         });
 
         // Spawn reader task
-        let handle = McpHandle::new(&name, config, pending, Arc::default(), writer_tx);
+        let handle = McpHandle::new(name, config, pending, Arc::default(), writer_tx);
         let reader_capabilities = Arc::clone(&handle.capabilities);
         let reader_route = Arc::clone(&handle.channel_route);
         let pending_clone = Arc::clone(&handle.pending);
         let closed_clone = Arc::clone(&handle.closed);
-        let reader_name = name.clone();
+        let reader_name = name.to_owned();
         let mut reader = BufReader::new(stdout);
-        tokio::spawn(async move {
+        let reader = tokio::spawn(async move {
             let mut line = String::new();
             loop {
                 line.clear();
@@ -164,29 +240,7 @@ impl McpClient {
             pending.clear();
         });
 
-        let mut client = Self {
-            handle,
-            backend: Backend::Stdio(child),
-        };
-
-        client
-            .initialize()
-            .await
-            .with_context(|| format!("MCP server '{}' failed to initialize", name))?;
-
-        client
-            .handle
-            .refresh_tools()
-            .await
-            .with_context(|| format!("MCP server '{}' failed to list tools", name))?;
-
-        crate::logging::info(&format!(
-            "MCP: Connected to '{}' with {} tools",
-            name,
-            client.handle.tools().len()
-        ));
-
-        Ok(client)
+        (handle, reader, writer.abort_handle())
     }
 }
 

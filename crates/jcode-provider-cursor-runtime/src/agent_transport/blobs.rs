@@ -8,14 +8,14 @@
 // crates/jcode-provider-cursor-runtime/src/agent_transport/blobs.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs
 // └── crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs
+use anyhow::Result;
 use std::collections::HashMap;
-use tokio::sync::mpsc;
 
-pub(super) async fn handle_blob(
+pub(super) fn handle_blob(
     data: &[u8],
     blob_store: &mut HashMap<Vec<u8>, Vec<u8>>,
-    outbound_tx: &mpsc::Sender<Vec<u8>>,
-) {
+    send: impl FnOnce(Vec<u8>) -> Result<()>,
+) -> Result<()> {
     let mut kv_id = 0u32;
     let mut get_blob_id: Option<Vec<u8>> = None;
     let mut set_blob: Option<(Vec<u8>, Vec<u8>)> = None;
@@ -52,13 +52,7 @@ pub(super) async fn handle_blob(
         let blob = blob_store.get(&id).map(Vec::as_slice).unwrap_or(&[]);
         crate::wire::encode_kv_get_blob_result(kv_id, blob)
     } else {
-        return;
+        anyhow::bail!("Invalid Cursor agent KV request");
     };
-    if outbound_tx
-        .send(crate::wire::connect_frame(&reply))
-        .await
-        .is_err()
-    {
-        jcode_base::logging::warn("Cursor blob reply could not be sent: request stream closed");
-    }
+    send(crate::wire::connect_frame(&reply))
 }

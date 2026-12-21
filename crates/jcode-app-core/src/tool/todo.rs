@@ -1,12 +1,14 @@
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 use super::{Tool, ToolContext, ToolOutput};
 use crate::bus::{Bus, BusEvent, TodoEvent};
+#[cfg(test)]
+use crate::todo::save_todos;
 use crate::todo::{
     GateObservation, GateObservationKind, SEVERE_INTENT_MISUNDERSTANDING,
     TODO_INTENT_UNDERSTANDING_CONTINUATION_MESSAGE, TodoGoal, TodoGoalChange, TodoGoalField,
     TodoItem, TodoPlan, TodoPlanChange, TodoPlanField, append_gate_observations,
     feedback_loop_passes, intent_understanding_passes, load_goals, load_plan, load_todos,
-    save_goals, save_plan, save_todos, update_todo_review_cycle,
+    save_goals, save_plan, update_todo_review_cycle,
 };
 use anyhow::{Result, bail};
 use async_trait::async_trait;
@@ -18,6 +20,9 @@ pub struct TodoTool;
 
 #[path = "todo_names.rs"]
 mod names;
+
+#[path = "todo_future.rs"]
+mod future;
 
 #[cfg(test)]
 #[path = "todo_name_tests.rs"]
@@ -88,7 +93,7 @@ async fn prepare_background_dependencies(
             }
             continue;
         }
-        let Some(task) = manager.status(id).await else {
+        let Some(task) = manager.dependency_status(session_id, id).await else {
             if is_new {
                 bail!("Unknown waiting_on background task: {id}");
             }
@@ -134,7 +139,7 @@ fn todo_write_mode(input: &Value) -> &'static str {
     ) {
         (true, _) => "full",
         (false, true) => "patch",
-        (false, false) if has("goals") || has("plan") => "assessment",
+        (false, false) if has("goals") || has("plan") || has("future_work") => "assessment",
         _ => "read",
     }
 }
@@ -250,22 +255,36 @@ impl Tool for TodoTool {
     }
 
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolOutput> {
-        let write_mode_input = input.clone();
+        for _ in 0..16 {
+            if let Some(output) = self.try_edit(&input, &ctx).await? {
+                return Ok(output);
+            }
+        }
+        bail!("Todo plan kept changing during this edit. Retry against the latest plan.")
+    }
+}
+
+impl TodoTool {
+    async fn try_edit(
+        &self,
+        write_mode_input: &Value,
+        ctx: &ToolContext,
+    ) -> Result<Option<ToolOutput>> {
+        let previous = load_todos(&ctx.session_id)?;
         let mut cancellations = Vec::new();
         let input = prepare_todo_patch(
-            input,
-            || {
-                serde_json::to_value(load_todos(&ctx.session_id).unwrap_or_default())
-                    .unwrap_or(Value::Array(Vec::new()))
-            },
+            write_mode_input.clone(),
+            || serde_json::to_value(&previous).unwrap_or(Value::Array(Vec::new())),
             &mut cancellations,
         )?;
         let params = parse_todo_input(input)?;
-        let is_write = params.todos.is_some() || params.goals.is_some() || params.plan.is_some();
+        let is_write = params.future_work.is_some()
+            || params.todos.is_some()
+            || params.goals.is_some()
+            || params.plan.is_some();
         let operation = if is_write { "write" } else { "read" };
         let result = if is_write {
             // Goals/plan-only writes keep the stored todo list.
-            let previous = load_todos(&ctx.session_id).unwrap_or_default();
             let mut todos = params.todos.unwrap_or_else(|| previous.clone());
             if let Some(todo) = todos.iter().find(|todo| {
                 crate::todo::todo_status_is_cancelled(&todo.status)
@@ -278,6 +297,18 @@ impl Tool for TodoTool {
                     todo.content
                 );
             }
+            let stored_plan = load_plan(&ctx.session_id)?;
+            let mut plan = merge_plan(&stored_plan, params.plan);
+            let stored_goals = load_goals(&ctx.session_id)?;
+            let incoming_goals = params.goals;
+            let merged_goals = merge_goals(&stored_goals, incoming_goals.clone());
+            let direction_note = future::review(
+                &previous,
+                &mut todos,
+                &mut plan,
+                &merged_goals,
+                params.future_work,
+            )?;
             crate::todo::stages::normalize_lane_owners(&mut todos);
             crate::todo::store::validate_session_lane_dependencies(
                 &crate::storage::jcode_dir()?,
@@ -302,28 +333,31 @@ impl Tool for TodoTool {
                 &todos,
             )
             .await?;
-            record_todo_write_mode(&write_mode_input);
+            // Dependency subscriptions may yield. Retry the original named
+            // edits, not a stale full list, before recording any side effects.
+            let write = crate::todo::TodoWrite::lock(&ctx.session_id)?;
+            if write.load()? != previous
+                || load_goals(&ctx.session_id)? != stored_goals
+                || load_plan(&ctx.session_id)? != stored_plan
+            {
+                return Ok(None);
+            }
+            record_todo_write_mode(write_mode_input);
             merge_confidence_history(&previous, &mut todos);
             (|| {
-                let stored_goals = load_goals(&ctx.session_id).unwrap_or_default();
-                let stored_plan = load_plan(&ctx.session_id).unwrap_or_default();
-                let incoming_goals = params.goals;
                 let ignored_goals =
                     ignored_goal_groups_note(incoming_goals.as_deref().unwrap_or_default(), &todos);
-                let mut goals = prune_orphaned_goals(
-                    merge_goals(&stored_goals, incoming_goals.clone()),
-                    &todos,
-                );
+                let mut goals = prune_orphaned_goals(merged_goals, &todos);
                 clear_resumed_goal_cannot_complete(
                     &mut goals,
                     incoming_goals.as_deref(),
                     &previous,
                     &todos,
                 );
-                let plan = merge_plan(&stored_plan, params.plan);
                 let (observations, mut nudges) =
                     record_reframe_observations(&plan, &goals, &todos, &previous);
                 nudges.extend(ignored_goals);
+                nudges.extend(direction_note);
                 nudges.extend(crate::todo::throughput::imbalance_nudge_on_write(
                     &previous, &todos,
                 ));
@@ -371,7 +405,7 @@ impl Tool for TodoTool {
                         &cancellations,
                     )?;
                 }
-                save_todos(&ctx.session_id, &todos)?;
+                write.save(&todos)?;
                 save_goals(&ctx.session_id, &goals)?;
                 save_plan(&ctx.session_id, &plan)?;
                 if let Err(err) = update_todo_review_cycle(&ctx.session_id, &previous, &todos) {
@@ -386,6 +420,7 @@ impl Tool for TodoTool {
                     session_id: ctx.session_id.clone(),
                     todos: todos.clone(),
                 }));
+                drop(write);
 
                 build_todo_output(
                     todos,
@@ -397,16 +432,13 @@ impl Tool for TodoTool {
                 )
             })()
         } else {
-            record_todo_write_mode(&write_mode_input);
-            (|| {
-                let todos = load_todos(&ctx.session_id)?;
-                let goals = load_goals(&ctx.session_id).unwrap_or_default();
-                let plan = load_plan(&ctx.session_id).unwrap_or_default();
-                record_todo_telemetry(&todos, &todos, &goals, &plan);
-                build_todo_output(todos, plan, goals, None, None, Vec::new())
-            })()
+            record_todo_write_mode(write_mode_input);
+            let goals = load_goals(&ctx.session_id).unwrap_or_default();
+            let plan = load_plan(&ctx.session_id).unwrap_or_default();
+            record_todo_telemetry(&previous, &previous, &goals, &plan);
+            build_todo_output(previous, plan, goals, None, None, Vec::new())
         };
-        result.map_err(|err| {
+        result.map(Some).map_err(|err| {
             crate::logging::warn(&format!(
                 "[tool:todo] operation failed operation={} session_id={} error={}",
                 operation, ctx.session_id, err

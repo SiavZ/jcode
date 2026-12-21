@@ -108,6 +108,16 @@ impl Provider for OpenRouterProvider {
             "Model '{}' is not configured as chat-capable",
             model
         );
+        // Direct callers can bypass MultiProvider. Check the exact model this
+        // request will use before dispatching to Azure or a Responses adapter.
+        if messages
+            .iter()
+            .flat_map(|message| &message.content)
+            .any(|block| matches!(block, ContentBlock::Video { .. }))
+            && !self.model_supports_video_input(&model)
+        {
+            return Err(jcode_base::message::video::unsupported(&model));
+        }
         if self.profile_id.as_deref() == Some("muse-subscription") {
             jcode_base::auth::muse::ensure_enabled()?;
             let client = jcode_base::auth::muse::http_client()?;
@@ -165,6 +175,10 @@ impl Provider for OpenRouterProvider {
             supports_structured_outputs: configured.supports_structured_outputs,
             ..Default::default()
         })
+    }
+
+    fn supports_video_input(&self) -> bool {
+        self.model_supports_video_input(&self.model())
     }
 
     fn set_model(&self, model: &str) -> Result<()> {

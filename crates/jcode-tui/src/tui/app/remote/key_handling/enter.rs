@@ -91,7 +91,9 @@ pub(in crate::tui::app) async fn submit_remote_enter_input(
             );
             return Ok(());
         }
-        let prepared = input::take_prepared_input(app);
+        let Some(prepared) = take_remote_draft(app, remote) else {
+            return Ok(());
+        };
         return submit_prepared_remote_enter_input(app, remote, prepared).await;
     }
     Ok(())
@@ -103,6 +105,35 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
     app: &mut App,
     remote: &mut RemoteConnection,
     prepared: input::PreparedInput,
+) -> Result<()> {
+    let mut action = None;
+    dispatch_prepared(app, remote, prepared, &mut action).await?;
+    if let Some(action) = action {
+        app.note_client_action(action);
+    }
+    Ok(())
+}
+
+fn restore_failed_command(app: &mut App, prepared: input::PreparedInput, error: anyhow::Error) {
+    let command = prepared
+        .routing_input()
+        .split_whitespace()
+        .next()
+        .unwrap_or("command")
+        .to_string();
+    app.push_display_message(DisplayMessage::error(format!(
+        "Failed to send {command}: {error}"
+    )));
+    // Raw input with its paste slots, not the expanded loop prompt.
+    restore_prepared_remote_input(app, prepared);
+    app.set_status_notice("Command not sent. Draft restored.");
+}
+
+async fn dispatch_prepared(
+    app: &mut App,
+    remote: &mut RemoteConnection,
+    prepared: input::PreparedInput,
+    action: &mut Option<crate::serverless::gateway::client_view::Action>,
 ) -> Result<()> {
     if app.rewind_ui.restore_request.is_some()
         || (app.rewind_ui.replaced_session.is_some()
@@ -130,7 +161,7 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
             // the regular handoff guard cannot see these attachments anymore.
             restore_prepared_remote_input(app, prepared);
             app.push_display_message(DisplayMessage::error(
-                "Cloud handoff not queued: attached images would be lost. Send or save them, then retry. Nothing was removed.",
+                "Cloud handoff not queued: attachments would be lost. Send or save them, then retry. Nothing was removed.",
             ));
             return Ok(());
         }
@@ -150,6 +181,12 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
             return Ok(());
         }
         let trimmed = prepared.routing_input().trim();
+        if app.pending_login.is_none()
+            && app.pending_account_input.is_none()
+            && app.pending_ssh_remote_name.is_none()
+        {
+            *action = App::builtin_action(trimmed);
+        }
         if !prepared.images.is_empty()
             && matches!(
                 trimmed.split_whitespace().next(),
@@ -213,7 +250,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
         if let Some((command, args)) = ssh_runtime_command(trimmed)
             && (crate::tui::is_ssh_remote() || command == "poke")
         {
-            remote.runtime_command(command, args).await?;
+            if let Err(error) = remote.runtime_command(command, args).await {
+                restore_failed_command(app, prepared, error);
+                *action = None;
+                return Ok(());
+            }
             app.set_status_notice(format!("Requested remote {command}"));
             return Ok(());
         }
@@ -233,6 +274,11 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
             app.save_input_for_reload(&session_id);
             app.reload_requested = Some(session_id);
             app.should_quit = true;
+            return Ok(());
+        }
+        // Jarvis belongs to this terminal, even when the agent runs elsewhere.
+        if app.handle_jarvis_command(trimmed, Some(remote.jarvis_tools_configured)) {
+            app.prepare_local_tools(remote).await?;
             return Ok(());
         }
         if app_mod::commands_dispatch::handle_ssh_presentation_command(app, trimmed) {
@@ -282,7 +328,7 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
         if review_commands::handle(app, remote, trimmed).await? {
             return Ok(());
         }
-        if session_commands::handle(app, remote, trimmed).await? {
+        if session_commands::handle(app, remote, trimmed, &prepared.images).await? {
             return Ok(());
         }
         if workflow_commands::handle(app, remote, trimmed).await? {
@@ -290,6 +336,15 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
         }
         if planning_commands::handle(app, remote, trimmed).await? {
             return Ok(());
+        }
+        match loop_commands::handle_loop_command(app, remote, trimmed).await {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(error) => {
+                restore_failed_command(app, prepared, error);
+                *action = None;
+                return Ok(());
+            }
         }
         if trimmed.starts_with('/') {
             if crate::tui::is_ssh_remote() {
@@ -304,6 +359,9 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
                 }
                 return submit_prepared_remote_input(app, remote, prepared).await;
             }
+            // Skills and paths are not actions. The local fallback logs only
+            // the built-ins it actually claims, including command sequences.
+            *action = None;
             submit_remote_slash_input(app, remote, prepared).await?;
             return Ok(());
         }

@@ -80,10 +80,16 @@ impl McpManager {
     pub async fn searchable_tools(&self) -> Vec<(String, McpToolDef)> {
         let mut tools: BTreeMap<(String, String), McpToolDef> = BTreeMap::new();
         let schema_cache = crate::mcp::McpSchemaCache::load();
+        let connected = self.connected_servers().await;
 
         for (server, config) in &self.config.servers {
-            // Nothing the user turned off or has not approved is offered.
-            if !config.is_enabled() || self.connect_refusal(server).is_some() {
+            // Nothing the user turned off or has not approved is offered. A live
+            // list replaces the entire cached catalog, including when the server
+            // has removed every tool since last discovery.
+            if !config.is_enabled()
+                || self.connect_refusal(server).is_some()
+                || connected.contains(server)
+            {
                 continue;
             }
             if let Some(cached) = schema_cache.tools_for(server, config) {
@@ -157,6 +163,16 @@ impl McpManager {
             let connect = self.connect(server, &config);
             match tokio::time::timeout(CONNECT_ON_CALL_TIMEOUT, connect).await {
                 Ok(Ok(())) => {
+                    if config.is_enabled()
+                        && config.shared
+                        && config.is_stdio()
+                        && let Some(tools) = self.server_tools(server).await
+                    {
+                        crate::mcp::McpSchemaCache::sync_server(server, &config, &tools);
+                        if let Some(observer) = &self.lazy_catalog_observer {
+                            observer(server.to_owned(), tools).await;
+                        }
+                    }
                     // Retry once now that we should be connected.
                     {
                         let handles = self.pool_handles.read().await;

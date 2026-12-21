@@ -12,19 +12,7 @@
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs
 // └── crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs
 use super::endpoint::stream_debug;
-use tokio::sync::mpsc;
-
-pub(crate) fn parse_tool_request_id(request_id: &str) -> (u32, &str) {
-    let mut parts = request_id.splitn(3, ':');
-    let _stream_uuid = parts.next();
-    let id = parts.next().map_or(1, |part| {
-        part.parse::<u32>().unwrap_or_else(|err| {
-            stream_debug(format_args!("invalid tool request number ({err}), using 1"));
-            1
-        })
-    });
-    (id, parts.next().unwrap_or(""))
-}
+use anyhow::Result;
 
 pub(crate) fn resolve_native_tool_name(
     advertised_name: &str,
@@ -53,14 +41,14 @@ pub(crate) fn resolve_native_tool_name(
     }
 }
 
-pub(super) async fn handle_exec(
+pub(super) fn handle_exec(
     msg: crate::wire::ExecServerMessage,
     tools: &[jcode_message_types::ToolDefinition],
-    outbound_tx: &mpsc::Sender<Vec<u8>>,
-) -> Option<(u32, String, crate::wire::McpArgs)> {
+    send: impl FnOnce(Vec<u8>) -> Result<()>,
+) -> Result<Option<(u32, String, crate::wire::McpArgs)>> {
     use crate::wire::ExecServerMessageVariant;
     let reply = match msg.variant {
-        ExecServerMessageVariant::Mcp(args) => return Some((msg.id, msg.exec_id, args)),
+        ExecServerMessageVariant::Mcp(args) => return Ok(Some((msg.id, msg.exec_id, args))),
         ExecServerMessageVariant::RequestContext(_) => {
             // The current AgentService request-context ack is intentionally
             // empty. Tool definitions already travel in RunRequest.mcp_tools;
@@ -241,21 +229,12 @@ pub(super) async fn handle_exec(
         }
         ExecServerMessageVariant::Unknown(field, _) => {
             // An unanswered exec request stalls AgentService with
-            // heartbeat-only frames. Make that visible instead of
-            // silently waiting out the idle timeout.
-            jcode_base::logging::warn(&format!(
-                "Cursor agent sent unsupported exec request field {field}; the turn may stall"
-            ));
+            // heartbeat-only frames. Fail the turn instead of waiting out
+            // the idle timeout.
             stream_debug(format_args!("unsupported exec field={field}"));
-            return None;
+            anyhow::bail!("Unsupported Cursor agent execution request field {field}");
         }
     };
-    if outbound_tx
-        .send(crate::wire::connect_frame(&reply))
-        .await
-        .is_err()
-    {
-        jcode_base::logging::warn("Cursor exec reply could not be sent: request stream closed");
-    }
-    None
+    send(crate::wire::connect_frame(&reply))?;
+    Ok(None)
 }

@@ -18,7 +18,14 @@
 //! └── crates/jcode-serverless-tui/src/runtime.rs
 use super::*;
 
-fn render_workers(frame: &mut Frame, area: Rect, view: &View, state: &DashboardState) {
+/// Report visible spinners so static tables can sleep between data updates.
+fn render_workers(
+    frame: &mut Frame,
+    area: Rect,
+    view: &View,
+    state: &DashboardState,
+    viewport: &mut session_columns::Viewport,
+) -> bool {
     let block = panel_block(Panel::Workers, view);
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -31,12 +38,13 @@ fn render_workers(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
     let Some(snap) = &state.snapshot else {
         lines.push(fit_line(vec![s("No gateway telemetry yet.", MUTED)], w));
         frame.render_widget(Paragraph::new(lines), inner);
-        return;
+        return false;
     };
 
+    let height = inner.height.saturating_sub(1) as usize;
     if tab == 6 {
-        history::render(frame, inner, snap, cursor, focused);
-        return;
+        history::render(frame, inner, snap, &state.history, cursor, focused);
+        return false;
     }
     if matches!(tab, 0 | 4 | 5) {
         use session_columns::SessionPage;
@@ -45,14 +53,11 @@ fn render_workers(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
             5 => SessionPage::Environments,
             _ => SessionPage::Activity,
         };
-        lines = session_columns::render_session_rows(
+        return viewport.render(
+            frame.buffer_mut(),
+            inner,
             snap,
-            w,
-            inner.height.saturating_sub(1) as usize,
-            cursor,
-            focused,
-            now_unix_s(),
-            page,
+            page.view(cursor, focused, now_unix_s()),
             state.aws_host.as_ref(),
         );
     } else if tab == 1 {
@@ -67,10 +72,17 @@ fn render_workers(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
             lines.push(fit_line(vec![s("No clients connected.", MUTED)], w));
         } else {
             let selected = cursor.min(snap.connected_clients.len().saturating_sub(1));
-            for (idx, client) in snap.connected_clients.iter().enumerate() {
+            let first = (selected + 1).saturating_sub(height);
+            for (idx, client) in snap
+                .connected_clients
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take(height)
+            {
                 let mut row: Spans = Vec::new();
                 row.extend(pill("live ", Tone::Ok));
-                let tenant_label = tenant_email(snap, &client.tenant_id);
+                let tenant_label = snap.email(&client.tenant_id);
                 row.push(s(
                     format!(" {:<12}", clip_str(&client.kind, 12)),
                     INPUT_TINT,
@@ -106,10 +118,17 @@ fn render_workers(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
             ));
         } else {
             let selected = cursor.min(snap.active_workers.len().saturating_sub(1));
-            for (idx, worker) in snap.active_workers.iter().enumerate() {
+            let first = (selected + 1).saturating_sub(height);
+            for (idx, worker) in snap
+                .active_workers
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take(height)
+            {
                 let mut row: Spans = Vec::new();
                 row.extend(pill("live ", Tone::Ok));
-                let tenant_label = tenant_email(snap, &worker.tenant_id);
+                let tenant_label = snap.email(&worker.tenant_id);
                 let age = tenant_age(snap, &worker.tenant_id);
                 let age_fg = session_columns::age_color(&age);
                 row.push(s(format!(" {:<24}", clip_str(tenant_label, 24)), age_fg));
@@ -156,6 +175,7 @@ fn render_workers(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
         ));
     }
     frame.render_widget(Paragraph::new(lines), inner);
+    false
 }
 
 fn render_runtime(frame: &mut Frame, area: Rect, view: &View, state: &DashboardState) {
@@ -216,16 +236,19 @@ fn render_runtime(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
                 lines.push(fit_line(vec![s(host.detail.clone(), MUTED)], w));
             }
         } else {
-            lines.push(fit_line(vec![s("Checking AWS EC2 host status…", MUTED)], w));
+            let label = if state.demo {
+                "AWS EC2 host checks disabled in demo"
+            } else {
+                "Checking AWS EC2 host status…"
+            };
+            lines.push(fit_line(vec![s(label, MUTED)], w));
         }
 
         if let Some(snap) = &state.snapshot
             && let Some(res) = &snap.host
         {
             let cpu_left = 100u8.saturating_sub(res.cpu_pct);
-            let mem_used_pct = (res.mem_used_mb * 100)
-                .checked_div(res.mem_total_mb)
-                .map_or(0, |pct| pct.min(100) as u8);
+            let mem_used_pct = percentage(res.mem_used_mb, res.mem_total_mb).unwrap_or(0);
             let mem_left = 100u8.saturating_sub(mem_used_pct);
             let disk_used_pct = if res.disk_total_gb <= 0.01 {
                 0
@@ -306,7 +329,7 @@ fn render_runtime(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
         }
     } else if tab == 1 {
         if let Some(snap) = &state.snapshot {
-            let total_keys: usize = snap.vault.iter().map(|v| v.providers.len()).sum();
+            let total_keys = snap.provider_count;
             let mut hdr = vec![s("BYOK Vault: ", MUTED)];
             if snap.vault.is_empty() {
                 hdr.extend(pill("Empty", Tone::Plain));
@@ -335,8 +358,11 @@ fn render_runtime(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
                     )],
                     w,
                 ));
-                for entry in snap.vault.iter().take(8) {
-                    let label = tenant_email(snap, &entry.tenant_id);
+                let height = inner.height.saturating_sub(2) as usize;
+                let selected = view.cursor[Panel::Runtime as usize].min(snap.vault.len() - 1);
+                let first = (selected + 1).saturating_sub(height);
+                for entry in snap.vault.iter().skip(first).take(height) {
+                    let label = snap.email(&entry.tenant_id);
                     let age = tenant_age(snap, &entry.tenant_id);
                     let age_fg = session_columns::age_color(&age);
                     let mut spans = vec![s(format!("{:<36} ", clip_str(label, 36)), age_fg)];
@@ -381,7 +407,12 @@ fn render_runtime(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
         }
     } else if tab == 5 {
         if let Some(snap) = &state.snapshot {
-            lines.extend(onboarding_lines(snap, now_unix_s(), w));
+            lines.extend(onboarding_lines(
+                snap,
+                now_unix_s(),
+                w,
+                inner.height as usize,
+            ));
         } else {
             lines.push(fit_line(vec![s("Disconnected from gateway.", MUTED)], w));
         }
@@ -418,7 +449,18 @@ fn render_runtime(frame: &mut Frame, area: Rect, view: &View, state: &DashboardS
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-pub fn draw(frame: &mut Frame, view: &View, state: &DashboardState) {
+/// Returns whether a visible working-session animation needs another frame.
+pub fn draw(frame: &mut Frame, view: &View, state: &DashboardState) -> bool {
+    let mut viewport = session_columns::Viewport::default();
+    draw_cached(frame, view, state, &mut viewport)
+}
+
+pub(super) fn draw_cached(
+    frame: &mut Frame,
+    view: &View,
+    state: &DashboardState,
+    viewport: &mut session_columns::Viewport,
+) -> bool {
     let root = Layout::vertical([
         Constraint::Length(4),
         Constraint::Min(8),
@@ -428,9 +470,10 @@ pub fn draw(frame: &mut Frame, view: &View, state: &DashboardState) {
 
     render_header(frame, root[0], state);
 
+    let mut animated = false;
     if view.zoom {
         match view.focus {
-            Panel::Workers => render_workers(frame, root[1], view, state),
+            Panel::Workers => animated = render_workers(frame, root[1], view, state, viewport),
             Panel::Runtime => render_runtime(frame, root[1], view, state),
         }
     } else {
@@ -441,17 +484,24 @@ pub fn draw(frame: &mut Frame, view: &View, state: &DashboardState) {
             Constraint::Percentage(40)
         };
         let body = Layout::vertical([Constraint::Min(0), runtime]).split(root[1]);
-        render_workers(frame, body[0], view, state);
+        animated = render_workers(frame, body[0], view, state, viewport);
         render_runtime(frame, body[1], view, state);
     }
 
     render_footer(frame, root[2], view);
+    animated
 }
 
 pub fn dump(view: &View, state: &DashboardState, width: u16, height: u16) -> Result<String> {
+    dump_frame(width, height, |f| {
+        draw(f, view, state);
+    })
+}
+
+pub(super) fn dump_frame(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Result<String> {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend)?;
-    terminal.draw(|f| draw(f, view, state))?;
+    terminal.draw(draw)?;
     let buf = terminal.backend().buffer();
     let mut out = String::new();
     for y in 0..height {

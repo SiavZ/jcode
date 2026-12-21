@@ -137,7 +137,7 @@ async fn continue_persistent_ws_locked(
                 ("reason", "handshake_identity_changed".to_string()),
             ],
         );
-        return PersistentWsResult::NotAvailable;
+        return reset_socket(tx, WebSocketReset::IdentityChanged).await;
     }
 
     if state.cache_key.as_deref() != request.get("prompt_cache_key").and_then(Value::as_str) {
@@ -150,7 +150,7 @@ async fn continue_persistent_ws_locked(
                 ("reason", "cache_session_changed".to_string()),
             ],
         );
-        return PersistentWsResult::NotAvailable;
+        return reset_socket(tx, WebSocketReset::CacheKeyChanged).await;
     }
 
     // Check connection age - reconnect before the 60-min server limit
@@ -169,7 +169,7 @@ async fn continue_persistent_ws_locked(
                 ),
             ],
         );
-        return PersistentWsResult::NotAvailable;
+        return reset_socket(tx, WebSocketReset::MaxAge).await;
     }
 
     if persistent_ws_idle_needs_healthcheck(state.last_activity_at.elapsed()) {
@@ -197,7 +197,7 @@ async fn continue_persistent_ws_locked(
                     ("detail", detail),
                 ],
             );
-            return PersistentWsResult::NotAvailable;
+            return reset_socket(tx, WebSocketReset::HealthCheck).await;
         }
         Err(err) => {
             jcode_base::logging::warn(&format!(
@@ -215,7 +215,7 @@ async fn continue_persistent_ws_locked(
                     ("error", err.to_string()),
                 ],
             );
-            return PersistentWsResult::NotAvailable;
+            return reset_socket(tx, WebSocketReset::HealthCheck).await;
         }
     }
 
@@ -241,23 +241,31 @@ async fn continue_persistent_ws_locked(
             ],
         );
         *guard = None;
-        return PersistentWsResult::NotAvailable;
+        return reset_socket(tx, WebSocketReset::InputNotGrowing).await;
     }
 
     // Canonicalization can move a new tool output before the old cursor, even
     // when the input grows. Slicing by count would silently omit that output.
     // Replay the full normalized history unless the prior input is unchanged.
     let input_item_hashes = persistent_ws_input_item_hashes(input);
+    let cursor_missing = state.last_input_item_hashes.len() != state.last_input_item_count;
     if !full_replay
-        && (state.last_input_item_hashes.len() != state.last_input_item_count
-            || !input_item_hashes.starts_with(&state.last_input_item_hashes))
+        && (cursor_missing || !input_item_hashes.starts_with(&state.last_input_item_hashes))
     {
         log_openai_stream_lifecycle(
             jcode_base::logging::LogLevel::Info,
             "persistent_state_reset",
             vec![
                 ("model", request_model.clone()),
-                ("reason", "input_prefix_changed".to_string()),
+                (
+                    "reason",
+                    if cursor_missing {
+                        "missing_input_cursor"
+                    } else {
+                        "input_prefix_changed"
+                    }
+                    .to_string(),
+                ),
                 ("input_item_count", input_item_count.to_string()),
                 (
                     "last_input_item_count",
@@ -266,7 +274,12 @@ async fn continue_persistent_ws_locked(
             ],
         );
         *guard = None;
-        return PersistentWsResult::NotAvailable;
+        let reason = if cursor_missing {
+            WebSocketReset::MissingCursor
+        } else {
+            WebSocketReset::PrefixChanged
+        };
+        return reset_socket(tx, reason).await;
     }
 
     // Compute incremental items: everything after the last_input_item_count.
@@ -309,7 +322,7 @@ async fn continue_persistent_ws_locked(
                 ("reason", "empty_incremental_items".to_string()),
             ],
         );
-        return PersistentWsResult::NotAvailable;
+        return reset_socket(tx, WebSocketReset::EmptyDelta).await;
     }
 
     let requested_tier = request
@@ -398,9 +411,9 @@ async fn continue_persistent_ws_locked(
         )
     {
         *guard = None;
-        return PersistentWsResult::NotAvailable;
+        return reset_socket(tx, WebSocketReset::IdentityChanged).await;
     }
-    let usage_recorder = OAuthUsageRecorder::capture(&send_credentials, request);
+    let usage_recorder = UsageRecorder::capture(&send_credentials, request);
     let ws_send_timeout = effective_https_idle_timeout(&continuation_request);
     if let Err(e) = send_websocket_frame(
         &mut state.ws_stream,

@@ -28,6 +28,7 @@
 // ├── crates/jcode-tui/src/tui/app/cache_request.rs
 // ├── crates/jcode-tui/src/tui/app/cache_usage.rs
 // ├── crates/jcode-tui/src/tui/app/catchup.rs
+// ├── crates/jcode-tui/src/tui/app/client_observation.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
 // ├── crates/jcode-tui/src/tui/app/commands.rs
 // ├── crates/jcode-tui/src/tui/app/commands_cloud.rs
@@ -47,12 +48,14 @@
 // ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
 // ├── crates/jcode-tui/src/tui/app/dictation.rs
 // ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/experience.rs
 // ├── crates/jcode-tui/src/tui/app/handterm_native_scroll.rs
 // ├── crates/jcode-tui/src/tui/app/helpers.rs
 // ├── crates/jcode-tui/src/tui/app/hotkey_feedback.rs
 // ├── crates/jcode-tui/src/tui/app/idle_animation_repaint.rs
 // ├── crates/jcode-tui/src/tui/app/idle_heap_release.rs
 // ├── crates/jcode-tui/src/tui/app/idle_hibernation.rs
+// ├── crates/jcode-tui/src/tui/app/inert_provider.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input_help.rs
@@ -90,7 +93,10 @@
 // ├── crates/jcode-tui/src/tui/app/run_shell.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_memory.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_serving.rs
 // ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
 // ├── crates/jcode-tui/src/tui/app/shortcut_hints.rs
 // ├── crates/jcode-tui/src/tui/app/slash_command_parser.rs
 // ├── crates/jcode-tui/src/tui/app/spinner_ticker.rs
@@ -122,6 +128,7 @@
 // ├── crates/jcode-tui/src/tui/app/turn_fields.rs
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
 // ├── crates/jcode-tui/src/tui/app/turn_notify.rs
+// ├── crates/jcode-tui/src/tui/app/turn_timing.rs
 // ├── crates/jcode-tui/src/tui/app/ui_prefs.rs
 // ├── crates/jcode-tui/src/tui/app/update_rehearsal.rs
 // ├── crates/jcode-tui/src/tui/app/update_sim.rs
@@ -287,8 +294,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_03/{grouped_dm_badge.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{command_navigation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{out_of_credit_tests.rs, part_01.rs}
-// ├── ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs} ./crates/jcode-tui/src/tui/app/turn/{api_wait_input.rs, events.rs}
-// ├── ./crates/jcode-tui/src/tui/app/turn/{execute.rs, network.rs, response.rs, stream_input.rs, tool_events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs} ./crates/jcode-tui/src/tui/app/turn/{events.rs, execute.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn/{response.rs, tool_events.rs}
 // ├── ./crates/jcode-tui/src/tui/app/voice_input/{preview.rs} ./crates/jcode-tui/src/tui/app/window_account/{failover.rs}
 // ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs, remote.rs} ./crates/jcode-tui/src/tui/{app_cache_prefix.rs}
 // ├── ./crates/jcode-tui/src/tui/{app_helpers_01.rs, app_kv_cache_summary.rs, mod.rs}
@@ -391,6 +398,8 @@ mod jarvis_listen;
 mod jarvis_status;
 mod local;
 mod misc_ui;
+mod session_usage;
+use session_usage::CostState;
 mod model_context;
 mod navigation;
 pub(crate) mod oauth_telemetry;
@@ -408,6 +417,8 @@ mod remote;
 mod remote_header_hint;
 mod remote_notifications;
 mod replay;
+mod serverless_recovery;
+mod serverless_serving;
 mod timed_loop;
 pub use replay::ReplayFacts;
 mod replay_export;
@@ -448,12 +459,15 @@ mod todo_completion;
 mod todos_view;
 mod wake_stats;
 pub(crate) use todos_view::pinned_todos_payload_for_session;
+pub(super) mod client_observation;
+mod experience;
 mod tui_lifecycle;
 mod tui_lifecycle_runtime;
 mod tui_state;
 mod turn;
 mod turn_memory;
 mod turn_notify;
+mod turn_timing;
 mod ui_prefs;
 
 pub(crate) use self::state_ui_storage::compact_display_messages_for_storage;
@@ -470,6 +484,8 @@ mod copy_badge_state;
 
 mod runtime_types;
 pub use runtime_types::*;
+mod inert_provider;
+use inert_provider::InertRuntimeProvider;
 mod pending_actions;
 use pending_actions::*;
 mod accounting;

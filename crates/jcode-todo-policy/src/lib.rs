@@ -6,6 +6,7 @@
 // ├── crates/jcode-todo-policy/src/await_dependency.rs
 // ├── crates/jcode-todo-policy/src/completion_report.rs
 // ├── crates/jcode-todo-policy/src/digest.rs
+// ├── crates/jcode-todo-policy/src/directions.rs
 // ├── crates/jcode-todo-policy/src/followup.rs
 // ├── crates/jcode-todo-policy/src/messages.rs
 // ├── crates/jcode-todo-policy/src/ownership.rs
@@ -50,6 +51,7 @@ pub use quality::*;
 
 pub mod await_dependency;
 pub mod completion_report;
+pub mod directions;
 pub mod followup;
 pub mod store;
 
@@ -61,9 +63,10 @@ pub use followup::{
 
 pub use jcode_task_types::{
     Autonomy, ConfidenceState, DeliveryState, Difficulty, FeedbackLoopCoverage,
-    FeedbackLoopRelevance, FeedbackLoopState, FeedbackLoopTraceability, IntentUnderstanding,
-    IterationMaturity, LANE_OWNER_WORKER, TodoGoal, TodoGoalChange, TodoGoalField, TodoItem,
-    TodoPlan, TodoPlanChange, TodoPlanField, TodoUserAuth, VerificationState,
+    FeedbackLoopRelevance, FeedbackLoopState, FeedbackLoopTraceability, FutureDirection,
+    IntentRelevance, IntentUnderstanding, IterationMaturity, LANE_OWNER_WORKER, TodoGoal,
+    TodoGoalChange, TodoGoalField, TodoItem, TodoPlan, TodoPlanChange, TodoPlanField, TodoUserAuth,
+    VerificationState,
 };
 
 /// Derive a concise session-title hint from the todo tool's persisted plan.

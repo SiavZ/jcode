@@ -94,10 +94,8 @@ pub(crate) fn update_anthropic_usage_credentials_with_active<'a>(
 
 fn invalidate_active() {
     super::active::invalidate_active_anthropic_usage();
-    if let Some(cache) = super::PROVIDER_USAGE_CACHE.get()
-        && let Ok(mut reports) = cache.lock()
-    {
-        reports.clear();
+    if let Ok(mut cache) = super::PROVIDER_USAGE_CACHE.lock() {
+        *cache = None;
     }
 }
 

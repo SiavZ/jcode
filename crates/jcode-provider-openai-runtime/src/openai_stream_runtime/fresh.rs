@@ -162,7 +162,7 @@ async fn stream_response_websocket_authenticated(
         request_input_stats.log_fields(),
     ));
 
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut streaming_tool_calls = HashMap::new();
     let mut completed_tool_items = HashSet::new();
@@ -250,10 +250,10 @@ async fn stream_response_websocket_authenticated(
                         logged_first_server_event = true;
                     }
                     if classification.is_fallback_notice(&text) {
-                        return Err(OpenAIStreamFailure::FallbackToHttps(anyhow::anyhow!(
-                            "{} reported by websocket stream",
-                            WEBSOCKET_FALLBACK_NOTICE
-                        )));
+                        return Err(OpenAIStreamFailure::websocket_control(
+                            &text,
+                            WEBSOCKET_FALLBACK_NOTICE,
+                        ));
                     }
 
                     if let Some(value) = classification.value() {
@@ -290,7 +290,7 @@ async fn stream_response_websocket_authenticated(
                     };
                     if let Some(mut event) = parse_openai_response_event(
                         &text,
-                        &mut saw_text_delta,
+                        &mut response_text,
                         &mut saw_thinking_delta,
                         &mut streaming_tool_calls,
                         &mut completed_tool_items,
@@ -323,7 +323,7 @@ async fn stream_response_websocket_authenticated(
                             send_best_effort(&tx, Ok(event)).await;
                             return Ok(());
                         }
-                        usage_recorder.observe(&event).await;
+                        usage_recorder.observe_and_send(&event, &tx).await;
                         if tx.send(Ok(event)).await.is_err() {
                             log_openai_stream_lifecycle(
                                 jcode_base::logging::LogLevel::Warn,
@@ -365,7 +365,7 @@ async fn stream_response_websocket_authenticated(
                         if matches!(event, StreamEvent::MessageEnd { .. }) {
                             saw_response_completed = true;
                         }
-                        usage_recorder.observe(&event).await;
+                        usage_recorder.observe_and_send(&event, &tx).await;
                         if tx.send(Ok(event)).await.is_err() {
                             log_openai_stream_lifecycle(
                                 jcode_base::logging::LogLevel::Warn,
@@ -399,13 +399,15 @@ async fn stream_response_websocket_authenticated(
                     .await
                     .map_err(|err| OpenAIStreamFailure::Other(anyhow::anyhow!(err)))?;
                 }
-                WsMessage::Close(_) => {
+                WsMessage::Close(frame) => {
                     if saw_response_completed {
                         break;
                     }
-                    return Err(OpenAIStreamFailure::FallbackToHttps(anyhow::anyhow!(
-                        "WebSocket stream closed before response.completed"
-                    )));
+                    let reason = frame.as_ref().map_or("", |frame| frame.reason.as_ref());
+                    return Err(OpenAIStreamFailure::websocket_control(
+                        reason,
+                        "WebSocket stream closed before response.completed",
+                    ));
                 }
                 WsMessage::Binary(_) => {
                     return Err(OpenAIStreamFailure::Other(anyhow::anyhow!(

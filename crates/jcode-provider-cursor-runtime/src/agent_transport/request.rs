@@ -12,9 +12,8 @@
 // crates/jcode-provider-cursor-runtime/src/agent_transport/request.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs
 // └── crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs
-use bytes::Bytes;
+use anyhow::{Context, Result};
 use std::time::Duration;
-use tokio::time::{Instant, interval_at};
 use uuid::Uuid;
 
 // --------------------------------------------------------------------------
@@ -39,7 +38,7 @@ pub(super) fn field_ld(field: u64, data: &[u8]) -> Vec<u8> {
 }
 
 /// Encode a varint (wire type 0) protobuf field.
-fn field_varint(field: u64, value: u64) -> Vec<u8> {
+pub(super) fn field_varint(field: u64, value: u64) -> Vec<u8> {
     let mut out = Vec::new();
     encode_varint(field << 3, &mut out);
     encode_varint(value, &mut out);
@@ -289,7 +288,7 @@ pub(super) fn build_run_frames(
     _cwd: &str,
     tools: &[jcode_message_types::ToolDefinition],
     request_id: &str,
-) -> Vec<Vec<u8>> {
+) -> Result<Vec<Vec<u8>>> {
     let fast = model.fast;
     let model = model.id.as_str();
     let conv = Uuid::new_v4().to_string();
@@ -305,13 +304,9 @@ pub(super) fn build_run_frames(
 
     let mut req = field_str(1, "");
     req.extend(messages);
-    if !tools.is_empty() {
-        if let Ok(mcp_tools_bytes) = crate::wire::encode_mcp_tools(tools) {
-            req.extend(field_ld(4, &mcp_tools_bytes));
-        }
-    } else {
-        req.extend(field_str(4, ""));
-    }
+    let mcp_tools =
+        crate::wire::encode_mcp_tools(tools).context("Failed to advertise Cursor tools")?;
+    req.extend(field_ld(4, &mcp_tools));
     req.extend(field_str(5, &conv));
     // AgentRunRequest.f9 is a model descriptor. Omitting the `fast` metadata can
     // leave AgentService at HTTP 200 with only heartbeats instead of starting
@@ -334,7 +329,7 @@ pub(super) fn build_run_frames(
     req.extend(field_str(25, request_id));
     let frame0 = connect_frame(&field_ld(1, &req));
 
-    vec![frame0]
+    Ok(vec![frame0])
 }
 
 /// A single `f7:''` heartbeat frame.
@@ -342,58 +337,4 @@ pub(super) fn heartbeat_frame() -> Vec<u8> {
     connect_frame(&field_ld(7, &[]))
 }
 
-const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
-
-pub(super) async fn send_frames(
-    mut send_stream: h2::SendStream<Bytes>,
-    frames: Vec<Vec<u8>>,
-    mut outbound_rx: tokio::sync::mpsc::Receiver<Vec<u8>>,
-    mut stop_rx: tokio::sync::oneshot::Receiver<()>,
-) {
-    for (idx, frame) in frames.into_iter().enumerate() {
-        if send_stream.send_data(Bytes::from(frame), false).is_err() {
-            return;
-        }
-        // Drain any pending outbound frames between initial pace delays
-        while let Ok(outbound_frame) = outbound_rx.try_recv() {
-            if send_stream
-                .send_data(Bytes::from(outbound_frame), false)
-                .is_err()
-            {
-                return;
-            }
-        }
-        let pace = match idx {
-            0 => Duration::from_millis(1500),
-            1 => Duration::from_millis(800),
-            _ => Duration::from_millis(400),
-        };
-        tokio::select! {
-            _ = tokio::time::sleep(pace) => {}
-            Some(outbound_frame) = outbound_rx.recv() => {
-                if send_stream.send_data(Bytes::from(outbound_frame), false).is_err() {
-                    return;
-                }
-            }
-        }
-    }
-    let mut ticker = interval_at(Instant::now() + HEARTBEAT_INTERVAL, HEARTBEAT_INTERVAL);
-    loop {
-        tokio::select! {
-            _ = &mut stop_rx => break,
-            Some(frame) = outbound_rx.recv() => {
-                if send_stream.send_data(Bytes::from(frame), false).is_err() {
-                    return;
-                }
-            }
-            _ = ticker.tick() => {
-                if send_stream.send_data(Bytes::from(heartbeat_frame()), false).is_err() {
-                    return;
-                }
-            }
-        }
-    }
-    if let Err(err) = send_stream.send_data(Bytes::new(), true) {
-        super::endpoint::stream_debug(format_args!("could not close request stream: {err}"));
-    }
-}
+pub(super) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);

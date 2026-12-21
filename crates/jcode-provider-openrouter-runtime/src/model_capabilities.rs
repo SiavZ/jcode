@@ -138,7 +138,7 @@ impl OpenRouterProvider {
         // honour that before falling back to a per-provider guess. Without this
         // a vision-capable model on the native OpenRouter route is clamped to
         // text even though the provider advertised image input for it.
-        if self.catalog_declares_image_input(&model_id) {
+        if self.catalog_input_support(&model_id, "image") == Some(true) {
             return true;
         }
 
@@ -149,6 +149,34 @@ impl OpenRouterProvider {
         // Keep the legacy OpenRouter aggregator behavior unchanged here because
         // image availability is model/provider-route dependent there.
         !self.supports_provider_features
+    }
+
+    pub(super) fn model_supports_video_input(&self, model: &str) -> bool {
+        // `name()` is always "openrouter" and routing features can be forced
+        // on for arbitrary compatible endpoints. Neither proves this is the
+        // actual OpenRouter service, which owns the video_url wire contract.
+        if self.api_base != DEFAULT_API_BASE
+            || self.builtin_azure
+            || self
+                .profile_id
+                .as_deref()
+                .is_some_and(|id| id != "openrouter")
+        {
+            return false;
+        }
+        let model = model.trim();
+        self.catalog_input_support(model, "video")
+            .unwrap_or_else(|| {
+                // No catalog yet: allow only Google Gemini chat models, including
+                // OpenRouter's floating ~google aliases and :variant suffixes.
+                model
+                    .trim_start_matches('~')
+                    .strip_prefix("google/")
+                    .is_some_and(|id| {
+                        let id = id.split_once(':').map_or(id, |(base, _)| base);
+                        jcode_base::provider::gemini::model_supports_video_input(id)
+                    })
+            })
     }
 
     pub(super) fn context_window_for_model(&self, raw_model: &str, provider: &str) -> usize {

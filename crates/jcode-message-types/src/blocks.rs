@@ -63,7 +63,6 @@
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// ├── crates/jcode-tui/src/tui/app/turn/stream_input.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 // ├── crates/jcode-tui/src/tui/app/turn_memory.rs
 // ├── crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
@@ -82,6 +81,8 @@
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare/reasoning_history.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare_additional_tests.rs
 // └── crates/jcode-tui/src/tui/ui_tests/tool_activity_tests.rs
+use crate::cache::CacheControl;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ToolCall {
     #[serde(default)]
@@ -98,26 +99,8 @@ pub struct ToolCall {
     pub thought_signature: Option<String>,
 }
 
-/// Cache control metadata for prompt caching
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct CacheControl {
-    #[serde(rename = "type")]
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ttl: Option<String>,
-}
-
-impl CacheControl {
-    pub fn ephemeral(ttl: Option<String>) -> Self {
-        Self {
-            kind: "ephemeral".to_string(),
-            ttl,
-        }
-    }
-}
-
 /// Content block within a message
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ContentBlock {
     Text {
@@ -176,6 +159,12 @@ pub enum ContentBlock {
         media_type: String,
         data: String,
     },
+    /// An original video, not an image or a path on the submitting machine.
+    /// The data is standard base64, without a data URL prefix.
+    Video {
+        media_type: String,
+        data: String,
+    },
     /// Hidden OpenAI Responses compaction item used to preserve native
     /// compaction state across turns/saves when jcode explicitly triggers it.
     OpenAICompaction {
@@ -203,6 +192,18 @@ pub enum ContentBlock {
         provider: String,
         item: serde_json::Value,
     },
+}
+
+impl ContentBlock {
+    /// The legacy `images` field on the wire carries MIME-tagged attachments.
+    /// Split them here, before any thumbnailing or image normalization.
+    pub fn attachment(media_type: String, data: String) -> Self {
+        if media_type.starts_with("video/") {
+            Self::Video { media_type, data }
+        } else {
+            Self::Image { media_type, data }
+        }
+    }
 }
 
 /// Sanitize a tool ID so it matches the pattern `^[a-zA-Z0-9_-]+$`.

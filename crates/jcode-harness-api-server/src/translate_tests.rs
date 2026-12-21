@@ -20,6 +20,7 @@
 // ├── crates/jcode-harness-api-server/src/translate_tests/session_list.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests/text_framing_tests.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests/tool_controls.rs
+// ├── crates/jcode-harness-api-server/src/translate_tests/usage.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests_additional_tests.rs
 // ├── crates/jcode-harness-api/src/lib.rs
 // ├── external: serde_json [test]
@@ -79,6 +80,8 @@ mod session_list;
 mod text_framing_tests;
 #[path = "translate_tests/tool_controls.rs"]
 mod tool_controls;
+#[path = "translate_tests/usage.rs"]
+mod usage;
 
 use super::*;
 
@@ -166,5 +169,12 @@ fn state_with_session() -> BridgeState {
     BridgeState {
         session_id: Some("s1".into()),
         ..Default::default()
+    }
+}
+
+fn legacy_out(out: &[Outbound]) -> &serde_json::Value {
+    match out {
+        [Outbound::Legacy(value)] => value,
+        other => panic!("expected one legacy frame, got {other:?}"),
     }
 }

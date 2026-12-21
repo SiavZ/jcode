@@ -39,19 +39,9 @@ pub(super) const REMOTE_HISTORY_RECOVERY_MAX_ATTEMPTS: u32 = 4;
 
 /// Watchdog for the "stuck on loading session…" bug.
 ///
-/// Every remote prompt path is gated behind `RemoteConnection::has_loaded_history()`:
-/// `submit_prepared_remote_input` parks prompts in `pending_prompt_before_history`,
-/// and `process_remote_followups` returns early at the `!has_loaded_history()`
-/// gate. That gate only clears when the server delivers a `History` event. If
-/// that event never arrives after a (re)connect or reload handoff (dropped
-/// event, momentarily busy agent, or a path that returned without history), the
-/// client is stuck forever showing "loading session…" and the only escape is a
-/// manual `/restart`.
-///
-/// This watchdog detects a connection that has been waiting too long for the
-/// bootstrap history and re-requests it a bounded number of times. If history
-/// still never loads, it surfaces an actionable message instead of leaving the
-/// user staring at a frozen header.
+/// Remote prompt submission and follow-ups are gated on `has_loaded_history`.
+/// Re-request a lost bootstrap a bounded number of times, then surface an
+/// actionable message rather than leaving every prompt parked indefinitely.
 pub(super) async fn recover_stuck_remote_history(
     app: &mut App,
     remote: &mut RemoteConnection,
@@ -126,6 +116,7 @@ pub(super) async fn recover_stuck_remote_history(
                     .to_string(),
             ));
             app.set_status_notice("Session history not loading - try /restart");
+            app.stop_waiting_for_local_history();
             // Clear last_attempt so we don't repeat the message every tick, but
             // keep attempts at max so we don't re-enter the retry path.
             app.remote_history_recovery_last_attempt = None;

@@ -36,6 +36,10 @@ use serde::Serialize;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub id: String,
+    /// Set before the first snapshot, never changed by journal updates.
+    /// Even without visible messages the phone needs this session's metadata.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub created_from_phone: bool,
     pub parent_id: Option<String>,
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,6 +63,10 @@ pub struct Session {
     /// Durable logical input turn identity for per-route usage deduplication.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_usage_turn_id: Option<String>,
+    /// IDs of messages followed by an accepted response with no history row.
+    /// Use IDs, not positions, so rewinds and replacements cannot move a gap.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) omitted_response_after: BTreeSet<String>,
     /// Persisted compacted-view state so reload/resume can continue using the
     /// active summary + recent tail instead of re-sending the full transcript.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,6 +87,13 @@ pub struct Session {
     /// "openai-compatible:nvidia-nim", "openai-api").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_api_method: Option<String>,
+    /// This relay route is an automatic pool source, not a manual account pin.
+    /// A label alone (including in older snapshots) never grants permission.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_account_failover: bool,
+    /// A first-run model default, independent of consent to change accounts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_model_fallback: bool,
     /// Provider reasoning/thinking effort for this session (e.g., OpenAI low|medium|high|xhigh).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
@@ -165,6 +180,9 @@ pub struct Session {
     pub migration_epoch: u64,
     #[serde(skip)]
     pub(super) persist_state: SessionPersistState,
+    /// Set by the gateway, never by the transcript or client.
+    #[serde(skip)]
+    pub(super) externally_stored: bool,
     #[serde(skip)]
     pub(super) provider_messages_cache: Vec<Message>,
     #[serde(skip)]

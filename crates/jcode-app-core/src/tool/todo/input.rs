@@ -100,6 +100,7 @@ pub(super) const UPDATE_FIELDS: &[&str] = &[
 
 #[derive(Deserialize)]
 pub(super) struct TodoInput {
+    pub(super) future_work: Option<Vec<crate::todo::FutureDirection>>,
     pub(super) todos: Option<Vec<TodoItem>>,
     pub(super) goals: Option<Vec<TodoGoal>>,
     pub(super) plan: Option<TodoPlan>,

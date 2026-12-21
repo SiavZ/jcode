@@ -19,6 +19,17 @@ const USAGE_TOKEN_FIELDS = [
   "cache_creation_input_tokens",
   "total_tokens",
 ];
+
+// Bind NULL explicitly: omitting a column would apply D1's DEFAULT 0. Lifecycle
+// counts may span many responses, so do not apply the per-report limit or infer
+// a total from potentially partial buckets. Each table filters to its columns.
+export function lifecycleTokenEntries(body) {
+  return USAGE_TOKEN_FIELDS.map((name) => {
+    const value = body[name];
+    return [name, Number.isSafeInteger(value) && value >= 0 ? value : null];
+  });
+}
+
 // One provider response cannot plausibly exceed this; rejects garbage that
 // would otherwise poison the spend rollup.
 const MAX_USAGE_TOKENS_PER_REPORT = 50_000_000;

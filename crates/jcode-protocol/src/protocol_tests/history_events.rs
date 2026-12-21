@@ -133,6 +133,8 @@ fn test_history_event_roundtrip_preserves_side_panel_snapshot() -> Result<()> {
         token_usage_totals: Some(TokenUsageTotals {
             cache_prompt_tokens: Some(130),
             messages_with_token_usage: 2,
+            metered_cost_nanos: Some(123_456),
+            partial: false,
             input_tokens: 123,
             output_tokens: 45,
             cache_reported_input_tokens: 100,

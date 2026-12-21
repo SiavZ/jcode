@@ -62,8 +62,9 @@ impl App {
             }
         }
         if !images.is_empty() {
+            // Keyed by request: distinct videos can have identical marker text.
             self.pending_soft_interrupt_images
-                .push((content.clone(), images));
+                .push((request_id, images));
         }
         self.sent_soft_interrupts
             .push((request_id, content.clone()));
@@ -87,8 +88,8 @@ impl App {
             let mut recovered = Vec::new();
             let mut images = Vec::new();
             for _ in 0..covered.min(self.pending_soft_interrupts.len()) {
-                let content = self.remove_pending_soft_interrupt(0);
-                images.extend(self.take_pending_soft_interrupt_images(&content));
+                let (content, payload) = self.remove_pending_soft_interrupt(0);
+                images.extend(payload);
                 recovered.push(content);
             }
             self.soft_interrupt_recovery = None;
@@ -138,16 +139,24 @@ impl App {
         self.soft_interrupt_recovery = None;
     }
 
-    pub(in crate::tui::app) fn remove_pending_soft_interrupt(&mut self, index: usize) -> String {
-        // Reloaded messages have no IDs and precede the tracked suffix.
+    /// Removes one pending soft interrupt with the attachments sent under its
+    /// request ID.
+    pub(in crate::tui::app) fn remove_pending_soft_interrupt(
+        &mut self,
+        index: usize,
+    ) -> (String, Vec<(String, String)>) {
+        // Reloaded messages have no IDs and precede the tracked suffix. They
+        // never borrow attachments from a later request with the same prompt.
         let unnamed = self
             .pending_soft_interrupts
             .len()
             .saturating_sub(self.sent_soft_interrupts.len());
+        let mut images = Vec::new();
         if index >= unnamed {
             let (request_id, _) = self.sent_soft_interrupts.remove(index - unnamed);
             self.pending_soft_interrupt_requests
                 .retain(|(id, _)| *id != request_id);
+            images = self.take_pending_soft_interrupt_images(request_id);
         }
         if self.sent_soft_interrupts.is_empty()
             && index < unnamed
@@ -164,7 +173,7 @@ impl App {
         {
             *covered -= 1;
         }
-        self.pending_soft_interrupts.remove(index)
+        (self.pending_soft_interrupts.remove(index), images)
     }
 
     /// Server caller ids for every pending soft interrupt, or `None` when any
@@ -267,7 +276,7 @@ impl App {
                 continue;
             };
             self.pending_soft_interrupts.remove(pending);
-            let payload = self.take_pending_soft_interrupt_images(&content);
+            let payload = self.take_pending_soft_interrupt_images(request_id);
             if was_queued || unacked {
                 images.extend(payload);
                 recovered.push(content);
@@ -294,14 +303,11 @@ impl App {
         true
     }
 
-    pub(in crate::tui::app) fn take_pending_soft_interrupt_images(
-        &mut self,
-        content: &str,
-    ) -> Vec<(String, String)> {
+    fn take_pending_soft_interrupt_images(&mut self, request_id: u64) -> Vec<(String, String)> {
         if let Some(index) = self
             .pending_soft_interrupt_images
             .iter()
-            .position(|(pending, _)| pending == content)
+            .position(|(pending, _)| *pending == request_id)
         {
             self.pending_soft_interrupt_images.remove(index).1
         } else {
@@ -327,16 +333,9 @@ impl App {
             .iter()
             .position(|pending| pending == content)
         {
-            let removed = self.remove_pending_soft_interrupt(index);
-            injected_images = self.take_pending_soft_interrupt_images(&removed);
-        }
-
-        if let Some(index) = self
-            .pending_soft_interrupt_requests
-            .iter()
-            .position(|(_, pending)| pending == content)
-        {
-            self.pending_soft_interrupt_requests.remove(index);
+            // Its request went with it, by ID. Matching text here would drop
+            // the ack tracking of a later identical prompt.
+            injected_images = self.remove_pending_soft_interrupt(index).1;
         }
 
         injected_images
@@ -357,8 +356,7 @@ impl App {
                 let count = index + 1;
                 let mut images = Vec::new();
                 for _ in 0..count {
-                    let removed = self.remove_pending_soft_interrupt(0);
-                    images.extend(self.take_pending_soft_interrupt_images(&removed));
+                    images.extend(self.remove_pending_soft_interrupt(0).1);
                 }
                 return Some(images);
             }

@@ -37,6 +37,8 @@ mod model_state;
 use model_state::apply_model_catalog;
 mod turn_state;
 use turn_state::*;
+mod usage;
+use usage::TurnUsage;
 mod subagents;
 use subagents::{AcpClientCapabilities, RoutedUpdate, SessionActivity};
 mod event_mapper;

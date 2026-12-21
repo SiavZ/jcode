@@ -16,45 +16,14 @@
 use super::*;
 
 impl MultiProvider {
+    pub(super) fn runtime_supports_video_input(&self) -> bool {
+        self.active_runtime_provider()
+            .is_some_and(|p| p.supports_video_input())
+    }
+
     pub(super) fn runtime_supports_image_input(&self) -> bool {
-        match self.active_provider() {
-            ActiveProvider::Claude => self
-                .anthropic_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::OpenAI => self
-                .openai_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::Copilot => self
-                .copilot_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::Antigravity => self
-                .antigravity_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::Gemini => self
-                .gemini_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::Cursor => self
-                .cursor_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::ClaudeCode => self
-                .claude_code_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::Bedrock => self
-                .bedrock_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-            ActiveProvider::OpenRouter => self
-                .active_openrouter_execution_provider()
-                .map(|provider| provider.supports_image_input())
-                .unwrap_or(false),
-        }
+        self.active_runtime_provider()
+            .is_some_and(|p| p.supports_image_input())
     }
 
     pub(super) fn runtime_supports_deferred_tools(&self) -> bool {

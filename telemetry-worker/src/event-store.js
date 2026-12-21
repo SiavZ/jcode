@@ -14,7 +14,7 @@
 import { rawConcurrencyScalar } from "./concurrency.js";
 import { WEB_EVENTS, SUBSCRIPTION_EVENTS, DESKTOP_EVENTS, boolToInt, desktopToken } from "./events.js";
 import { recordDailyActivity } from "./daily-activity.js";
-import { recordDailyModelUsage } from "./usage-report.js";
+import { lifecycleTokenEntries, recordDailyModelUsage } from "./usage-report.js";
 import {
   getEventColumns, getSessionDetailColumns, getTurnDetailColumns, getInstallDetailColumns,
   getTodoSessionDetailColumns, getDiscoveryDetailColumns, getWebDetailColumns, insertDynamic,
@@ -287,11 +287,7 @@ export async function insertEvent(env, body) {
       ["turn_active_duration_ms", body.turn_active_duration_ms ?? null],
       ["idle_before_turn_ms", body.idle_before_turn_ms ?? null],
       ["idle_after_turn_ms", body.idle_after_turn_ms ?? null],
-      ["input_tokens", body.input_tokens || 0],
-      ["output_tokens", body.output_tokens || 0],
-      ["cache_read_input_tokens", body.cache_read_input_tokens || 0],
-      ["cache_creation_input_tokens", body.cache_creation_input_tokens || 0],
-      ["total_tokens", body.total_tokens || 0],
+      ...lifecycleTokenEntries(body),
       ["turn_success", boolToInt(body.turn_success)],
       ["turn_abandoned", boolToInt(body.turn_abandoned)],
       ["turn_end_reason", body.turn_end_reason || null],
@@ -337,11 +333,7 @@ export async function insertEvent(env, body) {
       ["file_write_calls", body.file_write_calls || 0],
       ["tests_run", body.tests_run || 0],
       ["tests_passed", body.tests_passed || 0],
-      ["input_tokens", body.input_tokens || 0],
-      ["output_tokens", body.output_tokens || 0],
-      ["cache_read_input_tokens", body.cache_read_input_tokens || 0],
-      ["cache_creation_input_tokens", body.cache_creation_input_tokens || 0],
-      ["total_tokens", body.total_tokens || 0],
+      ...lifecycleTokenEntries(body),
       ["feature_memory_used", boolToInt(body.feature_memory_used)],
       ["feature_swarm_used", boolToInt(body.feature_swarm_used)],
       ["feature_web_used", boolToInt(body.feature_web_used)],

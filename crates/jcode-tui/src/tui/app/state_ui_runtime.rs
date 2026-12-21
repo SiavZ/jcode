@@ -121,6 +121,12 @@ impl App {
     }
 
     pub fn streaming_tokens(&self) -> (u64, u64) {
+        if let Some((input, output)) = self.streaming.response_output.replay_preview {
+            return (input.unwrap_or(0), output.unwrap_or(0));
+        }
+        if self.streaming.streaming_usage_call_reset_pending {
+            return (0, 0);
+        }
         (
             self.streaming.streaming_input_tokens,
             self.streaming.streaming_output_tokens,
@@ -169,14 +175,10 @@ impl App {
         if let Some(d) = self.replay_elapsed_override {
             return Some(d);
         }
-        if self.is_processing() {
-            let elapsed = self
-                .visible_turn_started
-                .or(self.processing_started)
-                .map(|t| t.elapsed());
-            if elapsed.is_some() {
-                return elapsed;
-            }
+        if self.is_processing()
+            && let Some(elapsed) = self.visible_turn_elapsed()
+        {
+            return Some(elapsed);
         }
         self.split_launch_in_flight()
             .then(|| self.pending_split_started_at.map(|t| t.elapsed()))
@@ -184,14 +186,14 @@ impl App {
     }
 
     pub(super) fn display_turn_duration_secs(&self) -> Option<f32> {
-        self.visible_turn_started
-            .or(self.processing_started)
-            .map(|started| started.elapsed().as_secs_f32())
+        self.visible_turn_elapsed()
+            .map(|elapsed| elapsed.as_secs_f32())
     }
 
     pub(super) fn clear_visible_turn_started(&mut self) {
         self.remember_terminal_title_work();
         self.visible_turn_started = None;
+        self.poke_timing = Default::default();
     }
 
     pub fn provider_name(&self) -> &str {
@@ -335,6 +337,10 @@ impl App {
         } else if !self.input.is_empty() || !self.pending_images.is_empty() {
             self.stashed_input = Some(self.take_input_draft());
             self.set_status_notice("📋 Input stashed");
+        } else {
+            return;
         }
+        self.reset_tab_completion();
+        self.sync_model_picker_preview_from_input();
     }
 }

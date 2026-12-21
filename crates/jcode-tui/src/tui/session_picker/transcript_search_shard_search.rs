@@ -53,10 +53,11 @@ fn search_shard(
         if !short && phrase.is_some() && candidate.has_transcript() {
             phrase_jobs.push((candidate.id.clone(), candidate.entry.clone(), priority));
         }
-        if priority.opening_prompt > 0 {
+        if priority.opening_prompt > 0 || priority.summary_phrase > 0 {
             let mut rank =
                 fuzzy_metadata_rank_with_scores(&candidate.search_index, tokens, &mut scores);
             rank.opening_prompt = priority.opening_prompt;
+            rank.summary_phrase = priority.summary_phrase;
             rank.intent_terms = priority.intent_terms;
             rank.source_weight = priority.source_weight;
             if sender.send((candidate.id.clone(), rank)).is_err() {
@@ -71,6 +72,7 @@ fn search_shard(
                 .with_exact_field(candidate.exact_field)
                 .with_source_weight(priority.source_weight);
             rank.opening_prompt = priority.opening_prompt;
+            rank.summary_phrase = priority.summary_phrase;
             rank.intent_terms = priority.intent_terms;
             if sender.send((candidate.id.clone(), rank)).is_err() {
                 return;
@@ -100,6 +102,7 @@ fn search_shard(
             fuzzy_metadata_rank_with_scores(&candidate.search_index, tokens, &mut scores)
                 .with_exact_field(candidate.exact_field);
         rank.opening_prompt = priority.opening_prompt;
+        rank.summary_phrase = priority.summary_phrase;
         rank.intent_terms = priority.intent_terms;
         rank.source_weight = priority.source_weight;
         fuzzy_missing.retain(|token| !scores.matches_text(token, &candidate.search_index));
@@ -393,13 +396,14 @@ impl TranscriptSearch {
                     let ranked = prioritize_candidates(candidates, &phrase, &tokens, &idf, &cancel);
                     let mut scores = WordScores::default();
                     for (candidate, priority) in &ranked {
-                        if priority.opening_prompt > 0 {
+                        if priority.opening_prompt > 0 || priority.summary_phrase > 0 {
                             let mut rank = fuzzy_metadata_rank_with_scores(
                                 &candidate.search_index,
                                 &tokens,
                                 &mut scores,
                             );
                             rank.opening_prompt = priority.opening_prompt;
+                            rank.summary_phrase = priority.summary_phrase;
                             rank.intent_terms = priority.intent_terms;
                             rank.source_weight = priority.source_weight;
                             if sender.send((candidate.id.clone(), rank)).is_err() {

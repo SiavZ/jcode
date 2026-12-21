@@ -189,6 +189,9 @@
         "crates/jcode-provider-openai-runtime/Cargo.toml"
       ],
       "outbound": [
+        {"target": "crates/jcode-provider-openai-runtime/src/video.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod video"},
+        {"target": "crates/jcode-provider-openai-runtime/src/stream_failure.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod stream_failure"},
+        {"target": "crates/jcode-provider-openai-runtime/src/persistent_reasoning.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod persistent_reasoning"},
         {
           "target": "crates/jcode-base/src/auth/codex.rs",
           "kind": "static",

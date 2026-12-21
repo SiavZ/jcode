@@ -136,6 +136,7 @@ impl<P> Default for ResetState<P> {
             redeeming: false,
             cancelled: false,
             redeem_account: None,
+            display_source_key: None,
             refresh_usage: false,
             limit_wait: None,
             remote_limit_wait: None,
@@ -381,11 +382,19 @@ impl App {
             }
         };
         let redeemed = matches!(reply, Reply::Redeemed(_));
-        if redeemed && self.is_remote {
-            self.usage_reset.invalidate_account = Some((
-                self.usage_reset.provider,
-                self.usage_reset.redeem_account.take(),
-            ));
+        if redeemed {
+            // Use the login pinned at confirmation, not a masked name or the
+            // currently active account, which may have changed by now.
+            let account = self.usage_reset.redeem_account.take();
+            let provider = match self.usage_reset.provider {
+                Provider::OpenAi => "openai",
+                Provider::Claude => "claude",
+            };
+            let label = account.as_deref().unwrap_or("default");
+            self.usage_reset.display_source_key = Some(format!("{provider}:oauth:{label}"));
+            if self.is_remote {
+                self.usage_reset.invalidate_account = Some((self.usage_reset.provider, account));
+            }
         }
         let message = self.usage_reset.finish(reply);
         let message = if !redeemed {

@@ -95,22 +95,7 @@ impl App {
         let entry_count = entries.len();
         let route_count = cache.route_count;
         let model_count = cache.model_count;
-        self.inline_view_state = None;
-        self.inline_interactive_state = Some(InlineInteractiveState {
-            kind: PickerKind::Model,
-            filtered: (0..entry_count).collect(),
-            selected: model_picker_initial_selection(&entries),
-            entries,
-            column: 0,
-            filter: String::new(),
-            preview: false,
-            scoped_route_restore: Vec::new(),
-            effort_step: None,
-        });
-        if !preserve_input {
-            self.input.clear();
-            self.cursor_pos = 0;
-        }
+        self.install_model_picker_entries(entries, preserve_input);
 
         if jcode_env::var("JCODE_LOG_MODEL_PICKER_TIMING").is_ok() {
             crate::logging::info(&format!(
@@ -170,28 +155,6 @@ impl App {
             } => (entries, model_count, routes),
         };
 
-        let previous_picker = self.inline_interactive_state.as_ref().and_then(|picker| {
-            if picker.kind == PickerKind::Model {
-                Some((
-                    picker.preview,
-                    picker.filter.clone(),
-                    picker.selected,
-                    picker.column,
-                    picker.entries.iter().any(|entry| {
-                        matches!(entry.action, PickerAction::SubagentModelChoice { .. })
-                    }),
-                ))
-            } else {
-                None
-            }
-        });
-        let saved_input = if preserve_input {
-            Some((self.input.clone(), self.cursor_pos))
-        } else {
-            None
-        };
-
-        self.inline_view_state = None;
         if cache_entries && Self::should_cache_model_picker_entries(model_count, routes.len()) {
             self.model_picker_cache = Some(ModelPickerCache {
                 signature: cache_signature,
@@ -202,9 +165,16 @@ impl App {
         } else {
             self.model_picker_cache = None;
         }
-        self.inline_interactive_state = Some(InlineInteractiveState {
+        self.install_model_picker_entries(entries, preserve_input);
+        routes
+    }
+
+    // Cache the full catalog, not a particular query's visible choices.
+    fn install_model_picker_entries(&mut self, entries: Vec<PickerEntry>, preserve_input: bool) {
+        self.inline_view_state = None;
+        let mut picker = InlineInteractiveState {
             kind: PickerKind::Model,
-            filtered: (0..entries.len()).collect(),
+            filtered: Vec::new(),
             selected: model_picker_initial_selection(&entries),
             entries,
             column: 0,
@@ -212,31 +182,32 @@ impl App {
             preview: false,
             scoped_route_restore: Vec::new(),
             effort_step: None,
-        });
+        };
 
-        if let Some((preview, filter, selected, column, subagent_model)) = previous_picker
-            && let Some(ref mut picker) = self.inline_interactive_state
+        if let Some(previous) = self.inline_interactive_state.take()
+            && previous.kind == PickerKind::Model
         {
-            if subagent_model {
+            if previous
+                .entries
+                .iter()
+                .any(|entry| matches!(entry.action, PickerAction::SubagentModelChoice { .. }))
+            {
                 Self::configure_subagent_model_picker(
-                    picker,
+                    &mut picker,
                     self.session.subagent_model.as_deref(),
                 );
             }
-            picker.preview = preview;
-            picker.filter = filter;
-            picker.selected = selected.min(picker.filtered.len().saturating_sub(1));
-            picker.column = column.min(picker.max_navigable_column());
-            Self::apply_inline_interactive_filter(picker);
+            picker.preview = previous.preview;
+            picker.filter = previous.filter;
+            picker.selected = previous.selected;
+            picker.column = previous.column.min(picker.max_navigable_column());
         }
+        Self::apply_inline_interactive_filter(&mut picker);
+        self.inline_interactive_state = Some(picker);
 
-        if let Some((input, cursor_pos)) = saved_input {
-            self.input = input;
-            self.cursor_pos = cursor_pos;
-        } else {
+        if !preserve_input {
             self.input.clear();
             self.cursor_pos = 0;
         }
-        routes
     }
 }

@@ -102,6 +102,22 @@ test("session_end persists todo telemetry into session_details", async () => {
   }
 });
 
+test("turn token fallback binds NULL in details and keeps the numeric firehose layout", async () => {
+  const db = makeDb(); // No token columns on the parent events table.
+  const firehose = makeFirehose();
+  const body = makeBody({ event: "turn_end", event_id: "partial-turn", output_tokens: 0, total_tokens: 14 });
+  const response = await worker.fetch(postRequest(body), { DB: db, FIREHOSE: firehose }, makeCtx());
+  assert.equal((await response.json()).durable, true);
+  const detail = db.executed.find(({ sql }) => /INTO turn_details/.test(sql));
+  assert.equal(detail.values[columnIndex(detail.sql, "input_tokens")], null);
+  assert.equal(detail.values[columnIndex(detail.sql, "output_tokens")], 0);
+  assert.equal(detail.values[columnIndex(detail.sql, "total_tokens")], 14);
+  const [point] = firehose.points;
+  assert.equal(point.blobs.length, 20);
+  assert.equal(point.doubles.length, 20);
+  assert.deepEqual(point.doubles.slice(5, 8), [0, 0, 14]); // AE doubles cannot distinguish missing from zero.
+});
+
 test("turn_end persists todo telemetry into turn_details", async () => {
   const db = makeDb();
   const response = await worker.fetch(

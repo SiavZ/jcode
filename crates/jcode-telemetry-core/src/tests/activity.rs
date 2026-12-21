@@ -67,28 +67,6 @@ pub(super) fn check_errors_before_start() {
     }
 }
 
-pub(super) fn check_token_totals() {
-    record_turn();
-    record_token_usage(100, 25, Some(200), Some(10));
-    record_token_usage(50, 5, None, Some(2));
-
-    {
-        let guard = SESSION_STATE.lock().unwrap();
-        let state = guard.as_ref().expect("session telemetry state");
-        assert_eq!(state.input_tokens, 150);
-        assert_eq!(state.output_tokens, 30);
-        assert_eq!(state.cache_read_input_tokens, 200);
-        assert_eq!(state.cache_creation_input_tokens, 12);
-        assert_eq!(state.total_tokens, 392);
-        let turn = state.current_turn.as_ref().expect("current turn");
-        assert_eq!(turn.input_tokens, 150);
-        assert_eq!(turn.output_tokens, 30);
-        assert_eq!(turn.cache_read_input_tokens, 200);
-        assert_eq!(turn.cache_creation_input_tokens, 12);
-        assert_eq!(turn.total_tokens, 392);
-    }
-}
-
 pub(super) fn check_tool_gates() {
     record_turn();
     record_tool_execution("todo", &serde_json::json!({}), true, 5);

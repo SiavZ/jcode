@@ -12,6 +12,7 @@
 // ├── crates/jcode-tui-workspace/src/workspace_map_widget.rs
 // ├── crates/jcode-tui/src/tui/account_picker.rs
 // ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/attachment.rs
 // ├── crates/jcode-tui/src/tui/backend.rs
 // ├── crates/jcode-tui/src/tui/cache_diagnostics.rs
 // ├── crates/jcode-tui/src/tui/cloud_git.rs
@@ -46,6 +47,7 @@
 // ├── crates/jcode-tui/src/tui/panel_state.rs
 // ├── crates/jcode-tui/src/tui/plugin_command.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/reload_notice.rs
 // ├── crates/jcode-tui/src/tui/remote_diff.rs
 // ├── crates/jcode-tui/src/tui/render_state.rs
 // ├── crates/jcode-tui/src/tui/screen_context.rs
@@ -170,8 +172,10 @@ mod picker_memory;
 
 pub mod account_picker;
 pub(crate) mod app;
+mod attachment;
 pub mod jarvis;
 pub mod justrust_status;
+mod reload_notice;
 pub(crate) mod screen_context;
 pub mod sync_wait_ratio;
 

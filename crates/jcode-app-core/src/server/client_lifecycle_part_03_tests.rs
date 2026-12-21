@@ -42,10 +42,18 @@ async fn terminal_done_then_immediate_message_reconciles_finished_turn() {
     // Another connection has accepted a turn but has not spawned its provider
     // task yet. Connection-local flags are idle and the Agent mutex is free.
     // Only the runtime reservation can reject this competing acceptance.
+    let sessions = SessionAgents::default();
+    sessions
+        .register_new(session_id.into(), agent.clone())
+        .await
+        .unwrap();
     let initial_messages = agent.lock().await.message_count();
     let other_connection = agent.lock().await.claim_server_turn().unwrap();
     start_processing_message(
+        &sessions,
+        None,
         ProcessingMessage {
+            inline_html: false,
             jarvis_voice: false,
             id: 1,
             content: "must not enter transcript".into(),
@@ -74,6 +82,7 @@ async fn terminal_done_then_immediate_message_reconciles_finished_turn() {
     for (id, content) in [(1, "first turn"), (2, "acceptance back on laptop")] {
         request_tx
             .send(ProcessingMessage {
+                inline_html: false,
                 jarvis_voice: false,
                 id,
                 content: content.into(),
@@ -111,6 +120,8 @@ async fn terminal_done_then_immediate_message_reconciles_finished_turn() {
         assert!(state.session_id.is_none());
         assert!(state.task.is_none());
         start_processing_message(
+            &sessions,
+            None,
             message,
             session_id,
             &mut state,
@@ -184,6 +195,11 @@ async fn terminal_done_then_immediate_message_reconciles_finished_turn() {
     )
     .await;
     assert!(!*state.client_is_processing);
+    assert!(
+        sessions
+            .last_turn_failure(session_id, &*agent.lock().await)
+            .is_none()
+    );
     let persisted = crate::session::Session::load(session_id).unwrap();
     for expected in ["first turn", "acceptance back on laptop"] {
         assert!(

@@ -14,6 +14,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/recovery.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect_context_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect_input.rs
 // ├── crates/jcode-tui/src/tui/app/remote/session_persistence.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_types.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
@@ -58,18 +59,19 @@
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/reconnect_takeover.rs
 // ├── crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
 // └── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
-use super::{
-    App, DisplayMessage, ProcessingStatus, handle_terminal_event_while_disconnected,
-    process_remote_followups,
-};
+#[path = "reconnect_input.rs"]
+mod input;
+use super::{App, DisplayMessage, ProcessingStatus, process_remote_followups};
+use crate::bus::BusEvent;
 use crate::tool::selfdev::ReloadContext;
 use crate::tui::app::PendingReloadReconnectStatus;
 use crate::tui::backend::{RemoteConnection, RemoteDisconnectReason};
 use crate::tui::terminal_events::EventStream;
 use anyhow::Result;
-use futures::StreamExt;
+use input::disconnected_input;
 use ratatui::DefaultTerminal;
 use std::time::{Duration, Instant};
+use tokio::sync::broadcast;
 use tokio::time::MissedTickBehavior;
 
 const RELOAD_MARKER_MAX_AGE: Duration = Duration::from_secs(30);
@@ -363,7 +365,9 @@ pub(super) fn load_reload_reconnect_hints(
     app: &mut App,
     session_to_resume: Option<&str>,
 ) -> ReloadReconnectHints {
-    if crate::tui::is_ssh_remote() {
+    if crate::tui::is_ssh_remote()
+        || session_to_resume.is_some_and(|id| app.handles_local_recovery(id))
+    {
         return ReloadReconnectHints::default();
     }
     let reload_ctx_for_session = session_to_resume.and_then(|sid| {

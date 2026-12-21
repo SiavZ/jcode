@@ -24,6 +24,9 @@ pub(in crate::tui::app) fn finalize_reload_reconnect(
     hints: ReloadReconnectHints,
     reconnected_after_disconnect: bool,
 ) {
+    if session_to_resume.is_some_and(|id| app.handles_local_recovery(id)) {
+        return;
+    }
     let should_queue_reload_continuation = hints.reload_ctx_for_session.is_some();
     crate::logging::info(&format!(
         "Reload continuation check: should_queue={}, reload_info_empty={}, has_ctx={}, has_marker={}",

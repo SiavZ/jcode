@@ -274,9 +274,10 @@ pub fn refresh_token_is_known_rejected(provider_id: &str, refresh_token: &str) -
 /// network/5xx failure that is worth retrying.
 pub fn error_is_permanent_rejection(error: &str) -> bool {
     let error = error.to_ascii_lowercase();
+    if jcode_provider_core::transport::has_rejected_oauth_grant(&error) {
+        return true;
+    }
     [
-        "invalid_grant",
-        "refresh_token_invalidated",
         // Our cached rejection guard is just as permanent as the original
         // provider response, even though it no longer carries an OAuth code.
         "refresh token was previously rejected",
@@ -288,7 +289,6 @@ pub fn error_is_permanent_rejection(error: &str) -> bool {
         "requested logout/login",
         // OpenAI's user-facing phrasing for a revoked session.
         "your session has ended",
-        "unauthorized_client",
     ]
     .iter()
     .any(|marker| error.contains(marker))

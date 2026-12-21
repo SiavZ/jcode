@@ -13,6 +13,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-openai/src/stream/output.rs
 // └── crates/jcode-provider-openai/src/stream.rs
+use super::ResponseText;
 use super::tools::normalize_openai_tool_arguments;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use jcode_message_types::StreamEvent;
@@ -22,7 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn handle_openai_output_item(
     item: Value,
-    saw_text_delta: &mut bool,
+    response_text: &mut ResponseText,
     saw_thinking_delta: &mut bool,
     pending: &mut VecDeque<StreamEvent>,
 ) -> Option<StreamEvent> {
@@ -81,33 +82,7 @@ pub fn handle_openai_output_item(
                 item,
             });
         }
-        "message" => {
-            let mut text = String::new();
-            let mut rendered = String::new();
-            if let Some(content) = item.get("content").and_then(|v| v.as_array()) {
-                for entry in content {
-                    let entry_type = entry.get("type").and_then(|v| v.as_str());
-                    if matches!(entry_type, Some("output_text") | Some("text"))
-                        && let Some(t) = entry.get("text").and_then(|v| v.as_str())
-                    {
-                        text.push_str(t);
-                        rendered.push_str(&crate::citations::render_annotated_text(
-                            t,
-                            entry.get("annotations"),
-                        ));
-                    }
-                }
-            }
-            if *saw_text_delta {
-                // URL annotations arrive after raw deltas. Correct only this
-                // completed message, before TextDone closes its render frame.
-                return (rendered != text).then_some(StreamEvent::TextSuffixReplace {
-                    old_text: text,
-                    new_text: rendered,
-                });
-            }
-            return (!rendered.is_empty()).then_some(StreamEvent::TextDelta(rendered));
-        }
+        "message" => return response_text.message(&item),
         "reasoning" => {
             let id = item["id"].as_str().unwrap_or("").to_string();
             let mut summary = Vec::new();

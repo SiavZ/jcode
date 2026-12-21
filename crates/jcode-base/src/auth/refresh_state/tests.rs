@@ -44,6 +44,8 @@ fn permanent_rejection_is_distinguished_from_transient_failure() {
     for permanent in [
         r#"{"error": "invalid_grant", "error_description": "Refresh token not found or invalid"}"#,
         "code: refresh_token_invalidated",
+        "code: refresh_token_reused",
+        "Your refresh token has already been used to generate a new access token.",
         "Invalid refresh token",
         "token has been revoked",
         "Claude OAuth refresh token was previously rejected by Anthropic and cannot be refreshed. Run `jcode login --provider claude` to mint a fresh token.",

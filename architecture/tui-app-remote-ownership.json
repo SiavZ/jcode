@@ -256,6 +256,7 @@
       "tests": ["crates/jcode-tui/src/tui/app/remote_tests.rs", "crates/jcode-tui/src/tui/app/remote_tests/korean_input.rs", "crates/jcode-tui/src/tui/app/remote_tests/submission.rs", "crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs", "crates/jcode-tui/src/tui/app/tests/input_image_selection.rs", "crates/jcode-tui/src/tui/app/tests/interleave_images_guard.rs", "crates/jcode-tui/src/tui/app/tests/issue_832_remote_ctrl_k.rs", "crates/jcode-tui/src/tui/app/tests/issue_998_model_status_overlay.rs", "crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs", "crates/jcode-tui/src/tui/app/tests/queued_commands.rs", "crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_01_additional_tests.rs", "crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/debug_frames.rs", "crates/jcode-tui/src/tui/app/tests/remote_events_reload_04_helpers_01.rs"],
       "registrations": ["app.rs mod remote"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/remote/held_network.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod held_network"},
         {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "BusEvent"},
         {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "message::ToolCall"},
         {"target": "crates/jcode-message-types/src/blocks.rs", "kind": "static", "usage": "runtime", "evidence": "ToolCall"},
@@ -623,6 +624,7 @@
       "tests": ["crates/jcode-tui/src/tui/app/remote/key_handling.rs", "crates/jcode-tui/src/tui/app/remote/input_dispatch/ssh_slash_tests.rs", "crates/jcode-tui/src/tui/app/remote_tests/recall_cancellation.rs", "crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs", "crates/jcode-tui/src/tui/app/tests/interleave_images_guard.rs"],
       "registrations": ["remote.rs mod key_handling"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/remote/key_handling/loop_commands.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod loop_commands"},
         {"target": "crates/jcode-tui/src/tui/app/input.rs", "kind": "static", "usage": "runtime", "evidence": "input::PreparedInput, input::stage_queued_input"},
         {"target": "crates/jcode-tui/src/tui/app/input_images.rs", "kind": "static", "usage": "test", "evidence": "input_images::attach_image"},
         {"target": "crates/jcode-tui/src/tui/app/pending_actions.rs", "kind": "static", "usage": "runtime", "evidence": "PendingRemoteRewindNotice"},
@@ -1282,6 +1284,7 @@
       "tests": ["crates/jcode-tui/src/tui/app/remote/reconnect_context_tests.rs", "crates/jcode-tui/src/tui/app/remote_tests.rs", "crates/jcode-tui/src/tui/app/remote_tests/reload.rs", "crates/jcode-tui/src/tui/app/tests/held_retry_dispatch.rs", "crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs", "crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs", "crates/jcode-tui/src/tui/app/tests/ssh_remote.rs"],
       "registrations": ["remote.rs mod reconnect"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/remote/reconnect_input.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path reconnect_input.rs mod input"},
         {"target": "crates/jcode-app-core/src/serverless_client.rs", "kind": "static", "usage": "runtime", "evidence": "serverless_client::SERVERLESS_GRANT_ENV"},
         {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "runtime", "evidence": "ReloadContext"},
         {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "id::extract_session_name"},
@@ -1552,6 +1555,7 @@
       "tests": ["crates/jcode-tui/src/tui/app/remote/kv_cache_miss_tests.rs", "crates/jcode-tui/src/tui/app/remote/server_events/runtime_command_tests.rs", "crates/jcode-tui/src/tui/app/remote/turn_identity_tests.rs", "crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs"],
       "registrations": ["remote.rs mod server_events"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/remote/server_events/soft_interrupt.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path server_events/soft_interrupt.rs mod soft_interrupt"},
         {"target": "crates/jcode-app-core/src/perf.rs", "kind": "static", "usage": "runtime", "evidence": "perf::tui_policy"},
         {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "runtime", "evidence": "ReloadContext"},
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "config::config"},
@@ -2952,6 +2956,7 @@
       "tests": ["crates/jcode-tui/src/tui/app/remote_tests.rs"],
       "registrations": ["remote.rs mod tests"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/remote_tests/history_bootstrap.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path remote_tests/history_bootstrap.rs mod history_bootstrap"},
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "config::DiffDisplayMode, config::CompactionMode"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "env::set_var, env::remove_var"},
         {"target": "crates/jcode-base/src/memory.rs", "kind": "static", "usage": "test", "evidence": "memory::clear_activity, memory::get_activity"},

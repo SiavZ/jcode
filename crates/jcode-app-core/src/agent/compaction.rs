@@ -1,7 +1,14 @@
 use super::*;
+use crate::compaction::LocalCompactionReason;
 
 mod image_recovery;
 impl Agent {
+    pub(crate) async fn gateway_continuation_history(&mut self) -> Vec<Message> {
+        let compaction = self.registry.compaction();
+        let mut manager = compaction.write().await;
+        manager.messages_for_continuation_with(self.session.provider_messages())
+    }
+
     /// Flush an idle session before optional process replacement. Never abandon
     /// a pending compaction or lose a completed summary that has not been polled.
     pub(crate) fn checkpoint_idle_runtime_upgrade(&mut self) -> Result<()> {
@@ -53,6 +60,61 @@ impl Agent {
         event
     }
 
+    // A relay summary request would execute another hosted agent turn. Use
+    // the same thresholds, but build a synchronous local checkpoint instead.
+    pub(super) fn preflight_relay_context(&mut self) {
+        let compaction = self.registry.compaction();
+        let reason = {
+            let Ok(manager) = compaction.try_read() else {
+                return;
+            };
+            let history = self.session.provider_messages();
+            if manager.hard_context_usage_with(history) >= crate::compaction::CRITICAL_THRESHOLD {
+                LocalCompactionReason::Critical
+            } else if manager.should_compact_with(history) {
+                LocalCompactionReason::Threshold
+            } else {
+                return;
+            }
+        };
+        let (notice, _) = self.checkpoint_relay(reason);
+        logging::info(&format!("Serverless checkpoint (threshold): {notice}"));
+    }
+
+    // The gateway may have executed tools before rejecting the next inference.
+    // Prepare the next continuation, never replay the failed turn here.
+    pub(super) fn checkpoint_relay_error(&mut self, message: &str) {
+        if self.provider.name() == "serverless"
+            && crate::network_retry::hosted_turn_stop(message).is_none()
+            && Self::is_context_limit_error(message)
+        {
+            let (notice, _) = self.checkpoint_relay(LocalCompactionReason::ContextOverflow);
+            logging::info(&format!(
+                "Serverless checkpoint (context rejection): {notice}"
+            ));
+        }
+    }
+
+    // A summary request through this relay would start another real agent turn.
+    fn checkpoint_relay(&mut self, reason: LocalCompactionReason) -> (String, bool) {
+        let compaction = self.registry.compaction();
+        let Ok(mut manager) = compaction.try_write() else {
+            return ("Compaction is busy. Try again shortly.".into(), false);
+        };
+        let dropped = match manager.compact_locally_with(self.session.provider_messages(), reason) {
+            Ok(count) => count,
+            Err(reason) => return (format!("Cannot compact: {reason}"), false),
+        };
+        self.sync_session_compaction_state_from_manager(&manager);
+        drop(manager);
+        self.note_compaction_applied();
+        self.persist_session_best_effort("serverless checkpoint");
+        (
+            format!("Compacted {dropped} earlier messages locally. Full transcript retained."),
+            true,
+        )
+    }
+
     /// Manual `/compact [focus]` through the typed compaction service, as the
     /// daemon's text for `CompactResult`. `trusted` names the daemon authority
     /// and the caller that asked.
@@ -63,6 +125,9 @@ impl Agent {
     ) -> (String, bool) {
         use crate::protocol::command::CommandOutcome;
         use crate::session_commands::{self as service, CompactIntent};
+        if self.provider.name() == "serverless" {
+            return self.checkpoint_relay(LocalCompactionReason::Manual);
+        }
         let session_id = self.session_id().to_string();
         let intent = CompactIntent::Run { focus };
         let invocation = service::compact_invocation(&session_id, &intent, trusted);
@@ -120,6 +185,11 @@ impl Agent {
         error: &str,
         image_positions: &[(usize, usize)],
     ) -> bool {
+        if self.provider.owns_agent_loop()
+            || crate::network_retry::hosted_turn_stop(error).is_some()
+        {
+            return false;
+        }
         if crate::provider::openai_request::is_openai_encrypted_content_too_large_error(error)
             && self.try_recover_oversized_openai_native_compaction()
         {
@@ -262,42 +332,21 @@ impl Agent {
         true
     }
 
-    pub(super) fn effective_context_tokens_from_usage(
-        &self,
-        input_tokens: u64,
-        cache_read_input_tokens: Option<u64>,
-        cache_creation_input_tokens: Option<u64>,
-    ) -> u64 {
-        // Shared heuristic (jcode-compaction-core): keeps the compaction
-        // manager's observed-token feed consistent with the client-side
-        // context display.
-        crate::compaction::effective_context_tokens_from_usage(
-            self.provider.name(),
-            input_tokens,
-            cache_read_input_tokens,
-            cache_creation_input_tokens,
-        )
-    }
-
-    pub(super) fn update_compaction_usage_from_stream(
-        &mut self,
-        input_tokens: u64,
-        cache_read_input_tokens: Option<u64>,
-        cache_creation_input_tokens: Option<u64>,
-    ) {
-        if !self.provider.uses_jcode_compaction() || input_tokens == 0 {
-            return;
-        }
-        let observed = self.effective_context_tokens_from_usage(
-            input_tokens,
-            cache_read_input_tokens,
-            cache_creation_input_tokens,
-        );
+    /// The caller resolves the context with the same transport convention
+    /// used by token reports, before the active route can change.
+    pub(super) async fn update_compaction_usage_from_stream(&self, observed: Option<u64>) {
         let compaction = self.registry.compaction();
-        if let Ok(mut manager) = compaction.try_write() {
+        let mut manager = compaction.write().await;
+        if let Some(observed) = observed
+            && (self.provider.uses_jcode_compaction() || self.provider.name() == "serverless")
+        {
             manager.update_observed_input_tokens(observed);
-            manager.push_token_snapshot(observed);
-        };
+            if observed > 0 {
+                manager.push_token_snapshot(observed);
+            }
+        } else {
+            manager.clear_observed_input_tokens();
+        }
     }
 
     /// Push an embedding snapshot for the semantic compaction mode.

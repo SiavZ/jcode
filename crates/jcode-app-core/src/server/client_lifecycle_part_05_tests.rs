@@ -292,7 +292,10 @@ async fn client_turn_usage_limit_error_carries_retry_after_secs() {
     let mut processing_task = None;
 
     start_processing_message(
+        &SessionAgents::default(),
+        None,
         ProcessingMessage {
+            inline_html: false,
             id: 91,
             jarvis_voice: false,
             server_failover: false,

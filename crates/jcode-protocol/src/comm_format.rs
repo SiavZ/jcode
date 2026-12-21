@@ -327,6 +327,25 @@ mod truncation_tests {
     use super::*;
 
     #[test]
+    fn roster_distinguishes_zero_tokens_from_missing_totals() {
+        let mut worker = AgentInfo {
+            session_id: "worker".to_string(),
+            recent_window_secs: Some(10),
+            recent_output_tokens: Some(0),
+            ..Default::default()
+        };
+        let roster = format_comm_members("coordinator", std::slice::from_ref(&worker));
+        assert!(!roster.contains(" tok/"));
+        assert!(!roster.contains(" tok total"));
+
+        worker.recent_total_tokens = Some(0);
+        worker.cumulative_total_tokens = Some(0);
+        let roster = format_comm_members("coordinator", &[worker]);
+        assert!(roster.contains("0 tok/10s"));
+        assert!(roster.contains("0 tok total"));
+    }
+
+    #[test]
     fn worker_output_uses_recent_output_headings() {
         let roster = format_comm_members(
             "coordinator",

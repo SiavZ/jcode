@@ -58,7 +58,7 @@ impl GeminiProvider {
         method: &str,
         body: &impl Serialize,
     ) -> Result<T> {
-        let tokens = gemini_auth::load_or_refresh_tokens().await?;
+        let tokens = code_assist_tokens().await?;
         let url = format!("{base_url}:{method}");
         let body_bytes = replayable_json_body(body)?;
         // Code Assist enforces a short-window burst limiter that returns 429
@@ -132,7 +132,7 @@ impl GeminiProvider {
         method: &str,
         body: &impl Serialize,
     ) -> Result<reqwest::Response> {
-        let tokens = gemini_auth::load_or_refresh_tokens().await?;
+        let tokens = code_assist_tokens().await?;
         let url = format!("{}:{method}?alt=sse", Self::base_url());
         let body_bytes = replayable_json_body(body)?;
         let mut attempt: u32 = 0;
@@ -351,7 +351,7 @@ impl GeminiProvider {
     }
 
     pub(super) async fn get_operation<T: DeserializeOwned>(&self, name: &str) -> Result<T> {
-        let tokens = gemini_auth::load_or_refresh_tokens().await?;
+        let tokens = code_assist_tokens().await?;
         let url = format!("{}/{}", Self::base_url(), name.trim_start_matches('/'));
         let resp = self
             .send_with_retry(

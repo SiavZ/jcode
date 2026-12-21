@@ -352,6 +352,8 @@
       "tests": ["crates/jcode-base/src/mobile_runner/tests.rs"],
       "registrations": ["lib.rs pub mod mobile_runner"],
       "outbound": [
+        {"target": "crates/jcode-base/src/mobile_runner_usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path mobile_runner_usage.rs mod usage"},
+        {"target": "crates/jcode-base/src/mobile_runner_context.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path mobile_runner_context.rs mod context"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "StageTimer drop records elapsed time"},
         {"target": "crates/jcode-base/src/mobile_runner/cloud.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod cloud", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/mobile_runner/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
@@ -587,6 +589,12 @@
       "tests": ["crates/jcode-base/src/mobile_sync/thumbnail_pipeline_tests.rs", "crates/jcode-base/src/mobile_sync/wire_payload_tests.rs", "crates/jcode-base/src/mobile_sync_backoff_tests.rs", "crates/jcode-base/src/mobile_sync_byte_count_tests.rs", "crates/jcode-base/src/mobile_sync_diagnostics_tests.rs", "crates/jcode-base/src/mobile_sync_direct_count_tests.rs", "crates/jcode-base/src/mobile_sync_incremental_cache_tests.rs", "crates/jcode-base/src/mobile_sync_progress_tests.rs", "crates/jcode-base/src/mobile_sync_tests.rs", "crates/jcode-base/src/mobile_sync_tests/bounded_wire_tests.rs", "crates/jcode-base/src/mobile_sync_tests/images.rs", "crates/jcode-base/src/mobile_sync_tests/notifications.rs", "crates/jcode-base/src/mobile_sync_tests/structured.rs", "crates/jcode-base/src/mobile_sync_tests_additional_tests.rs", "crates/jcode-base/src/mobile_sync_thumbnail_cache_clone_tests.rs"],
       "registrations": ["lib.rs pub mod mobile_sync"],
       "outbound": [
+        {"target": "crates/jcode-base/src/mobile_sync/todo_payload.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod todo_payload"},
+        {"target": "crates/jcode-base/src/mobile_sync/scheduler.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod scheduler"},
+        {"target": "crates/jcode-base/src/mobile_sync/niri.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod niri"},
+        {"target": "crates/jcode-base/src/mobile_sync/locks.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod locks"},
+        {"target": "crates/jcode-base/src/mobile_sync/journal.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod journal"},
+        {"target": "crates/jcode-base/src/mobile_sync/commits.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod commits"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "SyncTiming drop emits fixed stage fields"},
         {"target": "crates/jcode-base/src/mobile_http_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod mobile_http_tests via #[path = \"mobile_http_tests.rs\"]", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/mobile_sync/auto_enable.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod auto_enable via #[path = \"mobile_sync/auto_enable.rs\"]", "relation": "module-declaration"},
@@ -651,6 +659,7 @@
       "tests": ["crates/jcode-base/src/mobile_sync_tests/notifications.rs"],
       "registrations": ["mobile_sync.rs mod background"],
       "outbound": [
+        {"target": "crates/jcode-base/src/mobile_sync/background_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path background_tests.rs mod tests"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "debug on pass failure"},
         {"target": "crates/jcode-base/src/mobile_sync.rs", "kind": "static", "usage": "runtime", "evidence": "PERSISTED, SyncTiming and interval constants"},
         {"target": "crates/jcode-base/src/mobile_sync/auto_enable.rs", "kind": "static", "usage": "runtime", "evidence": "daemon_http_client and auto_enable_loop"},
@@ -1387,6 +1396,7 @@
       "tests": ["crates/jcode-base/src/sidecar_part_01_tests.rs", "crates/jcode-base/src/sidecar_part_02_tests.rs"],
       "registrations": ["lib.rs pub mod sidecar"],
       "outbound": [
+        {"target": "crates/jcode-base/src/sidecar/response_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path sidecar/response_tests.rs mod response_tests"},
         {"target": "crates/jcode-base/src/sidecar/client.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod client", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/sidecar/response_helpers.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod response_helpers via #[path = \"sidecar/response_helpers.rs\"]", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/sidecar/transport.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod transport", "relation": "module-declaration"},

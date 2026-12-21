@@ -206,7 +206,7 @@ pub mod external;
 mod failover;
 mod fingerprint;
 pub mod gemini;
-mod image_clamp;
+pub(crate) mod image_clamp;
 pub mod jcode;
 mod model_picker_routes;
 pub use model_picker_routes::extend_model_picker_routes;

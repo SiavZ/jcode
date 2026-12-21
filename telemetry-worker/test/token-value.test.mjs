@@ -133,7 +133,7 @@ test("unpriced models contribute no dollars but are counted as unpriced tokens",
 
   const rows = runDashboard(db);
   const row = modelRows(rows)[0];
-  assert.equal(row.usd_value, 0, "no price means no dollars, never a guess");
+  assert.equal(row.usd_value, null, "no price is not the same as $0");
   assert.equal(row.unpriced_tokens, 1_010_000);
   assert.equal(summary(rows, "last_24h").priced_token_pct, 0);
 });
@@ -198,8 +198,8 @@ test("the 24h summary uses a rolling window, not two partial calendar days", () 
   const db = makeDb();
   insertPrice(db, { model: "m", input: 10, output: 10, cacheRead: 1 });
   db.prepare(
-    `INSERT INTO events (event, created_at, model_end, provider_end, input_tokens)
-     VALUES ('session_end', datetime('now', '-40 hours'), 'm', 'p', 1000000)`,
+    `INSERT INTO events (event, created_at, model_end, provider_end, input_tokens, total_tokens)
+     VALUES ('session_end', datetime('now', '-40 hours'), 'm', 'p', 1000000, 1000000)`,
   ).run();
   insertSession(db, { model: "m", input: 1_000_000 });
 
@@ -229,8 +229,8 @@ test("the 7-day window is a rolling 168 hours, not 8 calendar days", () => {
   // One session per day for the last 10 days, $7 of usage each.
   for (let daysAgo = 0; daysAgo < 10; daysAgo += 1) {
     db.prepare(
-      `INSERT INTO events (event, created_at, model_end, provider_end, input_tokens)
-       VALUES ('session_end', datetime('now', '-' || ? || ' hours'), 'm', 'p', 1000000)`,
+      `INSERT INTO events (event, created_at, model_end, provider_end, input_tokens, total_tokens)
+       VALUES ('session_end', datetime('now', '-' || ? || ' hours'), 'm', 'p', 1000000, 1000000)`,
     ).run(daysAgo * 24 + 1);
   }
 
@@ -247,6 +247,60 @@ test("the 7-day window is a rolling 168 hours, not 8 calendar days", () => {
 
 // --- token-value-daily.sql: the plain per-day time series -------------------
 
+test("omitted lifecycle fields neither reconstruct a price nor inflate coverage", () => {
+  const db = makeDb();
+  insertPrice(db, { model: "m", input: 5, output: 20, cacheRead: 1, cacheWrite: 4 });
+  for (const column of ["input_tokens", "output_tokens", "cache_read_input_tokens",
+      "cache_creation_input_tokens", "total_tokens"]) {
+    insertSession(db, { model: "m", input: 1_000_000, output: 500, cacheRead: 400, cacheWrite: 300 });
+    db.exec(`UPDATE events SET ${column} = NULL WHERE rowid = last_insert_rowid()`);
+  }
+  insertSession(db, { model: "m", input: 1_000_000, total: 0 });
+  insertSession(db, { model: "m", provider: "serverless", input: 500_000 });
+  for (const row of [runDaily(db)[0], ...runDashboard(db)]) {
+    assert.equal(row.tokens, null, row.bucket);
+    assert.equal(row.usd ?? row.usd_value ?? null, null);
+    assert.equal(row.incomplete_sessions, row.panel === "model_7d" ?
+      (row.bucket.includes("serverless") ? 1 : 6) : 7);
+  }
+  insertSession(db, { model: "m", input: 0, output: 0 });
+  insertSession(db, { model: "m", input: 1_000_000 });
+  const panels = runDashboard(db);
+  const [daily] = runDaily(db);
+  assert.equal(daily.sessions, 9);
+  for (const row of [daily, summary(panels, "last_24h"), panels.find(r => r.panel === "daily")]) {
+    assert.equal(row.tokens, 1_000_000);
+    assert.equal(row.incomplete_sessions, 7);
+    assert.equal(row.usd ?? row.usd_value, 5);
+    assert.equal(row.unpriced_tokens, 0);
+    assert.equal(row.panel ? row.priced_token_pct : row.priced_pct, null);
+  }
+  db.close();
+});
+
+test("neither an unrelated label flag nor a final route can price ambiguous usage", () => {
+  for (const inputIncludesCacheRead of [0, 1]) {
+    const db = makeDb();
+    insertPrice(db, { model: "m", input: 5, cacheRead: 1, inputIncludesCacheRead });
+    const counts = { model: "m", input: 1_000_000, cacheRead: 500_000 };
+    insertSession(db, { ...counts, provider: "custom-relay" });
+    insertSession(db, { ...counts, provider: "openai" });
+    db.exec("UPDATE events SET provider_switches = 1 WHERE rowid = last_insert_rowid()");
+    insertSession(db, { ...counts, provider: "claude" });
+    db.exec("UPDATE events SET model_switches = 1 WHERE rowid = last_insert_rowid()");
+    // Both corrected and old double-counted gross totals are recognizable.
+    insertSession(db, { ...counts, provider: "openai", total: 1_000_000 });
+    insertSession(db, { ...counts, provider: "openai" });
+    for (const row of [runDaily(db)[0], summary(runDashboard(db), "last_24h")]) {
+      assert.equal(row.tokens, 3_500_000);
+      assert.equal(row.unpriced_tokens, 1_500_000);
+      assert.equal(row.incomplete_sessions, 2);
+      assert.equal(row.usd ?? row.usd_value, 6);
+    }
+    db.close();
+  }
+});
+
 test("the daily series returns one row per day in date order", () => {
   const db = makeDb();
   insertPrice(db, { model: "m", input: 10, output: 0, cacheRead: 0 });
@@ -255,8 +309,8 @@ test("the daily series returns one row per day in date order", () => {
   insertSession(db, { model: "m", input: 1_000_000 });
   insertSession(db, { model: "m", input: 1_000_000 });
   db.prepare(
-    `INSERT INTO events (event, created_at, model_end, provider_end, input_tokens, telemetry_id)
-     VALUES ('session_end', datetime('now', '-1 days'), 'm', 'p', 1000000, 'user-2')`,
+    `INSERT INTO events (event, created_at, model_end, provider_end, input_tokens, total_tokens, telemetry_id)
+     VALUES ('session_end', datetime('now', '-1 days'), 'm', 'p', 1000000, 1000000, 'user-2')`,
   ).run();
 
   const rows = runDaily(db);
@@ -334,4 +388,46 @@ test("the daily series excludes CI and reports its price coverage", () => {
   assert.equal(row.usd, 10, "CI sessions must not add dollars");
   assert.equal(row.sessions, 2, "CI sessions must not be counted");
   assert.equal(row.priced_pct, 50, "half the tokens came from an unpriced model");
+});
+
+test("the same model can have different legacy cache conventions on different transports", () => {
+  for (const flag of [0, 1]) {
+    const db = makeDb();
+    const model = "shared-model";
+    insertPrice(db, { model, input: 4, cacheRead: 0.2, cacheWrite: 5, inputIncludesCacheRead: flag });
+    for (const name of CACHE_INCLUSIVE_PROVIDERS) {
+      const provider = ` ${name.toUpperCase()} `;
+      insertSession(db, { model, provider, input: 1_000_000, cacheRead: 500_000, cacheWrite: 200_000 });
+    }
+    for (const provider of ["Claude", "Anthropic", "Bedrock"]) {
+      insertSession(db, { model, provider, input: 300_000, cacheRead: 500_000, cacheWrite: 200_000 });
+    }
+    const rows = modelRows(runDashboard(db));
+    const sessions = CACHE_INCLUSIVE_PROVIDERS.size + 3;
+    assert.equal(rows.length, sessions);
+    for (const row of rows) {
+      assert.equal(row.input_tokens, 300_000, row.bucket);
+      assert.equal(row.tokens, 1_000_000, row.bucket);
+      assert.equal(row.usd_value, 2.3, row.bucket);
+    }
+    assert.equal(runDaily(db)[0].tokens, sessions * 1_000_000);
+    assert.equal(runDaily(db)[0].usd, sessions * 230 / 100);
+    db.close();
+  }
+});
+
+test("a known transport corrects overlapping tokens even without a model price", () => {
+  const db = makeDb();
+  insertSession(db, { model: "unknown", provider: "OpenRouter", input: 1_000_000,
+    cacheRead: 400_000, cacheWrite: 100_000 });
+  insertPrice(db, { model: "known", input: 4 });
+  insertSession(db, { model: "known", input: 1_000_000 });
+  const panel = summary(runDashboard(db), "last_24h");
+  const daily = runDaily(db)[0];
+  for (const row of [panel, daily]) {
+    assert.equal(row.tokens, 2_000_000);
+    assert.equal(row.unpriced_tokens, 1_000_000);
+    assert.equal(row.usd_value ?? row.usd, 4);
+    assert.equal(row.priced_token_pct ?? row.priced_pct, 50);
+  }
 });

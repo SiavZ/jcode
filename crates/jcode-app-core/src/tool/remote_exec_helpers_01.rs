@@ -1,7 +1,7 @@
 use super::*;
 
-/// Run a shell hook command inside the session's remote execution environment
-/// so untrusted hook scripts never execute in a shared multi-tenant runtime.
+/// Keep hooks in the execution environment. Bound both process execution and
+/// delivery so an older worker that silently ignores the request cannot hang.
 pub async fn run_hook(
     session_id: &str,
     command: &str,
@@ -10,25 +10,23 @@ pub async fn run_hook(
     timeout_ms: u64,
 ) -> Result<RemoteHookOutcome> {
     let (client, configured_dir) = client_for(session_id).await?;
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let (tx, rx) = oneshot::channel();
-    client
-        .pending_hook
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, tx);
-    client
-        .frames
-        .send(Frame::RunHook {
-            id,
-            command: command.into(),
-            stdin_json: stdin_json.into(),
-            working_dir: configured_dir.or(working_dir),
-            timeout_ms,
-        })
-        .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?;
-    rx.await
-        .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?
+    let timeout_ms = timeout_ms.clamp(100, BACKGROUND_COMMAND_TIMEOUT_MS);
+    let mut request = client.submit(Frame::RunHook {
+        id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+        command: command.into(),
+        stdin_json: stdin_json.into(),
+        working_dir: configured_dir.or(working_dir),
+        timeout_ms,
+    })?;
+    let limit = std::time::Duration::from_millis(timeout_ms + 5_000);
+    let Frame::HookResult { outcome, .. } = request
+        .recv(limit)
+        .await
+        .context("remote hook outcome unknown")?
+    else {
+        anyhow::bail!("wrong worker hook response");
+    };
+    Ok(outcome)
 }
 
 // The caller keeps the leader unreaped until output is drained, so its PID
@@ -88,7 +86,8 @@ pub(super) async fn execute_worker_hook(
     let mut group = HookGroup(Some(child));
     #[cfg(not(unix))]
     let mut child = child;
-    let timeout = std::time::Duration::from_millis(timeout_ms.max(100));
+    let timeout =
+        std::time::Duration::from_millis(timeout_ms.clamp(100, BACKGROUND_COMMAND_TIMEOUT_MS));
     let complete = async {
         use tokio::io::AsyncReadExt;
         #[cfg(unix)]

@@ -41,7 +41,8 @@ host-side todos and runs continuation turns itself. It does not need a local TUI
 to remain attached. Disconnecting the laptop does not stop an already-running
 cloud turn or its automatic follow-ups.
 
-- `/poke` explicitly resumes actionable work now, when the session is idle.
+- `/poke` explicitly resumes actionable work immediately when idle. During a turn,
+  it acts like `/poke on` without starting a second turn.
 - `/poke on` arms automatic continuation at the next turn boundary, including
   while a turn is busy. It does not start an overlapping turn.
 - `/poke off` stops future automatic continuation without cancelling the current
@@ -96,6 +97,7 @@ A blocked command must not silently execute against the laptop.
 | `/plan` | Prompt | Plan instruction sent to the VM. Can interrupt an active turn. |
 | `/compact` | Wire | Compaction and session compaction-mode changes happen on the daemon. |
 | `/fix` | Runtime | Recover the attached daemon session using host conversation state. |
+| `/jarvis` | UI + Wire | The displaying client plays spoken replies and registers its speech tool with the daemon. Use `/jarvis on`, `/jarvis status` or `/jarvis off`. Switching sessions clears the opt-in. |
 | `/voice`, `/dictate`, `/dictation` | Client input | Capture the displaying client microphone using its configured transcription service/command, then submit text through the remote input path. Requires client microphone setup. |
 | `/memory`, `/swarm` | Wire | Session feature toggles go to the daemon. |
 | `/test` | Prompt | Verification instruction is staged for the remote tick loop, not a laptop test process. |

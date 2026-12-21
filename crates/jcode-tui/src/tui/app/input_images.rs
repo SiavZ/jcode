@@ -59,6 +59,8 @@
 // └── crates/jcode-tui/src/tui/app/tui_lifecycle_terminal_retry_tests.rs
 //! Explicit ownership of composer attachment markers, independent of literal text.
 use super::App;
+// Aliased: the child module `attachment` below holds `attach_image`.
+use crate::tui::attachment as media;
 use std::sync::Arc;
 
 mod attachment;
@@ -68,8 +70,11 @@ pub(super) use draft::take_prepared_input;
 mod draft_types;
 pub(super) use draft_types::{InputImageMarkers, InputUndoSnapshot, PreparedInput};
 
-fn owned_marker_matches(text: Option<&str>, number: usize) -> bool {
-    let marker = format!("[image {number}]");
+fn owned_marker_matches(text: Option<&str>, images: &[(String, String)], number: usize) -> bool {
+    let Some((media_type, _)) = number.checked_sub(1).and_then(|index| images.get(index)) else {
+        return false;
+    };
+    let marker = media::marker(media_type, number);
     text.is_some_and(|text| text == marker || text.strip_prefix(' ') == Some(marker.as_str()))
 }
 
@@ -78,12 +83,13 @@ fn owned_marker_matches(text: Option<&str>, number: usize) -> bool {
 pub(super) fn draft_for_payload(text: String, images: Vec<(String, String)>) -> InputUndoSnapshot {
     let mut visible = String::new();
     let mut markers = InputImageMarkers::default();
-    for number in 1..=images.len() {
+    for (index, (media_type, _)) in images.iter().enumerate() {
+        let number = index + 1;
         let start = visible.len();
         if number > 1 {
             visible.push(' ');
         }
-        visible.push_str(&format!("[image {number}]"));
+        visible.push_str(&media::marker(media_type, number));
         markers.spans.push((start, visible.len(), number));
     }
     visible.push_str(&text);
@@ -158,7 +164,7 @@ impl App {
                     && !seen[n - 1]
                     && start >= previous_end
                     && start < end
-                    && owned_marker_matches(self.input.get(start..end), n);
+                    && owned_marker_matches(self.input.get(start..end), &self.pending_images, n);
                 if valid {
                     seen[n - 1] = true;
                     previous_end = end;
@@ -185,7 +191,8 @@ impl App {
                 {
                     self.input.push(' ');
                 }
-                self.input.push_str(&format!("[image {}]", index + 1));
+                let marker = media::marker(&self.pending_images[index].0, index + 1);
+                self.input.push_str(&marker);
                 self.input_image_markers
                     .spans
                     .push((start, self.input.len(), index + 1));
@@ -294,7 +301,7 @@ impl App {
         spans.retain(|&(start, end, n)| {
             n > 0
                 && n <= self.pending_images.len()
-                && owned_marker_matches(self.input.get(start..end), n)
+                && owned_marker_matches(self.input.get(start..end), &self.pending_images, n)
         });
         spans.sort_unstable_by_key(|span| span.0);
         let mut keep = vec![false; self.pending_images.len()];
@@ -320,7 +327,8 @@ impl App {
             } else {
                 ""
             };
-            let replacement = format!("{separator}[image {}]", numbering[n - 1]);
+            let marker = media::marker(&self.pending_images[n - 1].0, numbering[n - 1]);
+            let replacement = format!("{separator}{marker}");
             if self.cursor_pos >= end {
                 self.cursor_pos = self.cursor_pos - (end - start) + replacement.len();
             } else if self.cursor_pos > start {
@@ -333,17 +341,23 @@ impl App {
             }
             spans[index] = (start, start + replacement.len(), numbering[n - 1]);
         }
+        let removed = media::summary(
+            self.pending_images
+                .iter()
+                .zip(&keep)
+                .filter(|(_, retained)| !**retained)
+                .map(|((media_type, _), _)| media_type.as_str()),
+            0,
+        );
         let mut index = 0;
         self.pending_images.retain(|_| {
             let retain = keep[index];
             index += 1;
             retain
         });
-        let removed = keep.iter().filter(|&&retained| !retained).count();
-        if removed > 0 {
+        if !removed.is_empty() {
             self.set_status_notice(format!(
-                "Detached {removed} image{} · {} attached",
-                if removed == 1 { "" } else { "s" },
+                "Detached {removed} · {} attached",
                 self.pending_images.len()
             ));
         }

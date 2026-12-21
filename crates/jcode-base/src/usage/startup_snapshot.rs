@@ -312,8 +312,9 @@ fn discard_expired_windows(accounts: &mut [AccountUsageSnapshot], now_ms: u64) {
             .and_then(|reset| chrono::DateTime::parse_from_rfc3339(reset).ok())
             .is_some_and(|reset| i128::from(reset.timestamp_millis()) <= i128::from(now_ms));
         if expired {
-            // The compact wire snapshot carries only one reset timestamp, not
-            // a timestamp per window. Conservatively discard both ratios.
+            // Conservatively invalidate the pair, including legacy snapshots.
+            account.five_hour_resets_at = None;
+            account.seven_day_resets_at = None;
             account.five_hour_ratio = None;
             account.seven_day_ratio = None;
             account.exhausted = false;

@@ -72,6 +72,9 @@ pub(super) async fn peek_before_output(mut stream: EventStream) -> Peeked {
                     StreamEvent::ConnectionType { .. }
                         | StreamEvent::StatusDetail { .. }
                         | StreamEvent::UpstreamProvider { .. }
+                        // Upstream's route receipts precede output too.
+                        | StreamEvent::ServingRoute { .. }
+                        | StreamEvent::ServingAccount { .. }
                         | StreamEvent::ConnectionPhase {
                             phase: ConnectionPhase::Authenticating
                                 | ConnectionPhase::Connecting

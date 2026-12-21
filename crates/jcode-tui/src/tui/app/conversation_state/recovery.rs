@@ -107,7 +107,7 @@ impl App {
                 // Still-executing tools will deliver their own result; a
                 // placeholder here becomes a duplicate tool_result that
                 // Anthropic rejects. See `jcode_app_core::tool::inflight`.
-                if crate::tool::inflight::is_tool_in_flight(&id) {
+                if crate::tool::inflight::is_tool_in_flight(&self.session.id, &id) {
                     crate::logging::info(&format!(
                         "Skipping missing tool-output repair for {id}: tool is still executing"
                     ));
@@ -202,7 +202,6 @@ impl App {
     /// Rebuild current session into a new one without tool calls
     pub(in crate::tui::app) fn recover_session_without_tools(&mut self) {
         let old_session = self.session.clone();
-        let old_messages = old_session.messages.clone();
 
         let new_session_id = format!("session_recovery_{}", id::new_id("rec"));
         let mut new_session =
@@ -240,28 +239,25 @@ impl App {
             crate::side_panel::snapshot_for_session(&self.session.id).unwrap_or_default(),
         );
 
-        for msg in old_messages {
-            let role = msg.role.clone();
-            let kept_blocks: Vec<ContentBlock> = msg
-                .content
-                .into_iter()
-                .filter(|block| matches!(block, ContentBlock::Text { .. }))
-                .collect();
-            if kept_blocks.is_empty() {
+        for mut msg in old_session.messages.iter().cloned() {
+            msg.content
+                .retain(|block| matches!(block, ContentBlock::Text { .. }));
+            if msg.content.is_empty() {
                 continue;
             }
             self.add_provider_message(Message {
-                role: role.clone(),
-                content: kept_blocks.clone().into(),
+                role: msg.role.clone(),
+                content: msg.content.clone(),
                 timestamp: None,
                 tool_duration_ms: None,
             });
             self.push_display_message(DisplayMessage {
-                role: match role {
+                role: match msg.role {
                     Role::User => "user".to_string(),
                     Role::Assistant => "assistant".to_string(),
                 },
-                content: kept_blocks
+                content: msg
+                    .content
                     .iter()
                     .filter_map(|b| match b {
                         ContentBlock::Text { text, .. } => Some(text.clone()),
@@ -274,8 +270,9 @@ impl App {
                 title: None,
                 tool_data: None,
             });
-            let _ = self.session.add_message(role, kept_blocks);
+            self.session.add_recovered_message(&old_session, msg);
         }
+        self.restore_local_usage();
         let _ = self.session.save();
 
         self.push_display_message(DisplayMessage::system(format!(

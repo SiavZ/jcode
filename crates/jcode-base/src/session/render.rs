@@ -43,7 +43,7 @@
 mod response_stats;
 mod user_input;
 
-pub use user_input::{is_authentic_user_input, is_authentic_user_prompt};
+pub use user_input::{is_authentic_user_input, is_authentic_user_prompt, last_user_prompt};
 
 #[cfg(test)]
 mod final_text_original;
@@ -112,6 +112,7 @@ pub fn render_messages_and_images_with_compacted_history(
     let mut rendered: Vec<RenderedMessage> = Vec::new();
     let mut images: Vec<RenderedImage> = Vec::new();
     let mut tool_map: HashMap<String, ToolCall> = HashMap::new();
+    let mut native_tools = jcode_message_types::provider_native::ProviderNativeTracker::default();
     // 0-based ordinal of the next rendered user prompt, used to anchor pasted
     // user images to their prompt in the transcript.
     let mut user_prompt_count = 0usize;
@@ -223,18 +224,7 @@ pub fn render_messages_and_images_with_compacted_history(
             continue;
         }
 
-        let role = match msg.display_role {
-            Some(StoredDisplayRole::JarvisUser) => "jarvis_user",
-            Some(StoredDisplayRole::System) => "system",
-            Some(StoredDisplayRole::BackgroundTask) => "background_task",
-            Some(StoredDisplayRole::FileActivity) => "file_activity",
-            None if is_auto_poke_user_message(msg) => "system",
-            None if super::is_scheduled_task_message(msg) => "system",
-            None => match msg.role {
-                Role::User => "user",
-                Role::Assistant => "assistant",
-            },
-        };
+        let role = super::display_role(msg);
         // Gate continuations are model-facing instructions naming specific
         // todos and fields. In the transcript the user only wants to know a
         // check happened, so replace the body with a one-liner.
@@ -355,6 +345,13 @@ pub fn render_messages_and_images_with_compacted_history(
                     reasoning.push_str(&format_reasoning_markup(t));
                 }
                 ContentBlock::AnthropicThinking { .. } | ContentBlock::OpenAIReasoning { .. } => {}
+                ContentBlock::Video { .. } => {
+                    // Do not send video bytes to image renderers. Keep attachment-only
+                    // turns visible even when the submitting client had no marker.
+                    if current_tool.is_none() && !msg.content.iter().any(|b| matches!(b, ContentBlock::Text {text, ..} if text.contains("[video "))) {
+                        text.push_str("[Video] ");
+                    }
+                }
                 ContentBlock::Image { media_type, data } => {
                     let current_tool =
                         current_tool.and_then(|index| rendered[index].tool_data.as_ref());
@@ -375,23 +372,15 @@ pub fn render_messages_and_images_with_compacted_history(
                     }
                 }
                 ContentBlock::ProviderNative { provider, item } => {
-                    use jcode_message_types::provider_native::provider_native_display;
-                    let Some(display) = provider_native_display(provider, item) else {
-                        continue;
-                    };
-                    let Some(output) = display.output else {
-                        // Call start: remember the input for the result row.
-                        let input = display.input.unwrap_or(serde_json::Value::Null);
-                        tool_map.insert(
-                            display.id.clone(),
-                            ToolCall {
-                                intent: ToolCall::intent_from_input(&input),
-                                id: display.id,
-                                name: display.name,
-                                input,
-                                thought_signature: None,
-                            },
-                        );
+                    use jcode_message_types::provider_native::ProviderNativeToolEvent;
+                    let Some(ProviderNativeToolEvent::Completed {
+                        id,
+                        name,
+                        input,
+                        output,
+                        ..
+                    }) = native_tools.observe(provider, item)
+                    else {
                         continue;
                     };
                     // Flush text streamed before the search so order matches live.
@@ -409,16 +398,13 @@ pub fn render_messages_and_images_with_compacted_history(
                             stored_index: Some(stored_index),
                         });
                     }
-                    let tool_data = tool_map.get(&display.id).cloned().unwrap_or_else(|| {
-                        let input = display.input.clone().unwrap_or(serde_json::Value::Null);
-                        ToolCall {
-                            intent: ToolCall::intent_from_input(&input),
-                            id: display.id.clone(),
-                            name: display.name.clone(),
-                            input,
-                            thought_signature: None,
-                        }
-                    });
+                    let tool_data = ToolCall {
+                        intent: ToolCall::intent_from_input(&input),
+                        id,
+                        name,
+                        input,
+                        thought_signature: None,
+                    };
                     rendered.push(RenderedMessage {
                         response_stats: None,
                         tool_duration_ms: None,
@@ -468,6 +454,10 @@ pub fn render_messages_and_images_with_compacted_history(
     }
 
     rendered.extend(errors.map(|(_, content)| render_error(content)));
-    response_stats::attach(&session.messages, &mut rendered);
+    response_stats::attach_with_coverage(
+        &session.messages,
+        &session.omitted_response_after,
+        &mut rendered,
+    );
     (rendered, images, compacted_info)
 }

@@ -121,7 +121,7 @@ impl CompactionManager {
 /// request (as a trailing user message) and the text-summary prompt.
 pub(super) async fn generate_compaction_artifact(
     provider: Arc<dyn Provider>,
-    messages: Vec<Message>,
+    mut messages: Vec<Message>,
     mut existing_summary: Option<Summary>,
     focus: Option<String>,
 ) -> Result<CompactionResult> {
@@ -155,6 +155,8 @@ pub(super) async fn generate_compaction_artifact(
         }
     }
 
+    // Native compaction also sends the original multimodal conversation.
+    image_history::ImageWindow::compact_summary(&mut messages);
     // Only a focused request pays for a copy. The focus is never counted as a turn.
     let native_messages: std::borrow::Cow<[Message]> = match &focus {
         Some(focus) => {

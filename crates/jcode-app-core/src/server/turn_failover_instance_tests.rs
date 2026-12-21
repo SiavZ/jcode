@@ -60,7 +60,9 @@ fn prepared_claude_code_switch_rechecks_identity_pool_and_saved_credentials() {
             calls: Arc::new(StdMutex::new(Vec::new())),
         };
         let mut agent = Agent::new(Arc::new(provider.clone()), crate::tool::Registry::empty());
-        let mut target = pick_failover_target(&agent, "429 rate limit exceeded").expect(case);
+        let mut target =
+            pick_failover_target(&agent, "429 rate limit exceeded", &mut HashSet::new())
+                .expect(case);
         let mut pool = crate::auth::account_pool::AccountPool::load();
         match case {
             "source_excluded" => pool.excluded.push("claude-code:cc-recheck-source".into()),

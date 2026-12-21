@@ -8,6 +8,7 @@
       "public_api": ["handle_client", "process_reserved_message_streaming_mpsc", "process_reserved_message_with_role"],
       "tests": ["crates/jcode-app-core/src/server/client_lifecycle_tests.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs"], "registrations": ["server.rs mod client_lifecycle"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/server/client_account_retry.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path client_account_retry.rs mod account_retry"},
         {"target":"crates/jcode-app-core/src/server/client_lifecycle_startup.rs","kind":"declaration","usage":"runtime","evidence":"path client_lifecycle_startup.rs mod startup","relation":"module-declaration"},
         {"target":"crates/jcode-app-core/src/server/client_lifecycle_events.rs","kind":"declaration","usage":"runtime","evidence":"path client_lifecycle_events.rs mod events","relation":"module-declaration"},
         {"target":"crates/jcode-app-core/src/server/client_lifecycle_disconnect.rs","kind":"declaration","usage":"runtime","evidence":"path client_lifecycle_disconnect.rs mod disconnect","relation":"module-declaration"},

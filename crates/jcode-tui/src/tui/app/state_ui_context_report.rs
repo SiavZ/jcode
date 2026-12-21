@@ -40,7 +40,7 @@ pub(super) fn show_context(app: &mut App) {
                 app.remote_reasoning_effort.clone(),
                 app.remote_service_tier.clone(),
                 app.remote_transport.clone(),
-                app.remote_total_tokens,
+                app.total_session_tokens(),
             )
         } else {
             (
@@ -49,10 +49,7 @@ pub(super) fn show_context(app: &mut App) {
                 app.provider.reasoning_effort(),
                 app.provider.service_tier(),
                 app.provider.transport(),
-                Some((
-                    app.token_accounting.total_input_tokens,
-                    app.token_accounting.total_output_tokens,
-                )),
+                app.total_session_tokens(),
             )
         };
 

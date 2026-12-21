@@ -108,6 +108,40 @@ fn openai_web_search_call_is_call_and_result() {
 }
 
 #[test]
+fn hosted_search_projects_only_real_arguments_and_explicit_intent() {
+    for (item, expected) in [
+        (json!({"status":"in_progress"}), None),
+        (
+            json!({"status":"failed", "action":{"query":"  ", "queries":[], "intent":" "}}),
+            None,
+        ),
+        (
+            json!({"action":{"query":" ", "queries":["one", "", 7, "two"],
+                "intent":" Check releases ", "sources":[{"url":"https://a.test"}]}}),
+            Some(json!({"query":"one, two", "queries":["one","two"], "intent":"Check releases"})),
+        ),
+        (
+            json!({"action":{"type":"open_page", "url":"https://a.test"}, "intent":"Read docs"}),
+            Some(json!({"query":"https://a.test", "url":"https://a.test", "intent":"Read docs"})),
+        ),
+        (
+            json!({"action":{"type":"find_in_page", "url":"https://a.test", "pattern":"versions"}}),
+            Some(json!({"query":"https://a.test", "url":"https://a.test", "pattern":"versions"})),
+        ),
+        (
+            json!({"action":{"type":"find", "pattern":"versions"}, "input":{"intent":"Check dates"}}),
+            Some(json!({"query":"versions", "pattern":"versions", "intent":"Check dates"})),
+        ),
+    ] {
+        let mut item = item;
+        item["type"] = "web_search_call".into();
+        item["id"] = "ws_test".into();
+        let display = provider_native_display("openai", &item).unwrap();
+        assert_eq!(display.input, expected, "{item}");
+    }
+}
+
+#[test]
 fn openai_search_lifecycle_handles_concurrent_failure_and_rollback() {
     let mut tracker = ProviderNativeTracker::default();
     let mut items = ProviderNativeItems::default();

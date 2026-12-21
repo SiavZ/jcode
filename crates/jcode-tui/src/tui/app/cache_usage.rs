@@ -28,7 +28,10 @@ impl App {
         // A request boundary intentionally retains the last context counters
         // until fresh usage arrives. Cancellation before that first report
         // must not bill or compare those previous-request counters again.
-        if self.streaming.streaming_usage_call_reset_pending {
+        if self.streaming.streaming_usage_call_reset_pending
+            || self.streaming.streaming_context_stale
+            || self.cost.remote_call.prompt_invalidated
+        {
             return false;
         }
         let has_cache_telemetry = self.streaming.streaming_cache_read_tokens.is_some()
@@ -47,18 +50,8 @@ impl App {
         self.token_accounting.current_request_has_optimal = false;
         // Context size includes the uncached tail, but the next cache-read
         // expectation must stop at the boundary actually read or written.
-        let effective_prompt_tokens = crate::tui::info_widget::effective_prompt_tokens(
-            &self.kv_cache_provider_name(),
-            self.streaming.streaming_input_tokens,
-            self.streaming.streaming_cache_read_tokens.unwrap_or(0),
-            self.streaming.streaming_cache_creation_tokens.unwrap_or(0),
-        );
-        let reusable_tokens = crate::compaction::reusable_cache_tokens_from_usage(
-            &self.kv_cache_provider_name(),
-            self.streaming.streaming_input_tokens,
-            self.streaming.streaming_cache_read_tokens,
-            self.streaming.streaming_cache_creation_tokens,
-        );
+        let effective_prompt_tokens = self.stream_prompt_tokens();
+        let reusable_tokens = self.stream_reusable_tokens();
         self.token_accounting.cache_next_optimal_input_tokens = Some(reusable_tokens);
 
         let request = self
@@ -72,62 +65,11 @@ impl App {
 
         let baseline_session_id = self.kv_cache_session_id();
 
-        if !has_cache_telemetry {
-            self.log_kv_cache_usage_summary(
-                &request,
-                optimal_input_tokens,
-                effective_prompt_tokens,
-            );
-            self.kv_cache.kv_cache_baseline = Some(KvCacheBaseline {
-                session_id: baseline_session_id,
-                cache_generation: request.cache_generation,
-                input_tokens: self.streaming.streaming_input_tokens,
-                completed_at: Instant::now(),
-                utc_day: request.utc_day,
-                cache_ttl_secs: request.cache_ttl_secs,
-                provider: request.provider,
-                model: request.model,
-                upstream_provider: request.upstream_provider,
-                account: request.account,
-                signature: request.signature,
-            });
-            return true;
+        if has_cache_telemetry {
+            // add_cache_counters also adds the fork's optimal-read total.
+            self.add_cache_counters(Some(effective_prompt_tokens), optimal_input_tokens);
+            self.token_accounting.current_request_has_optimal = optimal_input_tokens.is_some();
         }
-
-        self.token_accounting.total_cache_prompt_tokens = self
-            .token_accounting
-            .total_cache_prompt_tokens
-            .saturating_add(effective_prompt_tokens);
-        self.token_accounting.last_cache_prompt_tokens = Some(effective_prompt_tokens);
-        self.token_accounting.total_cache_reported_input_tokens = self
-            .token_accounting
-            .total_cache_reported_input_tokens
-            .saturating_add(self.streaming.streaming_input_tokens);
-        if let Some(optimal) = optimal_input_tokens {
-            self.token_accounting.total_cache_optimal_input_tokens = self
-                .token_accounting
-                .total_cache_optimal_input_tokens
-                .saturating_add(optimal);
-            self.token_accounting.total_cache_optimal_read_tokens = self
-                .token_accounting
-                .total_cache_optimal_read_tokens
-                .saturating_add(self.streaming.streaming_cache_read_tokens.unwrap_or(0));
-            self.token_accounting.current_request_has_optimal = true;
-        }
-        self.token_accounting.total_cache_read_tokens = self
-            .token_accounting
-            .total_cache_read_tokens
-            .saturating_add(self.streaming.streaming_cache_read_tokens.unwrap_or(0));
-        self.token_accounting.total_cache_creation_tokens = self
-            .token_accounting
-            .total_cache_creation_tokens
-            .saturating_add(self.streaming.streaming_cache_creation_tokens.unwrap_or(0));
-        self.token_accounting.last_cache_reported_input_tokens =
-            Some(self.streaming.streaming_input_tokens);
-        self.token_accounting.last_cache_read_tokens = self.streaming.streaming_cache_read_tokens;
-        self.token_accounting.last_cache_creation_tokens =
-            self.streaming.streaming_cache_creation_tokens;
-        self.token_accounting.last_cache_optimal_input_tokens = optimal_input_tokens;
 
         self.log_kv_cache_usage_summary(&request, optimal_input_tokens, effective_prompt_tokens);
 

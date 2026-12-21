@@ -208,6 +208,7 @@
       "tests": ["crates/jcode-base/src/auth/tests.rs", "crates/jcode-base/src/auth/provider_keys_1_tests.rs", "crates/jcode-base/src/auth/account_control_tests.rs"],
       "registrations": ["auth/mod.rs mod status_cache"],
       "outbound": [
+        {"target": "crates/jcode-base/src/auth/status_cache_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path status_cache_tests.rs mod tests"},
         {"target":"crates/jcode-base/src/auth/mod.rs","kind":"static","usage":"runtime","evidence":"running_in_test_harness and env_truthy"},
         {"target":"crates/jcode-base/src/auth/status_cache/generation.rs","kind":"static","usage":"runtime","evidence":"pub(super) mod generation and AUTH_STATUS_GENERATION"},
         {"target":"crates/jcode-base/src/auth/status_cache/invalidation.rs","kind":"static","usage":"runtime","evidence":"pub(super) mod invalidation and AUTH_STATUS_CACHE and AUTH_STATUS_FAST_CACHE"},

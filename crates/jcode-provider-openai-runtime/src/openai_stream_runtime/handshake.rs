@@ -45,7 +45,7 @@ pub(super) fn serialize_fresh_ws_request(
 pub(super) struct FreshConnection {
     pub(super) ws_stream: openai_ws_connect::OpenAIWs,
     pub(super) identity: (String, Option<String>, String, Option<String>),
-    pub(super) usage_recorder: OAuthUsageRecorder,
+    pub(super) usage_recorder: UsageRecorder,
     pub(super) catalog_scope: String,
     pub(super) usage_diag: String,
     pub(super) usage_exhausted: bool,
@@ -72,7 +72,7 @@ pub(super) async fn connect(
             "OpenAI credentials changed before request, retrying"
         )));
     }
-    let usage_recorder = OAuthUsageRecorder::capture(&creds, request);
+    let usage_recorder = UsageRecorder::capture(&creds, request);
     let catalog_scope = OpenAIProvider::catalog_scope_for(&creds);
     let ws_request = openai_websocket_prewarm::websocket_request(
         &creds,
@@ -130,17 +130,7 @@ pub(super) async fn connect(
             );
             (stream, response)
         }
-        Err(err) if is_ws_upgrade_required(&err) => {
-            return Err(OpenAIStreamFailure::FallbackToHttps(anyhow::anyhow!(
-                "Falling back from websockets to HTTPS transport"
-            )));
-        }
-        Err(err) => {
-            return Err(OpenAIStreamFailure::FallbackToHttps(anyhow::anyhow!(
-                "Failed to connect websocket stream: {}",
-                err
-            )));
-        }
+        Err(err) => return Err(OpenAIStreamFailure::websocket_connect(err)),
     };
 
     Ok(FreshConnection {

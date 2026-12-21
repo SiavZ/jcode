@@ -1,6 +1,6 @@
 #[path = "ui_tools/previews.rs"]
 mod previews;
-pub(super) use previews::{render_batch_subcall_line, summarize_batch_running_tools_compact};
+pub(super) use previews::render_batch_subcall_line;
 
 use crate::message::ToolCall;
 #[path = "ui_tools_browser_summary.rs"]
@@ -11,11 +11,15 @@ use super::{dim_color, rgb, tool_color, truncate_line_preserving_suffix_to_width
 use ratatui::prelude::*;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-pub(super) use jcode_tui_tool_display::parse_tool_failure;
 pub(crate) use jcode_tui_tool_display::{
     canonical_tool_name, edit_render_name, is_edit_tool_name, resolve_display_tool_name,
-    tool_output_looks_failed,
 };
+
+pub(super) fn tool_failure_reason(tool: Option<&ToolCall>, content: &str) -> Option<String> {
+    let name = tool.map_or("", |tc| tc.name.as_str());
+    let input = tool.map_or(&serde_json::Value::Null, |tc| &tc.input);
+    jcode_tui_tool_display::failure_reason_for_call(name, input, content)
+}
 
 /// Whether the dimmed technical detail (command, path, args) should render
 /// alongside a model-provided intent on tool rows. Rows without an intent
@@ -131,8 +135,8 @@ mod batch;
 
 #[cfg(test)]
 pub(super) use batch::parse_batch_sub_outputs;
+pub(super) use batch::{ToolStatus, summarize_batch_running_tools_compact};
 pub(crate) use batch::{batch_subcall_intent, batch_subcall_params};
-pub(super) use batch::{parse_batch_completion_counts, parse_batch_sub_outputs_by_index};
 
 #[path = "ui_tools/patch_summary.rs"]
 mod patch_summary;
@@ -591,17 +595,6 @@ fn truncate_identifier_display(value: &str, max_width: usize) -> String {
     truncate_middle_display(value, max_width)
 }
 
-pub(super) fn batch_subcall_index(id: &str) -> Option<usize> {
-    let index = id.strip_prefix("batch-")?.split('-').next()?;
-    match index.parse::<usize>() {
-        Ok(index) => Some(index),
-        Err(error) => {
-            crate::logging::debug(&format!("Invalid batch subcall index: {error}"));
-            None
-        }
-    }
-}
-
 pub(super) fn is_memory_store_tool(tc: &ToolCall) -> bool {
     match tc.name.as_str() {
         "memory" => tc
@@ -755,7 +748,11 @@ pub(super) fn get_tool_summary_with_budget(
                 .and_then(|v| v.as_array())
                 .map(|a| a.len())
                 .unwrap_or(0);
-            let suffix = format!(" ({} edits)", count);
+            let suffix = if count == 1 {
+                " (1 edit)".to_string()
+            } else {
+                format!(" ({count} edits)")
+            };
             max_width
                 .map(|w| truncate_path_with_suffix(path, suffix.as_str(), w))
                 .unwrap_or_else(|| format!("{}{}", path, suffix))
@@ -1322,36 +1319,38 @@ pub(super) fn get_tool_summary_with_budget(
     }
 }
 
-/// Keep timing and token usage together as one compact metadata group.
 /// Older transcript entries can lack timing; never invent a duration for them.
-pub(super) fn tool_usage_label(tokens: &str, seconds: Option<f32>, output: &str) -> String {
-    let duration = seconds
+fn tool_duration(seconds: Option<f32>, output: &str) -> Option<f32> {
+    seconds
         .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
         .or_else(|| jcode_tui_messages::DisplayMessage::tool_duration_from_output(output))
-        .map(|seconds| {
-            crate::message::Message::format_duration((seconds as f64 * 1000.0).round() as u64)
-        });
-    match duration {
-        Some(duration) => format!("{duration}, {tokens}"),
+}
+
+fn duration_label(seconds: f32) -> String {
+    crate::message::Message::format_duration((seconds as f64 * 1000.0).round() as u64)
+}
+
+/// Plain-text usage for memory card titles.
+pub(super) fn tool_usage_label(tokens: &str, seconds: Option<f32>, output: &str) -> String {
+    match tool_duration(seconds, output) {
+        Some(seconds) => format!("{}, {tokens}", duration_label(seconds)),
         None => tokens.to_owned(),
     }
 }
 
-/// Style elapsed time independently from output token volume.
-pub(super) fn tool_usage_spans(
-    label: String,
+/// Keep timing and token usage together without allocating a combined label
+/// and then splitting it apart to style the two values independently.
+pub(super) fn tool_usage_suffix(
+    tokens: String,
     token_color: Color,
     seconds: Option<f32>,
     output: &str,
-) -> Vec<Span<'static>> {
-    let duration = seconds
-        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
-        .or_else(|| jcode_tui_messages::DisplayMessage::tool_duration_from_output(output));
-    let Some(seconds) = duration else {
-        return vec![Span::styled(label, Style::default().fg(token_color))];
-    };
-    let Some((duration_label, tokens)) = label.split_once(", ") else {
-        return vec![Span::styled(label, Style::default().fg(token_color))];
+) -> Line<'static> {
+    let dim = Style::default().fg(dim_color());
+    let separator = Span::styled(" · ", dim);
+    let tokens = Span::styled(tokens, Style::default().fg(token_color));
+    let Some(seconds) = tool_duration(seconds, output) else {
+        return Line::from(vec![separator, tokens]);
     };
     let duration_color = if seconds >= 60.0 {
         rgb(224, 118, 118)
@@ -1360,12 +1359,41 @@ pub(super) fn tool_usage_spans(
     } else {
         rgb(118, 118, 118)
     };
-    vec![
-        Span::styled(
-            duration_label.to_owned(),
-            Style::default().fg(duration_color),
-        ),
-        Span::styled(", ", Style::default().fg(dim_color())),
-        Span::styled(tokens.to_owned(), Style::default().fg(token_color)),
-    ]
+    Line::from(vec![
+        separator,
+        Span::styled(duration_label(seconds), Style::default().fg(duration_color)),
+        Span::styled(", ", dim),
+        tokens,
+    ])
+}
+
+/// Tool rows start with a padded status span and the tool name. Timing and
+/// usage should displace optional details, never the identity of the call.
+pub(super) fn tool_header(
+    prefix: &Line<'static>,
+    suffix: &Line<'static>,
+    width: usize,
+) -> Line<'static> {
+    let identity = prefix.spans.iter().take(2);
+    let identity_width = identity.clone().map(Span::width).sum::<usize>();
+    if width < identity_width {
+        // Even a one-cell row can show the status instead of indent or `…`.
+        let mut compact = Line::from(identity.cloned().collect::<Vec<_>>());
+        if let Some(status) = compact.spans.first_mut() {
+            status.content = status.content.trim_start().to_owned().into();
+        }
+        return jcode_tui_render::truncate_line_to_width(&compact, width);
+    }
+
+    let remaining = width - identity_width;
+    let suffix = if suffix.width() <= remaining {
+        suffix
+    } else {
+        &Line::default()
+    };
+    if remaining == suffix.width() {
+        // No room for the ellipsis without losing the last cell of the name.
+        return Line::from(identity.chain(&suffix.spans).cloned().collect::<Vec<_>>());
+    }
+    truncate_line_preserving_suffix_to_width(prefix, suffix, width)
 }

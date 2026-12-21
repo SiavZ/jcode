@@ -34,9 +34,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/credential_breaker.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/draft_undo.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/session_commands_ui.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 
 impl App {
@@ -184,6 +182,10 @@ impl App {
             // /overnight campaigns retain their independent scheduler until
             // campaign ownership is migrated as well.
             return self.schedule_overnight_poke_followup_if_needed();
+        }
+        if self.poke_timing.guard.stopped(&self.session.messages) {
+            self.push_display_message(DisplayMessage::system(crate::todo::TOOL_FREE_POKE_NOTICE));
+            return false;
         }
         self.schedule_auto_poke_followup_after_response(final_response_delivered)
             || (!self.all_open_todos_are_paused()

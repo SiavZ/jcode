@@ -77,6 +77,9 @@ pub(super) fn build_cli_prompt(system: &str, messages: &[Message]) -> String {
                 ContentBlock::Image { .. } => {
                     out.push_str("[image]\n");
                 }
+                ContentBlock::Video { .. } => {
+                    out.push_str("[video]\n");
+                }
                 ContentBlock::OpenAICompaction { .. } => {
                     out.push_str("[openai native compaction]\n");
                 }

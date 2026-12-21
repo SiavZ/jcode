@@ -82,6 +82,7 @@ impl App {
         app.queued_messages.clear();
         app.queued_message_images.clear();
         app.queued_commands.clear();
+        app.queued_command_attachments.clear();
         app.hidden_queued_system_messages.clear();
         app.status_notice = None;
         // Historical replay must never show today's on-disk todo state.
@@ -192,6 +193,41 @@ impl App {
             is_canary,
         );
         self.set_terminal_title_base(session_id, window_title);
+    }
+
+    /// Both SessionId and History can be the first message to identify the
+    /// draft. Only a later switch invalidates reads started before attachment.
+    pub(super) fn bind_remote_session(&mut self, session_id: &str) {
+        self.leave_previous_remote_session(session_id);
+        self.remote_session_id = Some(session_id.to_owned());
+    }
+
+    /// Switch cleanup that must read the previous ID. Remote event handlers run
+    /// it before `set_remote_prompt_history_session`, which records the new ID.
+    pub(super) fn leave_previous_remote_session(&mut self, session_id: &str) {
+        self.jarvis_session_changed(session_id);
+        self.cloud_environment_session_changed(session_id);
+        if self.remote_session_id.as_deref() != Some(session_id) {
+            self.remote_available_service_tiers = None;
+            // A loop can be submitted before the first SessionId or History.
+            // Only that initial attach may adopt a pending draft, never a switch.
+            if let Some(target) = &mut self.pending_improve_mode_session {
+                if self.remote_session_id.is_none() && self.resume_session_id.is_none() {
+                    *target = session_id.to_owned();
+                } else if target != session_id {
+                    self.pending_improve_mode_session = None;
+                }
+            }
+            if self.remote_session_id.is_some() {
+                self.observation = Default::default();
+                self.accept_startup_pastes = false;
+                // A failed-turn offer cannot follow a switch, even if we
+                // switch back. AwaitingHistory checks the actual attach ID.
+                if !self.awaiting_local_history() {
+                    self.local_resume = None;
+                }
+            }
+        }
     }
 
     pub(super) fn reconnect_target_session_id(&self) -> Option<String> {

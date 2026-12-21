@@ -244,6 +244,7 @@
       "public_api": ["JcodeClient", "AuthClient", "ConnectOptions", "LaunchOptions", "SshConnectOptions", "NativeSshOptions", "api", "applet", "todo", "cloud", "collections", "turn_retry", "worktrees"],
       "tests": ["crates/jcode-sdk/src/lib.rs", "crates/jcode-sdk/src/sdk_tests/parity.rs", "crates/jcode-sdk/tests/client_behavior.rs", "crates/jcode-sdk/tests/lifecycle_events.rs", "crates/jcode-sdk/tests/structured_output.rs"], "registrations": ["jcode-sdk library target"],
       "outbound": [
+        {"target": "crates/jcode-sdk/src/local_bridge.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod local_bridge"},
         {"target": "crates/jcode-applet-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "pub use jcode_applet_types as applet"},
         {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "api and typed event, session, usage and checkpoint exports"},
         {"target": "crates/jcode-sdk/src/auth.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod auth", "relation": "module-declaration"},

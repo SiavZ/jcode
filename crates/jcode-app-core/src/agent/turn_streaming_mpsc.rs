@@ -1,8 +1,9 @@
+use super::messages::AttemptUsage;
 use super::response_recovery::MalformedToolCallInfo;
 use super::*;
 
 use super::streaming::{
-    ContinuationCounts, EventAction, StreamOutcome, StreamRound, StreamUsageRecorder,
+    ContinuationCounts, EventAction, StreamOutcome, StreamRound, StreamUsageRecorder, ToolReceipts,
     wait_for_provider,
 };
 mod events;
@@ -15,17 +16,21 @@ use display::LiveStream;
 #[path = "turn_streaming_mpsc_helpers.rs"]
 mod helpers;
 use crate::stream_batching::BatchingSender;
-pub(super) use helpers::take_relayed_round;
+pub use helpers::take_relayed_round;
 use helpers::{RequestRoute, cache_system_signature};
 use response::ResponseAction;
 use turn_network_recovery_mpsc::send_turn_event;
+
+/// Only these tools may use local execution when an SDK supplies no receipt.
+pub const JCODE_NATIVE_TOOLS: &[&str] = &["selfdev", "desktop_selfdev", "communicate"];
+
 #[path = "tool_handoff.rs"]
 mod tool_handoff;
-pub(super) use tool_handoff::execute_with_background;
 use tool_handoff::{
     auto_background_allowed, incomplete_turn_stop, reload_interrupted_tool_result,
     wait_for_tool_handoff,
 };
+pub(super) use tool_handoff::{execute_with_background, has_user_prompt};
 #[path = "stream_request_preparation.rs"]
 mod stream_request_preparation;
 
@@ -33,9 +38,40 @@ pub(super) use turn_network_recovery_mpsc::NetworkRecoveryAction;
 #[path = "turn_network_recovery_mpsc.rs"]
 mod turn_network_recovery_mpsc;
 
+impl AttemptUsage {
+    fn live_event(
+        &self,
+        budget: usize,
+        cache_write_ttls: Option<jcode_message_types::CacheWriteTtls>,
+    ) -> ServerEvent {
+        let [input, output, cache_read_input, cache_creation_input] = self.counters();
+        ServerEvent::TokenUsage {
+            input: input.unwrap_or(0),
+            output: output.unwrap_or(0),
+            response_only: self.mirror,
+            prompt_tokens: self.prompt_tokens,
+            cache_read_input,
+            cache_creation_input,
+            cache_write_ttls,
+            effective_budget: Some(budget),
+            pricing: self.pricing(),
+        }
+    }
+}
+
 impl Agent {
+    #[cfg(test)]
     pub(super) async fn run_turn_streaming_mpsc(
         &mut self,
+        raw_event_tx: mpsc::UnboundedSender<ServerEvent>,
+    ) -> Result<()> {
+        self.run_reserved_turn_streaming_mpsc(&self.claim_server_turn()?, raw_event_tx)
+            .await
+    }
+
+    pub(super) async fn run_reserved_turn_streaming_mpsc(
+        &mut self,
+        lease: &TurnLease,
         raw_event_tx: mpsc::UnboundedSender<ServerEvent>,
     ) -> Result<()> {
         self.ensure_provider_conversation_reset().await?;
@@ -67,6 +103,7 @@ impl Agent {
         let mut context_limit_retries = 0u32;
 
         let mut retries = ContinuationCounts::default();
+        let mut receipts = ToolReceipts::default();
         self.publish_starting_account_notices(event_tx.raw());
 
         let mut network_recovery = crate::network_retry::NetworkRecoveryTracker::new();
@@ -79,7 +116,7 @@ impl Agent {
             // and without this check an Esc that landed during a stream could
             // be followed by another full request, which looks to the user like
             // the interrupt was ignored (issue #732, regression of #428).
-            if self.is_graceful_shutdown() {
+            if lease.was_interrupted(&self.graceful_shutdown) {
                 logging::info("Cancel observed at turn-loop head - not starting another request");
                 break;
             }
@@ -101,6 +138,8 @@ impl Agent {
                 break;
             }
 
+            let messages =
+                crate::message::video::request_snapshot(messages, self.provider.as_ref())?;
             let messages: std::sync::Arc<[Message]> = messages.into();
             // Non-blocking memory: uses pending result from last turn, spawns check for next turn
             let memory_pending = if self.provider.owns_agent_loop() {
@@ -201,7 +240,10 @@ impl Agent {
             let oauth_email_at_request_start =
                 crate::server::provider_oauth_email(provider.as_ref());
 
-            let route = RequestRoute {
+            // Mid-stream serving-identity updates advance these fields, so the
+            // end-of-stream route sync compares against what clients last saw.
+            // See `publish_serving_identity`.
+            let mut route = RequestRoute {
                 model_at_request_start,
                 provider_at_request_start,
                 credential_at_request_start,
@@ -225,6 +267,7 @@ impl Agent {
             }
             drop(cache_signature_messages);
             drop(ephemeral_signature_messages);
+            let mut usage = AttemptUsage::for_provider(self.provider.as_ref());
             let mut keepalive = stream_keepalive_ticker();
             provider.set_host_tool_executor_available(true);
             provider.bind_tool_approval(self.tool_approval_binding());
@@ -257,7 +300,13 @@ impl Agent {
                             self.sync_bound_account_route();
                             match result {
                                 Ok(stream) => break stream,
-                                Err(e) if self.provider.owns_agent_loop() => return Err(e),
+                                Err(e) if self.provider.owns_agent_loop() => {
+                                    self.checkpoint_relay_error(&crate::util::format_error_chain(&e));
+                                    return Err(e);
+                                }
+                                Err(e) if self.provider.handles_tools_internally() => {
+                                    return Err(e.context(crate::network_retry::INFERENCE_NO_REPLAY));
+                                }
                                 Err(e) => {
                                     let err_chain = crate::util::format_error_chain(&e);
                                     if self.try_auto_compact_after_context_limit(&err_chain, &request_images) {
@@ -321,9 +370,6 @@ impl Agent {
             drop(messages);
             drop(split_prompt);
 
-            // Successful API call - reset retry counter
-            context_limit_retries = 0;
-
             logging::info(&format!(
                 "API stream opened in {:.2}s",
                 api_start.elapsed().as_secs_f64()
@@ -343,9 +389,11 @@ impl Agent {
                     &mut stream,
                     &mut round,
                     &mut live,
+                    &mut usage,
+                    &mut receipts,
                     &event_tx,
                     api_start,
-                    &route,
+                    &mut route,
                     &request_images,
                     &mut context_limit_retries,
                     &mut network_recovery,
@@ -361,6 +409,7 @@ impl Agent {
                 .finish_client_response(
                     &mut round,
                     &mut live,
+                    &usage,
                     &event_tx,
                     api_start,
                     &usage_turn_id,
@@ -392,7 +441,7 @@ impl Agent {
             // This is the safest point for non-urgent injection since all tool_results
             // have been added and the conversation is in a valid state.
             if let PostToolInterruptOutcome::SoftInterrupt { injected, point } =
-                self.take_post_tool_soft_interrupt()
+                self.take_post_tool_soft_interrupt(&lease.swarm_nudge, &tools)
             {
                 for event in Self::build_soft_interrupt_events(injected, point, None) {
                     let _ = event_tx.send(event);

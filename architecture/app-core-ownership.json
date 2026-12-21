@@ -13,6 +13,7 @@
       "tests": ["crates/jcode-app-core/src/session_commands/tests.rs"],
       "registrations": ["Cargo.toml jcode-app-core workspace member"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/jarvis_voice.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod jarvis_voice"},
         {"target":"crates/jcode-base/src/lib.rs","kind":"static","usage":"runtime","evidence":"pub use jcode_base::* and external_auth reexport"},
         {"target":"external: std","kind":"static","usage":"runtime","evidence":"Mutex protecting process-local current session identity"},
         {"target":"crates/jcode-app-core/src/agent.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"pub mod agent"},
@@ -69,6 +70,7 @@
       "tests": ["crates/jcode-app-core/src/tool/tests.rs", "crates/jcode-app-core/src/tool/tests/mcp_collision.rs", "crates/jcode-app-core/src/tool/mcp_ordering_tests.rs", "crates/jcode-app-core/src/tool/policy/tests.rs"],
       "registrations": ["lib.rs pub mod tool"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/inline_html.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod inline_html"},
         {"target": "crates/jcode-app-core/src/tool/registry_handles.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod registry_handles", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/tool/registry_mcp_session.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod registry_mcp_session", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/tool/registry_mcp_surface.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod registry_mcp_surface", "relation": "module-declaration"},

@@ -1,5 +1,5 @@
 //! Purpose: preserve the ordered native command spellings, help and route metadata.
-//! Invariants: All 142 descriptors preserve their reviewed order, help, visibility and route class.
+//! Invariants: All 143 descriptors preserve their reviewed order, help, visibility and route class.
 //! Outbound module/file tree:
 //! crates/jcode-protocol/src/command/native/entries.rs
 //! └── crates/jcode-protocol/src/command/native.rs
@@ -127,6 +127,10 @@ pub const NATIVE_COMMANDS: &[D] = &[
     D::public("/refactor", "Run a safe refactor loop"),
     D::public("/compact", "Compact context"),
     D::public("/fix", "Recover when the model cannot continue"),
+    D::public(
+        "/jarvis",
+        "Enable spoken replies for this session (on/off/status)",
+    ),
     D::public("/voice", "Voice input: speak, then send (Ctrl+Space)"),
     D::public("/dictate", "Run configured external dictation command"),
     D::public("/dictation", "Alias for /dictate").alias("/dictate"),

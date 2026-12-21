@@ -34,6 +34,47 @@ use super::transport::{
 use super::*;
 use jcode_provider_core::request_compression::CompressionMode;
 
+/// Repair only a rejected HTTP request. Each repair removes an unsupported
+/// field or replay block, or uses the single allowed replacement model. Never
+/// put an upstream error body in a status message or the host's logs.
+fn repair_tenant_request(
+    error: &anyhow::Error,
+    request: &mut ApiRequest,
+    model: &mut String,
+    is_oauth: bool,
+    allow_model_fallback: bool,
+    settings: &reasoning_request::RetrySettings,
+) -> Option<String> {
+    let message = error.to_string().to_ascii_lowercase();
+    let status = jcode_provider_core::transport::native_http_status(&message)?;
+    if is_oauth_auth_error(&message) || (status != 429 && is_account_limit_error(&message)) {
+        return None;
+    }
+    if status == 400 {
+        if is_reasoning_unsupported_error(&message)
+            && reasoning_request::recover_rejected_reasoning(request, model, is_oauth)
+        {
+            return Some(
+                "Anthropic rejected optional reasoning fields, retrying without them".into(),
+            );
+        }
+        if jcode_provider_anthropic::is_invalid_native_replay_error(&message)
+            && jcode_provider_anthropic::downgrade_native_replay(&mut request.messages)
+        {
+            return Some("Anthropic rejected search history, retrying with text summaries".into());
+        }
+    }
+    if !allow_model_fallback {
+        return None;
+    }
+    let fallback = tenant_model_replacement(model, status, &message, is_oauth)?;
+    settings.reshape(request, &fallback, is_oauth);
+    *model = fallback;
+    Some(format!(
+        "Anthropic default model unavailable, trying {model}"
+    ))
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "stream retry helper needs auth/session/runtime knobs together and is kept local for clarity"
@@ -75,7 +116,10 @@ pub(super) async fn run_stream_with_retries(
     let mut first_failure_at: Option<std::time::Instant> = None;
     let mut retry_http1 = false;
     for attempt in 0..TRANSPORT_MAX_RETRIES {
-        if attempt > 0 {
+        if tx.is_closed() {
+            return;
+        }
+        if attempt > 0 && !direct_transport.tenant {
             // Exponential backoff with jitter: ~1s, ~2s, ~4s
             let delay = jcode_provider_core::retry_after::retry_delay(
                 attempt,
@@ -90,15 +134,23 @@ pub(super) async fn run_stream_with_retries(
                     },
                 }))
                 .await;
-            let swapped_token = sleep_until_retry_or_credential_swap(
-                delay,
-                token_generation,
-                is_oauth,
-                &token,
-                &credentials,
-                &account_pin,
+            // Stop must not leave a sleeping retry that reconnects after the
+            // consumer has gone away.
+            let Some(swapped_token) = jcode_provider_core::attempt_tracker::while_consumer_open(
+                &tx,
+                sleep_until_retry_or_credential_swap(
+                    delay,
+                    token_generation,
+                    is_oauth,
+                    &token,
+                    &credentials,
+                    &account_pin,
+                ),
             )
-            .await;
+            .await
+            .filter(|_| !tx.is_closed()) else {
+                return;
+            };
             jcode_base::logging::info(&format!(
                 "Retrying Anthropic API request (attempt {}/{})",
                 attempt + 1,
@@ -125,12 +177,14 @@ pub(super) async fn run_stream_with_retries(
         let (attempt_tx, attempt_guard) =
             jcode_provider_core::attempt_tracker::track_attempt_output(tx.clone());
 
-        let Some(attempt_client) = attempt_client(&client, attempt, retry_http1, &tx).await else {
+        let Some(attempt_client) =
+            attempt_client(&client, attempt, retry_http1, direct_transport.tenant, &tx).await
+        else {
             return;
         };
 
         let mut response_accepted = false;
-        match stream_response(
+        let response = stream_response(
             attempt_client,
             token.clone(),
             is_oauth,
@@ -149,19 +203,65 @@ pub(super) async fn run_stream_with_retries(
             ),
             &mut response_accepted,
             usage_label.as_deref(),
-        )
-        .await
-        {
+        );
+        let Some(result) =
+            jcode_provider_core::attempt_tracker::while_consumer_open(&tx, response).await
+        else {
+            return;
+        };
+        match result {
             Ok(()) => {
-                attempt_guard.finish().await;
+                if attempt_guard.finish_checked(&tx, None).await.is_none() {
+                    return;
+                }
+                if direct_transport.tenant && model_name != original_model && !tx.is_closed() {
+                    let mut current = model_state.write().unwrap_or_else(|p| p.into_inner());
+                    if *current == original_model
+                        && direct_transport
+                            .tenant_model_fallback
+                            .load(Ordering::Acquire)
+                    {
+                        *current = model_name;
+                    }
+                }
                 return; // Success
             }
             Err(e) => {
-                let saw_output = attempt_guard.finish().await;
-                // Tenant inference is exactly one attempt. Never roll back or
-                // replay streamed tools/text, and never log an upstream body
-                // before the tenant facade can redact it.
+                let Some(saw_output) = attempt_guard
+                    .finish_checked(&tx, Some(&format!("{e:#}")))
+                    .await
+                else {
+                    return;
+                };
+                // Tenant preflight owns all transport, auth and account retries.
+                // Only request-shape corrections are local. Never replay an
+                // accepted request, even if the stream has not yet emitted text.
                 if direct_transport.tenant {
+                    let allow_model_fallback = model_name == original_model
+                        && direct_transport
+                            .tenant_model_fallback
+                            .load(Ordering::Acquire);
+                    if !response_accepted
+                        && !saw_output
+                        && attempt + 1 < TRANSPORT_MAX_RETRIES
+                        && let Some(detail) = repair_tenant_request(
+                            &e,
+                            &mut request,
+                            &mut model_name,
+                            is_oauth,
+                            allow_model_fallback,
+                            &retry_settings,
+                        )
+                    {
+                        if tx
+                            .send(Ok(StreamEvent::StatusDetail { detail }))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                        continue;
+                    }
                     let _ = tx.send(Err(e)).await;
                     return;
                 }
@@ -211,11 +311,15 @@ pub(super) async fn run_stream_with_retries(
                     jcode_base::logging::info(
                         "Anthropic OAuth authentication failed, forcing token refresh...",
                     );
-                    let _ = tx
+                    if tx
                         .send(Ok(StreamEvent::ConnectionPhase {
                             phase: jcode_message_types::ConnectionPhase::Authenticating,
                         }))
-                        .await;
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
                     match force_refresh_oauth_token(Arc::clone(&credentials), account_pin.clone())
                         .await
                     {

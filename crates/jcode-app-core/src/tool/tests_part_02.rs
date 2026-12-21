@@ -234,6 +234,10 @@ async fn tool_descriptions_stay_under_token_cap() {
         // Repository-search guidance (agentgrep/rg, hidden files) is tested
         // load-bearing text (#1804).
         "bash",
+        // Upstream's search preference is pinned by agentgrep_tests, and read
+        // names its video size limit so the model does not attach larger files.
+        "agentgrep",
+        "read",
     ];
 
     let provider: Arc<dyn Provider> = Arc::new(MockProvider);
@@ -320,6 +324,9 @@ async fn tool_parameter_descriptions_stay_under_token_cap() {
         ("desktop_selfdev", "$.properties.action"),
         ("macos_computer_use", "$.properties.action"),
         ("macos_computer_use", "$.properties.element"),
+        // Upstream's completion review states the future-work rules on the
+        // field itself; the retry error repeats the same guidance.
+        ("todo", "$.properties.future_work"),
     ];
 
     let provider: Arc<dyn Provider> = Arc::new(MockProvider);

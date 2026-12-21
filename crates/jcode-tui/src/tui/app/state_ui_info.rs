@@ -258,8 +258,12 @@ pub(in crate::tui::app) fn handle_info_command(app: &mut App, trimmed: &str) -> 
             "Duration: {} ({} turns)\n",
             duration_str, turn_count
         ));
-        if let Some((input, output)) = app.display_token_totals() {
-            info.push_str(&format!("Tokens: ↑{input} ↓{output}\n"));
+        if app.session_tokens_partial() {
+            info.push_str("Tokens: partial usage\n");
+        } else if app.display_token_totals().is_some() {
+            // Upstream's checked totals: the fork's history+live sum plus cache-inclusive prompts.
+            let (prompt, output) = app.observed_session_tokens();
+            info.push_str(&format!("Tokens: ↑{prompt} ↓{output}\n"));
         } else {
             info.push_str("Tokens: unavailable\n");
         }

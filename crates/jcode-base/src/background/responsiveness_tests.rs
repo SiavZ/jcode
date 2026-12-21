@@ -206,7 +206,13 @@ fn check_status_output_read_keeps_other_tasks_responsive(detached: bool) -> Resu
                     }).collect();
                 if change == "delivery" {
                     assert_eq!(completions.len(), 1, "completion must have exactly one publisher");
-                    assert_eq!(completions[0].output_preview, output);
+                    // An orphan's preview is its transport failure, not the partial output.
+                    let preview = if detached {
+                        output.as_str()
+                    } else {
+                        "Task orphaned: the owning server process exited (reloaded or crashed) before the task finished"
+                    };
+                    assert_eq!(completions[0].output_preview, preview);
                     assert!(completions[0].notify && completions[0].wake);
                 } else {
                     assert!(completions.is_empty(), "stale output read published a completion");

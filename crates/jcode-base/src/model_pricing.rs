@@ -129,9 +129,9 @@ fn save_cache(cache: PricingCache) -> Arc<PricingCache> {
 }
 
 mod lookup;
-#[cfg(test)]
-use lookup::api_base_is_local;
-pub use lookup::{PricingMatch, lookup, lookup_with_provenance, models_dev_provider_id};
+pub use lookup::{
+    PricingMatch, api_base_is_local, lookup, lookup_with_provenance, models_dev_provider_id,
+};
 
 /// Return the freshest cache available, scheduling a refresh if needed.
 fn ensure_cache_fresh() -> Option<Arc<PricingCache>> {

@@ -218,6 +218,9 @@ fn smoothness_benchmark_simulated_streaming_turn_stays_within_budget() {
 fn smoothness_plain_text_commit_preserves_the_live_viewport() {
     let _render_lock = scroll_render_test_lock();
     let mut app = create_test_app();
+    // The fork's dock stays put while upstream's new footer slides the
+    // transcript one row; this test measures the transcript only.
+    crate::tui::info_widget::set_dock_disabled_for_test(true);
     app.session.short_name = Some("test".to_string());
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();

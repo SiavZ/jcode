@@ -4,10 +4,12 @@
 //! crates/jcode-app-core/src/serverless_runtime.rs
 //! ├── crates/jcode-app-core/src/agent.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/byok_request.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/exact_route.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/native_transport.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/routing.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/sandbox.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/turn_usage.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/worker_inference.rs
@@ -50,10 +52,11 @@ use crate::agent::Agent;
 use crate::provider::Provider;
 use crate::session::Session;
 use crate::tool::{Registry, remote_exec};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use jcode_serverless::auth_proxy::TenantGrantSigner;
 use jcode_serverless::gateway::{
-    GatewayHandlers, ServerlessGateway, TurnExecutor, TurnRequest, TurnResult, WorkerAttachHandler,
+    GatewayHandlers, ServerlessGateway, TurnExecutor, TurnRequest, TurnResult, VaultRouteError,
+    WorkerAttachHandler, account_oauth_mode,
 };
 use jcode_serverless::{TenantContext, TenantId};
 use std::net::SocketAddr;
@@ -61,21 +64,37 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod byok;
+mod byok_request;
 pub use byok::byok_provider_factory;
-#[cfg(test)]
 use byok::{
-    ByokTenantProvider, RoutingRevisionChanged, account_oauth_mode, byok_error_should_rotate,
-    byok_failure_cooldown, initial_auth_rejection, require_supported_byok_provider,
+    ByokTenantProvider, TenantCredential, byok_error_should_rotate, byok_failure_cooldown,
+    initial_auth_rejection,
 };
+#[cfg(test)]
+use byok::{RoutingSnapshot, require_supported_byok_provider};
 
 #[path = "serverless_runtime/conversation.rs"]
 mod conversation;
 #[path = "serverless_runtime/exact_route.rs"]
 mod exact_route;
+
+/// Check a prospective repair against the same identity rules as the gateway.
+/// Never replace a tenant snapshot with one that cannot serve the requested pin.
+pub(crate) fn snapshot_contains_route(
+    provider: &str,
+    route: &jcode_serverless::gateway::TurnRoute,
+    manifest: &jcode_provider_core::VaultRoutingManifest,
+) -> bool {
+    exact_route::ExactRoute::parse(provider, &route.model, route.api_method.as_deref())
+        .and_then(|exact| exact.account_with_health(provider, manifest, false))
+        .is_ok()
+}
+
 #[path = "serverless_runtime/native_transport.rs"]
 mod native_transport;
 #[path = "serverless_runtime/routing.rs"]
 mod routing;
+mod sandbox;
 pub(crate) mod swarm;
 #[path = "serverless_runtime/turn_usage.rs"]
 mod turn_usage;
@@ -143,7 +162,7 @@ pub type ProviderFactory =
 /// Namespace a session ID by tenant so two tenants using the same session ID
 /// never collide in the shared runtime's worker pool.
 pub fn scoped_session_id(tenant_id: &TenantId, session_id: &str) -> String {
-    format!("{}::{}", tenant_id.as_key(), session_id)
+    tenant_id.session_key(session_id)
 }
 
 /// Verifies a user's Jcode account token against `https://api.jcode.sh/v1/me`
@@ -200,6 +219,8 @@ pub const SERVERLESS_BLOCKED_TOOLS: &[&str] = &["selfdev", "desktop_selfdev", "d
 /// tools such as `selfdev`, `desktop_selfdev`, and `debug_socket`).
 pub async fn serverless_registry(provider: Arc<dyn Provider>) -> Registry {
     let registry = Registry::new(provider).await;
+    // Never use the gateway process's own feedback identity for tenant sessions.
+    registry.unregister("maintainer_feedback").await;
     for tool in SERVERLESS_BLOCKED_TOOLS {
         registry.unregister(tool).await;
     }
@@ -214,9 +235,8 @@ pub async fn serverless_registry(provider: Arc<dyn Provider>) -> Registry {
 
 /// Marker recording that a session has had a client execution worker, so its
 /// tools never fall back to the runtime host after a restart.
-fn worker_marker(ctx: &jcode_serverless::TenantContext, session_id: &str) -> Result<PathBuf> {
-    ctx.store
-        .resolve(std::path::Path::new("workers").join(session_id))
+fn worker_marker(session_id: &str) -> PathBuf {
+    PathBuf::from("workers").join(session_id)
 }
 
 /// Start a `ServerlessGateway` backed by the real `Agent` loop and
@@ -243,22 +263,38 @@ pub async fn start_agent_gateway(
     signer: TenantGrantSigner,
     provider_factory: ProviderFactory,
 ) -> Result<ServerlessGateway> {
+    let verifier = account_verifier_with_storage(Some(storage_root.clone()));
+    start_gateway_with(
+        bind_addr,
+        storage_root,
+        proxy_endpoint,
+        signer,
+        provider_factory,
+        verifier,
+        Arc::new(sandbox::Pool::default()),
+    )
+    .await
+}
+
+async fn start_gateway_with(
+    bind_addr: SocketAddr,
+    storage_root: PathBuf,
+    proxy_endpoint: String,
+    signer: TenantGrantSigner,
+    provider_factory: ProviderFactory,
+    account_verifier: jcode_serverless::gateway::AccountVerifier,
+    sandboxes: Arc<sandbox::Pool>,
+) -> Result<ServerlessGateway> {
+    // The CLI marks the gateway process before starting it (src/cli/dispatch.rs).
+    // In-process test gateways must not flip that process-wide flag.
     let worker_attach: WorkerAttachHandler =
         Arc::new(|ctx, session_id, stream, workdir, env_name, client_env| {
             Box::pin(async move {
-                let scoped = scoped_session_id(&ctx.tenant_id, &session_id);
+                let scoped = scoped_session_id(ctx.tenant_id(), &session_id);
                 // Remember, across runtime restarts, that this session's
                 // workspace lives on a client device.
                 remote_exec::require_session_worker(scoped.clone());
-                let persisted = (|| -> Result<()> {
-                    let marker = worker_marker(&ctx, &session_id)?;
-                    if let Some(parent) = marker.parent() {
-                        std::fs::create_dir_all(parent)?;
-                        std::fs::write(&marker, b"")?;
-                    }
-                    Ok(())
-                })();
-                if let Err(error) = persisted {
+                if let Err(error) = ctx.store().write_scoped(worker_marker(&session_id), b"") {
                     crate::logging::warn(&format!(
                         "Worker attachment rejected: marker persistence failed: {error}"
                     ));
@@ -282,12 +318,20 @@ pub async fn start_agent_gateway(
         });
 
     let swarms = Arc::new(swarm::Hub::default());
+    let turn_admission = swarms.admission();
     let turn_executor: TurnExecutor = Arc::new(move |ctx, session_id, req: TurnRequest| {
+        let sandboxes = sandboxes.clone();
         let swarms = swarms.clone();
         let provider_factory = Arc::clone(&provider_factory);
         Box::pin(async move {
-            let scoped = scoped_session_id(&ctx.tenant_id, &session_id);
-            if worker_marker(&ctx, &session_id)?.exists() {
+            let scoped = ctx.execution_scope(&session_id);
+            let mobile = ctx.mobile_workspace(&session_id);
+            if mobile.is_none()
+                && ctx
+                    .store()
+                    .read_optional(worker_marker(&session_id))?
+                    .is_some()
+            {
                 remote_exec::require_session_worker(scoped.clone());
             }
             let provider = if req.provider == "worker" {
@@ -331,6 +375,11 @@ pub async fn start_agent_gateway(
                     .as_ref()
                     .is_some_and(|context| context.allow_account_failover),
             );
+            provider.set_retry_recoverable_rate_limits(
+                req.context
+                    .as_ref()
+                    .is_some_and(|c| c.retry_recoverable_rate_limits),
+            );
             if let Some(effort) = req
                 .context
                 .as_ref()
@@ -339,8 +388,23 @@ pub async fn start_agent_gateway(
                 provider.set_reasoning_effort(effort)?;
             }
             let registry = serverless_registry(Arc::clone(&provider)).await;
-            let mut session = Session::create(None, Some(format!("serverless:{session_id}")));
-            session.id = scoped.clone();
+            if let Some(workspace) = mobile {
+                sandboxes.install(&registry, workspace).await;
+            } else if req.context.as_ref().is_some_and(|c| c.feedback_enabled) {
+                registry
+                    .register(
+                        "maintainer_feedback".into(),
+                        Arc::new(crate::tool::feedback::MaintainerFeedbackTool::hosted(
+                            ctx.store(),
+                        )),
+                    )
+                    .await;
+            }
+            let mut session = Session::create_with_id(
+                scoped.clone(),
+                None,
+                Some(format!("serverless:{session_id}")),
+            );
             if let Some(state) = jcode_serverless::gateway::handoff::take_resume() {
                 anyhow::ensure!(
                     remote_exec::selected_worker_usage(
@@ -362,6 +426,10 @@ pub async fn start_agent_gateway(
             } else {
                 conversation::restore(&ctx, &session_id, &req, &mut session)?;
             }
+            if mobile.is_some() {
+                session.system_prompt = Some(sandbox::system_prompt(false));
+            }
+            session.use_external_store();
             session.model = Some(provider.model());
             session.reasoning_effort = provider.reasoning_effort();
             session.provider_key = Some(
@@ -399,7 +467,32 @@ pub async fn start_agent_gateway(
             let started_on =
                 remote_exec::selected_worker_usage(&scoped, submitting_env.as_deref()).await;
             let mut agent = Agent::new_with_session(provider, registry.clone(), session, None);
-            swarms
+            if mobile.is_some() {
+                agent.set_memory_enabled(false);
+            }
+            // Attaching the agent restores the session's concrete model through
+            // set_model. Only now can we restore the intent behind that route.
+            if req.provider == "openai" {
+                let policy = match req.context.as_ref() {
+                    Some(c)
+                        if c.route
+                            .as_ref()
+                            .is_some_and(|r| !is_internal_codex_model(&r.model)) =>
+                    {
+                        c.allow_model_fallback
+                    }
+                    _ => Some(true),
+                };
+                served.set_automatic_model_fallback(policy);
+            }
+            if let Some(mode) = req.context.as_ref().and_then(|c| c.jarvis) {
+                let origin = submitting_env
+                    .as_deref()
+                    .context("Jarvis requires a submitting client")?;
+                remote_exec::register_speech(&registry, &scoped, &session_id, origin).await?;
+                agent.hosted_jarvis = Some(mode);
+            }
+            let swarm_endpoint = swarms
                 .attach(
                     &ctx,
                     &session_id,
@@ -408,22 +501,42 @@ pub async fn start_agent_gateway(
                     agent.soft_interrupt_queue(),
                 )
                 .await?;
-            let (result, mut usage) = turn_usage::capture(
+            let (result, mut usage, served_account) = turn_usage::capture(
                 &req.provider,
                 &served.model(),
-                TURN_HUB.scope(
-                    (swarms, submitting_env.clone()),
-                    conversation::execute(&mut agent),
+                crate::message::video::SUBMITTER.scope(
+                    Arc::new(remote_exec::RemoteVideoReader {
+                        scoped_session_id: scoped.clone(),
+                        submitting_client_env: submitting_env.clone(),
+                    }),
+                    TURN_HUB.scope(
+                        (swarms, submitting_env.clone()),
+                        crate::tool::inline_html::ISSUER.scope(
+                            req.context
+                                .as_ref()
+                                .filter(|c| c.supports_inline_html)
+                                .map(|_| scoped.clone()),
+                            conversation::execute(&mut agent, Some(swarm_endpoint)),
+                        ),
+                    ),
                 ),
             )
             .await;
             let mut result: TurnResult = result?;
+            if mobile.is_some()
+                && let Some(context) = &mut result.context
+            {
+                // Rebuild trusted policy from the binary on each turn.
+                context.system = None;
+            }
             let finished_on =
                 remote_exec::selected_worker_usage(&scoped, submitting_env.as_deref()).await;
             (usage.execution_env, usage.execution_env_local) =
                 remote_exec::merge_worker_usage(started_on, finished_on);
             result.usage = Some(usage);
-            result.served_account = served.serving_account_key();
+            // The provider shares account health with worker forks. Only the
+            // coordinator's captured native attempts belong in this receipt.
+            result.served_account = served_account;
             Ok(result)
         })
     });
@@ -452,13 +565,14 @@ pub async fn start_agent_gateway(
                 })
             });
 
-    let account_verifier = account_verifier_with_storage(Some(storage_root.clone()));
     ServerlessGateway::start_with_handlers(
         bind_addr,
         storage_root,
         proxy_endpoint,
         signer,
         GatewayHandlers {
+            mobile_models: Some(crate::serverless_client::mobile_models),
+            turn_admission: Some(turn_admission),
             turn_executor: Some(turn_executor),
             worker_attach: Some(worker_attach),
             account_verifier: Some(account_verifier),
@@ -475,7 +589,7 @@ pub async fn start_agent_gateway(
 mod tests;
 
 /// Internal Codex catalog entries that are not general agent models.
-fn is_internal_codex_model(model: &str) -> bool {
+pub(crate) fn is_internal_codex_model(model: &str) -> bool {
     let model = model.trim().to_ascii_lowercase();
     model.starts_with("codex-auto-review")
 }

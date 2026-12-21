@@ -13,6 +13,7 @@
       "tests": ["crates/jcode-base/src/extension_runtime/tests.rs"],
       "registrations": ["Cargo.toml jcode-base workspace member"],
       "outbound": [
+        {"target": "crates/jcode-base/src/swarm_traffic.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod swarm_traffic"},
         {"target": "crates/jcode-base/src/account_login.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod account_login"},
         {"target": "crates/jcode-base/src/agent_profile.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod agent_profile"},
         {"target": "crates/jcode-base/src/applets.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod applets"},

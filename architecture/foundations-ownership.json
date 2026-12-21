@@ -360,6 +360,8 @@
       "tests": ["crates/jcode-tool-types/src/lib.rs"],
       "registrations": ["Cargo.toml workspace member crates/jcode-tool-types"],
       "outbound": [
+        {"target": "crates/jcode-tool-types/src/recovery.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod recovery"},
+        {"target": "crates/jcode-tool-types/src/failure.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod failure"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "ToolOutput::metadata and with_metadata use serde_json::Value"}
       ]
     },

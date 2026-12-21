@@ -189,6 +189,10 @@ impl Provider for OpenAIProvider {
         !is_chatgpt_web_model(&self.model())
     }
 
+    fn supports_video_input(&self) -> bool {
+        !self.is_browser_only() && jcode_base::message::video::astra(&self.model())
+    }
+
     fn supports_deferred_tools(&self) -> bool {
         let model = self.model();
         !is_chatgpt_web_model(&model) && model_supports_additional_tools(&model)

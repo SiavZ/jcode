@@ -9,6 +9,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/loop_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/planning_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/review_commands.rs
@@ -29,6 +30,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
 // └── crates/jcode-tui/src/tui/app/tests/interleave_images_guard.rs
 mod accounts;
+mod loop_commands;
 #[path = "key_handling/rewind.rs"]
 mod rewind;
 #[path = "key_handling_runtime_commands.rs"]
@@ -36,6 +38,7 @@ mod runtime_commands;
 mod update;
 use runtime_commands::ssh_runtime_command;
 
+use super::session_persistence::set_remote_improve_mode;
 use super::*;
 use crate::tui::app as app_mod;
 use crate::tui::app::PendingRemoteRewindNotice;
@@ -103,6 +106,21 @@ pub(in crate::tui::app) use key_events::handle_remote_key_event;
 
 fn queue_prepared_remote_input(app: &mut App, prepared: input::PreparedInput) {
     input::stage_queued_input(app, prepared);
+}
+
+/// The composer can hot-reload independently of its daemon. Catch a stale
+/// connection before dispatching a turn, queueing or steering with a clip.
+fn take_remote_draft(app: &mut App, remote: &RemoteConnection) -> Option<input::PreparedInput> {
+    if app.intercept_login_or_chat_key() {
+        return None;
+    }
+    input::promote_dropped_images(app);
+    if let Some(reason) = remote.video_send_error(&app.pending_images) {
+        app.push_display_message(DisplayMessage::error(reason));
+        return None;
+    }
+    // Paths are already promoted; take_prepared_input's second pass is a no-op.
+    Some(input::take_prepared_input(app))
 }
 
 #[cfg(test)]

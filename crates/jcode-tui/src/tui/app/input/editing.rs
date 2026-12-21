@@ -233,10 +233,7 @@ pub(in crate::tui::app) fn handle_text_input(app: &mut App, text: &str) -> bool 
     }
 
     insert_input_text_with_undo(app, text, true, None);
-    // A key stream may still be receiving the rest of a multi-file drop. Do not
-    // strip quoting from a verified non-image prefix until submission, otherwise
-    // later paths make its now-unquoted spaces ambiguous.
-    attach_dropped_images(app);
+    super::dropped_files::promote_paths(app, false);
     true
 }
 

@@ -36,6 +36,7 @@ pub(super) async fn handle(
     app: &mut App,
     remote: &mut RemoteConnection,
     trimmed: &str,
+    images: &[(String, String)],
 ) -> Result<bool> {
     if trimmed == "/clear" {
         app.clear_session(remote).await?;
@@ -58,9 +59,9 @@ pub(super) async fn handle(
             app.push_display_message(DisplayMessage::error("Usage: /btw <question>".to_string()));
             return Ok(true);
         }
-        // Attached images belong to the forked prompt, not the
-        // parent's next message.
-        let images = app.take_pending_image_payloads();
+        // Enter has already moved the attachments out of the composer. They
+        // belong to the forked prompt, not the parent's next message.
+        let images = images.to_vec();
         let prepared = input::PreparedInput {
             image_markers: Default::default(),
             routing_input: None,

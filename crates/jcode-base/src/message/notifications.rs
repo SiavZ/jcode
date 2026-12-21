@@ -19,71 +19,7 @@ fn sanitize_fenced_block(text: &str) -> String {
     text.replace("```", "``\u{200b}`")
 }
 
-/// Remove terminal escape sequences before captured command output is rendered.
-///
-/// Captured output is not attached to a terminal, so retaining control sequences
-/// cannot provide useful styling. It can, however, leak SGR parameters as visible
-/// text or allow OSC and other terminal commands to reach the renderer.
-pub fn strip_ansi_escape_sequences(text: &str) -> String {
-    fn consume_csi(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-        for ch in chars.by_ref() {
-            if ('@'..='~').contains(&ch) {
-                break;
-            }
-        }
-    }
-
-    fn consume_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-        let mut saw_escape = false;
-        for ch in chars.by_ref() {
-            if ch == '\u{7}' || (saw_escape && ch == '\\') {
-                break;
-            }
-            saw_escape = ch == '\u{1b}';
-        }
-    }
-
-    fn consume_escape(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-        match chars.peek().copied() {
-            Some('[') => {
-                chars.next();
-                consume_csi(chars);
-            }
-            Some(']' | 'P' | 'X' | '^' | '_') => {
-                chars.next();
-                consume_string(chars);
-            }
-            Some(_) => {
-                while chars
-                    .peek()
-                    .is_some_and(|ch| ('\u{20}'..='\u{2f}').contains(ch))
-                {
-                    chars.next();
-                }
-                if chars
-                    .peek()
-                    .is_some_and(|ch| ('\u{30}'..='\u{7e}').contains(ch))
-                {
-                    chars.next();
-                }
-            }
-            None => {}
-        }
-    }
-
-    let mut clean = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\u{1b}' => consume_escape(&mut chars),
-            '\u{9b}' => consume_csi(&mut chars),
-            '\u{90}' | '\u{98}' | '\u{9d}' | '\u{9e}' | '\u{9f}' => consume_string(&mut chars),
-            '\u{80}'..='\u{9f}' => {}
-            _ => clean.push(ch),
-        }
-    }
-    clean
-}
+pub use jcode_tool_types::failure::strip_ansi_escape_sequences;
 
 pub fn format_input_shell_result_markdown(shell: &InputShellResult) -> String {
     let status = if shell.failed_to_start {
@@ -192,40 +128,11 @@ pub fn background_task_display_label(tool_name: &str, display_name: Option<&str>
         .to_string()
 }
 
-fn strip_stream_prefix(line: &str) -> &str {
-    line.trim()
-        .strip_prefix("[stderr] ")
-        .or_else(|| line.trim().strip_prefix("[stdout] "))
-        .unwrap_or_else(|| line.trim())
-}
-
 fn background_task_failure_summary(preview: &str) -> Option<String> {
-    let normalized = strip_ansi_escape_sequences(preview)
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
-    let mut fallback: Option<String> = None;
-
-    for raw_line in normalized.lines() {
-        let line = strip_stream_prefix(raw_line);
-        if line.is_empty() {
-            continue;
-        }
-        if line.contains("Compile terminated by signal")
-            || line.contains("Source tree drift detected")
-            || line.contains("source metadata")
-        {
-            return Some(line.to_string());
-        }
-        if fallback.is_none()
-            && (line.starts_with("error:")
-                || line.starts_with("Error:")
-                || line.starts_with("Failed:"))
-        {
-            fallback = Some(line.to_string());
-        }
-    }
-
-    fallback
+    let normalized = super::parsing::normalize_line_endings(preview);
+    jcode_tool_types::failure::parse_known_tool_failure(&normalized)
+        .filter(|failure| !failure.is_exit_only())
+        .map(|failure| redact_preview_secrets(&failure.reason))
 }
 
 pub fn format_background_task_notification_markdown(task: &BackgroundTaskCompleted) -> String {

@@ -12,10 +12,14 @@
 // ├── crates/jcode-base/src/background/handoff_exit_tests.rs
 // ├── crates/jcode-base/src/background/live_output_tests.rs
 // ├── crates/jcode-base/src/background/model.rs
+// ├── crates/jcode-base/src/background/ownership.rs
+// ├── crates/jcode-base/src/background/preview.rs
+// ├── crates/jcode-base/src/background/preview_tests.rs
 // ├── crates/jcode-base/src/background/reconciliation.rs
 // ├── crates/jcode-base/src/background/registration.rs
 // ├── crates/jcode-base/src/background/reload.rs
 // ├── crates/jcode-base/src/background/responsiveness_tests.rs
+// ├── crates/jcode-base/src/background/scoped.rs
 // ├── crates/jcode-base/src/background/snapshots.rs
 // ├── crates/jcode-base/src/background/stall_watchdog.rs
 // ├── crates/jcode-base/src/background/status.rs
@@ -112,8 +116,13 @@ use tokio::time::{Duration, Instant as TokioInstant, MissedTickBehavior};
 
 mod elapsed_review;
 mod model;
+mod ownership;
+mod preview;
+#[cfg(test)]
+mod preview_tests;
 #[path = "background/reconciliation.rs"]
 mod reconciliation;
+mod scoped;
 #[path = "background/stall_watchdog.rs"]
 mod stall_watchdog;
 
@@ -151,7 +160,10 @@ async fn replace_file(path: &std::path::Path, contents: impl AsRef<[u8]>) {
     ));
     let tmp = PathBuf::from(tmp);
     let replaced = match fs::write(&tmp, contents.as_ref()).await {
-        Ok(()) => fs::rename(&tmp, path).await,
+        // Commit under the caller's update lock, not in an uncancellable worker
+        // that could overwrite a later cancellation. std supports open readers
+        // on modern Windows via FileRenameInfoEx.
+        Ok(()) => std::fs::rename(&tmp, path),
         Err(error) => Err(error),
     };
     if let Err(error) = replaced {

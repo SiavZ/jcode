@@ -49,14 +49,22 @@ impl BridgeState {
     pub fn legacy_event_to_api(&mut self, event: &Value) -> Vec<ServerFrame> {
         match event["type"].as_str().unwrap_or("") {
             "turn_state" => {
+                let same_turn = self.turn_fence.accepts(event);
                 if self.turn_fence.state(event) {
+                    if !same_turn {
+                        self.turn_usage = Default::default();
+                    }
                     self.observed_turn_active = self.turn_fence.active();
                     self.activity_version += 1;
                 }
                 vec![]
             }
             "turn_started" => {
+                let same_turn = self.turn_fence.accepts(&event["identity"]);
                 if self.turn_fence.start(&event["identity"]) {
+                    if !same_turn {
+                        self.turn_usage = Default::default();
+                    }
                     self.observed_turn_active = true;
                     self.activity_version += 1;
                 }
@@ -130,6 +138,9 @@ impl BridgeState {
                 }
             }
             "interrupted"
+            | "tokens"
+            | "kv_cache_request"
+            | "retry_rollback"
             | "text_delta"
             | "text_replace"
             | "text_suffix_replace"
@@ -244,6 +255,31 @@ impl BridgeState {
                 })]
             }
             "state" => self.state_event(event),
+            "peer_user_message" => {
+                // The daemon excludes the sender. Its peer event has no session
+                // id, so never guess which attachment owns it during a switch.
+                let (Some(session_id), Some(content)) =
+                    (self.session_id.as_deref(), event["content"].as_str())
+                else {
+                    return vec![];
+                };
+                if self.pending_attach_id.is_some()
+                    || session_id.is_empty()
+                    || content.trim().is_empty()
+                {
+                    return vec![];
+                }
+                // Older daemons have no turn_started. Observe completion even
+                // if the turn ends before any assistant output arrives.
+                if !self.turn_fence.scoped() {
+                    self.observed_turn_active = true;
+                    self.activity_version += 1;
+                }
+                vec![ServerFrame::event(ApiEvent::PeerUserMessage {
+                    session_id: session_id.into(),
+                    content: content.into(),
+                })]
+            }
             "text_delta" => {
                 let text = event["text"].as_str().unwrap_or("").to_string();
                 let message_id = if text.is_empty() {
@@ -265,6 +301,7 @@ impl BridgeState {
                 // Sent unconditionally immediately before complete_split, so
                 // this is an actual provider-request boundary, not a status
                 // heuristic. Late post-processing replacements precede it.
+                self.turn_usage.next_attempt();
                 let frames = self.finish_text();
                 self.text_attempt.clear();
                 self.text_response_ended = false;
@@ -288,6 +325,7 @@ impl BridgeState {
                 }
             }
             "retry_rollback" => {
+                self.turn_usage.next_attempt();
                 let frames = self.replace_text("");
                 self.text_message_id = None;
                 self.text_attempt.clear();
@@ -348,27 +386,13 @@ impl BridgeState {
                     .unwrap_or_else(|| self.session()),
                 images: Self::images(event),
             })],
-            "tokens" => vec![ServerFrame::event(ApiEvent::TokenUsage {
-                session_id: self.session(),
-                input: event["input"].as_u64().unwrap_or(0),
-                output: event["output"].as_u64().unwrap_or(0),
-                cache_read_input: event["cache_read_input"].as_u64(),
-                cache_creation_input: event["cache_creation_input"].as_u64(),
-                effective_budget: Self::token_count(&event["effective_budget"]),
-            })],
-            "kv_cache_miss" => vec![ServerFrame::event(ApiEvent::KvCacheMiss {
-                session_id: self.session(),
-                reason: event["reason"].as_str().unwrap_or("unknown").to_string(),
-                harness_caused: event["harness_caused"].as_bool().unwrap_or(false),
-                missed_tokens: event["missed_tokens"].as_u64().unwrap_or(0),
-                expected_tokens: event["expected_tokens"].as_u64().unwrap_or(0),
-                read_tokens: event["read_tokens"].as_u64().unwrap_or(0),
-                documented_cause: event["documented_cause"].as_str().map(str::to_string),
-                message: event["message"]
-                    .as_str()
-                    .unwrap_or("KV cache miss")
-                    .to_string(),
-            })],
+            "tokens" => {
+                if self.observed_turn_active || self.pending_message_id.is_some() {
+                    self.turn_usage = usage::TurnUsage::Current;
+                }
+                vec![ServerFrame::event(usage::tokens(self.session(), event))]
+            }
+            "kv_cache_miss" => vec![ServerFrame::event(usage::cache_miss(self.session(), event))],
             "done" => self.done_event(event),
             "turn_stopped" | "provider_guardrail" => self.turn_stopped_event(event, kind),
             "interrupted" => self.interrupted_event(),

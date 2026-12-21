@@ -131,11 +131,36 @@ impl OpenAIProvider {
                 .then(|| "medium".to_string());
         }
         let key = jcode_provider_core::model_id::canonical(model);
-        if key.starts_with("gpt-5.6-sol") {
+        if jcode_provider_core::reasoning::supports_openai_persistent(&key) {
+            Some("persistent".into())
+        } else if key.starts_with("gpt-5.6-sol") {
             Some("low".to_string())
         } else {
             None
         }
+    }
+
+    pub(super) fn efforts_for_model(&self, model: &str) -> Vec<&'static str> {
+        super::openai_stream_runtime::native_available_efforts(model, &self.model_reasoning_efforts)
+    }
+
+    // Resolve defaults on use, never storing them as user choices across model changes.
+    pub(super) fn effective_effort_for_model(&self, model: &str) -> Option<String> {
+        let selected = self
+            .reasoning_effort
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        selected.or_else(|| {
+            // ChatGPT web models keep their own cached-option defaults.
+            if is_chatgpt_web_model(model)
+                || jcode_base::provider::chatgpt_web::legacy_web_alias(model).is_some()
+            {
+                return Self::default_reasoning_effort_for_model(model);
+            }
+            jcode_provider_core::reasoning::preferred_openai_effort(&self.efforts_for_model(model))
+                .map(str::to_owned)
+        })
     }
 
     pub(super) fn revalidate_reasoning_effort(&self) {
@@ -284,14 +309,9 @@ impl OpenAIProvider {
     }
 
     pub(super) fn effective_reasoning_effort(&self) -> Option<String> {
-        self.reasoning_effort
-            .read()
-            .map(|guard| guard.clone())
-            .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
-            // Surface the *effective* effort so the UI/status reflects the
-            // model default (e.g. `low` for GPT-5.6 Sol) when the user has
-            // not picked one explicitly.
-            .or_else(|| Self::default_reasoning_effort_for_model(&self.current_model()))
+        // Surface the *effective* effort so the UI/status reflects the same
+        // default the request builder applies when the user has not picked one.
+        self.effective_effort_for_model(&self.current_model())
     }
 
     pub(super) fn supported_efforts(&self) -> Vec<&'static str> {

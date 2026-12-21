@@ -5,6 +5,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cooldown_uses_only_ready_same_model_oauth_siblings_at_bootstrap() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let keys = ["openai:busy", "openai-api", "openai:wrong", "openai:ready"].map(str::to_owned);
+        let models = |k: &str| {
+            vec![
+                if k == "openai:wrong" {
+                    "gpt-other"
+                } else {
+                    "gpt-future"
+                }
+                .to_owned(),
+            ]
+        };
+        let catalog = |keys: &[String]| build_with_health(keys, models, |k| k != "openai:busy");
+        let mut selected = initial_selection_with("openai", &keys, |keys| build(keys, models));
+        let mut pinned = selected.clone();
+        pinned.allow_account_failover = false;
+        prefer_ready_sibling(&mut pinned, &keys, catalog);
+        assert_eq!(pinned.account_label().as_deref(), Some("busy"));
+        prefer_ready_sibling(&mut selected, &keys[..3], catalog);
+        assert_eq!(selected.account_label().as_deref(), Some("busy"));
+        let mut pool = crate::auth::account_pool::AccountPool::default();
+        pool.excluded.push("openai:ready".into());
+        pool.save().unwrap();
+        prefer_ready_sibling(&mut selected, &keys, catalog);
+        assert_eq!(selected.account_label().as_deref(), Some("busy"));
+        pool.excluded.clear();
+        pool.save().unwrap();
+        prefer_ready_sibling(&mut selected, &keys, catalog);
+        assert_eq!(selected.account_label().as_deref(), Some("ready"));
+        assert_eq!(selected.route.unwrap().model, "gpt-future");
+    }
+
+    #[test]
     fn default_session_pins_uploaded_primary_account_and_actual_model() {
         let keys = [
             "claude:uploaded",
@@ -67,6 +101,166 @@ mod tests {
             ]))
             .is_none()
         );
+    }
+
+    #[test]
+    fn configured_oauth_method_pins_the_model_not_the_default_account() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        for (family, model) in [("openai", "gpt-6.3-astra"), ("claude", "claude-opus-5-5")] {
+            let keys = [
+                "other:unrelated".to_owned(),
+                format!("{family}:spent"),
+                format!("{family}:healthy"),
+                "openai-api".to_owned(),
+                "anthropic-api".to_owned(),
+            ];
+            let models = |_: &str| vec![model.to_owned()];
+            let select = |spec: &str| {
+                configured_default_selection(Some(spec), &keys, |keys| build(keys, models)).unwrap()
+            };
+            let catalog =
+                |keys: &[String]| build_with_health(keys, models, |k| !k.ends_with(":spent"));
+            // default_provider = "openai-oauth" plus a bare default_model
+            // takes the same path as a credential-qualified default_model.
+            let mut selected = select(&format!("{family}-oauth:{model}"));
+            assert_eq!(selected.account_label().as_deref(), Some("spent"));
+            assert!(selected.allow_account_failover && !selected.allow_model_fallback);
+            prefer_ready_sibling(&mut selected, &keys, catalog);
+            assert_eq!(selected.account_label().as_deref(), Some("healthy"));
+            assert_eq!(selected.route.unwrap().model, model);
+
+            let mut pinned = select(&format!("{family}-oauth@spent:{model}"));
+            prefer_ready_sibling(&mut pinned, &keys, catalog);
+            assert_eq!(pinned.account_label().as_deref(), Some("spent"));
+            assert!(!pinned.allow_account_failover && !pinned.allow_model_fallback);
+        }
+    }
+
+    #[test]
+    fn restored_implicit_login_uses_the_uploaded_primary_and_honors_late_model_denials() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let model = "gpt-future-routing-2099";
+        let labels = ["router-a", "router-b", "router-c"];
+        let keys = labels.map(|label| format!("openai:{label}"));
+        let _keys =
+            jcode_env::EnvVarGuard::set(super::super::SERVERLESS_VAULT_KEYS_ENV, keys.join(","));
+        for label in labels {
+            provider::populate_account_models_for_scope(label, vec![model.to_owned()]);
+        }
+        let relay = super::super::exact_route::Selection::new("openai".into());
+        let mut selected = relay
+            .select(&format!("openai-oauth:{model}"), "http://127.0.0.1:1")
+            .unwrap();
+        assert_eq!(selected.account_label().as_deref(), Some("router-a"));
+        assert!(selected.allow_account_failover && !selected.allow_model_fallback);
+        assert!(!restrict_model_denials(&mut selected, &keys));
+        let mut pinned = relay
+            .select(
+                &format!("openai-oauth@router-a:{model}"),
+                "http://127.0.0.1:1",
+            )
+            .unwrap();
+        for label in &labels[..2] {
+            provider::models::record_model_unavailable_for_scope(
+                label,
+                model,
+                "not available for your account",
+            );
+        }
+        assert!(restrict_model_denials(&mut selected, &keys));
+        assert_eq!(selected.account_label().as_deref(), Some("router-c"));
+        assert_eq!(selected.route.as_ref().unwrap().model, model);
+        assert!(selected.allow_account_failover);
+        assert!(!restrict_model_denials(&mut pinned, &keys));
+        assert_eq!(pinned.account_label().as_deref(), Some("router-a"));
+        for label in &labels[..2] {
+            provider::models::clear_model_unavailable_for_scope(label, model);
+        }
+        assert!(!restrict_model_denials(&mut selected, &keys));
+    }
+
+    #[test]
+    fn configured_oauth_default_never_guesses_a_login_or_substitutes_an_api_key() {
+        for keys in [
+            vec!["openai-api", "claude:other"],
+            vec!["openai", "openai:other"],
+            vec!["openai:bad@label", "openai:other"],
+        ] {
+            let keys: Vec<_> = keys.into_iter().map(str::to_owned).collect();
+            let selected = configured_default_selection(
+                Some("openai-oauth:gpt-6.3-astra"),
+                &keys,
+                |_| unreachable!(),
+            )
+            .unwrap();
+            assert!(!selected.allow_account_failover);
+            assert_eq!(
+                selected.route.unwrap().api_method.as_deref(),
+                Some("openai-oauth")
+            );
+        }
+    }
+
+    #[test]
+    fn configured_models_keep_their_billing_route_and_pin() {
+        for (oauth, api, model) in [
+            ("openai", "openai-api", "gpt-6.1-sol"),
+            ("claude", "anthropic-api", "claude-opus-5-5"),
+        ] {
+            for keys in [[oauth, api], [api, oauth]] {
+                let keys = keys.map(str::to_owned);
+                let select = |spec: &str| {
+                    configured_default_selection(Some(spec), &keys, |keys| {
+                        build(keys, |key| {
+                            if key == api {
+                                vec![model.to_owned()]
+                            } else {
+                                vec![]
+                            }
+                        })
+                    })
+                    .unwrap()
+                };
+                let bare = select(model);
+                assert_eq!(
+                    bare.explicit_credential(),
+                    Some(jcode_provider_core::ResolvedCredential::Oauth)
+                );
+                assert!(!bare.allow_account_failover && !bare.allow_model_fallback);
+                let named = select(&format!("{oauth}-oauth@work:{model}"));
+                assert_eq!(named.account_label().as_deref(), Some("work"));
+                assert!(!named.allow_account_failover && !named.allow_model_fallback);
+                let metered = select(&format!("{api}:{model}"));
+                assert_eq!(
+                    metered.explicit_credential(),
+                    Some(jcode_provider_core::ResolvedCredential::ApiKey)
+                );
+                assert!(!metered.allow_account_failover && !metered.allow_model_fallback);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn first_prompt_uses_only_the_automatic_logins_latest_catalog() {
+        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+        let keys = ["openai:cold-login", "openai:another-login", "openai-api"].map(str::to_owned);
+        let default = jcode_provider_core::DEFAULT_OPENAI_MODEL;
+        let mut selected = initial_selection_with("openai", &keys, |keys| {
+            build(keys, |_| vec![default.into()])
+        });
+        let mut manual = selected.select_spec(default).unwrap();
+        assert!(manual.allow_account_failover && !manual.allow_model_fallback);
+        provider::populate_account_models_for_scope("another-login", vec![default.into()]);
+        provider::populate_account_models_for_scope(
+            "cold-login",
+            vec!["codex-auto-review".into(), "gpt-6-luna".into()],
+        );
+        reconcile_openai_default(&mut selected, true).await;
+        reconcile_openai_default(&mut manual, true).await;
+        assert_eq!(selected.account_label(), manual.account_label());
+        assert_eq!(selected.account_label().as_deref(), Some("cold-login"));
+        assert_eq!(manual.route.unwrap().model, default);
+        assert_eq!(selected.route.unwrap().model, "gpt-6-luna");
     }
 
     #[test]

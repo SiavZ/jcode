@@ -75,6 +75,22 @@ fn metered_pool_cooldown_uses_its_own_provider_scope() {
 }
 
 #[test]
+fn cached_quota_guard_does_not_create_or_replace_a_runtime_denial() {
+    let label = Some("cached-quota-guard-test");
+    let guard = "Anthropic (m***@example.org) is unavailable: OAuth usage exhausted";
+    record_provider_unavailable_for_account_label("claude", label, guard);
+    assert!(provider_unavailability_detail_for_account_label("claude", label).is_none());
+    record_provider_unavailable_for_account_label("claude", label, "401 unauthorized");
+    record_provider_unavailable_for_account_label("claude", label, "OAuth usage exhausted");
+    assert!(
+        provider_unavailability_detail_for_account_label("claude", label)
+            .unwrap()
+            .contains("401 unauthorized")
+    );
+    clear_claude_provider_unavailability_for_account_label(label);
+}
+
+#[test]
 fn successful_request_preserves_a_concurrent_sessions_newer_denial() {
     let label = "request-recovery-race-test";
     let started = Instant::now();

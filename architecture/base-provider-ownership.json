@@ -871,6 +871,7 @@
       "tests": ["crates/jcode-base/src/provider/pricing/tests.rs"],
       "registrations": ["crates/jcode-base/src/provider/mod.rs"],
       "outbound": [
+        {"target": "crates/jcode-base/src/provider/usage_pricing.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path usage_pricing.rs mod usage_pricing"},
         {"target": "crates/jcode-base/src/model_pricing.rs", "kind": "static", "usage": "runtime", "evidence": "lookup_with_provenance, PricingMatch::ProviderTable, PricingMatch::CrossProvider"},
         {"target": "crates/jcode-base/src/provider/anthropic.rs", "kind": "static", "usage": "runtime", "evidence": "is_cache_ttl_1h"},
         {"target": "crates/jcode-base/src/provider/models.rs", "kind": "static", "usage": "runtime", "evidence": "provider_for_model"},

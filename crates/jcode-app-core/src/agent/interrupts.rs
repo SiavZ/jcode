@@ -1,9 +1,57 @@
 use super::Agent;
 use crate::logging;
+use crate::message::ToolDefinition;
 use jcode_agent_runtime::{
     InterruptSignal, SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource,
 };
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+/// Bound by the runtime that owns the roster. None means this is not a
+/// swarm-capable root or its live worker count is temporarily unavailable.
+type ActiveWorkers = Box<dyn Fn() -> Option<usize> + Send + Sync>;
+
+/// Per reservation, not per provider request or per session. A route retry
+/// keeps the same timer, but idle time between user turns never counts.
+pub(crate) struct SwarmNudge {
+    started: tokio::time::Instant,
+    active_workers: OnceLock<ActiveWorkers>,
+    sent: AtomicBool,
+}
+
+impl Default for SwarmNudge {
+    fn default() -> Self {
+        Self {
+            started: tokio::time::Instant::now(),
+            active_workers: OnceLock::new(),
+            sent: AtomicBool::new(false),
+        }
+    }
+}
+
+impl SwarmNudge {
+    pub(crate) fn watch(&self, count: impl Fn() -> Option<usize> + Send + Sync + 'static) {
+        self.active_workers.get_or_init(|| Box::new(count));
+    }
+
+    fn take_if_due(&self, session_id: &str, tools: &[ToolDefinition]) -> bool {
+        if self.sent.load(Ordering::Relaxed)
+            || self.started.elapsed() < Duration::from_secs(5 * 60)
+            || !tools.iter().any(|tool| tool.name == "swarm")
+        {
+            return false;
+        }
+        let active = match self.active_workers.get() {
+            Some(count) => count(),
+            None if crate::server_spawn::on_demand_server_spawner_registered() => {
+                crate::server::standalone_active_workers(session_id)
+            }
+            None => None,
+        };
+        active.is_some_and(|n| n < 2) && !self.sent.swap(true, Ordering::Relaxed)
+    }
+}
 
 fn frozen_snapshot_memory_profile(
     locked_tools: Option<&[crate::message::ToolDefinition]>,
@@ -165,6 +213,13 @@ impl Agent {
                 pending_before,
                 queue.len()
             ));
+            drop(queue);
+            if matches!(
+                source,
+                SoftInterruptSource::User | SoftInterruptSource::JarvisUser
+            ) {
+                crate::wait_registry::notify_user_input(self.session_id());
+            }
         } else {
             logging::warn(&format!(
                 "AGENT_SOFT_INTERRUPT_QUEUE_PUSH_FAILED session={} source={:?} urgent={} content_bytes={} content_chars={} image_count={} reason=queue_lock_poisoned",
@@ -278,12 +333,7 @@ impl Agent {
             "features": {
                 "memory_enabled": self.memory_enabled,
             },
-            "token_usage": {
-                "input": self.last_usage.input_tokens,
-                "output": self.last_usage.output_tokens,
-                "cache_read": self.last_usage.cache_read_input_tokens,
-                "cache_write": self.last_usage.cache_creation_input_tokens,
-            },
+            "token_usage": self.last_usage.debug_json(),
         })
     }
 
@@ -317,12 +367,7 @@ impl Agent {
                 "disabled_tools_count": self.disabled_tools.len(),
                 "tool_call_ids": self.tool_call_ids.len(),
                 "tool_result_ids": self.tool_result_ids.len(),
-                "last_usage": {
-                    "input": self.last_usage.input_tokens,
-                    "output": self.last_usage.output_tokens,
-                    "cache_read": self.last_usage.cache_read_input_tokens,
-                    "cache_write": self.last_usage.cache_creation_input_tokens,
-                },
+                "last_usage": self.last_usage.debug_json(),
             }
         })
     }

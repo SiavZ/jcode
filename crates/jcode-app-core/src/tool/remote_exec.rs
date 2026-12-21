@@ -17,7 +17,7 @@
 //! forwarding and one worker per runtime process rather than per session.
 use super::{Registry, Tool, ToolContext, ToolExecutionMode, ToolImage, ToolOutput};
 use anyhow::{Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,6 +25,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
+
+mod receipt_images;
+pub(crate) use receipt_images::ReceiptImages;
 
 /// Shell command that starts the execution worker.
 pub const WORKER_ENV: &str = "JCODE_EXEC_WORKER";
@@ -53,6 +56,14 @@ pub use protocol::{RemoteHookOutcome, WorkerEnvInfo};
 /// a slow remote call is an ordinary future there, so the runtime's manager
 /// adopts it, and `bg` must look in that manager, not in the worker's.
 const ROUTED: &[&str] = &["bash", "read", "write", "edit", "apply_patch", "agentgrep"];
+
+/// Longest foreground command the worker runs before `bash` promotes it into
+/// the worker's own background manager, where the runtime cannot follow.
+const BACKGROUND_COMMAND_TIMEOUT_MS: u64 = 600_000;
+/// Include delivery time in both the caller's deadline and the reverse worker's
+/// grace period for returning already accepted calls on a retiring connection.
+const TOOL_REPLY_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_millis(BACKGROUND_COMMAND_TIMEOUT_MS + 30_000);
 
 /// Set in the worker process so it executes locally instead of re-routing.
 static WORKER_MODE: AtomicBool = AtomicBool::new(false);
@@ -127,6 +138,8 @@ mod gateway;
 #[path = "remote_exec_helpers_01.rs"]
 mod hooks;
 
+#[cfg(test)]
+use connection::client_for_once;
 pub use connection::{attach_named_session_worker_stream, attach_session_worker_stream};
 use connection::{client_for, env_hint};
 pub use dispatch::probe_env;
@@ -218,12 +231,17 @@ pub(crate) fn bind_swarm_child(
             let name = entry.active.as_ref()?;
             entry.envs.get(name)?.online().then_some(name)
         })
-        .context("swarm parent has no live attached worker")?;
+        .context(if sandbox::managed(parent) {
+            sandbox::NO_ENV
+        } else {
+            "swarm parent has no live attached worker"
+        })?;
     let workers = SESSION_WORKERS.lock().unwrap_or_else(|e| e.into_inner());
     anyhow::ensure!(
-        workers
-            .get(parent)
-            .is_some_and(|cfg| cfg.command.is_empty()),
+        sandbox::managed(parent)
+            || workers
+                .get(parent)
+                .is_some_and(|cfg| cfg.command.is_empty()),
         "swarm parent is not using an attached worker"
     );
     let mut targets = SWARM_TARGETS.lock().unwrap_or_else(|e| e.into_inner());
@@ -270,6 +288,10 @@ async fn swarm_client(child: &str) -> Result<(Arc<Client>, Option<PathBuf>)> {
         if let Some(worker) = worker {
             return Ok(worker);
         }
+        anyhow::ensure!(
+            !sandbox::managed(&target.parent),
+            "Sandbox is offline. Ask the coordinator to use the env tool with action=start."
+        );
         tokio::time::timeout_at(deadline, notified)
             .await
             .context("swarm parent's attached worker is offline")?;
@@ -300,31 +322,11 @@ pub async fn unregister_session_worker(session_id: &str) {
     pool.remove(session_id);
 }
 
-fn session_worker_config(session_id: &str) -> Option<SessionWorkerConfig> {
-    if WORKER_MODE.load(Ordering::Relaxed) {
-        return None;
-    }
-    if let Some(cfg) = SESSION_WORKERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(session_id)
-        .cloned()
-    {
-        return Some(cfg);
-    }
-    if worker_required(session_id) {
-        // Routed, but with no command: `client_for` waits for the device to
-        // reattach instead of executing on the runtime host.
-        return Some(SessionWorkerConfig {
-            command: String::new(),
-            working_dir: None,
-        });
-    }
-    worker_command().map(|command| SessionWorkerConfig {
-        command,
-        working_dir: jcode_env::var_os(WORKDIR_ENV).map(PathBuf::from),
-    })
-}
+mod policy;
+pub(crate) mod sandbox;
+pub(crate) use policy::scoped as reserved_worker_scope;
+
+use dispatch::{Target, session_worker_config};
 
 /// Whether this tool call should leave the runtime for `session_id`.
 pub(crate) fn routes(tool: &str, session_id: &str) -> bool {
@@ -335,38 +337,43 @@ pub(crate) fn routes(tool: &str, session_id: &str) -> bool {
 /// shell hooks and probe the remote environment).
 pub fn has_remote_worker(session_id: &str) -> bool {
     // Reserve the namespace even before binding and after guard teardown.
-    session_id.starts_with(SWARM_CHILD_PREFIX) || session_worker_config(session_id).is_some()
+    session_id.starts_with(SWARM_CHILD_PREFIX)
+        || !matches!(session_worker_config(session_id), Target::Local)
 }
 
-// None relays the worker's deadline; Some carries its final result.
-type Pending = Arc<StdMutex<HashMap<u64, mpsc::UnboundedSender<Result<Option<ToolOutput>>>>>>;
-type PendingEnv = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<WorkerEnvInfo>>>>>;
-type PendingHook = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<RemoteHookOutcome>>>>>;
-
-type Events = mpsc::UnboundedSender<Result<crate::message::StreamEvent>>;
-
-#[derive(Clone, Default)]
-struct PendingStreams(Arc<StdMutex<HashMap<u64, Events>>>);
-
+mod transport;
+use transport::{Client, spawn_client_io};
 #[path = "remote_exec/inference.rs"]
 mod inference;
-pub(crate) use inference::infer;
+pub(crate) use inference::{Callbacks, infer};
+mod video;
+pub(crate) use video::RemoteVideoReader;
+mod speech;
+pub(crate) use speech::register_speech;
 
-struct Client {
-    inference: PendingStreams,
-    announced_name: Option<String>,
-    client_env: Option<String>,
-    frames: mpsc::UnboundedSender<Frame>,
-    alive: Arc<AtomicBool>,
-    pending: Pending,
-    pending_env: PendingEnv,
-    pending_hook: PendingHook,
+/// Model context and attachments belong to the submitting reverse worker.
+/// Never follow the active workspace, a swarm alias or a command worker.
+fn submitting_worker(session_id: &str, client_env: &str) -> Result<Option<Arc<Client>>> {
+    let envs = SESSION_ENVS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut matching = envs
+        .get(session_id)
+        .into_iter()
+        .flat_map(|entry| entry.envs.values())
+        .filter(|slot| slot.online() && slot.config.command.is_empty())
+        .filter_map(|slot| slot.client.as_ref())
+        .filter(|client| client.client_env.as_deref() == Some(client_env));
+    let client = matching.next().cloned();
+    anyhow::ensure!(matching.next().is_none(), "ambiguous submitting worker");
+    Ok(client)
 }
 
 const GLOBAL_POOL_KEY: &str = "__default__";
 static CLIENTS: std::sync::LazyLock<tokio::sync::Mutex<HashMap<String, Arc<Client>>>> =
     std::sync::LazyLock::new(|| tokio::sync::Mutex::new(HashMap::new()));
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+// Keep the original public path for runtime and TUI callers.
+pub use jcode_tool_types::UnknownToolOutcome;
 
 pub(crate) struct NoModel;
 #[async_trait::async_trait]
@@ -390,10 +397,15 @@ impl crate::provider::Provider for NoModel {
 
 #[path = "remote_exec/worker.rs"]
 mod worker;
+mod worker_callbacks;
+pub(crate) use gateway::connect_worker_to_gateway_controlled;
+pub(crate) use worker::WorkerLifecycle;
 #[cfg(test)]
 use worker::*;
 pub use worker::{run_worker, run_worker_stdio};
 
+#[cfg(test)]
+mod delivery_tests;
 #[cfg(test)]
 mod swarm_binding_tests;
 #[cfg(test)]

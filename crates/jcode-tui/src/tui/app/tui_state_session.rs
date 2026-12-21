@@ -62,13 +62,15 @@ impl App {
     }
 
     pub(super) fn view_streaming_tokens(&self) -> (u64, u64) {
-        (
-            self.streaming.streaming_input_tokens,
-            self.streaming.streaming_output_tokens,
-        )
+        App::streaming_tokens(self)
     }
 
     pub(super) fn view_streaming_cache_tokens(&self) -> (Option<u64>, Option<u64>) {
+        if self.streaming.streaming_usage_call_reset_pending
+            || self.streaming.streaming_context_stale
+        {
+            return (None, None);
+        }
         (
             self.streaming.streaming_cache_read_tokens,
             self.streaming.streaming_cache_creation_tokens,
@@ -83,21 +85,7 @@ impl App {
     }
 
     pub(super) fn view_elapsed(&self) -> Option<std::time::Duration> {
-        if let Some(d) = self.replay_elapsed_override {
-            return Some(d);
-        }
-        if self.is_processing() {
-            let elapsed = self
-                .visible_turn_started
-                .or(self.processing_started)
-                .map(|t| t.elapsed());
-            if elapsed.is_some() {
-                return elapsed;
-            }
-        }
-        self.split_launch_in_flight()
-            .then(|| self.pending_split_started_at.map(|t| t.elapsed()))
-            .flatten()
+        App::elapsed(self)
     }
 
     pub(super) fn view_status(&self) -> ProcessingStatus {

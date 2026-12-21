@@ -102,16 +102,10 @@ impl App {
         cache_read_input_tokens: Option<u64>,
         cache_creation_input_tokens: Option<u64>,
     ) -> u64 {
-        let provider_name = if self.is_remote {
-            self.remote_provider_name.clone().unwrap_or_default()
-        } else {
-            self.provider.name().to_string()
-        };
-
         // Shared heuristic (jcode-compaction-core): keeps the sidebar figure
         // consistent with the compaction manager's observed-token feed.
         crate::compaction::effective_context_tokens_from_usage(
-            &provider_name,
+            &self.kv_cache_provider_name(),
             input_tokens,
             cache_read_input_tokens,
             cache_creation_input_tokens,
@@ -119,20 +113,20 @@ impl App {
     }
 
     pub(in crate::tui::app) fn current_stream_context_tokens(&self) -> Option<u64> {
-        if self.streaming.streaming_input_tokens == 0 {
-            return None;
-        }
         // After a compaction event the last usage report describes the old,
         // pre-compaction message list; report "unknown" so the UI falls back
         // to the local estimate over the new active messages (issue #441).
-        if self.streaming.streaming_context_stale {
+        if self.streaming.streaming_context_stale || self.cost.remote_call.prompt_invalidated {
             return None;
         }
-        Some(self.effective_context_tokens_from_usage(
-            self.streaming.streaming_input_tokens,
-            self.streaming.streaming_cache_read_tokens,
-            self.streaming.streaming_cache_creation_tokens,
-        ))
+        if !self.is_replay
+            && self.streaming.streaming_usage_call_reset_pending
+            && let Some(prompt) = self.last_turn_input_tokens
+        {
+            return Some(prompt);
+        }
+        let prompt = self.stream_prompt_tokens();
+        (prompt > 0 || self.cost.remote_call.prompt_tokens == Some(0)).then_some(prompt)
     }
 
     /// Apply a provider usage report's input/cache counters to the streaming
@@ -158,6 +152,7 @@ impl App {
             || cache_creation_input_tokens.is_some();
         if self.streaming.streaming_usage_call_reset_pending && has_any_report {
             self.streaming.streaming_usage_call_reset_pending = false;
+            self.streaming.streaming_input_tokens = 0;
             self.streaming.streaming_cache_read_tokens = None;
             self.streaming.streaming_cache_creation_tokens = None;
             usage_changed = true;
@@ -175,32 +170,27 @@ impl App {
             usage_changed = true;
         }
         if usage_changed {
-            // Fresh provider usage describes the current active message list
-            // again, so the stream-derived context figure is trustworthy.
-            self.streaming.streaming_context_stale = false;
+            // A late frame can still describe the pre-compaction request.
+            self.streaming.streaming_context_stale = self.cost.remote_call.prompt_invalidated;
         }
         usage_changed
     }
 
-    /// Mark the start of a new provider API call for usage accounting: the
-    /// next usage report replaces (rather than merges into) the cache
-    /// counters. See [`Self::apply_stream_usage_input_report`].
-    pub(in crate::tui::app) fn mark_stream_usage_call_boundary(&mut self) {
-        self.kv_cache.current_api_usage_recorded = false;
-        self.cost.remote_call = None;
-        self.streaming.streaming_usage_call_reset_pending = true;
-    }
-
-    pub(in crate::tui::app) fn update_compaction_usage_from_stream(&mut self) {
-        if self.is_remote || !self.provider.uses_jcode_compaction() {
+    pub(in crate::tui::app) async fn update_compaction_usage_from_stream(&self) {
+        if self.is_remote {
             return;
         }
-        let Some(tokens) = self.current_stream_context_tokens() else {
-            return;
-        };
         let compaction = self.registry.compaction();
-        if let Ok(mut manager) = compaction.try_write() {
+        let mut manager = compaction.write().await;
+        if (self.provider.uses_jcode_compaction() || self.provider.name() == "serverless")
+            && let Some(tokens) = self.current_stream_context_tokens()
+        {
             manager.update_observed_input_tokens(tokens);
-        };
+            if tokens > 0 {
+                manager.push_token_snapshot(tokens);
+            }
+        } else {
+            manager.clear_observed_input_tokens();
+        }
     }
 }

@@ -147,6 +147,7 @@ pub(super) async fn fetch_copilot_usage_report() -> Option<ProviderUsage> {
         limits,
         extra_info,
         hard_limit_reached: false,
+        openai_credits: None,
         openai_reset_credits: None,
         anthropic_limit_reset: None,
         error: None,

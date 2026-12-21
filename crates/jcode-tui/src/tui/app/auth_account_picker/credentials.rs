@@ -145,6 +145,7 @@ impl App {
             filter: String::new(),
             preview: false,
         });
+        self.refresh_serverless_account_marker(true);
         self.input.clear();
         self.cursor_pos = 0;
         self.set_status_notice("Remote OAuth accounts: Enter requests switch, Esc closes. /accounts claude cli <label> on|off sets the transport on the remote host.");

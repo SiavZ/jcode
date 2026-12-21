@@ -45,11 +45,7 @@ impl Agent {
         end_reason: crate::telemetry::SessionEndReason,
     ) {
         self.finish_concurrency_tracking();
-        self.persist_soft_interrupt_snapshot();
-        self.session.mark_closed();
-        if !self.session.messages.is_empty() {
-            self.persist_session_best_effort("session close state");
-        }
+        self.persist_session_exit(SessionStatus::Closed);
         self.upload_transcript_telemetry(end_reason);
         // A deferred (never begun) session has nothing to end. Ending anyway
         // would close whichever session currently owns the process slot.
@@ -81,11 +77,7 @@ impl Agent {
 
     pub fn mark_crashed(&mut self, message: Option<String>) {
         self.finish_concurrency_tracking();
-        self.persist_soft_interrupt_snapshot();
-        self.session.mark_crashed(message);
-        if !self.session.messages.is_empty() {
-            self.persist_session_best_effort("session crash state");
-        }
+        self.persist_session_exit(SessionStatus::Crashed { message });
         self.upload_transcript_telemetry(crate::telemetry::SessionEndReason::Unknown);
         crate::telemetry::record_crash(
             self.provider.name(),

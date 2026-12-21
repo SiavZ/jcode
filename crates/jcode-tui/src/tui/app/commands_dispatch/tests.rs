@@ -215,6 +215,7 @@ fn ssh_presentation_commands_are_not_blocked_or_prefix_matched() {
         "/observe status",
         "/splitview status",
         "/split-view status",
+        "/jarvis on",
         "/voice",
         "/dictate",
         "/dictation",

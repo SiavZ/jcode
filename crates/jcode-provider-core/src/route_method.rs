@@ -25,7 +25,7 @@
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
 // └── crates/jcode-tui/src/tui/app/tui_state_identity.rs
-use crate::{ActiveProvider, parse_provider_hint};
+use crate::{ActiveProvider, oauth_account_label, parse_provider_hint};
 
 /// Typed view of [`crate::ModelRoute::api_method`].
 ///
@@ -61,19 +61,6 @@ pub enum ModelRouteApiMethod {
         instance: Option<String>,
     },
     Other(String),
-}
-
-/// Account-qualified OAuth method, preserving the case-sensitive saved label.
-pub fn oauth_account_label(method: &str) -> Option<&str> {
-    let (base, label) = method.trim().split_once('@')?;
-    if !matches!(base, "claude-oauth" | "openai-oauth")
-        || label.is_empty()
-        || label.contains([':', '@'])
-        || label.chars().any(char::is_control)
-    {
-        return None;
-    }
-    Some(label)
 }
 
 impl ModelRouteApiMethod {

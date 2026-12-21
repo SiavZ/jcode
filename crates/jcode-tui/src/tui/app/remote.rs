@@ -15,6 +15,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/effort.rs
+// ├── crates/jcode-tui/src/tui/app/remote/held_network.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
 // ├── crates/jcode-tui/src/tui/app/remote/latency.rs
@@ -114,6 +115,10 @@ use super::auth::auth_events::{
     auth_changed_event_for_login_provider, auth_provider_hint_for_login_provider,
 };
 
+mod held_network;
+#[cfg(test)]
+pub(super) use held_network::wait_for_held_network_with;
+pub(super) use held_network::{sync_held_network_wait, wait_for_held_network};
 mod input_dispatch;
 use input_dispatch::key_scroll_delta;
 mod key_handling;
@@ -170,6 +175,7 @@ pub(super) use latency::handle_server_event;
 
 const CONNECTION_MESSAGE_TITLE: &str = "Connection";
 const RELOAD_MARKER_MAX_AGE: Duration = Duration::from_secs(30);
+const MAX_AUTO_SERVER_RELOADS: u32 = 3;
 
 fn handle_ctrl_kill_to_end(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
     // Match the local draft semantics before remote navigation can claim Ctrl+K.
@@ -212,8 +218,9 @@ mod retry;
 mod terminal;
 mod tick;
 mod watchdog;
-use debug::handle_debug_command;
-pub(super) use debug::{check_debug_command, debug_command_needs_current_frame};
+pub(super) use debug::{
+    check_debug_command, debug_command_needs_current_frame, handle_debug_command,
+};
 #[cfg(test)]
 pub(super) use disconnected::handle_disconnected_key;
 #[cfg(test)]
@@ -221,7 +228,8 @@ pub(super) use disconnected::handle_disconnected_key_event;
 use disconnected::handle_terminal_event_while_disconnected;
 pub(super) use dispatch::{handle_bus_event, handle_remote_event};
 use queued::{
-    dispatch_pending_server_reload, note_startup_submit_deferred, run_next_queued_remote_command,
+    dispatch_pending_server_reload, hosted_reload_delay, note_startup_submit_deferred,
+    run_next_queued_remote_command,
 };
 pub(super) use retry::dispatch_due_remote_retry;
 #[cfg(test)]

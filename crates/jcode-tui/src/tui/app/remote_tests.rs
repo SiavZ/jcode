@@ -20,6 +20,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote_tests/auth_mapping.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/client_reload_safety.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/history_bootstrap.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/korean_input.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/prepared_command.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/recall_cancellation.rs
@@ -409,6 +410,9 @@ include!("remote_tests/prepared_command.rs");
 include!("remote_tests/swarm_delivery.rs");
 
 include!("remote_tests/recall_cancellation.rs");
+
+#[path = "remote_tests/history_bootstrap.rs"]
+mod history_bootstrap;
 
 #[path = "remote_tests_additional_tests.rs"]
 mod additional_reload_handoff_active_when_server_flag_is_set;

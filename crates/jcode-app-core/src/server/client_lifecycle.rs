@@ -5,6 +5,7 @@
 //! ├── crates/jcode-app-core/src/agent.rs
 //! ├── crates/jcode-app-core/src/server.rs
 //! ├── crates/jcode-app-core/src/server/account_startup.rs
+//! ├── crates/jcode-app-core/src/server/client_account_retry.rs
 //! ├── crates/jcode-app-core/src/server/client_actions.rs
 //! ├── crates/jcode-app-core/src/server/client_checkpoint.rs
 //! ├── crates/jcode-app-core/src/server/client_comm.rs
@@ -190,6 +191,9 @@ use transport_events::event_for_transport;
 mod runtime_types;
 use runtime_types::*;
 
+#[path = "client_account_retry.rs"]
+mod account_retry;
+
 #[path = "request_watchdog.rs"]
 mod request_watchdog;
 use request_watchdog::{
@@ -331,6 +335,10 @@ struct Connection<'a> {
     supports_pdf_panels: bool,
     supports_session_accounts: Arc<AtomicBool>,
     supports_server_failover: bool,
+    // Reuses input already saved before an automatic account switch.
+    account_retry: account_retry::AccountRetry,
+    // The initial Subscribe attaches only to a live session.
+    live_only: bool,
     supports_ask_user: Arc<AtomicBool>,
     // Keep only the window preference, never a session-specific prefix fingerprint.
     recent_history_messages: Option<usize>,

@@ -4,6 +4,7 @@
 // crates/jcode-base/src/sidecar.rs
 // ├── crates/jcode-base/src/sidecar/client.rs
 // ├── crates/jcode-base/src/sidecar/response_helpers.rs
+// ├── crates/jcode-base/src/sidecar/response_tests.rs
 // ├── crates/jcode-base/src/sidecar/transport.rs
 // ├── crates/jcode-base/src/sidecar_tests.rs
 // ├── crates/jcode-provider-core/src/lib.rs
@@ -188,6 +189,9 @@ pub const SIDECAR_FAST_MODEL: &str = SIDECAR_OPENAI_MODEL;
 
 #[path = "sidecar/response_helpers.rs"]
 mod response_helpers;
+#[cfg(test)]
+#[path = "sidecar/response_tests.rs"]
+mod response_tests;
 
 enum OpenAiSidecarError {
     Api { status: StatusCode, body: String },
@@ -262,9 +266,14 @@ struct ClaudeApiSystemBlock<'a> {
 
 #[derive(Deserialize)]
 struct ClaudeMessagesResponse {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    error: Option<serde_json::Value>,
     model: Option<String>,
     content: Vec<ClaudeContentBlock>,
-    usage: Option<ClaudeUsage>,
+    // One malformed optional counter must not discard the message or its other counters.
+    #[serde(default)]
+    usage: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -274,18 +283,6 @@ enum ClaudeContentBlock {
     Text { text: String },
     #[serde(other)]
     Other,
-}
-
-#[derive(Deserialize)]
-struct ClaudeUsage {
-    #[serde(default)]
-    input_tokens: u64,
-    #[serde(default)]
-    output_tokens: u64,
-    #[serde(default)]
-    cache_read_input_tokens: Option<u64>,
-    #[serde(default)]
-    cache_creation_input_tokens: Option<u64>,
 }
 
 #[cfg(test)]

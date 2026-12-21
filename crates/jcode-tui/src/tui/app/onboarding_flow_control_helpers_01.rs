@@ -81,9 +81,7 @@ impl App {
             changed = true;
         }
 
-        // Drive the longer (60s) yes/no decision phases: the login-import
-        // walkthrough and the telemetry consent prompt. On timeout we pick the
-        // highlighted default; otherwise we keep the countdown notice fresh.
+        // Drive the import summary and legacy continue prompt countdowns.
         let decision_timed_out = self
             .onboarding_flow
             .as_ref()
@@ -95,7 +93,7 @@ impl App {
             }) => {
                 if decision_timed_out {
                     // Timeout default: import every currently-checked login.
-                    self.onboarding_finish_import_review();
+                    self.onboarding_finish_import_review(false);
                     return true;
                 }
                 // Keep the countdown notice fresh.

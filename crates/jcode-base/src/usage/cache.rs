@@ -174,6 +174,37 @@ pub fn account_known_exhausted(provider: super::MultiAccountProviderKind, label:
     }
 }
 
+/// Only on the request path: before refusing a cached Claude account, check
+/// whether another process (e.g. Desktop polling) already observed recovery.
+/// Never probe the network or hold the cache lock across disk I/O.
+pub(crate) fn request_account_exhausted(
+    provider: super::MultiAccountProviderKind,
+    label: &str,
+) -> bool {
+    if !account_known_exhausted(provider, label) {
+        return false;
+    }
+    if provider != super::MultiAccountProviderKind::Anthropic
+        || super::remote_accounts::cached(provider, label).is_some()
+    {
+        return true;
+    }
+    // Claude usage is keyed by credential, not label (see anthropic_usage_for_label).
+    let Some(key) = super::credential_keys::current_key_for_label(label.trim()) else {
+        return true;
+    };
+    if let Some(shared) = super::disk_cache::fresh(&key)
+        && shared.last_error.is_none()
+        && let Ok(mut cache) = anthropic_usage_cache().lock()
+        && let Some(current) = cache.get_mut(&key)
+        && shared.last_success_at > current.last_success_at
+    {
+        *current = shared;
+        return anthropic_known_exhausted(current);
+    }
+    true
+}
+
 fn reset_in_future(reset: Option<&str>) -> bool {
     reset
         .and_then(|reset| chrono::DateTime::parse_from_rfc3339(reset).ok())
@@ -226,13 +257,11 @@ pub(super) fn invalidate_openai_usage_after_reset(access_token: &str, account_la
             map.remove(&openai_usage_cache_key(access_token, None));
         }
     }
-    if let Some(cache) = super::PROVIDER_USAGE_CACHE.get()
-        && let Ok(mut map) = cache.lock()
-    {
+    if let Ok(mut cache) = super::PROVIDER_USAGE_CACHE.lock() {
         // Removing just OpenAI can leave an all-fresh map of other providers,
         // causing fetch_all_provider_usage to skip fetching OpenAI entirely.
         // Their per-account caches remain intact, so clearing this aggregate is cheap.
-        map.clear();
+        *cache = None;
     }
 }
 
@@ -250,10 +279,9 @@ pub(super) fn invalidate_anthropic_usage_after_reset(account_label: Option<&str>
     }
     super::disk_cache::invalidate(matches);
     super::active::invalidate_active_anthropic_usage();
-    if let Some(cache) = super::PROVIDER_USAGE_CACHE.get()
-        && let Ok(mut map) = cache.lock()
-    {
-        map.clear();
+    if let Ok(mut cache) = super::PROVIDER_USAGE_CACHE.lock() {
+        // As for OpenAI: a partially cleared aggregate would skip the refetch.
+        *cache = None;
     }
 }
 

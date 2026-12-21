@@ -57,20 +57,13 @@ impl CopilotApiProvider {
         github_token: String,
         endpoints: copilot_auth::CopilotEndpoints,
     ) -> Self {
-        let (model, model_selected) = match jcode_env::var("JCODE_COPILOT_MODEL") {
-            Ok(model) => (model, true),
-            Err(_) => (DEFAULT_MODEL.to_owned(), false),
-        };
-
         let provider = Self {
             client: jcode_provider_core::shared_http_client(),
             endpoints,
-            model: Arc::new(RwLock::new(model)),
-            model_selected: Arc::new(std::sync::atomic::AtomicBool::new(model_selected)),
+            selection: Arc::new(RwLock::new(ModelSelection::from_env())),
             github_token,
             bearer_token: Arc::new(tokio::sync::RwLock::new(None)),
-            fetched_models: Arc::new(RwLock::new(Vec::new())),
-            catalog_source: Arc::new(RwLock::new(CatalogSource::None)),
+            catalog: Arc::new(RwLock::new(ModelCatalog::default())),
             session_id: Uuid::new_v4().to_string(),
             machine_id: Self::get_or_create_machine_id(),
             init_ready: Arc::new(tokio::sync::Notify::new()),
@@ -89,8 +82,10 @@ impl CopilotApiProvider {
 
     /// An explicit choice (env pin, user or session) that catalog refreshes keep.
     pub(super) fn model_selected(&self) -> bool {
-        self.model_selected
-            .load(std::sync::atomic::Ordering::Acquire)
+        matches!(
+            *self.selection.read().unwrap_or_else(|p| p.into_inner()),
+            ModelSelection::Pinned(_)
+        )
     }
 
     pub(super) fn startup_prefetch_grace_ms() -> u64 {
@@ -127,14 +122,14 @@ impl CopilotApiProvider {
         models: &[copilot_auth::CopilotModelInfo],
     ) -> String {
         let default = copilot_auth::choose_default_model(models);
-        if !self.endpoints.is_enterprise() {
-            return default;
-        }
         let selected = self.selected_model();
+        if !self.endpoints.is_enterprise() {
+            return default.unwrap_or(selected);
+        }
         if models.iter().any(|model| model.id == selected) {
             return selected;
         }
-        if models.iter().any(|model| model.id == default) {
+        if let Some(default) = default.filter(|id| models.iter().any(|model| &model.id == id)) {
             return default;
         }
         models
@@ -157,7 +152,6 @@ impl CopilotApiProvider {
 
     pub(super) async fn refresh_live_catalog(&self) -> Result<()> {
         let detect_start = std::time::Instant::now();
-        let model_pinned = self.model_selected();
 
         let bearer_start = std::time::Instant::now();
         let bearer = match self.get_bearer_token().await {
@@ -181,61 +175,34 @@ impl CopilotApiProvider {
         .await
         {
             Ok(models) => {
-                let picker_models: Vec<String> = models
-                    .iter()
-                    .filter(|m| m.model_picker_enabled)
-                    .map(|m| m.id.clone())
-                    .collect();
-                let all_ids: Vec<String> = models.iter().map(|m| m.id.clone()).collect();
+                // A rejected catalog keeps the last good rows, metadata and cache.
+                let mut catalog = ModelCatalog::from_live(&models)?;
+                if self.endpoints.is_enterprise() {
+                    let preferred = self.choose_catalog_default(&models);
+                    if catalog.models.contains(&preferred) {
+                        catalog.default = preferred;
+                    }
+                }
+                jcode_base::logging::info(&format!(
+                    "Copilot tier detection: bearer={}ms, fetch_models={}ms, total={}ms, {} total, {} selectable, default -> {}. Selectable: [{}]",
+                    bearer_start.elapsed().as_millis(),
+                    fetch_start.elapsed().as_millis(),
+                    detect_start.elapsed().as_millis(),
+                    models.len(),
+                    catalog.models.len(),
+                    catalog.default,
+                    catalog.models.join(", "),
+                ));
                 self.install_model_metadata(
                     models
                         .iter()
                         .map(|model| (model.id.clone(), model.metadata()))
                         .collect(),
                 );
-                let default = if model_pinned {
-                    self.selected_model()
-                } else {
-                    self.choose_catalog_default(&models)
-                };
-                jcode_base::logging::info(&format!(
-                    "Copilot tier detection: bearer={}ms, fetch_models={}ms, total={}ms, {} total, {} picker-enabled, default -> {}. Picker: [{}]. All: [{}]",
-                    bearer_start.elapsed().as_millis(),
-                    fetch_start.elapsed().as_millis(),
-                    detect_start.elapsed().as_millis(),
-                    all_ids.len(),
-                    picker_models.len(),
-                    default,
-                    picker_models.join(", "),
-                    all_ids.join(", ")
-                ));
-                // Only replace the placeholder default (or a model the live
-                // catalog no longer serves). A model the user or session already
-                // chose must survive the periodic tier re-detection.
-                if let Ok(mut m) = self.model.try_write()
-                    && !self.model_selected()
-                    && (m.as_str() == DEFAULT_MODEL || !all_ids.iter().any(|id| id == m.as_str()))
-                {
-                    *m = default;
-                }
+                self.persist_catalog(&catalog.models);
+                // A pinned selection survives; automatic forks follow the new default.
+                *self.catalog.write().unwrap_or_else(|p| p.into_inner()) = catalog;
                 self.reconcile_reasoning_effort(&self.selected_model());
-                let display_models = if picker_models.is_empty() {
-                    all_ids
-                } else {
-                    picker_models
-                };
-                if let Ok(mut fm) = self.fetched_models.try_write() {
-                    *fm = display_models;
-                }
-                if let Ok(mut source) = self.catalog_source.try_write() {
-                    *source = CatalogSource::Live;
-                }
-                match self.fetched_models.try_read().map(|models| models.clone()) {
-                    Ok(models) => self.persist_catalog(&models),
-                    Err(error) => jcode_base::logging::debug(&format!(
-                        "Skipping Copilot catalog persistence: {error}"
-                    )),
-                }
             }
             Err(e) => {
                 jcode_base::logging::info(&format!(

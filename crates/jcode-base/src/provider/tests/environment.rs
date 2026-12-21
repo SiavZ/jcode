@@ -49,7 +49,7 @@
 // └── crates/jcode-base/src/provider/tests/startup_pool/defaults.rs
 use super::*;
 
-pub(super) fn with_clean_provider_test_env<T>(f: impl FnOnce() -> T) -> T {
+pub(in crate::provider) fn with_clean_provider_test_env<T>(f: impl FnOnce() -> T) -> T {
     let _guard = crate::storage::lock_test_env();
     // Concrete provider runtimes live downstream (jcode-provider-*-runtime),
     // so base tests register shared stubs through the same composition-root

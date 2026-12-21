@@ -21,6 +21,7 @@
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/helpers.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/keys.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/model_choice.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/model_release.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/openers.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/picker_cache.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
@@ -106,6 +107,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod agent_models;
 mod agent_routes;
 mod helpers;
+#[path = "inline_interactive/model_release.rs"]
+mod model_release;
 #[path = "inline_interactive/openers.rs"]
 mod openers;
 #[path = "inline_interactive/preview.rs"]
@@ -402,12 +405,13 @@ pub(super) fn model_picker_initial_selection(entries: &[PickerEntry]) -> usize {
 }
 
 fn picker_is_runtime_model_picker(picker: &InlineInteractiveState) -> bool {
-    picker.kind == PickerKind::Model
-        && picker.effort_step.is_none()
-        && picker
-            .entries
-            .iter()
-            .any(|entry| matches!(entry.action, PickerAction::Model))
+    picker.is_loading_model_picker()
+        || (picker.kind == PickerKind::Model
+            && picker.effort_step.is_none()
+            && picker
+                .entries
+                .iter()
+                .any(|entry| matches!(entry.action, PickerAction::Model)))
 }
 
 pub(crate) use agent_routes::{AgentModelsPickerView, agent_models_picker_view};

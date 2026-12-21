@@ -41,7 +41,7 @@ pub(in crate::tui::app) fn reset_current_session(app: &mut App) {
     // render state so it cannot outlive the reset (remote /clear at
     // remote/key_handling.rs does the same).
     app.clear_streaming_render_state();
-    app.clear_live_usage_state();
+    app.reset_session_usage();
     // The WHOLE transcript is discarded, so every entry in the process-global
     // ACTIVE_DIAGRAMS registry is now orphaned; drop them so the pinned pane
     // and the Margin info widget (which draws get_active_diagrams()[0])
@@ -57,6 +57,7 @@ pub(in crate::tui::app) fn reset_current_session(app: &mut App) {
     app.queued_messages.clear();
     app.queued_message_images.clear();
     app.queued_commands.clear();
+    app.queued_command_attachments.clear();
     app.pasted_contents.clear();
     app.pending_images.clear();
     app.clear_inline_image_state();

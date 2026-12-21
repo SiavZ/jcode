@@ -15,9 +15,17 @@ pub(super) struct LiveStream {
     pub(super) hidden_activity_last: Instant,
     pub(super) reasoning_open: bool,
     pub(super) relays_remote: bool,
-    pub(super) relayed_rounds: Vec<(Vec<ContentBlock>, Vec<ContentBlock>)>,
     pub(super) provider_native_tracker: jcode_message_types::provider_native::ProviderNativeTracker,
     pub(super) tool_id_to_name: HashMap<String, String>,
+    /// Pricing, budget and TTLs of the last live usage event, so completion
+    /// repeats the snapshot only when it changed.
+    pub(super) last_published_usage: Option<(
+        Option<crate::protocol::UsagePricingStatus>,
+        usize,
+        Option<jcode_message_types::CacheWriteTtls>,
+    )>,
+    pub(super) cache_write_ttls: Option<jcode_message_types::CacheWriteTtls>,
+    pub(super) serving_auth: Option<jcode_message_types::ServingAuth>,
 }
 
 impl LiveStream {
@@ -29,9 +37,6 @@ impl LiveStream {
         let inline_tap_last = Instant::now()
             .checked_sub(std::time::Duration::from_millis(1000))
             .unwrap_or_else(Instant::now);
-        // Completed remote tool rounds (assistant text + tool_use, then
-        // tool_result), kept so the local transcript matches the gateway's.
-        let relayed_rounds: Vec<(Vec<ContentBlock>, Vec<ContentBlock>)> = Vec::new();
         let relays_remote = agent.provider.relays_remote_agent_activity();
         // Whether a live reasoning region is currently streaming to the client.
         // Raw reasoning deltas are sent as `ReasoningDelta`; the client owns the
@@ -52,9 +57,11 @@ impl LiveStream {
             hidden_activity_last,
             reasoning_open,
             relays_remote,
-            relayed_rounds,
             provider_native_tracker,
             tool_id_to_name,
+            last_published_usage: None,
+            cache_write_ttls: None,
+            serving_auth: None,
         }
     }
 }
@@ -78,89 +85,63 @@ impl Agent {
             );
         }
         // Render as a regular tool row: start, input, exec, done.
-        use jcode_message_types::provider_native::ProviderNativeToolEvent;
-        let already_open =
-            jcode_message_types::provider_native::provider_native_display(&provider, &item)
-                .is_some_and(|display| live.provider_native_tracker.is_started(&display.id));
-        match live.provider_native_tracker.observe(&provider, &item) {
-            Some(ProviderNativeToolEvent::Started { id, name, input }) => {
+        use jcode_message_types::provider_native::{
+            PROVIDER_NATIVE_OPENAI, provider_native_display,
+        };
+        if let Some(display) = provider_native_display(&provider, &item) {
+            let already_open = live.provider_native_tracker.is_started(&display.id);
+            let display = live.provider_native_tracker.track_display(display);
+            if !already_open {
                 send_turn_event(
                     event_tx,
                     ServerEvent::ToolStart {
-                        id: id.clone(),
-                        name: name.clone(),
+                        id: display.id.clone(),
+                        name: display.name.clone(),
                     },
                 );
+                live.tool_id_to_name
+                    .insert(display.id.clone(), display.name.clone());
+            }
+            // ToolInput is append-only and ToolExec closes the argument
+            // stream. OpenAI's added snapshot is a timing signal, not
+            // the authoritative input. Anthropic sends input at start.
+            let input_ready = if provider == PROVIDER_NATIVE_OPENAI {
+                display.output.is_some()
+            } else {
+                !already_open
+            };
+            if input_ready {
+                if let Some(input) = display.input
+                    && !input.is_null()
+                    && !input.as_object().is_some_and(|o| o.is_empty())
+                {
+                    send_turn_event(
+                        event_tx,
+                        ServerEvent::ToolInput {
+                            id: Some(display.id.clone()),
+                            delta: input.to_string(),
+                        },
+                    );
+                }
                 send_turn_event(
                     event_tx,
-                    ServerEvent::ToolInput {
-                        id: Some(id.clone()),
-                        delta: input.to_string(),
+                    ServerEvent::ToolExec {
+                        id: display.id.clone(),
+                        name: display.name.clone(),
                     },
                 );
-                send_turn_event(event_tx, ServerEvent::ToolExec { id, name });
             }
-            Some(ProviderNativeToolEvent::Completed {
-                id,
-                name,
-                input,
-                output,
-                is_error,
-            }) => {
-                if already_open
-                    && provider == jcode_message_types::provider_native::PROVIDER_NATIVE_OPENAI
-                {
-                    // OpenAI only supplies action/query metadata in
-                    // the final snapshot, after execution started.
-                    send_turn_event(
-                        event_tx,
-                        ServerEvent::ToolInput {
-                            id: Some(id.clone()),
-                            delta: input.to_string(),
-                        },
-                    );
-                }
-                if !already_open {
-                    // Result without a start (e.g. OpenAI items
-                    // arrive whole): open the row first.
-                    send_turn_event(
-                        event_tx,
-                        ServerEvent::ToolStart {
-                            id: id.clone(),
-                            name: name.clone(),
-                        },
-                    );
-                    send_turn_event(
-                        event_tx,
-                        ServerEvent::ToolInput {
-                            id: Some(id.clone()),
-                            delta: input.to_string(),
-                        },
-                    );
-                    send_turn_event(
-                        event_tx,
-                        ServerEvent::ToolExec {
-                            id: id.clone(),
-                            name: name.clone(),
-                        },
-                    );
-                }
+            if let Some(output) = display.output {
                 send_turn_event(
                     event_tx,
                     ServerEvent::ToolDone {
-                        id,
-                        name,
+                        id: display.id,
+                        name: display.name,
                         output,
-                        error: is_error.then(|| "Provider tool error".to_string()),
+                        error: display.is_error.then(|| "Provider tool error".to_string()),
                     },
                 );
             }
-            None => {}
-        }
-        if let Some(display) =
-            jcode_message_types::provider_native::provider_native_display(&provider, &item)
-        {
-            live.tool_id_to_name.insert(display.id, display.name);
         }
         round
             .provider_native_items
@@ -184,15 +165,6 @@ impl Agent {
                     duration_secs: None,
                 },
             );
-        }
-        if live.relays_remote
-            && let Some(round) = take_relayed_round(
-                &mut round.text_content,
-                &mut round.tool_calls,
-                &mut round.sdk_tool_results,
-            )
-        {
-            live.relayed_rounds.push(round);
         }
         round.text_content.push_str(&text);
         if live.inline_output_tap {
@@ -226,21 +198,20 @@ impl Agent {
         event_tx: &BatchingSender,
         id: String,
         name: String,
-    ) {
-        if live.relays_remote
-            && let Some(round) = take_relayed_round(
-                &mut round.text_content,
-                &mut round.tool_calls,
-                &mut round.sdk_tool_results,
-            )
+    ) -> Result<()> {
+        if round
+            .streaming_tools
+            .get(&id)
+            .is_some_and(|(tc, _)| tc.name == name)
         {
-            live.relayed_rounds.push(round);
+            return Ok(());
         }
-        if round.streaming_tools.contains_key(&id)
-            || round.tool_calls.iter().any(|tool: &ToolCall| tool.id == id)
-        {
-            return;
-        }
+        anyhow::ensure!(
+            !round.streaming_tools.contains_key(&id)
+                && !round.tool_calls.iter().any(|tool: &ToolCall| tool.id == id),
+            "{}: duplicate tool ID",
+            crate::network_retry::INFERENCE_NO_REPLAY
+        );
         if live.reasoning_open {
             live.reasoning_open = false;
             send_turn_event(
@@ -271,6 +242,7 @@ impl Agent {
                 String::new(),
             )
         });
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -363,9 +335,13 @@ impl Agent {
         }
         round.rollback();
         live.tool_id_to_name.clear();
-        live.relayed_rounds.clear();
         live.reasoning_open = false;
         live.provider_native_tracker.clear();
+        // Never let the failed attempt's route, cost or cache TTLs bleed into
+        // the retry.
+        live.serving_auth = None;
+        live.last_published_usage = None;
+        live.cache_write_ttls = None;
         send_turn_event(event_tx, ServerEvent::RetryRollback { attempt, max });
         send_turn_event(
             event_tx,

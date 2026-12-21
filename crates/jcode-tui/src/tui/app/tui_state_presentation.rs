@@ -119,9 +119,15 @@ impl App {
             return self.provider.serving_oauth_account_label();
         }
         // SSH must avoid host-local credentials, not daemon-reported identity.
+        if self.is_serverless_session()
+            && self.remote_resolved_credential
+                == Some(jcode_provider_core::ResolvedCredential::ApiKey)
+        {
+            return None;
+        }
         remote_oauth_account_label(
             self.remote_provider_oauth_account_label.as_deref(),
-            self.session.route_api_method.as_deref(),
+            self.remote_credential_route_hint(),
         )
         .map(str::to_owned)
     }

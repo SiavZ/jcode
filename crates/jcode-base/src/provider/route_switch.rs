@@ -258,4 +258,35 @@ impl MultiProvider {
         // spec string. set_model then dispatches it to the right sub-provider.
         self.set_model(&selection.routed_model_spec())
     }
+
+    pub(super) fn apply_onboarding_route(&self, selection: &RouteSelection) -> Result<()> {
+        if selection.runtime_key != RuntimeKey::Copilot {
+            return self.apply_route_selection(selection);
+        }
+        self.reconcile_auth_if_provider_missing(ActiveProvider::Copilot);
+        self.copilot_provider()
+            .context("GitHub Copilot is not available. Run `/login copilot`.")?
+            .set_onboarding_route(selection)?;
+        self.set_active_provider(ActiveProvider::Copilot);
+        Ok(())
+    }
+
+    pub(super) fn runtime_automatic_model_fallback(&self) -> bool {
+        self.active_provider() == ActiveProvider::Copilot
+            && self
+                .copilot_provider()
+                .is_some_and(|p| p.automatic_model_fallback())
+    }
+
+    pub(super) fn runtime_set_automatic_model_fallback_for(
+        &self,
+        model: &str,
+        method: Option<&str>,
+    ) {
+        if self.active_provider() == ActiveProvider::Copilot
+            && let Some(p) = self.copilot_provider()
+        {
+            p.set_automatic_model_fallback_for(model, method);
+        }
+    }
 }

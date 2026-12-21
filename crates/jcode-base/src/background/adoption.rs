@@ -96,7 +96,7 @@ impl BackgroundTaskManager {
             .enter_session(session_id)
             .await;
         let (notify, wake) = normalize_delivery(notify, wake);
-        let task_id = Self::generate_task_id();
+        let task_id = Self::new_task_id(session_id);
         let output_path = self.output_dir.join(format!("{}.output", task_id));
         let status_path = self.output_dir.join(format!("{}.status.json", task_id));
         // As in `spawn_with_notify`: own the slot before any Running snapshot.
@@ -107,19 +107,22 @@ impl BackgroundTaskManager {
         // so the task shows live output; other work buffers its output until
         // completion, when the wrapper below replaces this file. Create it
         // before spawning that wrapper so a fast completion cannot be truncated.
-        let mut live_output = handoff
-            .as_ref()
-            .map(|handoff| lock_ignoring_poison(&handoff.output));
-        let first_source = live_output
-            .as_ref()
-            .and_then(|output| output.sources.first());
-        if first_source.is_none_or(|live| std::fs::hard_link(live, &output_path).is_err()) {
-            let _ = std::fs::write(&output_path, "");
+        // A block, not `drop`: a borrowed guard stays in the future across the
+        // status write's await otherwise, and the future must be Send.
+        {
+            let mut live_output = handoff
+                .as_ref()
+                .map(|handoff| lock_ignoring_poison(&handoff.output));
+            let first_source = live_output
+                .as_ref()
+                .and_then(|output| output.sources.first());
+            if first_source.is_none_or(|live| std::fs::hard_link(live, &output_path).is_err()) {
+                let _ = std::fs::write(&output_path, "");
+            }
+            if let Some(output) = live_output.as_mut() {
+                output.adopted = Some(output_path.clone());
+            }
         }
-        if let Some(output) = live_output.as_mut() {
-            output.adopted = Some(output_path.clone());
-        }
-        drop(live_output);
 
         let initial_status = TaskStatusFile {
             task_id: task_id.clone(),
@@ -142,9 +145,7 @@ impl BackgroundTaskManager {
             event_history: Vec::new(),
             stall_wake_seconds: None,
         };
-        if let Ok(json) = serde_json::to_string_pretty(&initial_status) {
-            let _ = std::fs::write(&status_path, json);
-        }
+        self.write_status_file(&status_path, &initial_status).await;
         Self::publish_task_started_activity(
             &task_id,
             tool_name,
@@ -166,7 +167,12 @@ impl BackgroundTaskManager {
         let held_deliveries = Arc::clone(&self.held_deliveries);
         let tasks_for_prune = Arc::clone(&self.tasks);
         let wrapper_handle = tokio::spawn(runtime_activity.scope(async move {
-            let tool_result = (&mut handle.0).await;
+            let tool_result = (&mut handle.0).await.unwrap_or_else(|_| {
+                Err(jcode_tool_types::UnknownToolOutcome::new(
+                    "Background task stopped before returning a result.",
+                )
+                .into())
+            });
             let duration_secs = started_at.elapsed().as_secs_f64();
 
             // A shell reports a nonzero or missing (signal) exit in `exit_code`
@@ -179,7 +185,7 @@ impl BackgroundTaskManager {
                     .then(|| value.as_i64().and_then(|code| i32::try_from(code).ok()))
             };
             let (status, exit_code, error, output_text) = match tool_result {
-                Ok(Ok(output))
+                Ok(output)
                     if tool_name_owned == "bash"
                         && output.metadata.as_ref().is_some_and(|meta| {
                             meta["timeout_promoted"] == true || meta["background"] == true
@@ -192,7 +198,7 @@ impl BackgroundTaskManager {
                         output.output,
                     )
                 }
-                Ok(Ok(output)) => match failed_exit(&output) {
+                Ok(output) => match failed_exit(&output) {
                     Some(code) => (
                         BackgroundTaskStatus::Failed,
                         code,
@@ -209,18 +215,20 @@ impl BackgroundTaskManager {
                         output.output,
                     ),
                 },
-                Ok(Err(e)) => (
-                    BackgroundTaskStatus::Failed,
-                    None,
-                    Some(e.to_string()),
-                    e.to_string(),
-                ),
-                Err(e) => (
-                    BackgroundTaskStatus::Failed,
-                    None,
-                    Some(e.to_string()),
-                    format!("Task panicked: {}", e),
-                ),
+                Err(error) => {
+                    // Keep the marker at the front, even through outer contexts.
+                    let reason = match error.downcast_ref::<jcode_tool_types::UnknownToolOutcome>()
+                    {
+                        Some(unknown) => unknown.to_string(),
+                        None => error.to_string(),
+                    };
+                    (
+                        BackgroundTaskStatus::Failed,
+                        None,
+                        Some(reason.clone()),
+                        reason,
+                    )
+                }
             };
 
             let status_for_commit = status.clone();
@@ -270,6 +278,12 @@ impl BackgroundTaskManager {
                     event_history: prior_event_history,
                     stall_wake_seconds: None,
                 };
+                // The task ID acknowledges admission, not the eventual workspace
+                // effect. Notify the user but never start another autonomous turn.
+                if final_status.outcome_unknown() {
+                    final_status.wake = false;
+                }
+                let wake_flag = final_status.wake;
                 push_task_event(
                     &mut final_status,
                     terminal_event_record(status.clone(), exit_code, error.as_deref()),
@@ -281,11 +295,7 @@ impl BackgroundTaskManager {
 
                 drop(status_guard);
 
-                let output_preview = if output_text.len() > 500 {
-                    format!("{}...", crate::util::truncate_str(&output_text, 500))
-                } else {
-                    output_text
-                };
+                let output_preview = final_status.completion_preview(output_text);
 
                 // Same claim as `spawn_with_notify`: the remover delivers.
                 let mut tasks = tasks_for_prune.write().await;

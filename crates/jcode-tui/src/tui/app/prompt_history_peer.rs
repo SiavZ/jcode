@@ -85,6 +85,7 @@ impl App {
         if !visible {
             return;
         }
+        self.start_poke_request();
         let notice = crate::todo::auto_poke_display_summary(text)
             .map(str::to_string)
             .unwrap_or_else(|| {
@@ -121,8 +122,9 @@ impl App {
         {
             // A peer owns continuation for this unchanged state. Do not send
             // competing retries from every attached window.
-            self.last_auto_poke_fingerprint = Some(fingerprint);
+            self.last_auto_poke_fingerprint = Some(fingerprint.clone());
             self.auto_poke_attempts = crate::todo::INCOMPLETE_TODO_MAX_ATTEMPTS;
+            self.peer_poke_fingerprint = Some(fingerprint);
         }
     }
 

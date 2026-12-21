@@ -61,7 +61,7 @@ impl App {
                 .iter()
                 .rev()
                 .take_while(|m| m.role != "user")
-                .any(|m| m.title.as_deref() == Some("Account router"))
+                .any(|m| m.role != "account_router" && m.title.as_deref() == Some("Account router"))
         {
             notice.title = Some("Account router".into());
         }
@@ -70,8 +70,15 @@ impl App {
 
     pub(in crate::tui::app) fn handle_turn_error(&mut self, error: impl Into<String>) {
         let error = error.into();
-        self.refresh_openai_usage_after_quota_error(&error);
         self.last_stream_error = Some(error.clone());
+        if let Some(stop) = crate::network_retry::hosted_turn_stop(&error) {
+            self.push_display_message(DisplayMessage::error(Self::compact_provider_failure(
+                &error,
+            )));
+            self.stop_hosted_resend(Some(stop), &error);
+            return;
+        }
+        self.refresh_openai_usage_after_quota_error(&error);
         if error.starts_with(crate::agent::Agent::MALFORMED_TOOL_CALL_ERROR_PREFIX) {
             // The agent already used its schema-guided recovery attempts.
             // Auto-poke must not start a new turn and reset that circuit breaker.
@@ -178,6 +185,7 @@ impl App {
             let recovery = manager.recover_within_budget(&mut provider_messages);
             if recovery.did_anything() {
                 self.messages = provider_messages.clone();
+                self.invalidate_kv_cache_after_compaction();
                 self.sync_session_compaction_state_from_manager(&manager);
                 return Some(format!(
                     "{} You can continue.",
@@ -202,6 +210,7 @@ impl App {
                 ));
                 match manager.hard_compact_with(&provider_messages) {
                     Ok(dropped) => {
+                        self.invalidate_kv_cache_after_compaction();
                         self.sync_session_compaction_state_from_manager(&manager);
                         Some(format!(
                             "⚡ Emergency compaction: dropped {} old messages. You can continue.",
@@ -212,6 +221,7 @@ impl App {
                         let truncated = manager.emergency_truncate_with(&mut provider_messages);
                         if truncated > 0 {
                             self.messages = provider_messages;
+                            self.invalidate_kv_cache_after_compaction();
                             Some(format!(
                                 "⚡ Emergency truncation: shortened {} large tool result(s) to fit context. You can continue.",
                                 truncated

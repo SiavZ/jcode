@@ -58,16 +58,48 @@ pub fn notify(
     notify_turn(kind, session_id, session_title, body, turn_id, None, None);
 }
 
-/// Queue a push for a turn that just ended, labeled with how long it ran and
-/// the directory it worked in.
-pub fn notify_turn(
+/// Captured at the end of the turn, before another message can be admitted.
+pub(crate) struct TurnDetails {
+    pub elapsed: Duration,
+    pub prompt: Option<String>,
+}
+
+/// Work only from the messages in this turn. A delivered follow-up wins over
+/// the initial prompt, but a queued message or a tool result never does.
+pub(crate) fn turn_prompt(
+    messages: &[crate::session::StoredMessage],
+    submitted: &str,
+) -> Option<String> {
+    let text = match crate::session::last_user_prompt(messages) {
+        Some(prompt) => prompt,
+        // A turn can fail before persisting the user's message. Do not fall
+        // back past a later attachment-only prompt or synthetic continuation.
+        None if messages.is_empty() => submitted.trim(),
+        None => return None,
+    };
+    if crate::todo::is_auto_poke_message(text)
+        || crate::message::is_background_task_notification_content(text)
+        || text.starts_with("[Scheduled task]")
+    {
+        return None;
+    }
+    if text.contains("<system-reminder>") {
+        // The existing title cleaner removes complete model-only envelopes.
+        let visible = crate::session::prompt_title(text)?;
+        return (!visible.contains("<system-reminder>")).then_some(visible);
+    }
+    let (text, _) = jcode_session_types::strip_transcription(text);
+    notification::subtitle(None, &text)
+}
+
+pub(crate) fn notify_turn(
     kind: PushKind,
     session_id: &str,
     session_title: Option<&str>,
     body: &str,
     turn_id: Option<u64>,
     working_dir: Option<&str>,
-    elapsed: Option<Duration>,
+    turn: Option<TurnDetails>,
 ) {
     if cfg!(test) {
         return;
@@ -111,14 +143,10 @@ pub fn notify_turn(
         );
         return;
     };
-    let payload = build_payload_with(
-        kind,
-        session_id,
-        session_title,
-        body,
-        turn_id,
-        &PushLabels::for_session(session_id, working_dir, elapsed),
-    );
+    let mut labels =
+        PushLabels::for_session(session_id, working_dir, turn.as_ref().map(|t| t.elapsed));
+    labels.prompt = turn.and_then(|t| t.prompt);
+    let payload = build_payload_with(kind, session_id, session_title, body, turn_id, &labels);
     let source = body.to_string();
     let pending_error = if payload.kind == PushKind::TurnError {
         Some(queue_pending_error(session_id))
@@ -197,7 +225,7 @@ pub fn note_skipped(kind: PushKind, reason: &str) {
 }
 
 /// Append one line per push attempt to `~/.jcode/logs/mobile-push.jsonl`:
-/// what was requested, the exact payload sent, a source excerpt, and the
+/// what was requested, the payload without user input, a source excerpt, and the
 /// outcome. This is the push history used to debug notification quality.
 fn record(
     requested: PushKind,
@@ -214,7 +242,7 @@ fn record(
         "outcome": outcome,
         "detail": detail,
         "http_status": http_status,
-        "payload": payload,
+        "payload": payload.map(|p| PushPayload { subtitle: None, ..p.clone() }),
         "source_chars": source.chars().count(),
         "source_excerpt": truncate_chars(source, 1500),
     });

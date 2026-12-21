@@ -291,6 +291,8 @@ fn ssh_remote_history_is_authoritative_even_when_empty_or_server_version_differs
             skills: vec![],
             total_tokens: None,
             token_usage_totals: Some(crate::protocol::TokenUsageTotals {
+                // Servers start at Some(0); None marks legacy partial history.
+                cache_prompt_tokens: Some(0),
                 messages_with_token_usage: 1,
                 input_tokens: 120,
                 output_tokens: 35,

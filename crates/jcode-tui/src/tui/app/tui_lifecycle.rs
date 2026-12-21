@@ -75,14 +75,6 @@ impl App {
         remote::begin_remote_send(self, remote, content, images, is_system, None, false, 0).await
     }
 
-    pub(super) fn schedule_pending_remote_retry(&mut self, reason: &str) -> bool {
-        self.schedule_pending_remote_retry_with_limit(reason, Self::AUTO_RETRY_MAX_ATTEMPTS)
-    }
-
-    pub(super) fn schedule_pending_remote_network_wait(&mut self, reason: &str) -> bool {
-        self.schedule_pending_remote_network_wait_with_force(reason, false)
-    }
-
     /// Hold the in-flight remote turn after the provider reported it is
     /// overloaded (5xx, 529, "heavy usage, try again in a moment"), then
     /// resend it. Unlike ordinary failures this also covers turns the user
@@ -402,11 +394,6 @@ impl App {
         )));
         self.set_status_notice("Stopped: repeated auth failures");
         self.consecutive_credential_failures = 0;
-    }
-
-    /// Create an App instance for remote mode (connecting to server)
-    pub fn new_for_remote(resume_session: Option<String>) -> Self {
-        Self::new_for_remote_with_options(resume_session, false)
     }
 
     /// Ask the server to switch the new session to `spec` once connected, the

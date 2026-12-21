@@ -348,13 +348,6 @@ fn shell_rejection_sets_aborted_on_field_eleven() {
 }
 
 #[test]
-fn tool_request_id_preserves_colons_in_exec_id() {
-    let (id, exec_id) = agent_transport::parse_tool_request_id("stream:42:call:step_1");
-    assert_eq!(id, 42);
-    assert_eq!(exec_id, "call:step_1");
-}
-
-#[test]
 fn tool_error_is_encoded_as_mcp_success_with_error_flag() {
     let encoded = wire::encode_mcp_success_result(1, "exec", "failed", true);
     let mcp_result = wire::iter_fields(&encoded)

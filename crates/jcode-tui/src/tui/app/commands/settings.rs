@@ -24,6 +24,9 @@
 use super::*;
 
 pub(in crate::tui::app) fn handle_dictation_command(app: &mut App, trimmed: &str) -> bool {
+    if app.handle_jarvis_command(trimmed, None) {
+        return true;
+    }
     if let Some(rest) = slash_command_rest(trimmed, "/voice history") {
         let notice = app.jarvis_listener.queue_history(rest);
         app.set_status_notice(notice);
@@ -221,9 +224,15 @@ pub(in crate::tui::app) fn handle_usage_command(app: &mut App, trimmed: &str) ->
     true
 }
 
-/// `/telemetry [all|none|<category> on|off]` - show or change the same
-/// per-category telemetry choices offered by the onboarding "Telemetry settings"
-/// page, so the promise made there ("change this later with /telemetry") holds.
+fn telemetry_status_label(checked: [bool; 6]) -> String {
+    match checked.iter().filter(|&&on| on).count() {
+        0 => "Telemetry: off".to_string(),
+        on if on == checked.len() => "Telemetry: sharing everything, thank you".to_string(),
+        on => format!("Telemetry: {on} of {} categories on", checked.len()),
+    }
+}
+
+/// `/telemetry [all|none|<category> on|off]` shows or changes telemetry preferences.
 pub(in crate::tui::app) fn handle_telemetry_command(app: &mut App, trimmed: &str) -> bool {
     let Some(rest) = trimmed.strip_prefix("/telemetry") else {
         return false;
@@ -239,7 +248,6 @@ pub(in crate::tui::app) fn handle_telemetry_command(app: &mut App, trimmed: &str
     }
 
     use crate::telemetry::TelemetryCategory;
-    use crate::tui::app::onboarding_flow::status_label_for;
     let args: Vec<String> = rest
         .split_whitespace()
         .map(|a| a.to_ascii_lowercase())
@@ -268,7 +276,7 @@ pub(in crate::tui::app) fn handle_telemetry_command(app: &mut App, trimmed: &str
             }
             text.push_str(usage);
             app.push_display_message(DisplayMessage::system(text));
-            app.set_status_notice(status_label_for(checked));
+            app.set_status_notice(telemetry_status_label(checked));
             return true;
         }
         [all] if matches!(all.as_str(), "all" | "everything" | "on") => checked = [true; 6],
@@ -293,7 +301,7 @@ pub(in crate::tui::app) fn handle_telemetry_command(app: &mut App, trimmed: &str
         }
     }
     crate::telemetry::set_category_settings(checked);
-    let label = status_label_for(checked);
+    let label = telemetry_status_label(checked);
     app.push_display_message(DisplayMessage::system(label.clone()));
     app.set_status_notice(label);
     true

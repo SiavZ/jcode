@@ -133,11 +133,16 @@ async fn assert_replacement_usage(streaming: bool, replacement_usage: bool) {
         assistant_messages[0].content.as_slice(),
         [ContentBlock::Text { text, .. }] if text == "replacement answer"
     ));
-    let usage = assistant_messages[0].token_usage.as_ref().unwrap();
-    assert_eq!(usage.input_tokens, expected.0);
-    assert_eq!(usage.output_tokens, expected.1);
-    assert_eq!(usage.cache_read_input_tokens, None);
-    assert_eq!(usage.cache_creation_input_tokens, None);
+    // Empty counters are not stored, so a replacement without usage keeps none.
+    if replacement_usage {
+        let usage = assistant_messages[0].token_usage.as_ref().unwrap();
+        assert_eq!(usage.input_tokens, expected.0);
+        assert_eq!(usage.output_tokens, expected.1);
+        assert_eq!(usage.cache_read_input_tokens, None);
+        assert_eq!(usage.cache_creation_input_tokens, None);
+    } else {
+        assert!(assistant_messages[0].token_usage.is_none());
+    }
 
     if streaming {
         let mut rollback_count = 0;
@@ -168,7 +173,9 @@ async fn assert_replacement_usage(streaming: bool, replacement_usage: bool) {
             if replacement_usage {
                 vec![(11, 13, None, None)]
             } else {
-                vec![]
+                // Upstream publishes one final placeholder so a silent
+                // replacement still supersedes the discarded attempt.
+                vec![(0, 0, None, None)]
             }
         );
     }

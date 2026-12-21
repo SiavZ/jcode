@@ -84,6 +84,7 @@
         "lib.rs pub mod compaction"
       ],
       "outbound": [
+        {"target": "crates/jcode-base/src/compaction/image_history.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod image_history"},
         {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod accounting", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/compaction/active_char_estimate.rs", "kind": "static", "usage": "runtime", "evidence": "ActiveCharEstimate stored in CompactionManager"},
         {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod background", "relation": "module-declaration"},
@@ -469,6 +470,7 @@
         "crates/jcode-base/src/compaction.rs mod tests"
       ],
       "outbound": [
+        {"target": "crates/jcode-base/src/compaction/image_history_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path compaction/image_history_tests.rs mod image_history"},
         {"target": "crates/jcode-base/src/compaction.rs", "kind": "static", "usage": "test", "evidence": "CompactionManager and its pending state"},
         {"target": "crates/jcode-base/src/compaction/accounting.rs", "kind": "static", "usage": "test", "evidence": "update_observed_input_tokens and token estimates"},
         {"target": "crates/jcode-base/src/compaction/background.rs", "kind": "static", "usage": "test", "evidence": "ensure_context_fits and check_and_apply_compaction_with"},

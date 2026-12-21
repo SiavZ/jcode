@@ -83,6 +83,7 @@ mod startup_pool;
 use crate::provider::models::{ensure_model_allowed_for_subscription, filtered_display_models};
 
 mod environment;
+pub(super) use environment::with_clean_provider_test_env;
 use environment::*;
 
 #[test]

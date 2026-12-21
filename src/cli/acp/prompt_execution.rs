@@ -130,7 +130,7 @@ impl AcpRuntime {
             .with_activity(Arc::clone(&session.activity))
             .with_mcp_servers(&session.mcp_servers);
         let mut outcome = TurnOutcome::default();
-        let mut usage = TurnUsage::default();
+        let mut usage = TurnUsage::new(self.profile);
         // In plan mode the reply after the last tool call is the plan.
         let mut plan = String::new();
         self.open_steering(&session, prompt_id).await;
@@ -163,7 +163,7 @@ impl AcpRuntime {
                         prompt_id = next;
                         session.begin_own_turn(next);
                         session.set_active_prompt(next);
-                        (outcome, usage) = Default::default();
+                        (outcome, usage) = (TurnOutcome::default(), TurnUsage::new(self.profile));
                         plan.clear();
                         queue.retry_at = None;
                         // From here a cancel must reach the daemon: this send may start the turn.
@@ -391,30 +391,27 @@ impl AcpRuntime {
                     }
                 }
                 ServerEvent::KvCacheRequest { .. } | ServerEvent::RetryRollback { .. } => {
-                    usage.begin_call()
+                    if outcome.acked {
+                        usage.begin_call();
+                    }
                 }
                 other => {
-                    if let ServerEvent::TokenUsage {
-                        input,
-                        output,
-                        cache_read_input,
-                        cache_creation_input,
-                        ..
-                    } = &other
-                    {
-                        // ACP inputTokens excludes cache; OpenAI-style input contains it.
-                        let provider = session.ui_state.lock().await.provider_name.clone();
-                        usage.observe_snapshot(
-                            crate::compaction::uncached_input_tokens_from_usage(
-                                provider.as_deref().unwrap_or(""),
-                                *input,
-                                *cache_read_input,
-                                *cache_creation_input,
-                            ),
-                            *output,
-                            *cache_read_input,
-                            *cache_creation_input,
-                        );
+                    match &other {
+                        ServerEvent::MessageEnd { .. } if outcome.acked => usage.message_end(),
+                        // Counters before the ack belong to an earlier turn.
+                        ServerEvent::TokenUsage { .. } if !outcome.acked => continue,
+                        ServerEvent::TokenUsage { .. } => {
+                            // ACP inputTokens excludes cache (usage.rs); OpenAI-style input contains it.
+                            let provider = session.ui_state.lock().await.provider_name.clone();
+                            // A stale, duplicate or partial snapshot has no context to report.
+                            if usage
+                                .observe_snapshot(&other, provider.as_deref().unwrap_or(""))
+                                .is_none()
+                            {
+                                continue;
+                            }
+                        }
+                        _ => {}
                     }
                     self.forward_daemon_event(&session, &mut mapper, other)
                         .await?;

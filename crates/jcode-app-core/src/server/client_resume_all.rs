@@ -91,8 +91,9 @@ pub(in crate::server) async fn handle_resume_all_sessions(
             crate::server::live_turn::LiveTurnInput {
                 message: String::new(),
                 images: Vec::new(),
+                inline_html: false,
                 system_reminder: Some(reminder.clone()),
-                display_role: None,
+                display_role: Some(crate::session::StoredDisplayRole::System),
                 status_detail: Some("resuming interrupted session".to_string()),
             },
             swarm,

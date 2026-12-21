@@ -39,6 +39,7 @@
 // └── crates/jcode-tui/src/tui/app/tests/onboarding_flow/onboarding_liveness.rs
 use super::super::{DisplayMessage, onboarding_flow::ExternalCli};
 use super::{App, OnboardingFlow, OnboardingPhase};
+use crate::serverless::gateway::client_view::Choice;
 use crossterm::event::KeyCode;
 use std::time::Instant;
 
@@ -107,7 +108,7 @@ impl App {
     /// Intercept keys for the guided onboarding welcome phases:
     /// - `ModelSelect`: we tell the user to run /model; Enter is also a
     ///   shortcut that opens the model picker from the welcome screen.
-    /// - `ContinuePrompt`: Y/Enter continues, N/Esc declines.
+    /// - `ContinuePrompt`: Y continues, N declines, Enter confirms the selection.
     /// - `LoginOpenAi`: arrows/hl/jk/Tab move between OpenAI, Claude, API key,
     ///   and Skip; 1/2/3/4 or o/c/a/s (plus y/n) commit directly; Enter/Space
     ///   commit the highlighted choice.
@@ -128,40 +129,20 @@ impl App {
         if self.pending_login.is_some() || self.pending_account_input.is_some() {
             return false;
         }
-        // Universal escape hatch. From any guided pre-ready phase, Esc always
-        // leaves onboarding to the normal new-session screen. This is the last
-        // line of the liveness guarantee: no matter what state the flow is in
-        // (including async-wait states), one key the user always has gets them
-        // out. We only handle it on the welcome card itself; when an inline
-        // overlay (picker / sign-in) is open we let Esc close that first.
-        if code == KeyCode::Esc
-            && self.inline_interactive_state.is_none()
-            // The telemetry settings sub-page owns Esc (it means "go back to the
-            // import screen"), so the global bail-out does not apply there.
-            && !self.onboarding_telemetry_page_open()
-            && self.session_picker_overlay.is_none()
-            && self.login_picker_overlay.is_none()
-            && self.account_picker_overlay.is_none()
-            && matches!(
-                self.onboarding_phase(),
-                Some(
-                    OnboardingPhase::Login { .. }
-                        | OnboardingPhase::LoginOpenAi { .. }
-                        | OnboardingPhase::ModelSelect
-                        | OnboardingPhase::ContinuePrompt { .. }
-                )
-            )
-        {
-            self.onboarding_import_in_progress = None;
-            self.onboarding_import_error = None;
-            self.onboarding_finish();
-            let login = Self::onboarding_login_suggestion();
-            self.set_status_notice(format!(
-                "Onboarding skipped - run {login} when you're ready"
-            ));
-            return true;
-        }
         match self.onboarding_phase() {
+            // Esc never accepts or skips a welcome card. Let open pickers handle
+            // cancellation, and let account sign-in handle its own back steps.
+            Some(
+                OnboardingPhase::Login { .. }
+                | OnboardingPhase::LoginOpenAi { .. }
+                | OnboardingPhase::ModelSelect
+                | OnboardingPhase::ContinuePrompt { .. },
+            ) if code == KeyCode::Esc => {
+                self.inline_interactive_state.is_none()
+                    && self.session_picker_overlay.is_none()
+                    && self.login_picker_overlay.is_none()
+                    && self.account_picker_overlay.is_none()
+            }
             Some(OnboardingPhase::Login { import }) => {
                 // No detected imports remaining: this is the recovery fallback
                 // (an import failed or the user declined every detected login).
@@ -170,6 +151,7 @@ impl App {
                 if import.is_none() {
                     return match code {
                         KeyCode::Enter if self.inline_interactive_state.is_none() => {
+                            self.note_setup_choice(Choice::RecoveryChooseProvider);
                             // Clear the failure notice now that the user is acting
                             // on it, so a later retry starts from a clean screen.
                             self.onboarding_import_error = None;
@@ -181,6 +163,7 @@ impl App {
                         KeyCode::Char('h') | KeyCode::Char('H')
                             if self.onboarding_import_error.is_some() =>
                         {
+                            self.note_setup_choice(Choice::RecoveryRepairBrief);
                             self.onboarding_prepare_agent_repair_brief();
                             true
                         }
@@ -227,12 +210,11 @@ impl App {
     }
 
     /// Handle a key while the "continue where you left off?" prompt is up.
-    /// Yes/No sit side by side (default highlight is "Yes"), matching the
-    /// import and telemetry-consent prompts:
+    /// Yes/No sit side by side (default highlight is "Yes"):
     ///   - Left / h  -> highlight "Yes"
     ///   - Right / l -> highlight "No"
     ///   - Up / Down / k / j / Tab -> toggle
-    ///   - y / Y -> continue;  n / N / Esc -> decline (both commit)
+    ///   - y / Y -> continue;  n / N -> decline (both commit)
     ///   - Enter / Space -> commit the highlighted choice
     fn handle_onboarding_continue_choice_key(&mut self, code: KeyCode) -> bool {
         let cli = match self.onboarding_phase() {
@@ -272,7 +254,7 @@ impl App {
                 self.onboarding_answer_continue(true);
                 true
             }
-            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+            KeyCode::Char('n') | KeyCode::Char('N') => {
                 self.onboarding_answer_continue(false);
                 true
             }
@@ -369,6 +351,7 @@ impl App {
         }
         match choice {
             OnboardingLoginChoice::OpenAi => {
+                self.note_setup_choice(Choice::LoginOpenAi);
                 if Self::openai_already_connected() {
                     self.onboarding_after_login();
                     self.set_status_notice("OpenAI is already connected");
@@ -377,6 +360,7 @@ impl App {
                 }
             }
             OnboardingLoginChoice::Claude => {
+                self.note_setup_choice(Choice::LoginClaude);
                 if Self::claude_already_connected() {
                     self.onboarding_after_login();
                     self.set_status_notice("Claude is already connected");
@@ -389,10 +373,12 @@ impl App {
                 }
             }
             OnboardingLoginChoice::ApiKey => {
+                self.note_setup_choice(Choice::LoginApiKey);
                 crate::telemetry::record_setup_step_once("login_picker_opened");
                 self.start_auto_api_key_login();
             }
             OnboardingLoginChoice::Skip => {
+                self.note_setup_choice(Choice::SkipLogin);
                 self.onboarding_finish();
                 let login = Self::onboarding_login_suggestion();
                 let hint = if login == "/login" {

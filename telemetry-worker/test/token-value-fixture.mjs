@@ -17,8 +17,8 @@
 // ├── telemetry-worker/test/model-usage.test.mjs
 // └── telemetry-worker/test/token-value.test.mjs
 // Execute all three checked-in dashboards against real in-memory SQLite.
-// Prices and model names below are synthetic fixtures, not current list rates.
-// Legacy session counters can contain overlapping cache reads. Contract-v2
+// Prices are synthetic except where explicitly testing the native price sync.
+// Legacy session counters can contain overlapping cache reads and writes. Contract-v2
 // response rollups are already disjoint and must never be corrected twice.
 
 import { DatabaseSync } from "node:sqlite";
@@ -48,10 +48,15 @@ const EVENTS_DDL = `
 CREATE TABLE events (
     event TEXT,
     created_at TEXT,
+    model_start TEXT,
     model_end TEXT,
+    provider_start TEXT,
     provider_end TEXT,
     telemetry_id TEXT,
     is_ci INTEGER DEFAULT 0,
+    provider_switches INTEGER DEFAULT 0,
+    model_switches INTEGER DEFAULT 0,
+    total_tokens INTEGER DEFAULT 0,
     input_tokens INTEGER DEFAULT 0,
     output_tokens INTEGER DEFAULT 0,
     cache_read_input_tokens INTEGER DEFAULT 0,
@@ -88,17 +93,18 @@ export function insertSession(db, row) {
   db.prepare(
     `INSERT INTO events (event, created_at, model_end, provider_end, is_ci,
        input_tokens, output_tokens, cache_read_input_tokens,
-       cache_creation_input_tokens, telemetry_id)
-     VALUES ('session_end', datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?)`,
+       cache_creation_input_tokens, telemetry_id, total_tokens)
+     VALUES ('session_end', datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     row.model,
-    row.provider ?? "TestProvider",
+    row.provider ?? "Claude",
     row.isCi ?? 0,
     row.input ?? 0,
     row.output ?? 0,
     row.cacheRead ?? 0,
     row.cacheWrite ?? 0,
     row.user ?? "user-1",
+    row.total ?? (row.input ?? 0) + (row.output ?? 0) + (row.cacheRead ?? 0) + (row.cacheWrite ?? 0),
   );
 }
 

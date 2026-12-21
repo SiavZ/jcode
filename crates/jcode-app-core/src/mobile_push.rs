@@ -7,6 +7,7 @@
 use crate::subscription_catalog::{
     DEFAULT_JCODE_API_BASE, JCODE_API_BASE_ENV, JCODE_API_KEY_ENV, JCODE_ENV_FILE,
 };
+use jcode_core::notification;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -304,12 +305,11 @@ mod delivery;
 mod payload;
 #[cfg(test)]
 use delivery::{SendReply, send, send_mobile_resume};
-pub use delivery::{note_skipped, notify, notify_turn, request_mobile_resume};
+pub(crate) use delivery::{TurnDetails, notify_turn, turn_prompt};
+pub use delivery::{note_skipped, notify, request_mobile_resume};
 #[cfg(test)]
-use payload::{BODY_MAX_CHARS, TITLE_MAX_CHARS, humanize_duration, repo_label, todo_indicator};
-pub use payload::{
-    PushKind, PushLabels, PushPayload, build_payload, build_payload_with, kind_marker,
-};
+use payload::{BODY_MAX_CHARS, repo_label};
+pub use payload::{PushKind, PushLabels, PushPayload, build_payload, build_payload_with};
 
 #[cfg(test)]
 #[path = "mobile_push_http_tests.rs"]

@@ -25,6 +25,7 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_tool_durations.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_reminder_tests.rs
 // └── crates/jcode-tui/src/tui/app/state_ui_storage.rs
+use crate::tui::reload_notice::reload_notice_rank;
 #[path = "state_ui_messages_tool_durations.rs"]
 mod tool_durations;
 use tool_durations::carry_over_tool_durations;
@@ -72,7 +73,12 @@ fn display_message_from_stored_message(
             super::remote_notifications::typed_file_activity_display_message(&text)
                 .or_else(|| Some(DisplayMessage::system(text)))
         }
-        Some(crate::session::StoredDisplayRole::System) => Some(DisplayMessage::system(text)),
+        Some(crate::session::StoredDisplayRole::System) => {
+            let shown = crate::todo::auto_poke_display_summary(&text)
+                .map(str::to_owned)
+                .unwrap_or(text);
+            Some(DisplayMessage::system(shown))
+        }
         Some(crate::session::StoredDisplayRole::BackgroundTask) => {
             Some(DisplayMessage::background_task(text))
         }
@@ -139,6 +145,9 @@ fn stored_message_visible_text(message: &crate::session::StoredMessage) -> Strin
             ContentBlock::Image { media_type, .. } => {
                 parts.push(format!("[image:{}]", media_type));
             }
+            ContentBlock::Video { media_type, .. } => {
+                parts.push(format!("[video:{media_type}]"));
+            }
             ContentBlock::OpenAICompaction { .. }
             | ContentBlock::ToolReference { .. }
             | ContentBlock::ProviderNative { .. } => {}
@@ -152,8 +161,12 @@ impl App {
     /// remain transient. Check the current turn to deduplicate replayed notices
     /// even after another detail has replaced the status label.
     pub(super) fn apply_status_detail(&mut self, detail: String) {
-        let mut notices =
-            ["OpenAI reported server overload", "Persistent unavailable:"].into_iter();
+        let mut notices = [
+            "OpenAI reported server overload",
+            "Persistent unavailable:",
+            crate::message::video::PREVIEW,
+        ]
+        .into_iter();
         if let Some(prefix) = notices.find(|prefix| detail.starts_with(prefix))
             && !self
                 .display_messages

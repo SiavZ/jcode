@@ -49,6 +49,7 @@ impl CompactionManager {
         // drops history while the async summary is still being produced.
         let usage = self.hard_context_usage_with(all_messages);
         if usage >= CRITICAL_THRESHOLD {
+            let mut needs_hard_compact = true;
             if self.pending_task.is_some() {
                 crate::logging::warn(&format!(
                     "[compaction] Context at {:.1}% with background compaction in flight — waiting up to {}ms before hard compact",
@@ -65,32 +66,13 @@ impl CompactionManager {
                     post_wait_usage * 100.0,
                 ));
                 if post_wait_usage < CRITICAL_THRESHOLD {
-                    // We may still be above the soft threshold. Let the normal
-                    // path below decide whether another async compaction should
-                    // start, but avoid dropping context now that the hard
-                    // threshold has been cleared.
+                    // Let the normal soft-threshold path decide whether to start again.
+                    needs_hard_compact = false;
                 } else {
                     crate::logging::warn(&format!(
                         "[compaction] Context still at {:.1}% after waiting for in-flight compaction; escalating to hard compact",
                         post_wait_usage * 100.0,
                     ));
-                    match self.hard_compact_with(all_messages) {
-                        Ok(dropped) => {
-                            let post_usage = self.context_usage_with(all_messages);
-                            crate::logging::info(&format!(
-                                "[compaction] Hard compact dropped {} messages, context now at {:.1}%",
-                                dropped,
-                                post_usage * 100.0,
-                            ));
-                            return CompactionAction::HardCompacted(dropped);
-                        }
-                        Err(reason) => {
-                            crate::logging::error(&format!(
-                                "[compaction] Hard compact failed at critical threshold: {}",
-                                reason
-                            ));
-                        }
-                    }
                 }
             } else {
                 crate::logging::warn(&format!(
@@ -98,7 +80,9 @@ impl CompactionManager {
                     usage * 100.0,
                     CRITICAL_THRESHOLD * 100.0,
                 ));
-                match self.hard_compact_with(all_messages) {
+            }
+            if needs_hard_compact {
+                match self.compact_locally_with(all_messages, LocalCompactionReason::Critical) {
                     Ok(dropped) => {
                         let post_usage = self.context_usage_with(all_messages);
                         crate::logging::info(&format!(
@@ -230,13 +214,6 @@ impl CompactionManager {
                 }
 
                 let pre_tokens = self.effective_token_count_with(all_messages) as u64;
-                let active_chars = self.active_message_chars_with(all_messages);
-                let compacted_chars: usize = self
-                    .active_messages(all_messages)
-                    .iter()
-                    .take(result.summarized_messages)
-                    .map(message_char_count)
-                    .sum();
                 let summary = Summary {
                     text: result.summary_text,
                     openai_encrypted_content: result.openai_encrypted_content.map(Into::into),
@@ -251,8 +228,8 @@ impl CompactionManager {
                 if !all_messages.is_empty() {
                     self.compacted_count = self.compacted_count.min(all_messages.len());
                 }
-                self.active_chars
-                    .set_exact(active_chars.saturating_sub(compacted_chars));
+                self.active_chars =
+                    ActiveCharEstimate::from_messages(self.active_messages(all_messages));
 
                 // Store summary
                 self.active_summary = Some(summary);
@@ -334,6 +311,14 @@ impl CompactionManager {
     /// Get messages for API call (with summary if compacted).
     /// Takes the full message list from the caller.
     pub fn messages_for_api_with(&mut self, all_messages: &[Message]) -> Vec<Message> {
+        let mut messages = self.messages_for_continuation_with(all_messages);
+        compact_request_images(&mut messages);
+        messages
+    }
+
+    /// Durable gateway continuations retain original attachments. Only inference
+    /// requests should replace older images with omission notes.
+    pub fn messages_for_continuation_with(&mut self, all_messages: &[Message]) -> Vec<Message> {
         self.check_and_apply_compaction_with(all_messages);
         self.discard_oversized_openai_native_compaction();
 

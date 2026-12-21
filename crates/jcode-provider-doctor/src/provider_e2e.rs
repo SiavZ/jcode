@@ -53,8 +53,8 @@ pub use providers::NativeProviderKind;
 pub use report::{DoctorCheck, DoctorReport, DoctorSpend, DoctorTier};
 
 use crate::live_provider_probes::{
-    fetch_live_openai_compatible_models, run_live_openai_compatible_smoke,
-    run_live_openai_compatible_stream_smoke, run_live_openai_compatible_tool_smoke,
+    fetch_live_openai_compatible_models, openai_compatible_smoke, openai_compatible_stream_smoke,
+    openai_compatible_tool_smoke,
 };
 use checks::*;
 use jcode_base::live_tests::{LiveVerificationAuth, checkpoints};
@@ -244,9 +244,8 @@ async fn run_full_api_checks(
     spend: &mut DoctorSpend,
 ) {
     // Non-streaming completion.
-    match run_live_openai_compatible_smoke(profile, api_key, selected).await {
-        Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
+    match openai_compatible_smoke(spend.probe(), profile, api_key, selected).await {
+        Ok(_) => {
             checks.push(DoctorCheck::passed(
                 checkpoints::NON_STREAMING_CHAT_COMPLETION,
                 label_for(checkpoints::NON_STREAMING_CHAT_COMPLETION),
@@ -261,9 +260,8 @@ async fn run_full_api_checks(
     }
 
     // Streaming completion.
-    match run_live_openai_compatible_stream_smoke(profile, api_key, selected).await {
-        Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
+    match openai_compatible_stream_smoke(spend.probe(), profile, api_key, selected).await {
+        Ok(_) => {
             checks.push(DoctorCheck::passed(
                 checkpoints::STREAMING_CHAT_COMPLETION,
                 label_for(checkpoints::STREAMING_CHAT_COMPLETION),
@@ -278,9 +276,8 @@ async fn run_full_api_checks(
     }
 
     // Tool call + derived execution/result/smoke checkpoints (one round-trip).
-    match run_live_openai_compatible_tool_smoke(profile, api_key, selected).await {
-        Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
+    match openai_compatible_tool_smoke(spend.probe(), profile, api_key, selected).await {
+        Ok(_) => {
             for checkpoint in [
                 checkpoints::TOOL_CALL_PARSE,
                 checkpoints::TOOL_EXECUTION_LOOP,

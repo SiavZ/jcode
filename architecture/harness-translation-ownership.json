@@ -51,6 +51,8 @@
         "mod user_response_capability_tests"
       ],
       "outbound": [
+        {"target": "crates/jcode-harness-api-server/src/translate/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod usage"},
+        {"target": "crates/jcode-harness-api-server/src/translate/preview.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod preview"},
         {
           "target": "crates/jcode-harness-api-server/src/translate/archive.rs",
           "kind": "declaration",
@@ -1609,6 +1611,7 @@
         "mod additional_session_mutations_correlate_interleaved_terminals_after_receipt"
       ],
       "outbound": [
+        {"target": "crates/jcode-harness-api-server/src/translate_tests/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path translate_tests/usage.rs mod usage"},
         {
           "target": "crates/jcode-env/src/lib.rs",
           "kind": "static",

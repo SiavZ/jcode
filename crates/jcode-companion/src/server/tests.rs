@@ -132,7 +132,7 @@ fn power_lease_expires_without_renewal() {
 async fn serves_requests_over_the_socket() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("companion.sock");
-    let listener = bind(&path).await.unwrap();
+    let listener = bind(&path).await.unwrap().listener;
     let companion = Arc::new(companion());
     let server = {
         let companion = companion.clone();
@@ -174,7 +174,7 @@ async fn contextual_spawn_crosses_socket_and_launches_with_filtered_runtime() {
         .tempdir_in("/tmp")
         .unwrap();
     let path = dir.path().join("contextual-companion.sock");
-    let listener = bind(&path).await.unwrap();
+    let listener = bind(&path).await.unwrap().listener;
     let captured = Arc::new(Mutex::new(Vec::new()));
     let launcher_capture = captured.clone();
     let companion = Arc::new(companion_with_terminal_launcher(Arc::new(
@@ -293,18 +293,36 @@ async fn contextual_spawn_crosses_socket_and_launches_with_filtered_runtime() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn bind_never_unlinks_an_unrelated_file_or_a_contended_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("companion.sock");
+    std::fs::write(&path, "not a socket").unwrap();
+    assert!(bind(&path).await.is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "not a socket");
+    std::fs::remove_file(&path).unwrap();
+
+    let original = bind(&path).await.unwrap().identity;
+    let _other_start = lock_socket_dir(&path).unwrap();
+    assert!(bind(&path).await.is_err());
+    assert_eq!(socket_identity(&path).unwrap(), Some(original));
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn refuses_to_replace_a_live_companion() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("companion.sock");
-    let listener = bind(&path).await.unwrap();
-    let error = bind(&path).await.expect_err("second bind must fail");
+    let listener = bind(&path).await.unwrap().listener;
+    let Err(error) = bind(&path).await else {
+        panic!("second bind must fail");
+    };
     assert!(error.to_string().contains("already running"), "{error:#}");
     // The original listener has not accepted or answered even the probe.
     listener.accept().await.unwrap();
-    let original = std::fs::symlink_metadata(&path).unwrap();
+    let original = socket_identity(&path).unwrap().unwrap();
     std::fs::remove_file(&path).unwrap();
-    let replacement = bind(&path).await.unwrap();
-    remove_if_same_socket(&path, &original).unwrap();
+    let replacement = bind(&path).await.unwrap().listener;
+    remove_if_same_socket(&path, original).unwrap();
     jcode_transport::Stream::connect(&path).await.unwrap();
     replacement.accept().await.unwrap();
     drop(replacement);

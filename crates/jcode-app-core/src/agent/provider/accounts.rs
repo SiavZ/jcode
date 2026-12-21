@@ -101,6 +101,14 @@ impl Agent {
     }
 
     pub(in crate::agent) fn record_failed_account_route(&mut self, error: &str) {
+        // Tenant account health is stored by the gateway's vault router. Its
+        // account labels and provider names need not be unique on this host.
+        if crate::tool::remote_exec::reserved_worker_scope(&self.session.id)
+            || self.provider.owns_agent_loop()
+            || crate::network_retry::hosted_turn_stop(error).is_some()
+        {
+            return;
+        }
         self.sync_bound_account_route();
         if !jcode_provider_core::classify_failover_error_message(error)
             .should_mark_provider_unavailable()

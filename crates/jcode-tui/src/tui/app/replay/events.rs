@@ -25,12 +25,32 @@ use super::*;
 impl App {
     /// Attach exporter-supplied facts to an offline replay.
     pub fn set_replay_facts(&mut self, facts: ReplayFacts) {
+        if self.is_replay
+            && facts.snapshot
+            && let Some(centered) = facts
+                .centered_override
+                .or_else(|| facts.client_view.as_ref().map(|view| view.frame.centered))
+        {
+            self.centered = centered;
+        }
         self.replay_facts = Some(facts);
     }
 
     pub(in crate::tui::app) fn replay_facts(&self) -> Option<&ReplayFacts> {
         self.replay_facts.as_ref()
     }
+}
+
+fn begin_replay_request(app: &mut App, remote: &mut impl RemoteEventState) {
+    // A saved assistant message is one request, even when several tool rounds
+    // share a single Done. A new draft must not display the last one's usage.
+    app.mark_stream_usage_call_boundary();
+    remote.reset_call_output_tokens_seen();
+    app.reset_streaming_tps();
+    app.streaming.streaming_input_tokens = 0;
+    app.streaming.streaming_output_tokens = 0;
+    app.streaming.streaming_cache_read_tokens = None;
+    app.streaming.streaming_cache_creation_tokens = None;
 }
 
 pub(in crate::tui::app) fn apply_replay_event(
@@ -42,27 +62,22 @@ pub(in crate::tui::app) fn apply_replay_event(
 ) {
     match replay_event {
         ReplayEvent::UserMessage { text } => {
-            app.push_display_message(DisplayMessage {
-                role: "user".to_string(),
-                content: text.clone(),
-                tool_calls: vec![],
-                duration_secs: None,
-                title: None,
-                tool_data: None,
+            // Timelines carry the provider role, not the stored display role.
+            // Keep synthetic reminders consistent with live chat and resume.
+            app.push_display_message(match crate::todo::auto_poke_display_summary(text) {
+                Some(summary) => DisplayMessage::system(summary),
+                None => DisplayMessage::user(text),
             });
         }
-        ReplayEvent::StartProcessing => {
+        ReplayEvent::StartProcessing { usage_unavailable } => {
+            begin_replay_request(app, remote);
+            app.cost.incomplete |= *usage_unavailable;
+            app.cost.tokens_partial |= *usage_unavailable;
             *replay_turn_id += 1;
             app.current_message_id = Some(*replay_turn_id);
             app.is_processing = true;
             app.processing_started = Some(Instant::now());
             app.status = ProcessingStatus::Thinking(Instant::now());
-            app.streaming.streaming_tps_start = None;
-            app.streaming.streaming_tps_elapsed = Duration::ZERO;
-            app.streaming.streaming_tps_collect_output = false;
-            app.streaming.streaming_total_output_tokens = 0;
-            app.streaming.streaming_tps_observed_output_tokens = 0;
-            app.streaming.streaming_tps_observed_elapsed = Duration::ZERO;
             app.replay_processing_started_ms = replay_processing_started_ms;
         }
         ReplayEvent::MemoryInjection {
@@ -108,6 +123,13 @@ pub(in crate::tui::app) fn apply_replay_event(
             app.swarm_plan_items = items.clone();
         }
         ReplayEvent::Server(server_event) => {
+            // Older or edited timelines can omit Thinking entirely. Each
+            // historical TokenUsage still represents a separate final report.
+            if let crate::protocol::ServerEvent::TokenUsage { .. } = server_event
+                && !app.streaming.streaming_usage_call_reset_pending
+            {
+                begin_replay_request(app, remote);
+            }
             if let crate::protocol::ServerEvent::ToolDone {
                 name,
                 output,

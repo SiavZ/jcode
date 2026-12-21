@@ -127,6 +127,7 @@ export function makeDb(plan = {}) {
             return {
               results: [
                 "event_id", "turn_index", "turn_success",
+                "input_tokens", "output_tokens", "total_tokens",
                 "tool_cat_read_search", "tool_cat_write", "tool_cat_other",
                 "tool_cat_todo", "feature_todo_used",
                 "todo_gate_ownership_count", "todo_gate_hill_count",

@@ -5,7 +5,7 @@ pub async fn run_single_message_command(
     model: Option<&str>,
     resume_session: Option<&str>,
     effort: Option<&str>,
-    message: &str,
+    prompt: impl Into<RunPrompt>,
     (emit_json, emit_ndjson): (bool, bool),
     account_pins: &std::collections::BTreeMap<String, crate::provider::AccountPin>,
 ) -> Result<()> {
@@ -63,5 +63,5 @@ pub async fn run_single_message_command(
         return Err(error.context(format!("Could not set reasoning effort to {effort:?}")));
     }
 
-    run_single_message_with_agent(&mut agent, provider, message, emit_json, emit_ndjson).await
+    run_single_message_with_agent(&mut agent, provider, prompt.into(), emit_json, emit_ndjson).await
 }

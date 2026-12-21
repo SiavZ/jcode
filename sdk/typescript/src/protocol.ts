@@ -26,8 +26,9 @@
 import type {
   AgentApplets,
   AppletAction,
+  CacheWriteTtls,
   HistoryMessage,
-  ImageAttachment,
+  MediaAttachment,
   ModelRouteInfo,
   RenderedImage,
   RewindCheckpoint,
@@ -40,12 +41,13 @@ import type {
   TodoEffects,
   TodoSnapshot,
   ToolConfiguration,
+  UsagePricingStatus,
 } from "./protocol-payloads.js";
 
 export * from "./protocol-payloads.js";
 
 export const API_VERSION_MAJOR = 1;
-export const API_VERSION_MINOR = 13;
+export const API_VERSION_MINOR = 17;
 
 export type RuntimeCommand = "skills" | "mcp" | "context" | "info" | "cache" | "memory" | "swarm" | "agent" | "agents" | "subagent_model" | "autoreview" | "autojudge" | "transport" | "fast" | "telemetry" | "subscription" | "overnight" | "productivity" | "initiatives" | "premium" | "provider_test_coverage" | "refresh_model_list" | "continue" | "resume_all" | "remote" | "server_reload" | "review" | "judge" | "subagent" | "auth" | "logout" | "usage";
 
@@ -59,7 +61,7 @@ export type ErrorCode =
   | "internal";
 
 export type ApiRequest =
-  | { req: "hello"; min_version: number; max_version: number; client: string; supports_user_response?: boolean; supports_tool_output_delta?: boolean }
+  | { req: "hello"; min_version: number; max_version: number; client: string; supports_user_response?: boolean; supports_inline_html?: boolean; supports_tool_output_delta?: boolean }
   | { req: "list_sessions"; include_archived?: boolean; limit?: number }
   | { req: "archive_session"; session_id: string }
   | { req: "restore_session"; session_id: string }
@@ -76,7 +78,7 @@ export type ApiRequest =
       req: "send_message";
       session_id: string;
       content: string;
-      images?: ImageAttachment[];
+      images?: MediaAttachment[];
       no_reply?: boolean;
       system_reminder?: string;
     }
@@ -85,7 +87,7 @@ export type ApiRequest =
       req: "soft_interrupt";
       session_id: string;
       content: string;
-      images?: ImageAttachment[];
+      images?: MediaAttachment[];
       urgent?: boolean;
       /** Opaque id echoed in `soft_interrupt_injected` and accepted by a filtered cancel. */
       client_id?: string;
@@ -173,13 +175,19 @@ export type ApiEvent =
   | { ev: "side_panel_state"; session_id: string; snapshot: SidePanelSnapshot }
   | { ev: "applet_state"; session_id: string; snapshot: AgentApplets }
   | { ev: "side_pane_images"; session_id: string; images: RenderedImage[] }
+  /** Latest provider request snapshot. Replace previous counts rather than summing events. */
   | {
       ev: "token_usage";
       session_id: string;
       input: number;
       output: number;
+      /** Full prompt including cache hits and writes, when normalized by the daemon. */
+      prompt_tokens?: number;
       cache_read_input?: number;
       cache_creation_input?: number;
+      cache_write_ttls?: CacheWriteTtls;
+      /** Replaces the previous response's estimate. Absence is unknown, not free. */
+      pricing?: UsagePricingStatus;
       effective_budget?: number;
     }
   | { ev: "context_cap_changed"; session_id: string; max_context_tokens: number | null; effective_budget: number }
@@ -206,6 +214,8 @@ export type ApiEvent =
   | {
       ev: "soft_interrupt_injected";
       session_id: string;
+      /** Delivered human input only. Use client_ids, not text, to identify local pickups. */
+      content?: string;
       client_ids: string[];
       point: string;
       tools_skipped?: number;
@@ -231,6 +241,8 @@ export type ApiEvent =
       done?: boolean;
     }
   | { ev: "message_accepted"; session_id: string }
+  /** Another client started a turn with this prompt. Not echoed to the sender. */
+  | { ev: "peer_user_message"; session_id: string; content: string }
   | {
       ev: "permission_request";
       session_id: string;
@@ -364,6 +376,7 @@ export const KNOWN_EVENT_KINDS = [
   "wake_requested",
   "background_progress",
   "message_accepted",
+  "peer_user_message",
   "permission_request",
   "session_status",
   "session_recovery",

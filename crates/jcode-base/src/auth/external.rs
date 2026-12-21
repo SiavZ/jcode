@@ -79,9 +79,7 @@ pub fn detected_sources() -> Vec<ExternalAuthSource> {
 
 pub fn source_provider_labels(source: ExternalAuthSource) -> Vec<&'static str> {
     let mut labels = Vec::new();
-    if source_contains_oauth_provider(source, &["openai-codex", "openai_codex", "openai"])
-        .unwrap_or(false)
-    {
+    if source_contains_oauth_provider(source, OPENAI_OAUTH_KEYS).unwrap_or(false) {
         labels.push("OpenAI/Codex");
     }
     if source_contains_oauth_provider(source, &["anthropic", "claude"]).unwrap_or(false) {
@@ -125,7 +123,7 @@ pub fn preferred_unconsented_api_key_source_for_env(env_key: &str) -> Option<Ext
 }
 
 pub fn preferred_unconsented_openai_oauth_source() -> Option<ExternalAuthSource> {
-    preferred_unconsented_oauth_source_for_candidates(&["openai-codex", "openai_codex", "openai"])
+    preferred_unconsented_oauth_source_for_candidates(OPENAI_OAUTH_KEYS)
 }
 
 pub fn preferred_unconsented_anthropic_oauth_source() -> Option<ExternalAuthSource> {
@@ -156,8 +154,14 @@ pub fn load_api_key_for_env(env_key: &str) -> Option<String> {
     None
 }
 
+const OPENAI_OAUTH_KEYS: &[&str] = &["openai-codex", "openai_codex", "openai"];
+
 pub fn load_openai_oauth_tokens() -> Option<ExternalOAuthTokens> {
-    load_oauth_tokens_for_candidates(&["openai-codex", "openai_codex", "openai"])
+    load_oauth_tokens_for_candidates(OPENAI_OAUTH_KEYS)
+}
+
+pub(super) fn openai_oauth_tokens_from(source: ExternalAuthSource) -> Option<ExternalOAuthTokens> {
+    load_oauth_tokens_from([source], OPENAI_OAUTH_KEYS)
 }
 
 pub fn load_copilot_oauth_token() -> Option<String> {
@@ -186,7 +190,7 @@ pub(in crate::auth) fn load_anthropic_oauth_tokens_with_source<T>(
 ) -> Result<Option<T>> {
     let now_ms = chrono::Utc::now().timestamp_millis();
     let mut expired = None;
-    for (tokens, source) in oauth_candidates(&["anthropic", "claude"]) {
+    for (tokens, source) in oauth_candidates(SOURCES, &["anthropic", "claude"]) {
         // Keep the original source witness while comparing its retained successor.
         let (candidate, expires_at) = resolve(tokens, source)?;
         if expires_at > now_ms {
@@ -291,31 +295,41 @@ pub fn source_allowed(source: ExternalAuthSource) -> bool {
 }
 
 fn load_oauth_tokens_for_candidates(provider_keys: &[&str]) -> Option<ExternalOAuthTokens> {
-    load_oauth_tokens_and_source_for_candidates(provider_keys).map(|(tokens, _)| tokens)
+    load_oauth_tokens_from(SOURCES, provider_keys)
 }
 
-fn load_oauth_tokens_and_source_for_candidates(
+fn load_oauth_tokens_from(
+    sources: impl IntoIterator<Item = ExternalAuthSource>,
     provider_keys: &[&str],
-) -> Option<(ExternalOAuthTokens, ExternalAuthSource)> {
+) -> Option<ExternalOAuthTokens> {
     let now_ms = chrono::Utc::now().timestamp_millis();
-    let mut expired = None;
+    let mut expired: Option<ExternalOAuthTokens> = None;
+    let mut rejected = None;
 
-    for (tokens, source) in oauth_candidates(provider_keys) {
+    for (tokens, _) in oauth_candidates(sources, provider_keys) {
         if tokens.expires_at > now_ms {
-            return Some((tokens, source));
+            return Some(tokens);
         }
-        if expired.is_none() {
-            expired = Some((tokens, source));
+        if provider_keys == OPENAI_OAUTH_KEYS
+            && super::refresh_state::refresh_token_is_known_rejected(
+                "openai",
+                &tokens.refresh_token,
+            )
+        {
+            rejected.get_or_insert(tokens);
+        } else {
+            expired.get_or_insert(tokens);
         }
     }
 
-    expired
+    expired.or(rejected)
 }
 
 fn oauth_candidates<'a>(
+    sources: impl IntoIterator<Item = ExternalAuthSource> + 'a,
     provider_keys: &'a [&'a str],
 ) -> impl Iterator<Item = (ExternalOAuthTokens, ExternalAuthSource)> + 'a {
-    SOURCES
+    sources
         .into_iter()
         .filter_map(|source| {
             if !source_allowed(source) {

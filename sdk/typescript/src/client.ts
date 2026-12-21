@@ -31,7 +31,7 @@ import { runtimeInfo, backgroundResult, requireSessionTools, sessionRequest, fil
   type FileContent, type FileStatus, type RuntimeInfo } from "./session-payloads.js";
 import { API_VERSION_MAJOR } from "./protocol.js";
 import type {
-  AppletAction, ApiEvent, ApiRequest, HistoryMessage, ImageAttachment, PermissionDecision,
+  AppletAction, ApiEvent, ApiRequest, HistoryMessage, MediaAttachment, PermissionDecision,
   RenderedImage, RewindCheckpoint, RewindMode, RewindResult, RuntimeCommand, ServerFrame,
   SessionInfo, SessionToolDefinition, TextMatch, TodoEffects, TodoSnapshot,
 } from "./protocol.js";
@@ -89,6 +89,7 @@ export class JcodeClient extends EventEmitter {
       const frame = await client.request({
         req: "hello", min_version: API_VERSION_MAJOR, max_version: API_VERSION_MAJOR, client: clientName,
         supports_tool_output_delta: true, supports_user_response: options.supportsUserResponse ?? false,
+        supports_inline_html: options.supportsInlineHtml ?? false,
       });
       if (frame.ev !== "hello_ok") throw new HarnessError("handshake_failed", `unexpected reply: ${frame.ev}`);
       client.server = String(frame.server ?? "");
@@ -175,10 +176,10 @@ export class JcodeClient extends EventEmitter {
 
   /** Wait for message_accepted by default. noReply stores context without starting a turn. */
   async sendMessage(sessionId: string, content: string, options?: SendMessageOptions): Promise<void>;
-  async sendMessage(sessionId: string, content: string, images?: ImageAttachment[],
+  async sendMessage(sessionId: string, content: string, images?: MediaAttachment[],
     options?: Omit<SendMessageOptions, "images">): Promise<void>;
   async sendMessage(sessionId: string, content: string,
-    imagesOrOptions: ImageAttachment[] | SendMessageOptions = [],
+    imagesOrOptions: MediaAttachment[] | SendMessageOptions = [],
     legacyOptions: Omit<SendMessageOptions, "images"> = {},
   ): Promise<void> {
     const options: SendMessageOptions = Array.isArray(imagesOrOptions)
@@ -198,7 +199,7 @@ export class JcodeClient extends EventEmitter {
   }
 
   /** Attach a hidden reminder for this turn only. */
-  async sendMessageWithReminder(sessionId: string, content: string, images: ImageAttachment[] = [],
+  async sendMessageWithReminder(sessionId: string, content: string, images: MediaAttachment[] = [],
     systemReminder?: string, options: Pick<SendMessageOptions, "waitForAccept" | "acceptTimeoutMs"> = {},
   ): Promise<void> {
     await notifyMessage(this, sessionId, content, images, options, systemReminder?.trim());
@@ -218,13 +219,14 @@ export class JcodeClient extends EventEmitter {
     await this.softInterruptWithImages(sessionId, content, [], urgent);
   }
 
-  async softInterruptWithImages(sessionId: string, content: string, images: ImageAttachment[], urgent = false): Promise<void> {
+  /** Inject images or videos at the next safe point without cancelling the turn. */
+  async softInterruptWithImages(sessionId: string, content: string, images: MediaAttachment[], urgent = false): Promise<void> {
     await this.softInterruptWithId(sessionId, content, { images, urgent });
   }
 
   /** Older bridges without soft_interrupt_ids accept the message but drop the id. */
   async softInterruptWithId(sessionId: string, content: string,
-    options: { clientId?: string; images?: ImageAttachment[]; urgent?: boolean } = {},
+    options: { clientId?: string; images?: MediaAttachment[]; urgent?: boolean } = {},
   ): Promise<void> {
     const images = options.images ?? [];
     await this.connection.requestOk({

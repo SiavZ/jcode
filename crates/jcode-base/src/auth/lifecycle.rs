@@ -54,8 +54,8 @@
 // ├── crates/jcode-tui/src/tui/app/auth/external_import.rs
 // └── crates/jcode-tui/src/tui/app/onboarding_flow_control/imports.rs
 use crate::protocol::{AuthChanged, CatalogNamespace, RuntimeProviderKey};
-use crate::provider::ModelRoute;
 use crate::provider::activation::{ProviderActivation, RuntimeProviderId};
+use crate::provider::{ModelRoute, copilot::selectable_route};
 use jcode_provider_core::ActiveProvider;
 
 #[path = "model_routing_policy.rs"]
@@ -163,7 +163,7 @@ pub fn validate_catalog_invariants(
 
     let matching_routes = routes
         .iter()
-        .filter(|route| route.available && route_matches_activation(route, activation))
+        .filter(|route| selectable_route(route) && route_matches_activation(route, activation))
         .collect::<Vec<_>>();
     let selected_model_matches_provider_route = selected_model
         .as_ref()

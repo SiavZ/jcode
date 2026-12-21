@@ -12,6 +12,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // └── crates/jcode-tui/src/tui/app/turn/events.rs
+use crate::SimpleCompletionUsage;
+
 /// True when a provider stop reason is a model-side refusal, safety, or
 /// content-filter stop rather than a normal end of turn or truncation.
 pub fn is_guardrail_stop_reason(stop_reason: Option<&str>) -> bool {
@@ -62,59 +64,6 @@ impl std::fmt::Display for SimpleCompletionError {
 impl std::error::Error for SimpleCompletionError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(self.source.as_ref())
-    }
-}
-
-/// Provider-reported usage for a non-agent completion.
-///
-/// Streams may report usage more than once (for example a start event with
-/// input tokens and a final event with output tokens). Each field keeps the
-/// latest value reported, matching how the agent turn loop treats repeated
-/// `TokenUsage` events (they are cumulative snapshots, not deltas).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SimpleCompletionUsage {
-    /// Model requested before the call, including private routing aliases.
-    pub requested_model: Option<String>,
-    /// Actual model explicitly reported by this response, never inferred.
-    pub resolved_model: Option<String>,
-    pub input_tokens: Option<u64>,
-    pub output_tokens: Option<u64>,
-    pub cache_read_input_tokens: Option<u64>,
-    pub cache_creation_input_tokens: Option<u64>,
-}
-
-/// Normalize optional response metadata without falling back to a configured ID.
-pub fn nonempty_response_model(model: Option<&str>) -> Option<&str> {
-    model.map(str::trim).filter(|model| !model.is_empty())
-}
-
-impl SimpleCompletionUsage {
-    pub fn observe(
-        &mut self,
-        input: Option<u64>,
-        output: Option<u64>,
-        cache_read: Option<u64>,
-        cache_creation: Option<u64>,
-    ) {
-        if input.is_some() {
-            self.input_tokens = input;
-        }
-        if output.is_some() {
-            self.output_tokens = output;
-        }
-        if cache_read.is_some() {
-            self.cache_read_input_tokens = cache_read;
-        }
-        if cache_creation.is_some() {
-            self.cache_creation_input_tokens = cache_creation;
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.input_tokens.is_none()
-            && self.output_tokens.is_none()
-            && self.cache_read_input_tokens.is_none()
-            && self.cache_creation_input_tokens.is_none()
     }
 }
 

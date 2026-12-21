@@ -31,15 +31,18 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_websocket_prewarm.rs
 // ├── crates/jcode-provider-openai-runtime/src/openai_ws_connect.rs
+// ├── crates/jcode-provider-openai-runtime/src/persistent_reasoning.rs
 // ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── crates/jcode-provider-openai-runtime/src/request_modes.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_endpoints.rs
 // ├── crates/jcode-provider-openai-runtime/src/response_request.rs
+// ├── crates/jcode-provider-openai-runtime/src/stream_failure.rs
 // ├── crates/jcode-provider-openai-runtime/src/stream_status.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant.rs
 // ├── crates/jcode-provider-openai-runtime/src/tenant_native_tests.rs
 // ├── crates/jcode-provider-openai-runtime/src/transport_scope.rs
 // ├── crates/jcode-provider-openai-runtime/src/transport_scope_tests.rs
+// ├── crates/jcode-provider-openai-runtime/src/video.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_idle_policy.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_input.rs
 // ├── crates/jcode-provider-openai-runtime/src/ws_keepalive.rs
@@ -167,11 +170,13 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 mod model_selection;
 mod openai_ws_connect;
+mod persistent_reasoning;
 mod response_endpoints;
 mod response_request;
 mod transport_scope;
 #[cfg(test)]
 mod transport_scope_tests;
+mod video;
 use openai_ws_connect::connect_ws;
 mod native_compaction;
 mod openai_retry_diagnostics;
@@ -199,11 +204,8 @@ use model_capabilities::{
 };
 mod model_capabilities;
 
-/// Maximum number of retries for transient errors
-const MAX_RETRIES: u32 = 3;
+use jcode_provider_core::transport::{MAX_ATTEMPTS as MAX_RETRIES, RETRY_BASE_DELAY_MS};
 
-/// Base delay for exponential backoff (in milliseconds)
-const RETRY_BASE_DELAY_MS: u64 = 1000;
 const WEBSOCKET_UPGRADE_REQUIRED_ERROR: StatusCode = StatusCode::UPGRADE_REQUIRED;
 const WEBSOCKET_CONNECT_TIMEOUT_SECS: u64 = 8;
 /// Maximum age of a persistent WebSocket connection before forcing reconnect
@@ -218,18 +220,8 @@ static WEBSOCKET_FAILURE_STREAKS: LazyLock<Arc<RwLock<HashMap<String, u32>>>> =
 mod request_modes;
 use request_modes::{OpenAINativeCompactionMode, OpenAITransport, OpenAITransportMode};
 
-#[derive(Debug)]
-enum OpenAIStreamFailure {
-    OpaqueWsRejection,
-    FallbackToHttps(anyhow::Error),
-    Other(anyhow::Error),
-}
-
-impl From<anyhow::Error> for OpenAIStreamFailure {
-    fn from(err: anyhow::Error) -> Self {
-        Self::Other(err)
-    }
-}
+mod stream_failure;
+use stream_failure::OpenAIStreamFailure;
 
 /// Shared dual-auth credential pin (see `jcode_provider_core::CredentialMode`).
 /// The OpenAI-specific alias is kept so existing call sites read naturally.
@@ -409,9 +401,11 @@ impl OpenAIProvider {
 #[path = "openai/stream.rs"]
 mod stream;
 
+use self::openai_stream_runtime::{
+    PersistentWsResult, is_retryable_error_with_hint, openai_access_token,
+};
 #[cfg(test)]
-use self::openai_stream_runtime::try_persistent_ws_continuation;
-use self::openai_stream_runtime::{PersistentWsResult, is_retryable_error, openai_access_token};
+use self::openai_stream_runtime::{is_retryable_error, try_persistent_ws_continuation};
 
 #[cfg(test)]
 use self::stream::handle_openai_output_item;

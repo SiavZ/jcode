@@ -54,6 +54,7 @@ impl BridgeState {
             self.pending_control_done_ids.remove(&id);
             self.session_id = None;
             self.turn_stop_reason = None;
+            self.turn_usage = Default::default();
             self.observed_turn_active = false;
             self.text_message_id = None;
             self.text_attempt.clear();
@@ -68,24 +69,29 @@ impl BridgeState {
         let observed_done = self.observed_turn_active && !control_done && self.session_id.is_some();
         if completed_message || completed_idle_interrupt || observed_done {
             self.observed_turn_active = false;
-            let stop_reason = self.turn_stop_reason.take();
             self.activity_version += 1;
-            self.pending_message_id = None;
-            // Any other retained soft interrupts were queued into the
-            // turn which just ended. Their ids will not emit `done`.
-            self.pending_soft_interrupt_ids.clear();
-            let mut frames = self.finish_text();
-            self.text_attempt.clear();
-            frames.push(ServerFrame::event(ApiEvent::TurnDone {
-                session_id: self.session(),
-                success: Some(stop_reason.is_none()),
-                stop_reason,
-                pending_soft_interrupts: self.pending_soft_interrupts_at_done.take(),
-            }));
-            frames
+            self.finish_turn(self.session(), None)
         } else {
             vec![]
         }
+    }
+
+    fn finish_turn(&mut self, session: String, reason: Option<TurnStopReason>) -> Vec<ServerFrame> {
+        let stop_reason = self.turn_stop_reason.take().or(reason);
+        self.pending_message_id = None;
+        // Any other retained soft interrupts were queued into the
+        // turn which just ended. Their ids will not emit `done`.
+        self.pending_soft_interrupt_ids.clear();
+        let mut frames = self.finish_text();
+        self.text_attempt.clear();
+        frames.extend(self.turn_usage.finish(&session));
+        frames.push(ServerFrame::event(ApiEvent::TurnDone {
+            session_id: session,
+            success: Some(stop_reason.is_none()),
+            stop_reason,
+            pending_soft_interrupts: self.pending_soft_interrupts_at_done.take(),
+        }));
+        frames
     }
 
     pub(super) fn turn_stopped_event(&mut self, event: &Value, kind: &str) -> Vec<ServerFrame> {
@@ -250,20 +256,9 @@ impl BridgeState {
             None => ServerFrame::event(frame_event),
         }];
         if reply_to.is_none() && (self.turn_stop_reason.is_some() || failed_message) {
-            let stop_reason = self
-                .turn_stop_reason
-                .take()
-                .or(Some(jcode_harness_api::TurnStopReason::Failure));
-            self.pending_message_id = None;
-            self.pending_soft_interrupt_ids.clear();
-            frames.extend(self.finish_text());
-            self.text_attempt.clear();
-            frames.push(ServerFrame::event(ApiEvent::TurnDone {
-                session_id: self.session(),
-                success: Some(stop_reason.is_none()),
-                stop_reason,
-                pending_soft_interrupts: self.pending_soft_interrupts_at_done.take(),
-            }));
+            frames.extend(self.finish_turn(self.session(), Some(TurnStopReason::Failure)));
+        } else if reply_to.is_none() {
+            self.turn_usage = Default::default();
         }
         frames
     }

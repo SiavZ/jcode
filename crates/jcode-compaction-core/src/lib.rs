@@ -252,7 +252,9 @@ pub fn content_char_count(content: &[ContentBlock]) -> usize {
             // payload length. See IMAGE_TOKEN_COST: counting base64 length here
             // overestimates context by ~100x and triggers spurious repeated
             // compactions.
-            ContentBlock::Image { .. } => IMAGE_TOKEN_COST * CHARS_PER_TOKEN,
+            ContentBlock::Image { .. } | ContentBlock::Video { .. } => {
+                IMAGE_TOKEN_COST * CHARS_PER_TOKEN
+            }
             ContentBlock::OpenAICompaction { .. } => OPENAI_COMPACTION_TOKEN_COST * CHARS_PER_TOKEN,
             // The provider expands a reference into the full definition, but
             // that definition is already accounted for by the tool catalog.
@@ -300,10 +302,53 @@ pub fn effective_context_tokens_from_usage(
 ) -> u64 {
     let read = cache_read_input_tokens.unwrap_or(0);
     let write = cache_creation_input_tokens.unwrap_or(0);
-    match InputTokenAccounting::for_native_usage(provider_name, input_tokens, read, write) {
+    match native_accounting(provider_name, input_tokens, read, write) {
         InputTokenAccounting::Inclusive => input_tokens,
         InputTokenAccounting::Disjoint => input_tokens.saturating_add(read).saturating_add(write),
     }
+}
+
+/// The exact transport table first, then upstream's transport keywords, then
+/// the counter-shape heuristic for transports that declare neither.
+fn native_accounting(
+    provider_name: &str,
+    input: u64,
+    read: u64,
+    write: u64,
+) -> InputTokenAccounting {
+    InputTokenAccounting::for_provider(provider_name)
+        .or_else(|| {
+            jcode_message_types::cache::input_includes_cache(provider_name).map(|inclusive| {
+                if inclusive {
+                    InputTokenAccounting::Inclusive
+                } else {
+                    InputTokenAccounting::Disjoint
+                }
+            })
+        })
+        .unwrap_or_else(|| {
+            InputTokenAccounting::for_native_usage(provider_name, input, read, write)
+        })
+}
+
+/// Accounting needs a valid full prompt, not the saturated context gauge.
+/// In particular a cache subset larger than an inclusive prompt is invalid.
+pub fn checked_prompt_tokens(
+    provider_name: &str,
+    input_tokens: u64,
+    cache_read_input_tokens: Option<u64>,
+    cache_creation_input_tokens: Option<u64>,
+) -> Option<u64> {
+    let mut usage = jcode_message_types::cache::PromptUsage::new(
+        provider_name,
+        input_tokens,
+        cache_read_input_tokens,
+        cache_creation_input_tokens,
+    );
+    if let Some(accounting) = InputTokenAccounting::for_provider(provider_name) {
+        usage.inclusive = Some(accounting == InputTokenAccounting::Inclusive);
+    }
+    usage.checked_tokens()
 }
 
 /// Uncached input from a provider usage report, using the same split/subset
@@ -317,8 +362,7 @@ pub fn uncached_input_tokens_from_usage(
 ) -> u64 {
     let read = cache_read_input_tokens.unwrap_or(0);
     let write = cache_creation_input_tokens.unwrap_or(0);
-    let accounting =
-        InputTokenAccounting::for_native_usage(provider_name, input_tokens, read, write);
+    let accounting = native_accounting(provider_name, input_tokens, read, write);
     accounting.uncached_input(input_tokens, read, write)
 }
 
@@ -333,7 +377,7 @@ pub fn reusable_cache_tokens_from_usage(
 ) -> u64 {
     let read = cache_read_input_tokens.unwrap_or(0);
     let write = cache_creation_input_tokens.unwrap_or(0);
-    match InputTokenAccounting::for_native_usage(provider_name, input_tokens, read, write) {
+    match native_accounting(provider_name, input_tokens, read, write) {
         InputTokenAccounting::Inclusive => input_tokens,
         InputTokenAccounting::Disjoint => read.saturating_add(write),
     }

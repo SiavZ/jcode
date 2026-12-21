@@ -12,13 +12,10 @@ use super::*;
 
 impl Agent {
     pub(super) fn should_track_client_cache(&self) -> bool {
-        match jcode_env::var("JCODE_TRACK_CLIENT_CACHE") {
-            Ok(value) => {
-                let value = value.trim();
-                !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
-            }
-            Err(_) => false,
-        }
+        jcode_env::var("JCODE_TRACK_CLIENT_CACHE").is_ok_and(|value| {
+            let value = value.trim();
+            !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
+        })
     }
 
     pub(super) fn record_client_cache_request(&mut self, messages: &[Message]) {
@@ -116,7 +113,7 @@ impl Agent {
                 // its real result is on the way, and synthesizing a
                 // placeholder now produces a duplicate tool_result that
                 // Anthropic rejects outright. See `tool::inflight`.
-                if crate::tool::inflight::is_tool_in_flight(&id) {
+                if crate::tool::inflight::is_tool_in_flight(&self.session.id, &id) {
                     logging::info(&format!(
                         "Skipping missing tool-output repair for {id}: tool is still executing"
                     ));

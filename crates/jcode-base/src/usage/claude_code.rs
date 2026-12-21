@@ -28,7 +28,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock, RwLock};
 
-use super::{ProviderUsage, UsageLimit, attach_activity};
+use super::{ProviderUsage, UsageLimit, sourced};
 use crate::config::ClaudeCodeInstanceConfig;
 
 /// One usage window reported by the probe.
@@ -231,9 +231,11 @@ pub(super) fn enqueue_claude_code_usage_tasks(
         tasks.spawn(async move {
             let hint = crate::auth::claude_code::login_hint(&instance);
             let result = probe(instance.clone()).await;
-            let mut report = report_from_probe(&instance, is_default, result, &hint);
-            attach_activity(&mut report, &activity_source_key(&instance.id, is_default));
-            Some(report)
+            let report = report_from_probe(&instance, is_default, result, &hint);
+            Some(sourced(
+                report,
+                activity_source_key(&instance.id, is_default),
+            ))
         });
     }
     count

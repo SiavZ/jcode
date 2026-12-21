@@ -4,7 +4,7 @@ Audited source is `005fcbb160098c6c929e553810ba73f4b38e1b34` on master. The inst
 
 ## Count and scope
 
-Mechanical extraction finds **142 unique registered spellings**, comprising 120 `public`, 5 `remote`, and 17 `hidden` registrations. There are 125 non-hidden entries before dynamic skills are added. Aliases count as spellings, not independent capabilities. Dynamic skill/plugin names make the full session count installation-dependent. Additional callable unregistered spellings and rejection-only names are documented below, so 142 is not a claim that every executable spelling is registered. `/id` was registered after the audited commit and is included in these counts.
+Mechanical extraction finds **143 unique registered spellings**, comprising 121 `public`, 5 `remote`, and 17 `hidden` registrations. There are 126 non-hidden entries before dynamic skills are added. Aliases count as spellings, not independent capabilities. Dynamic skill/plugin names make the full session count installation-dependent. Additional callable unregistered spellings and rejection-only names are documented below, so 143 is not a claim that every executable spelling is registered. `/id` and `/jarvis` were registered after the audited commit and are included in these counts.
 
 The [read-only extractor](/Users/siavash/Projects/jcode/docs/audits/slashcommands/jcode-evidence/inventory.py) produces [the JSON inventory](/Users/siavash/Projects/jcode/docs/audits/slashcommands/jcode-evidence/registry.json). Run `python3 docs/audits/slashcommands/jcode-evidence/inventory.py --json` from this checkout. The extractor reads registration calls across multiple lines, including the effort-help constant. Handler hits in its table are navigation evidence, not proof of reachability. The route matrix and reconciliation establish reachability.
 
@@ -74,7 +74,7 @@ The [help overlay:510](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/ui
 
 The help description of `/rebuild` says full update with git pull/build/tests, while the registry says background rebuild and auto reload. Lifecycle implementation is the authority, rather than either one-line description. Release/commit commands dispatch generated instructions to an agent, so menu acceptance is not evidence that a commit or release occurred. See [local prompt workflow handlers:2144](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:2144) and [connected equivalent:1498](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/remote/key_handling.rs:1498).
 
-| Outside the 142-entry registry | Evidence and actual interpretation |
+| Outside the 143-entry registry | Evidence and actual interpretation |
 | --- | --- |
 | `/stop` | Callable alias of cancel, [commands.rs:740](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:740). Not offered as registered completion. |
 | `/stats` | Callable productivity alias, [productivity.rs:14](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/productivity.rs:14). |
@@ -85,7 +85,7 @@ The help description of `/rebuild` says full update with git pull/build/tests, w
 | `/permissions`, `/permission`, `/theme`, `/new-terminal`, `/debug-fixture` | Names in SSH rejection policy, not working commands established by that policy. Do not inflate command count with denylist strings. |
 | `/exit` and plain `cancel` | Auth-dialog cancellation context accepts these strings. This does not establish general top-level aliases. |
 
-These are nine extra callable/rejection-handler spellings beyond registration: stop, stats, account, hosted, mission, goal, open, file and self-dev. Thus this audit establishes a **151-spelling static lower bound** across registration and these explicitly traced handlers, including two disabled spellings. It does not claim 151 working capabilities or a closed count of every contextual input string.
+These are nine extra callable/rejection-handler spellings beyond registration: stop, stats, account, hosted, mission, goal, open, file and self-dev. Thus this audit establishes a **152-spelling static lower bound** across registration and these explicitly traced handlers, including two disabled spellings. It does not claim 152 working capabilities or a closed count of every contextual input string.
 
 The [boundary tests:1](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/tests/slash_command_boundaries.rs:1) assert local dispatch, multi-command order, embedded-command handling, cursor-based completion, quoted/code preservation and prefix non-matches. [Issue 496 tests:1](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/tests/issue_496_input_routing.rs:1) cover cancel/stop before skill parsing. These tests were inspected, not executed during this documentation audit.
 
@@ -192,6 +192,7 @@ The behavior text here is registration text. Consult the matrix and reconciliati
 | `/refactor` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:154) | Run a safe refactor loop | [commands_improve.rs:66](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands_improve.rs:66) |
 | `/compact` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:155) | Compact context | [commands.rs:3238](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:3238), [key_handling.rs:1611](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/remote/key_handling.rs:1611) |
 | `/fix` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:156) | Recover when the model cannot continue | [commands.rs:3362](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:3362) |
+| `/jarvis` | [public](/Users/siavash/Projects/jcode/crates/jcode-protocol/src/command/native/entries.rs:130) | Enable spoken replies for this session (on/off/status) | [jarvis.rs:32](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/jarvis.rs:32) |
 | `/voice` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:157) | Voice input: speak, then send (Ctrl+Space) | [commands.rs:2627](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:2627), [voice_input.rs:323](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/voice_input.rs:323) |
 | `/dictate` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:158) | Run configured external dictation command | [commands.rs:2644](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:2644) |
 | `/dictation` | [public](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs:159) | Alias for /dictate | [commands.rs:2644](/Users/siavash/Projects/jcode/crates/jcode-tui/src/tui/app/commands.rs:2644) |

@@ -344,6 +344,7 @@ impl OpenRouterProvider {
         // Resolve credentials before spawning so a lost or revoked key is
         // returned to the caller instead of silently closing the stream.
         let auth = (self.auth)()?;
+        let destination = self.usage_destination(&auth);
         let send_openrouter_headers = self.send_openrouter_headers;
         let conversation_id = self.conversation_id.clone();
         let request_for_retries = request;
@@ -372,6 +373,7 @@ impl OpenRouterProvider {
                 provider_pin,
                 model_for_stream,
                 responses_api,
+                destination,
             )
             .await;
         });

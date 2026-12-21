@@ -28,7 +28,8 @@ impl JcodeClient {
         }
     }
 
-    /// List only the newest persisted sessions, for bounded dashboard startup.
+    /// Select up to `limit` persisted sessions, prioritizing bookmarks and
+    /// then recency. Connected user sessions are included separately.
     pub fn list_sessions_limited(&self, limit: u32) -> Result<Vec<SessionInfo>> {
         match self
             .request_ok(ApiRequest::ListSessions {
@@ -158,7 +159,7 @@ impl JcodeClient {
         })
     }
 
-    /// Send a user message.
+    /// Send a user message with optional images or videos (see [`RunOptions::images`]).
     ///
     /// The harness does not reply to `send_message` at the request level: it
     /// acknowledges by emitting `message_accepted` once the agent has the
@@ -226,7 +227,7 @@ impl JcodeClient {
         self.soft_interrupt_with_images(session_id, content, Vec::new(), urgent)
     }
 
-    /// Inject text and image attachments at the next safe point without cancelling.
+    /// Inject text and image or video attachments at the next safe point without cancelling.
     pub fn soft_interrupt_with_images(
         &self,
         session_id: &str,

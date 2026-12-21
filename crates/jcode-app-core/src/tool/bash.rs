@@ -27,10 +27,10 @@ use tokio::process::Command as TokioCommand;
 
 const MAX_OUTPUT_LEN: usize = 30000;
 const DEFAULT_TIMEOUT_MS: u64 = 120000;
-const BASH_TOOL_DESCRIPTION: &str =
-    "Run bash. Prefer agentgrep/rg. Include hidden/ignored with --hidden --no-ignore.";
-const WINDOWS_SHELL_TOOL_DESCRIPTION: &str =
-    "Run a Windows cmd.exe command (compatibility name `bash`). Use cmd.exe syntax, not Bash.";
+const BASH_TOOL_DESCRIPTION: &str = "Run Bash commands for builds, tests, Git, and other shell tasks. \
+    Use agentgrep for code and file searches. Keep output focused.";
+const WINDOWS_SHELL_TOOL_DESCRIPTION: &str = "Run Windows commands using cmd.exe syntax, not Bash. \
+    Use agentgrep for code and file searches. Keep output focused.";
 
 /// Build a clear timeout message. The `timeout` param is in milliseconds, which
 /// agents frequently mistake for seconds (e.g. passing 1000 thinking it means

@@ -10,7 +10,7 @@
 // ├── sdk/typescript/src/client.ts
 // └── sdk/typescript/test/error-docs.test.ts
 import type { EventEmitter } from "node:events";
-import type { ApiEvent, ApiRequest, ImageAttachment, ServerFrame, SessionInfo } from "./protocol.js";
+import type { ApiEvent, ApiRequest, MediaAttachment, ServerFrame, SessionInfo } from "./protocol.js";
 import { HarnessError } from "./errors.js";
 
 export interface GlobalEventsOptions {
@@ -23,8 +23,8 @@ export interface GlobalEventsOptions {
 }
 
 export interface SendMessageOptions {
-  /** Attach images to the persisted user message. */
-  images?: ImageAttachment[];
+  /** Attach images or videos to the persisted user message. */
+  images?: MediaAttachment[];
   /** Persist the message as context without starting a model turn. */
   noReply?: boolean;
   /** Wait for message_accepted when starting a normal model turn. */
@@ -37,26 +37,37 @@ export function notifyMessage(
   client: EventEmitter & { notify(request: ApiRequest): void },
   sessionId: string,
   content: string,
-  images: ImageAttachment[],
+  images: MediaAttachment[],
   options: Pick<SendMessageOptions, "waitForAccept" | "acceptTimeoutMs">,
   reminder?: string,
 ): Promise<void> | undefined {
   const accepted = (options.waitForAccept ?? true)
     ? waitForAcceptance(client, sessionId, options.acceptTimeoutMs ?? 10_000)
     : undefined;
-  client.notify({
-    req: "send_message",
-    session_id: sessionId,
-    content,
-    images,
-    ...(reminder ? { system_reminder: reminder } : {}),
-  });
-  return accepted;
+  try {
+    client.notify({
+      req: "send_message",
+      session_id: sessionId,
+      content,
+      images,
+      ...(reminder ? { system_reminder: reminder } : {}),
+    });
+  } catch (error) {
+    accepted?.cancel();
+    throw error;
+  }
+  return accepted?.promise;
 }
 
-function waitForAcceptance(client: EventEmitter, sessionId: string, timeoutMs: number): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const finish = () => {
+/** `cancel()` releases the listeners and timer when the triggering write failed. */
+function waitForAcceptance(
+  client: EventEmitter,
+  sessionId: string,
+  timeoutMs: number,
+): { promise: Promise<void>; cancel: () => void } {
+  let finish!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    finish = () => {
       clearTimeout(timer);
       client.off("event", onEvent);
       client.off("close", finish);
@@ -72,6 +83,7 @@ function waitForAcceptance(client: EventEmitter, sessionId: string, timeoutMs: n
     client.on("event", onEvent);
     client.once("close", finish);
   });
+  return { promise, cancel: finish };
 }
 
 export function sessionEvents(client: EventEmitter, closed: boolean, sessionId?: string): AsyncIterableIterator<ApiEvent> {

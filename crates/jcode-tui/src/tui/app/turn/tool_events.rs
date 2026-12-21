@@ -134,8 +134,8 @@ impl App {
         content: String,
         is_error: bool,
     ) {
-        // SDK already executed this tool
-        self.tool_result_ids.insert(tool_use_id.clone());
+        // The receipt, including an error, is authoritative. It is recorded
+        // and displayed by checkpoint_inline_receipts.
         // Find the tool name from our tracking
         let tool_name = self
             .streaming_tool_calls
@@ -150,18 +150,6 @@ impl App {
             output: content.clone(),
             is_error,
         });
-
-        // Update the tool's DisplayMessage with the output (if it exists)
-        if let Some(dm) = self
-            .display_messages
-            .iter_mut()
-            .rev()
-            .find(|dm| dm.tool_data.as_ref().map(|td| &td.id) == Some(&tool_use_id))
-        {
-            dm.duration_secs = DisplayMessage::tool_duration_from_output(&content);
-            dm.content = content.clone();
-            self.bump_display_messages_version();
-        }
 
         // Clear this tool from streaming_tool_calls
         self.streaming_tool_calls.retain(|tc| tc.id != tool_use_id);
@@ -273,41 +261,5 @@ impl App {
             }
         }
         self.status = ProcessingStatus::Streaming;
-    }
-    pub(super) async fn execute_native_tool_request(
-        &mut self,
-        request_id: String,
-        tool_name: String,
-        input: serde_json::Value,
-    ) {
-        // Execute native tool and send result back to SDK bridge
-        let ctx = crate::tool::ToolContext {
-            session_id: self.session_id().to_string(),
-            message_id: self.session_id().to_string(),
-            tool_call_id: request_id.clone(),
-            working_dir: self.session.working_dir.as_deref().map(PathBuf::from),
-            stdin_request_tx: None,
-            graceful_shutdown_signal: None,
-            execution_mode: crate::tool::ToolExecutionMode::AgentTurn,
-        };
-        let tool_result = self
-            .registry
-            .execute(
-                &tool_name,
-                crate::message::ToolCall::normalize_input_to_object(input),
-                ctx,
-            )
-            .await;
-        crate::telemetry::record_tool_call();
-        if tool_result.is_err() {
-            crate::telemetry::record_tool_failure();
-        }
-        let native_result = match tool_result {
-            Ok(output) => crate::provider::NativeToolResult::from_tool_output(request_id, output),
-            Err(e) => crate::provider::NativeToolResult::error(request_id, e.to_string()),
-        };
-        if let Some(sender) = self.provider.native_result_sender() {
-            let _ = sender.send(native_result).await;
-        }
     }
 }

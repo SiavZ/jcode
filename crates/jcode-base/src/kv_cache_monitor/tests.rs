@@ -58,6 +58,116 @@ fn account_failover_is_an_account_switch_with_from_to_detail() {
 }
 
 #[test]
+fn canonical_input_change_overrides_matching_agent_history_and_does_not_leak() {
+    use jcode_message_types::cache::{CacheObservation, WebSocketReset, WireInput, WirePrefix};
+    let mut monitor = KvCacheMonitor::new();
+    let input = |items: &[u64]| {
+        CacheObservation::Input(WireInput {
+            system: Some(11),
+            tools: Some(22),
+            items: items.to_vec(),
+        })
+    };
+    monitor.begin_request(route(), sig(&[1]));
+    monitor.observe_wire(input(&[10, 20]));
+    assert_eq!(monitor.note_connection("websocket/persistent-fresh"), None);
+    assert!(monitor.finish_request(50_000, Some(0)).is_none());
+
+    // A cancelled request must not advance the completed-call baseline.
+    monitor.begin_request(route(), sig(&[1, 2]));
+    monitor.observe_wire(input(&[10, 30, 40]));
+    monitor.begin_request(route(), sig(&[1, 2]));
+    monitor.observe_wire(input(&[10, 30, 40]));
+    monitor.observe_wire(CacheObservation::WebSocketReset(
+        WebSocketReset::PrefixChanged,
+    ));
+    let evidence = monitor
+        .note_connection("websocket/persistent-fresh")
+        .unwrap();
+    assert_eq!(evidence.prefix, Some(WirePrefix::InputChanged { index: 1 }));
+    let miss = monitor.finish_request(51_000, Some(8_100)).unwrap();
+    assert_eq!(miss.reason, MissReason::PrefixChanged);
+    assert!(!miss.prefix_unchanged);
+    assert!(
+        miss.message()
+            .contains("[wire prefix changed #2] [WS reset → new]")
+    );
+    assert!(miss.message().contains("8.1K cached / 50K expected tokens"));
+    assert!(miss.detail.contains("normalized input"));
+
+    monitor.begin_request(route(), sig(&[1, 2, 3]));
+    monitor.observe_wire(input(&[10, 30, 40, 50]));
+    monitor.note_connection("websocket/persistent-reuse");
+    let miss = monitor.finish_request(52_000, Some(1)).unwrap();
+    assert_eq!(miss.reason, MissReason::LowRead);
+    assert!(miss.message().contains("[wire prefix matched] [WS reused]"));
+    monitor.begin_request(route(), sig(&[1, 2, 3, 4]));
+    let miss = monitor.finish_request(53_000, Some(0)).unwrap();
+    assert!(miss.message().contains("[agent prefix matched]"));
+    assert!(!miss.message().contains("WS"));
+}
+
+#[test]
+fn cache_evidence_handles_truncation_missing_metadata_and_https_fallback() {
+    use jcode_message_types::cache::{CacheObservation, WebSocketReset, WireInput};
+    let before = WireInput {
+        system: Some(1),
+        tools: Some(2),
+        items: vec![11, 12],
+    };
+    let mut previous = RequestWire::default();
+    previous.observe(CacheObservation::Input(before.clone()), None);
+    for (input, expected) in [
+        (
+            WireInput {
+                system: Some(3),
+                ..before.clone()
+            },
+            Some(MissReason::SystemChanged),
+        ),
+        (
+            WireInput {
+                tools: Some(3),
+                ..before.clone()
+            },
+            Some(MissReason::ToolsChanged),
+        ),
+        (
+            WireInput {
+                items: vec![11],
+                ..before.clone()
+            },
+            Some(MissReason::PrefixChanged),
+        ),
+        (
+            WireInput {
+                tools: None,
+                ..before.clone()
+            },
+            None,
+        ),
+    ] {
+        let mut wire = RequestWire::default();
+        wire.observe(CacheObservation::Input(input), Some(&previous));
+        assert_eq!(wire.diagnostics.changed(), expected);
+        assert!(!wire.diagnostics.tags(true).contains("wire prefix matched"));
+        wire.diagnostics.connection("websocket/persistent-reuse");
+        wire.observe(
+            CacheObservation::WebSocketReset(WebSocketReset::ReuseFailed),
+            Some(&previous),
+        );
+        wire.diagnostics.connection("https/sse");
+        assert!(
+            wire.diagnostics
+                .tags(true)
+                .contains("[WS reset (retry) → HTTPS/SSE]")
+        );
+        wire.diagnostics.connection("unexpected [WS reused]");
+        assert!(!wire.diagnostics.tags(true).contains("WS"));
+    }
+}
+
+#[test]
 fn token_counts_are_human_readable() {
     assert_eq!(format_token_count(987), "987");
     assert_eq!(format_token_count(1_000), "1K");
@@ -144,7 +254,7 @@ fn prefix_unchanged_tag_requires_complete_matching_fingerprints() {
         let miss = monitor.finish_request(52_000, Some(0)).expect("miss");
         assert_eq!(miss.prefix_unchanged, change == "none", "{change}");
         assert_eq!(
-            miss.message().contains("[prefix unchanged]"),
+            miss.message().contains("[agent prefix matched]"),
             change == "none",
             "{change}"
         );
@@ -215,6 +325,18 @@ fn missing_cache_telemetry_never_reports() {
     warm(&mut monitor);
     monitor.begin_request(route(), sig(&[99]));
     assert_eq!(monitor.finish_request(52_000, None), None);
+}
+
+#[test]
+fn completed_request_without_reusable_tokens_retires_the_previous_prefix() {
+    for read in [None, Some(0)] {
+        let mut monitor = KvCacheMonitor::new();
+        warm(&mut monitor);
+        monitor.begin_request(route(), sig(&[10, 11, 12]));
+        assert_eq!(monitor.finish_request(0, read).is_some(), read.is_some());
+        monitor.begin_request(route(), sig(&[10, 11, 12, 13]));
+        assert_eq!(monitor.finish_request(52_000, Some(0)), None);
+    }
 }
 
 #[test]

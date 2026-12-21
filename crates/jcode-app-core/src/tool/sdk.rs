@@ -105,6 +105,12 @@ pub(crate) fn configure(
     config: SessionToolConfig,
     sender: mpsc::UnboundedSender<ServerEvent>,
 ) -> Result<()> {
+    // SDK callbacks bypass ordinary tool routing. Only unscoped client sessions
+    // may install overlays, never hosted agent sessions or their swarm children.
+    anyhow::ensure!(
+        !remote_exec::reserved_worker_scope(session),
+        "SDK overlays are unavailable in the hosted worker namespace"
+    );
     if let Some(prompt) = &config.system_prompt_append {
         anyhow::ensure!(
             !prompt.is_empty()
@@ -274,7 +280,11 @@ impl Drop for PendingGuard {
 }
 
 pub(crate) async fn execute(session: &str, name: &str, input: Value) -> Result<ToolOutput> {
-    execute_with_timeout(session, name, input, Duration::from_secs(120)).await
+    execute_with_timeout(session, name, input, Duration::from_secs(120), false).await
+}
+
+pub(super) async fn execute_jarvis_speech(session: &str, input: Value) -> Result<ToolOutput> {
+    execute_with_timeout(session, "speak", input, Duration::from_secs(10), true).await
 }
 
 async fn execute_with_timeout(
@@ -282,6 +292,7 @@ async fn execute_with_timeout(
     name: &str,
     input: Value,
     timeout: Duration,
+    require_jarvis: bool,
 ) -> Result<ToolOutput> {
     let call_id = format!("sdk-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed));
     let (tx, rx) = oneshot::channel();
@@ -292,6 +303,14 @@ async fn execute_with_timeout(
             .get(session)
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("SDK tool configuration disappeared"))?;
+        // Recheck the live overlay inside the same lock as owner selection.
+        // A stale hosted turn cannot call a different SDK's `speak` tool.
+        if require_jarvis {
+            anyhow::ensure!(
+                crate::jarvis_voice::mode(&overlay.config).is_some(),
+                "Jarvis is not enabled"
+            );
+        }
         anyhow::ensure!(
             overlay.config.custom.iter().any(|tool| tool.name == name)
                 && !tool_name_is_disabled(&overlay.config.disabled.iter().cloned().collect(), name),
@@ -322,10 +341,19 @@ async fn execute_with_timeout(
         }
     }
     let _guard = PendingGuard(call_id);
-    tokio::time::timeout(timeout, rx)
-        .await
-        .map_err(|_| anyhow::anyhow!("SDK tool callback timed out after 120 seconds"))?
-        .map_err(|_| anyhow::anyhow!("SDK tool owner disconnected"))?
+    // Once enqueued the owner may have executed the call. Only an explicit
+    // complete() (including a reported tool error) settles it.
+    match tokio::time::timeout(timeout, rx).await {
+        Ok(Ok(receipt)) => receipt,
+        Ok(Err(_)) => Err(remote_exec::UnknownToolOutcome::new(
+            "SDK tool owner disconnected before returning a result.",
+        )
+        .into()),
+        Err(_) => Err(remote_exec::UnknownToolOutcome::new(format!(
+            "SDK tool callback timed out after {timeout:?}."
+        ))
+        .into()),
+    }
 }
 
 pub(crate) fn complete(

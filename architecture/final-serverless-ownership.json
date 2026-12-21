@@ -28,6 +28,9 @@
       "tests": ["crates/jcode-serverless/src/auth_proxy.rs", "crates/jcode-serverless/src/auth_proxy/persistence_tests.rs", "crates/jcode-serverless/src/auth_proxy/oauth.rs", "crates/jcode-serverless/src/auth_proxy/routing.rs"],
       "registrations": ["crates/jcode-serverless/src/lib.rs mod auth_proxy"],
       "outbound": [
+        {"target": "crates/jcode-serverless/src/auth_proxy/request.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod request"},
+        {"target": "crates/jcode-serverless/src/auth_proxy/reorder_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) mod reorder_tests"},
+        {"target": "crates/jcode-serverless/src/auth_proxy/credential_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) mod credential_tests"},
         {"target": "crates/jcode-serverless/src/auth_proxy/grants.rs", "kind": "static", "usage": "runtime", "evidence": "mod grants and TenantGrantSigner::verify and test fixture issuance"},
         {"target": "crates/jcode-serverless/src/auth_proxy/oauth.rs", "kind": "static", "usage": "runtime", "evidence": "mod oauth and refresh_if_needed and refreshed_credential"},
         {"target": "crates/jcode-serverless/src/auth_proxy/persistence.rs", "kind": "static", "usage": "runtime", "evidence": "mod persistence and TenantSecretVault::get, summary and providers_for"},
@@ -265,6 +268,7 @@
       "tests": ["crates/jcode-serverless/src/gateway/cancellation_part_01.rs", "crates/jcode-serverless/src/gateway/turns_tests.rs"],
       "registrations": ["crates/jcode-serverless/src/gateway.rs mod cancellation"],
       "outbound": [
+        {"target": "crates/jcode-serverless/src/gateway/turn_isolation_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path turn_isolation_tests.rs mod turn_isolation_tests"},
         {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "static", "usage": "runtime", "evidence": "Result and StdMutex imports for TurnCancellations"},
         {"target": "crates/jcode-serverless/src/gateway/cancellation/routes.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod routes", "relation": "module-declaration"},
         {"target": "crates/jcode-serverless/src/gateway/cancellation_part_01.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
@@ -363,6 +367,7 @@
       "tests": ["crates/jcode-serverless/src/gateway/handoff.rs", "crates/jcode-serverless/src/gateway/turns_tests.rs", "crates/jcode-serverless/src/gateway/tests/tenants.rs"],
       "registrations": ["crates/jcode-serverless/src/gateway.rs mod handoff"],
       "outbound": [
+        {"target": "crates/jcode-serverless/src/gateway/handoff_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path handoff_tests.rs mod tests"},
         {"target": "crates/jcode-serverless/src/gateway/metrics/host.rs", "kind": "static", "usage": "runtime", "evidence": "now_unix_s for receipt expiry"},
         {"target": "crates/jcode-serverless/src/gateway/oplog.rs", "kind": "static", "usage": "runtime", "evidence": "log failed lease unlock"},
         {"target": "crates/jcode-serverless/src/gateway/session_usage.rs", "kind": "static", "usage": "runtime", "evidence": "TurnUsage carried across generations"},
@@ -983,6 +988,8 @@
       "tests": ["crates/jcode-serverless/src/lib.rs", "crates/jcode-serverless/src/gateway/turns_tests.rs"],
       "registrations": ["Cargo library target jcode_serverless"],
       "outbound": [
+        {"target": "crates/jcode-serverless/src/tenant.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod tenant"},
+        {"target": "crates/jcode-serverless/src/isolation.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod isolation"},
         {"target": "crates/jcode-serverless/src/alloc_meter.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod alloc_meter", "relation": "module-declaration"},
         {"target": "crates/jcode-serverless/src/auth_proxy.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod auth_proxy", "relation": "module-declaration"},
         {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod gateway", "relation": "module-declaration"},
@@ -1241,6 +1248,7 @@
       "tests": ["crates/jcode-telemetry-core/src/tests.rs", "crates/jcode-telemetry-core/src/tests_additional_tests.rs", "crates/jcode-telemetry-core/src/tests/account_consent.rs", "crates/jcode-telemetry-core/tests/session_creation_latency.rs"],
       "registrations": ["Cargo library target jcode_telemetry_core"],
       "outbound": [
+        {"target": "crates/jcode-telemetry-core/src/token_usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod token_usage"},
         {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_logging alias for telemetry diagnostics"},
         {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_storage alias for telemetry paths"},
         {"target": "crates/jcode-telemetry-core/src/activity.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod activity", "relation": "module-declaration"},
@@ -1538,6 +1546,7 @@
       "tests": ["crates/jcode-telemetry-core/src/tests.rs"],
       "registrations": ["crates/jcode-telemetry-core/src/lib.rs mod tests"],
       "outbound": [
+        {"target": "crates/jcode-telemetry-core/src/tests/tokens.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "mod tokens"},
         {"target": "crates/jcode-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "env::set_var and remove_var"},
         {"target": "crates/jcode-storage/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_dir for escaped path fixture"},
         {"target": "crates/jcode-telemetry-core/src/activity.rs", "kind": "static", "usage": "test", "evidence": "record_turn"},

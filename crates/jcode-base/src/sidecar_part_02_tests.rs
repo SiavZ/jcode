@@ -329,6 +329,7 @@ fn test_build_claude_api_key_system_param_omits_identity_spoof() {
 
 #[test]
 fn test_anthropic_sidecar_prefers_api_key_respects_pinned_mode() {
+    let _guard = crate::storage::lock_test_env();
     // Pinning the runtime to API-key mode must make the sidecar prefer the key.
     let _g = EnvVarGuard::set_path("JCODE_RUNTIME_PROVIDER", std::path::Path::new("claude-api"));
     assert!(

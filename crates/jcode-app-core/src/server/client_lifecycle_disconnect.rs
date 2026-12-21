@@ -31,6 +31,15 @@ impl Connection<'_> {
         }
         self.tool_approvals.lock().await.clear();
 
+        // A failed live-only attach never offered its placeholder to the client.
+        // Do not retain it for remote continuation or the empty-session grace period.
+        let idle_reconnect_grace = if self.live_only && self.provisional_session {
+            self.continue_on_disconnect = false;
+            Duration::ZERO
+        } else {
+            crate::server::client_disconnect_cleanup::IDLE_RECONNECT_GRACE
+        };
+
         crate::server::client_disconnect_cleanup::record_transport_closed(
             &self.client_session_id,
             &self.client_connection_id,
@@ -68,7 +77,7 @@ impl Connection<'_> {
                     self.control.event_counter,
                     self.control.swarm_event_tx,
                     &self.client_event_tx,
-                    crate::server::client_disconnect_cleanup::IDLE_RECONNECT_GRACE,
+                    idle_reconnect_grace,
                 ),
             )
             .await?;
@@ -174,7 +183,7 @@ impl Connection<'_> {
                 self.control.event_counter,
                 self.control.swarm_event_tx,
                 &self.client_event_tx,
-                crate::server::client_disconnect_cleanup::IDLE_RECONNECT_GRACE,
+                idle_reconnect_grace,
             ),
         )
         .await?;

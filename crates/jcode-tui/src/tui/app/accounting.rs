@@ -31,6 +31,7 @@ use super::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::tui::app) struct KvCacheRequestSignature {
+    pub(in crate::tui::app) wire: crate::kv_cache_monitor::RequestWire,
     pub(in crate::tui::app) system_static_hash: u64,
     pub(in crate::tui::app) tools_hash: u64,
     pub(in crate::tui::app) messages_hash: u64,
@@ -153,6 +154,8 @@ pub(super) struct TokenAccounting {
     // Total session KV cache usage for turns where the provider reported cache telemetry.
     pub(super) total_cache_reported_input_tokens: u64,
     pub(super) total_cache_prompt_tokens: u64,
+    /// The subtotal includes a lower bound, not a valid hit-rate denominator.
+    pub(super) cache_prompt_incomplete: bool,
     pub(super) total_cache_read_tokens: u64,
     pub(super) total_cache_creation_tokens: u64,
     pub(super) total_cache_optimal_input_tokens: u64,
@@ -271,10 +274,9 @@ pub(super) struct StreamingProgress {
     /// This is enabled while an API call has generated model output, and can stay enabled
     /// briefly after generation ends so late final usage snapshots still count.
     pub(super) streaming_tps_collect_output: bool,
-    /// Accumulated output tokens across all API calls in a turn.
-    ///
-    /// Providers may emit repeated cumulative usage snapshots for a single API call,
-    /// so we accumulate per-call deltas to avoid double counting.
+    /// The turn clock cannot measure a mirror's last response in isolation.
+    pub(super) streaming_tps_incomplete: bool,
+    /// Output in completed calls plus this call's latest visible snapshot.
     pub(super) streaming_total_output_tokens: u64,
     /// Latest provider output-token snapshot used for TPS display.
     ///
@@ -286,21 +288,4 @@ pub(super) struct StreamingProgress {
     pub(super) streaming_tps_observed_elapsed: Duration,
 }
 
-/// Accumulated session cost and cached per-model pricing.
-///
-/// Grouped out of [`App`]. `total_cost` accrues across the session; the cached
-/// price fields memoize the active model's pricing so they are re-resolved only
-/// when `cached_price_model` no longer matches the current model.
-#[derive(Clone, Debug, Default)]
-pub(super) struct CostState {
-    // Total cost in USD (for API-key providers)
-    pub(super) total_cost: f32,
-    pub(super) remote_call: Option<misc_ui::RemoteCallCost>,
-    // Cached pricing (input $/1M tokens, output $/1M tokens)
-    pub(super) cached_prompt_price: Option<f32>,
-    pub(super) cached_completion_price: Option<f32>,
-    // Cached cache-read pricing ($/1M tokens), when known for the active model.
-    pub(super) cached_cache_read_price: Option<f32>,
-    // Model the cached_*_price values were resolved for, so we re-resolve on switch.
-    pub(super) cached_price_model: Option<String>,
-}
+// CostState lives in session_usage.rs since upstream e6be5af802.

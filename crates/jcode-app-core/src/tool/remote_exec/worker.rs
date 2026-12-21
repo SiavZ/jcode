@@ -2,10 +2,20 @@
 //! probes inside the execution environment.
 
 use super::*;
+use tokio_util::sync::CancellationToken;
+
+/// Retirement is only for a turn rotation within one unchanged binding. The
+/// owner still cancels the whole connection by dropping its task on revocation.
+#[derive(Default)]
+pub(crate) struct WorkerLifecycle {
+    pub(crate) ready: Option<oneshot::Sender<()>>,
+    pub(crate) retire: CancellationToken,
+    pub(crate) images: Option<Arc<ReceiptImages>>,
+}
 
 /// Serve tool calls from `reader`, answering on `writer`, until EOF.
 ///
-/// This unbound command transport does not accept inference requests.
+/// This unbound command transport cannot handle inference or video requests.
 pub async fn run_worker<R, W>(reader: R, writer: W) -> Result<()>
 where
     R: AsyncRead + Unpin,
@@ -23,7 +33,14 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    run_worker_bound(reader, writer, set_global_worker_mode, None, None).await
+    run_worker_bound(
+        reader,
+        writer,
+        set_global_worker_mode,
+        None,
+        WorkerLifecycle::default(),
+    )
+    .await
 }
 
 /// Run a routed call so Alt+B/Ctrl+B can hand it off to the background.
@@ -96,24 +113,12 @@ async fn execute_backgroundable(
     .with_metadata(serde_json::json!({"background": true, "task_id": info.task_id})))
 }
 
-// Abort all child work even when the owner is dropped or a read fails.
-#[derive(Default)]
-struct WorkerTasks(Vec<tokio::task::AbortHandle>);
-
-impl Drop for WorkerTasks {
-    fn drop(&mut self) {
-        for task in &self.0 {
-            task.abort();
-        }
-    }
-}
-
 pub(super) async fn run_worker_bound<R, W>(
     reader: R,
-    mut writer: W,
+    writer: W,
     set_global_worker_mode: bool,
     binding: Option<(String, Option<PathBuf>)>,
-    ready: Option<oneshot::Sender<()>>,
+    lifecycle: WorkerLifecycle,
 ) -> Result<()>
 where
     R: AsyncRead + Unpin,
@@ -123,40 +128,71 @@ where
         WORKER_MODE.store(true, Ordering::Relaxed);
     }
     let registry = Registry::new(Arc::new(NoModel)).await;
-    let (results, mut outgoing) = mpsc::unbounded_channel::<Frame>();
-    let mut write_task = tokio::spawn(async move {
-        while let Some(frame) = outgoing.recv().await {
-            let Ok(mut line) = serde_json::to_string(&frame) else {
-                continue;
-            };
-            line.push('\n');
-            if writer.write_all(line.as_bytes()).await.is_err() || writer.flush().await.is_err() {
-                break;
-            }
-        }
-    });
-
-    let _writer_guard = WorkerTasks(vec![write_task.abort_handle()]);
-    let mut tasks = WorkerTasks::default();
-    if let Some(ready) = ready {
+    let (results, outgoing) = mpsc::unbounded_channel::<Frame>();
+    let mut write_task = tokio_util::task::AbortOnDropHandle::new(tokio::spawn(
+        transport::write_frames(writer, outgoing),
+    ));
+    let mut tasks = tokio::task::JoinSet::<u64>::new();
+    let mut seen = std::collections::HashSet::new();
+    let callbacks = worker_callbacks::ReturnPaths::default();
+    if let Some(ready) = lifecycle.ready {
         ready
             .send(())
             .map_err(|()| anyhow::anyhow!("worker startup cancelled"))?;
     }
     let mut running: HashMap<u64, tokio::task::AbortHandle> = HashMap::new();
-    let mut lines = BufReader::new(reader).lines();
+    let mut reader = BufReader::new(reader);
+    let mut draining = false;
+    let mut deadline = std::pin::pin!(tokio::time::sleep(TOOL_REPLY_TIMEOUT));
     loop {
-        let line = tokio::select! {
-            line = lines.next_line() => line?,
-            result = &mut write_task => {
-                result.context("execution worker writer task failed")?;
-                anyhow::bail!("execution worker writer disconnected");
+        // Pin across task completions. Recreating a partially read frame here
+        // could discard its prefix or accidentally accept a different request.
+        let mut next = std::pin::pin!(transport::read_frame(&mut reader));
+        let frame = loop {
+            if draining && tasks.is_empty() {
+                // Joining a request only means its reply was queued. Close the
+                // last sender and let write_frames flush through the old socket.
+                drop(results);
+                return tokio::time::timeout_at(deadline.deadline(), write_task)
+                    .await
+                    .context("execution worker drain timed out")?
+                    .context("execution worker writer task failed")?;
+            }
+            tokio::select! {
+                biased;
+                _ = lifecycle.retire.cancelled(), if !draining => {
+                    draining = true;
+                    deadline.as_mut().reset(tokio::time::Instant::now() + TOOL_REPLY_TIMEOUT);
+                }
+                _ = &mut deadline, if draining => anyhow::bail!("execution worker drain timed out"),
+                result = &mut write_task => {
+                    result.context("execution worker writer task failed")??;
+                    anyhow::bail!("execution worker writer disconnected");
+                }
+                Some(result) = tasks.join_next(), if !tasks.is_empty() => match result {
+                    Ok(id) => { running.remove(&id); }
+                    Err(err) if err.is_cancelled() => {}
+                    Err(err) => return Err(err).context("execution worker request task failed"),
+                },
+                frame = &mut next => break frame?,
             }
         };
-        let Some(line) = line else { break };
-        running.retain(|_, task| !task.is_finished());
-        match serde_json::from_str::<Frame>(&line) {
-            Ok(Frame::Call {
+        let Some(frame) = frame else { break };
+        if let Some(id) = frame.request_id() {
+            // Check at admission too: retirement can race a ready frame. Only
+            // cancels and inference receipts for existing RPCs may still pass.
+            if lifecycle.retire.is_cancelled() {
+                continue;
+            }
+            // IDs may arrive out of order under parallel dispatch. Retain the
+            // ledger after completion and cancellation, not just while running.
+            anyhow::ensure!(
+                id != 0 && seen.len() < 1_000_000 && seen.insert(id),
+                "duplicate or invalid worker request ID"
+            );
+        }
+        match frame {
+            Frame::Call {
                 id,
                 name,
                 input,
@@ -165,13 +201,35 @@ where
                 tool_call_id,
                 working_dir,
                 outer_handoff,
-            }) => {
+            } => {
+                let session_bound = working_dir.is_none()
+                    && binding
+                        .as_ref()
+                        .is_some_and(|(bound, _)| bound == &session_id);
+                // Swarm children share this socket, not their parent's transcript.
+                let images = lifecycle
+                    .images
+                    .as_ref()
+                    .filter(|_| {
+                        name == "read"
+                            && binding.as_ref().is_some_and(|(bound, _)| {
+                                bound == &session_id
+                                    || session_id
+                                        .split_once("::")
+                                        .is_some_and(|(_, sid)| sid == bound)
+                            })
+                    })
+                    .cloned();
                 let (session_id, working_dir) =
                     binding.clone().unwrap_or((session_id, working_dir));
                 let results = results.clone();
                 let registry = registry.clone();
-                let task = tokio::spawn(async move {
-                    let outcome = if ROUTED.contains(&name.as_str()) {
+                let task = tasks.spawn(async move {
+                    let outcome = if name == video::METHOD {
+                        video::sample_on_worker(session_bound, input).await
+                    } else if name == speech::METHOD && session_bound {
+                        crate::tool::sdk::execute_jarvis_speech(&session_id, input).await
+                    } else if ROUTED.contains(&name.as_str()) {
                         let ctx = ToolContext {
                             session_id,
                             message_id,
@@ -181,7 +239,8 @@ where
                             graceful_shutdown_signal: None,
                             execution_mode: ToolExecutionMode::AgentTurn,
                         };
-                        if outer_handoff {
+                        let call_id = images.as_ref().map(|_| ctx.tool_call_id.clone());
+                        let result = if outer_handoff {
                             let owner = Arc::new(crate::background::ToolHandoff::default());
                             let requested = owner.request_signal();
                             let call = owner.scope(registry.execute_local(&name, input, ctx));
@@ -190,13 +249,17 @@ where
                                 biased;
                                 result = &mut call => result,
                                 _ = requested.notified() => {
-                                    if results.send(Frame::HandoffRequest { id }).is_err() { return; }
+                                    if results.send(Frame::HandoffRequest { id }).is_err() { return id; }
                                     call.await
                                 }
                             }
                         } else {
                             execute_backgroundable(&registry, name.clone(), input, ctx).await
+                        };
+                        if let (Some(images), Some(id), Ok(output)) = (images, call_id, &result) {
+                            images.remember(id, output);
                         }
+                        result
                     } else {
                         Err(anyhow::anyhow!(
                             "tool `{name}` does not run in the execution environment"
@@ -233,124 +296,127 @@ where
                             "Execution worker output closed for call {id}"
                         ));
                     }
+                    id
                 });
-                tasks.0.retain(|task| !task.is_finished());
-                tasks.0.push(task.abort_handle());
-                running.insert(id, task.abort_handle());
+                running.insert(id, task);
             }
-            Ok(Frame::Infer {
+            Frame::Infer {
                 id,
                 binding: capability,
                 messages,
                 tools,
                 system,
-            }) => {
+                callback_v1,
+            } => {
+                let callbacks = callbacks.clone();
                 let results = results.clone();
-                let session = binding.as_ref().map(|(session, _)| session.clone());
-                let task = tokio::spawn(async move {
-                    let result = async {
-                        anyhow::ensure!(
-                            session.is_some() && !capability.trim().is_empty(),
-                            "inference requires a bound reverse worker"
-                        );
-                        let provider = crate::serverless_client::bound_inference_provider(
+                // Claim the coordinator generation in frame order, not in task
+                // scheduling order. Even a cancelled, unpolled root starts empty.
+                let bound = match &binding {
+                    Some((session, _)) if !capability.trim().is_empty() => {
+                        crate::serverless_client::bound_inference_provider(
                             &capability,
-                            session.as_deref().context("missing worker session")?,
-                        )?;
-                        let mut stream =
-                            provider.complete(&messages, &tools, &system, None).await?;
-                        use futures::StreamExt;
-                        while let Some(event) = stream.next().await {
-                            results
-                                .send(Frame::InferEvent {
-                                    id,
-                                    event: Box::new(event?),
-                                })
-                                .map_err(|_| anyhow::anyhow!("inference writer disconnected"))?;
+                            session,
+                            callback_v1.is_some_and(|mode| mode.coordinator),
+                        )
+                    }
+                    _ => Err(anyhow::anyhow!("inference requires a bound reverse worker")),
+                };
+                let task = tasks.spawn(async move {
+                    let result: Result<_> = async {
+                        let (provider, observer) = bound?;
+                        if let Some(mode) = callback_v1 {
+                            anyhow::ensure!(
+                                mode.owns_loop == provider.owns_agent_loop()
+                                    && mode.handles_tools == provider.handles_tools_internally(),
+                                "worker provider ownership changed before inference"
+                            );
+                        } else {
+                            anyhow::ensure!(
+                                !provider.handles_tools_internally() || provider.owns_agent_loop(),
+                                "worker native callbacks require an upgraded gateway"
+                            );
                         }
-                        Ok::<_, anyhow::Error>(())
+                        let outbound =
+                            crate::message::video::for_provider(&messages, provider.as_ref())?;
+                        let stream = provider.complete(&outbound, &tools, &system, None).await?;
+                        // Only observe the bound provider's own stream, never a gateway receipt.
+                        let observe = observer.observe(provider.as_ref());
+                        let stream = Box::pin(futures::StreamExt::inspect(stream, observe));
+                        callbacks
+                            .forward(id, provider.as_ref(), callback_v1, stream, &results)
+                            .await?;
+                        Ok(observer)
                     }
                     .await;
-                    if results
-                        .send(Frame::InferEnd {
-                            id,
-                            error: result.err().map(|error| format!("{error:#}")),
-                        })
-                        .is_err()
-                    {
+                    let send_end = |error| results.send(Frame::InferEnd { id, error }).is_ok();
+                    let sent = match result {
+                        Ok(observer) => observer.finish(|| send_end(None)),
+                        Err(error) => send_end(Some(format!("{error:#}"))),
+                    };
+                    if !sent {
                         crate::logging::debug("Inference writer closed before completion");
                     }
+                    id
                 });
-                tasks.0.retain(|task| !task.is_finished());
-                tasks.0.push(task.abort_handle());
-                running.insert(id, task.abort_handle());
+                running.insert(id, task);
             }
-            Ok(Frame::Cancel { id }) => {
+            Frame::Cancel { id } => {
                 if let Some(task) = running.remove(&id) {
                     task.abort();
                 }
             }
-            Ok(Frame::ProbeEnv { id, working_dir }) => {
+            Frame::ProbeEnv { id, working_dir } => {
                 let results = results.clone();
                 let working_dir = binding
                     .as_ref()
                     .map(|(_, dir)| dir.clone())
                     .unwrap_or(working_dir);
-                let task = tokio::spawn(async move {
+                let task = tasks.spawn(async move {
                     let info = collect_worker_env(working_dir).await;
                     if results.send(Frame::EnvInfo { id, info }).is_err() {
                         crate::logging::debug("Remote event receiver disconnected before delivery");
                     }
+                    id
                 });
-                tasks.0.retain(|task| !task.is_finished());
-                tasks.0.push(task.abort_handle());
+                running.insert(id, task);
             }
-            Ok(Frame::RunHook {
+            Frame::RunHook {
                 id,
                 command,
                 stdin_json,
                 working_dir,
                 timeout_ms,
-            }) => {
+            } => {
                 let working_dir = binding
                     .as_ref()
                     .map(|(_, dir)| dir.clone())
                     .unwrap_or(working_dir);
                 let results = results.clone();
-                let task = tokio::spawn(async move {
+                let task = tasks.spawn(async move {
                     let outcome =
                         execute_worker_hook(&command, &stdin_json, working_dir, timeout_ms).await;
                     if results.send(Frame::HookResult { id, outcome }).is_err() {
                         crate::logging::debug("Remote event receiver disconnected before delivery");
                     }
+                    id
                 });
-                tasks.0.retain(|task| !task.is_finished());
-                tasks.0.push(task.abort_handle());
-                running.insert(id, task.abort_handle());
+                running.insert(id, task);
             }
-            Ok(
-                Frame::HandoffRequest { .. }
-                | Frame::Result { .. }
-                | Frame::InferEvent { .. }
-                | Frame::InferEnd { .. }
-                | Frame::EnvInfo { .. }
-                | Frame::HookResult { .. }
-                | Frame::OutputChunk { .. },
-            )
-            | Err(_) => {}
+            Frame::InferReceipt {
+                id,
+                request_id,
+                content,
+                is_error,
+            } => {
+                callbacks.deliver(id, request_id, content, is_error)?;
+            }
+            // Includes HandoffRequest: only the worker sends it, never the runtime.
+            _ => anyhow::bail!("unexpected reply on worker request channel"),
         }
     }
-    for task in running.into_values() {
-        task.abort();
-    }
-    // Probes are tasks too. EOF must not leave them holding the writer open.
-    for task in &tasks.0 {
-        task.abort();
-    }
-    drop(results);
-    write_task
-        .await
-        .map_err(|error| anyhow::anyhow!("Execution worker writer task failed: {error}"))?;
+    // Dropping JoinSet and the writer also covers malformed frames, task
+    // panics, transport errors and owner cancellation, including pending probes.
     Ok(())
 }
 
@@ -434,4 +500,53 @@ impl Registry {
 /// `jcode server exec-worker`: the worker over this process's stdin/stdout.
 pub async fn run_worker_stdio() -> Result<()> {
     run_worker(tokio::io::stdin(), tokio::io::stdout()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncReadExt;
+    use tokio::time::{Duration, timeout};
+
+    #[tokio::test]
+    async fn retiring_worker_flushes_a_backpressured_terminal_reply_before_eof() {
+        let (mut input, reader) = tokio::io::duplex(1024);
+        let (writer, mut output) = tokio::io::duplex(1);
+        let lifecycle = WorkerLifecycle::default();
+        let retire = lifecycle.retire.clone();
+        let mut worker = tokio::spawn(run_worker_bound(reader, writer, false, None, lifecycle));
+        // An unsupported tool gives a deterministic terminal result without
+        // invoking any local tools. Only one byte can reach the peer at a time.
+        let call = serde_json::json!({
+            "type": "call", "id": 7, "name": "unsupported", "input": {},
+            "session_id": "s", "message_id": "m", "tool_call_id": "t"
+        });
+        input
+            .write_all(format!("{call}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut bytes = vec![0];
+        timeout(Duration::from_secs(5), output.read_exact(&mut bytes))
+            .await
+            .unwrap()
+            .unwrap();
+        retire.cancel();
+        tokio::time::pause();
+        assert!(timeout(Duration::from_secs(1), &mut worker).await.is_err());
+        tokio::time::resume();
+        timeout(Duration::from_secs(5), output.read_to_end(&mut bytes))
+            .await
+            .unwrap()
+            .unwrap();
+        worker.await.unwrap().unwrap();
+        assert_eq!(bytes.last(), Some(&b'\n'));
+        assert!(matches!(
+            serde_json::from_slice::<Frame>(&bytes).unwrap(),
+            Frame::Result {
+                id: 7,
+                error: Some(_),
+                ..
+            }
+        ));
+    }
 }

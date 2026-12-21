@@ -73,6 +73,24 @@ use command::run_native_text_command;
 pub use multiplexer::{StreamGuard, ToolResultMultiplexer};
 use prompt::{build_cli_prompt, canonical_input_payload};
 
+async fn forward_turn(
+    tx: mpsc::Sender<Result<jcode_message_types::StreamEvent>>,
+    guard: StreamGuard,
+    turn: impl Future<Output = Result<()>>,
+) {
+    // Consumer cancellation also covers credential resolution, handshakes,
+    // receipt waits and a stream which never emits another byte.
+    let result = tokio::select! {
+        biased;
+        _ = tx.closed() => return,
+        result = turn => result,
+    };
+    drop(guard);
+    if let Err(error) = result {
+        let _ = tx.send(Err(error)).await;
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 struct PersistedCatalog {
     models: Vec<String>,
@@ -149,7 +167,9 @@ impl CursorCliProvider {
             let multiplexer = self.multiplexer.clone();
             tokio::spawn(async move {
                 while let Some(result) = rx.recv().await {
-                    multiplexer.dispatch(result);
+                    if let Err(error) = multiplexer.dispatch(result) {
+                        jcode_base::logging::warn(&error.to_string());
+                    }
                 }
             });
         }
@@ -236,8 +256,7 @@ impl Provider for CursorCliProvider {
             .clone();
 
         tokio::spawn(async move {
-            let _stream_guard = stream_guard;
-            let result = run_native_text_command(
+            let turn = run_native_text_command(
                 client,
                 tx.clone(),
                 &prompt,
@@ -250,12 +269,8 @@ impl Provider for CursorCliProvider {
                 &tools,
                 &system,
                 tool_result_rx,
-            )
-            .await;
-
-            if let Err(err) = result {
-                let _ = tx.send(Err(err)).await;
-            }
+            );
+            forward_turn(tx, stream_guard, turn).await;
         });
 
         Ok(Box::pin(ReceiverStream::new(rx)))

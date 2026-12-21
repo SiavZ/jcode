@@ -22,6 +22,7 @@ use super::frontier::newest_frontier_release;
 use super::identity::normalized_auth_provider_id;
 use super::preferences::{preferred_model_rank, provider_preferred_model_orders};
 use super::types::AuthActivationResult;
+use crate::provider::copilot::selectable_route;
 use jcode_provider_core::ModelRoute;
 
 /// Curated-order part of [`super::preferred_model_for_provider`]: new-release
@@ -48,6 +49,7 @@ pub fn ranked_flagship_for_provider(provider_id: &str, models: &[&str]) -> Optio
             usage: None,
             cheapness: None,
         })
+        .filter(selectable_route)
         .collect();
     let route_refs: Vec<&ModelRoute> = routes.iter().collect();
     if let Some(newer) = newest_frontier_release(&activation, &route_refs) {

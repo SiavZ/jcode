@@ -75,7 +75,7 @@ pub(super) fn is_internal_system_reminder(msg: &crate::session::StoredMessage) -
 /// system role.
 pub(super) fn is_auto_poke_user_message(msg: &crate::session::StoredMessage) -> bool {
     matches!(msg.role, Role::User)
-        && msg.display_role.is_none()
+        && matches!(msg.display_role, None | Some(StoredDisplayRole::System))
         && msg
             .content
             .iter()
@@ -126,28 +126,10 @@ const COMPACTED_HISTORY_MIN_RENDERABLE_TO_TRUNCATE: usize = 80;
 const COMPACTED_HISTORY_MIN_TURNS_TO_TRUNCATE: usize = 5;
 
 pub(super) fn stored_message_is_user_turn(msg: &crate::session::StoredMessage) -> bool {
-    if !matches!(msg.role, Role::User)
-        || msg.has_context_display_role()
-        || is_auto_poke_user_message(msg)
-        || crate::session::is_scheduled_task_message(msg)
-        || is_internal_system_reminder(msg)
-    {
+    if !is_authentic_user_prompt(msg) {
         return false;
     }
-    // Tool results use the provider's user role, but render as tool cards,
-    // not prompts. Join the visible text just as the renderer does, then use
-    // the same legacy-wake classification as DisplayMessage::effective_role.
-    let text: String = msg
-        .content
-        .iter()
-        .filter_map(|block| match block {
-            ContentBlock::Text { text, .. } if !is_attached_image_label_text(text) => {
-                Some(text.as_str())
-            }
-            _ => None,
-        })
-        .collect();
-    !text.is_empty() && !crate::message::is_background_task_notification_content(&text)
+    msg.content.iter().any(|block| matches!(block, ContentBlock::Text { text, .. } if !text.is_empty() && !is_attached_image_label_text(text)))
 }
 
 pub(super) fn compacted_history_render_window(

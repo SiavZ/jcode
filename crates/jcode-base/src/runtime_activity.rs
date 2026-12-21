@@ -320,6 +320,17 @@ impl ActivityGate {
         }
     }
 
+    /// Advisory only: the caller already holds one activity reservation.
+    /// Never take the runtime write lock for a hint or use this for admission.
+    pub fn has_other_activity(&self) -> bool {
+        let Ok(state) = self.scoped.try_lock() else {
+            return true;
+        };
+        state.unhealthy
+            || !state.fenced.is_empty()
+            || state.unknown + state.active.values().sum::<usize>() > 1
+    }
+
     /// Human-readable description of what currently blocks `sessions` from
     /// a scoped transfer. Used for diagnostics only.
     pub fn busy_summary(&self, sessions: &BTreeSet<String>) -> String {

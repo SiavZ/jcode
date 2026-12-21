@@ -202,11 +202,18 @@ impl App {
             for row in &attention {
                 body.push_str(&format!("- ✕ {row}\n"));
             }
-            let login = Self::onboarding_login_suggestion();
-            let fix_hint = if looks_like_auth || !ready.is_empty() {
-                format!("Run {login} to fix a login, or /model to pick another.")
+            let fix_hint = if let Some(hint) = super::validation_rules::action(&detail_text) {
+                hint.to_owned()
+            } else if looks_like_auth || !ready.is_empty() {
+                format!(
+                    "Run {} to fix a login, or /model to pick another.",
+                    Self::onboarding_login_suggestion()
+                )
             } else {
-                format!("Run {login} to add a login, or /model to pick another.")
+                format!(
+                    "Run {} to add a login, or /model to pick another.",
+                    Self::onboarding_login_suggestion()
+                )
             };
             body.push_str(&format!("\n{fix_hint}"));
         }
@@ -231,7 +238,9 @@ impl App {
                 if attention.len() == 1 { "" } else { "s" }
             ));
         } else {
-            let hint = if looks_like_auth {
+            let hint = if let Some(hint) = super::validation_rules::action(&detail_text) {
+                hint.to_owned()
+            } else if looks_like_auth {
                 format!(
                     "{} to fix credentials, or /model",
                     Self::onboarding_login_suggestion()

@@ -15,12 +15,12 @@ pub use jcode_provider_core::{
     JCODE_USER_AGENT, ModelCapabilities, ModelCatalogRefreshSummary, ModelRoute,
     ModelRouteApiMethod, NativeCompactionResult, NativeToolResult, NativeToolResultSender,
     PremiumMode, Provider, RouteBillingKind, RouteCheapnessEstimate, RouteCostConfidence,
-    RouteCostSource, RouteSelection, RuntimeKey, claude_code_api_method, claude_code_model_spec,
-    dedupe_model_routes, explicit_model_provider_prefix, fresh_transport_client,
-    grok_build_model_spec, inferred_reasoning_efforts, is_chatgpt_web_model,
-    model_name_for_provider, normalize_copilot_model_name, oauth_account_label,
-    provider_from_model_key, reasoning::default_reasoning_effort, shared_http_client,
-    summarize_model_catalog_refresh,
+    RouteCostSource, RouteSelection, RuntimeKey, SimpleCompletionUsage, claude_code_api_method,
+    claude_code_model_spec, dedupe_model_routes, explicit_model_provider_prefix,
+    fresh_transport_client, grok_build_model_spec, inferred_reasoning_efforts,
+    is_chatgpt_web_model, model_name_for_provider, normalize_copilot_model_name,
+    oauth_account_label, provider_from_model_key, reasoning::default_reasoning_effort,
+    shared_http_client, summarize_model_catalog_refresh,
 };
 pub use jcode_provider_core::{AccountPin, AccountProviderKind, AccountScope};
 pub use jcode_provider_core::{

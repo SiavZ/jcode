@@ -121,10 +121,11 @@ fn openai_service_tiers_bill_published_rates() {
     assert_eq!(flex.input_price_per_mtok_micros, Some(1_250_000));
     assert_eq!(flex.output_price_per_mtok_micros, Some(7_500_000));
 
-    // Models without a tier-specific price fall back to standard rates.
     assert_eq!(
-        openai_api_pricing_with_tier("gpt-5.2", Some("priority")),
-        openai_api_pricing("gpt-5.2")
+        openai_api_pricing_with_tier("gpt-5.2", Some("priority"))
+            .unwrap()
+            .input_price_per_mtok_micros,
+        Some(3_500_000)
     );
     assert_eq!(
         openai_api_pricing_with_tier("gpt-5.4", None),
@@ -145,6 +146,48 @@ fn astra_public_api_rates_cover_standard_flex_and_fast() {
         assert_eq!(price.output_price_per_mtok_micros, Some(output));
         assert_eq!(price.cache_read_price_per_mtok_micros, Some(cached));
     }
+}
+
+#[test]
+fn current_astra_rates_and_snapshot_names_are_not_legacy_astra() {
+    for model in [
+        "gpt-6.2-astra",
+        "gpt-6.3-astra",
+        "openai/gpt-6.3-astra-2026-12-01[1m]",
+    ] {
+        for (tier, multiplier) in [(None, 1), (Some("fast"), 2), (Some("priority"), 2)] {
+            let price = openai_api_pricing_with_tier(model, tier).unwrap();
+            assert_eq!(
+                price.input_price_per_mtok_micros,
+                Some(8_000_000 * multiplier)
+            );
+            assert_eq!(
+                price.output_price_per_mtok_micros,
+                Some(40_000_000 * multiplier)
+            );
+            assert_eq!(
+                price.cache_read_price_per_mtok_micros,
+                Some(400_000 * multiplier)
+            );
+            assert_eq!(
+                long_context_rates("openai:api-key", model, tier),
+                Some((272_000, 2.0, 1.5))
+            );
+        }
+        assert!(openai_api_pricing_with_tier(model, Some("flex")).is_none());
+    }
+    assert!(openai_api_pricing("gpt-6.3-astra-unpublished").is_none());
+    assert!(openai_api_pricing("gpt-6.3-astra-☀️abc").is_none());
+    assert_eq!(
+        anthropic_api_pricing("claude-haiku-4-5-20251001"),
+        anthropic_api_pricing("claude-haiku-4-5")
+    );
+    assert_eq!(
+        anthropic_api_pricing_with_tier("claude-opus-5-5", Some("fast"))
+            .unwrap()
+            .cache_read_price_per_mtok_micros,
+        Some(400_000)
+    );
 }
 
 #[test]

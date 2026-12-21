@@ -123,7 +123,11 @@ impl App {
             return None;
         }
         let text = text.trim();
-        (!text.is_empty() && !text.starts_with('/') && !text.starts_with('!')).then_some(text)
+        (!text.is_empty()
+            && !text.starts_with('/')
+            && !text.starts_with('!')
+            && !crate::provider_catalog::is_standalone_api_key(text))
+        .then_some(text)
     }
 
     fn refresh_prompt_history(&mut self, session_id: &str) {
@@ -312,7 +316,10 @@ impl App {
             return Vec::new();
         }
         self.capture_visible_prompt_history();
-        self.persisted_prompt_history.clone().unwrap_or_default()
+        // Upstream filters keys on read too, so older saved history never recalls one.
+        let mut history = self.persisted_prompt_history.clone().unwrap_or_default();
+        history.retain(|entry| !crate::provider_catalog::is_standalone_api_key(entry));
+        history
     }
 
     /// Record a submitted prompt into the persistent history. Only new

@@ -17,6 +17,8 @@ mod menubar;
 mod provider_setup;
 mod report_info;
 mod restart;
+mod run_prompt;
+
 pub(crate) use super::auth_test::run_post_login_validation;
 #[cfg(test)]
 pub(crate) use super::auth_test::{
@@ -34,6 +36,7 @@ pub use restart::{
 };
 
 pub use ambient::{AmbientSubcommand, run_ambient_command};
+pub use run_prompt::RunPrompt;
 
 pub enum CloudSubcommand {
     Sessions(CloudSessionsSubcommand),
@@ -1912,6 +1915,7 @@ struct RunCommandReport {
     usage: crate::agent::TokenUsage,
     #[serde(skip_serializing_if = "Option::is_none")]
     auto_poke_stopped: Option<serde_json::Value>,
+    run_usage: Option<RunUsage>,
 }
 
 #[derive(Debug, Default)]
@@ -1925,7 +1929,6 @@ struct NdjsonRunState {
     status_detail: Option<String>,
     requested_service_tier: Option<String>,
     served_service_tier: Option<String>,
-    usage: crate::agent::TokenUsage,
 }
 
 impl NdjsonRunState {
@@ -2061,7 +2064,9 @@ fn validate_server_reload_report(report: &ServerReloadReport) -> Result<()> {
     // running (`had_listener == false`), or the binary was already current
     // (`already_current`). Only the not-ready handoff, where the daemon is
     // genuinely not serving yet, reports failure.
-    if report.had_listener && !report.already_current && !report.handoff_ready {
+    // A queued hosted reload has not begun handoff. Its old daemon remains
+    // usable and the report must not claim a new binary is already serving.
+    if report.reloaded && !report.handoff_ready {
         anyhow::bail!(
             "jcode server reload was requested but the new server never became ready: {}",
             report.detail
@@ -2082,7 +2087,8 @@ fn validate_server_reload_report(report: &ServerReloadReport) -> Result<()> {
 ///   already on the newest binary reports "already up to date" and does
 ///   nothing, which keeps an installer from downgrading a newer/dev daemon or
 ///   re-entering the reload-loop family (#277).
-/// - With `force == true`, the server reloads unconditionally.
+/// - `force` bypasses the version check. A serverless daemon still waits
+///   for active work to finish before dropping its gateway connections.
 /// - If no server is running, this is a successful no-op so installers can call
 ///   it unconditionally.
 pub async fn run_server_reload_command(force: bool, emit_json: bool) -> Result<()> {
@@ -2186,6 +2192,17 @@ async fn run_server_reload_command_to(
             }
             Ok(ServerEvent::ReloadProgress { step, .. }) if step == "skip" => {
                 skipped = true;
+            }
+            Ok(ServerEvent::ReloadProgress { step, message, .. }) if step == "deferred" => {
+                return emit(ServerReloadReport {
+                    socket: socket.display().to_string(),
+                    had_listener: true,
+                    forced: force,
+                    reloaded: false,
+                    already_current: false,
+                    handoff_ready: false,
+                    detail: message,
+                });
             }
             Ok(ServerEvent::ReloadProgress { .. }) => {}
             Ok(ServerEvent::Done { id }) if id == request_id => break,
@@ -2435,7 +2452,7 @@ fn run_report_provider_name(
 async fn run_single_message_with_agent(
     agent: &mut crate::agent::Agent,
     provider: std::sync::Arc<dyn crate::provider::Provider>,
-    message: &str,
+    mut prompt: RunPrompt,
     emit_json: bool,
     emit_ndjson: bool,
 ) -> Result<()> {
@@ -2450,17 +2467,36 @@ async fn run_single_message_with_agent(
     let result: Result<()> = async {
         let _runtime_activity = crate::runtime_activity::global().try_enter()?;
         if emit_ndjson && !emit_json {
-            return run_single_message_command_ndjson(agent, provider, message).await;
+            return run_single_message_command_ndjson(agent, provider, prompt).await;
         }
         let max_turns = run_command_auto_poke_max_turns();
         let mut follow_ups = RunFollowUps::default();
         let mut outputs = Vec::new();
-        let mut next_message = message.to_string();
+        let run_start = agent.message_count();
+        let mut next_message = std::mem::take(&mut prompt.message);
+        let mut automatic = false;
         let auto_poke_stopped = loop {
+            agent.start_auto_poke_tracking(
+                automatic && crate::todo::is_auto_poke_message(&next_message),
+            );
+            automatic = true;
+            let attachments = std::mem::take(&mut prompt.attachments);
             if emit_json {
-                outputs.push(agent.run_once_capture(&next_message).await?);
+                outputs.push(
+                    agent
+                        .run_once_capture_with_attachments(&next_message, attachments)
+                        .await?,
+                );
             } else {
-                agent.run_once(&next_message).await?;
+                agent
+                    .run_once_with_attachments(&next_message, attachments)
+                    .await?;
+            }
+            if agent.auto_poke_stopped() {
+                eprintln!("{}", crate::todo::TOOL_FREE_POKE_NOTICE);
+                break Some(serde_json::json!({"type": "auto_poke_stopped",
+                    "session_id": agent.session_id(), "reason": "no_tool_calls",
+                    "message": crate::todo::TOOL_FREE_POKE_NOTICE}));
             }
             let Some(action) = follow_ups.after_turn(agent.session_id(), max_turns).await else {
                 break None;
@@ -2483,6 +2519,7 @@ async fn run_single_message_with_agent(
                 text: outputs.join("\n\n"),
                 usage: agent.last_usage().clone(),
                 auto_poke_stopped,
+                run_usage: RunUsage::collect(agent, provider.as_ref(), run_start),
             };
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
@@ -2550,16 +2587,6 @@ fn explain_run_failover_prompt(error: anyhow::Error) -> anyhow::Error {
         prompt.to_label,
         prompt.to_provider
     )
-}
-
-fn run_command_auto_poke_enabled() -> bool {
-    jcode_env::var("JCODE_RUN_AUTO_POKE")
-        .ok()
-        .map(|value| {
-            let value = value.trim().to_ascii_lowercase();
-            !matches!(value.as_str(), "0" | "false" | "off" | "no")
-        })
-        .unwrap_or_else(|| crate::config::config().features.auto_poke)
 }
 
 /// Whether headless `jcode run` should load MCP servers from `~/.jcode/mcp.json`.
@@ -2653,15 +2680,8 @@ async fn wait_for_cold_cache_mcp_tools(registry: &crate::tool::Registry) {
     }
 }
 
-fn run_command_auto_poke_max_turns() -> Option<usize> {
-    jcode_env::var("JCODE_RUN_AUTO_POKE_MAX_TURNS")
-        .ok()
-        .and_then(|value| value.trim().parse::<usize>().ok())
-        .filter(|value| *value > 0)
-}
-
 mod todo_followup;
-use todo_followup::{RunAutoPokeFollowUp, RunFollowUps};
+use todo_followup::{RunAutoPokeFollowUp, RunFollowUps, run_command_auto_poke_max_turns};
 #[cfg(test)]
 use todo_followup::{
     build_run_auto_poke_follow_up_from_todos, prepare_run_todo_follow_up,
@@ -2731,9 +2751,10 @@ fn restore_agent_session_if_requested(
 async fn run_single_message_command_ndjson(
     agent: &mut crate::agent::Agent,
     provider: std::sync::Arc<dyn crate::provider::Provider>,
-    message: &str,
+    mut prompt: RunPrompt,
 ) -> Result<()> {
     let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel();
+    let run_start = agent.message_count();
     let session_id = agent.session_id().to_string();
     let provider_name =
         run_report_provider_name(provider.as_ref(), agent.session_provider_key().as_deref());
@@ -2753,14 +2774,19 @@ async fn run_single_message_command_ndjson(
     )?;
 
     let max_turns = run_command_auto_poke_max_turns();
-    let mut next_message = message.to_string();
+    let mut next_message = std::mem::take(&mut prompt.message);
     let mut result: Result<()> = Ok(());
     let mut follow_ups = RunFollowUps::default();
+    let mut automatic = false;
     loop {
+        agent.start_auto_poke_tracking(
+            automatic && crate::todo::is_auto_poke_message(&next_message),
+        );
+        automatic = true;
         let turn_result = {
             let mut run_future = std::pin::pin!(agent.run_once_streaming_mpsc(
                 &next_message,
-                Vec::new(),
+                std::mem::take(&mut prompt.attachments),
                 None,
                 event_tx.clone(),
             ));
@@ -2791,6 +2817,14 @@ async fn run_single_message_command_ndjson(
             result = Err(err);
             break;
         }
+        if agent.auto_poke_stopped() {
+            write_json_line(
+                &mut stdout,
+                &serde_json::json!({"type":"auto_poke_stopped", "session_id":session_id,
+                    "reason":"no_tool_calls", "message":crate::todo::TOOL_FREE_POKE_NOTICE}),
+            )?;
+            break;
+        }
         let Some(action) = follow_ups.after_turn(&session_id, max_turns).await else {
             break;
         };
@@ -2803,28 +2837,16 @@ async fn run_single_message_command_ndjson(
 
     match result {
         Ok(()) => {
-            write_json_line(
-                &mut stdout,
-                &serde_json::json!({
-                    "type": "done",
-                    "session_id": session_id,
-                    "provider": provider_name,
-                    "model": provider.model(),
-                    "text": state.text,
-                    "usage": state.usage,
-                    "upstream_provider": state.upstream_provider,
-                    "connection_type": state.connection_type,
-                    "connection_phase": state.connection_phase,
-                    "status_detail": state.status_detail,
-                    "requested_service_tier": state.requested_service_tier,
-                    "reported_service_tier": state.served_service_tier,
-                    "service_tier_report_status": state.service_tier_report_status(),
-                    // Retained for compatibility; this is provider-reported
-                    // metadata, not independently verified serving evidence.
-                    "served_service_tier": state.served_service_tier,
-                }),
-            )?;
-            Ok(())
+            let report = RunCommandReport {
+                session_id,
+                provider: provider_name,
+                model: provider.model(),
+                text: std::mem::take(&mut state.text),
+                usage: agent.last_usage().clone(),
+                auto_poke_stopped: None,
+                run_usage: RunUsage::collect(agent, provider.as_ref(), run_start),
+            };
+            state.write_done(&mut stdout, &report)
         }
         Err(err) => {
             write_json_line(

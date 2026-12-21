@@ -14,6 +14,7 @@
 // ├── crates/jcode-provider-doctor/src/live_provider_probes.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/antigravity.rs
 // └── crates/jcode-provider-doctor/src/live_provider_probes/claude.rs
+use super::Probe;
 use super::stream::*;
 use anyhow::ensure;
 use jcode_base::message::{ContentBlock, Message, Role};
@@ -36,7 +37,8 @@ use jcode_base::provider::Provider;
 /// "Non-streaming" means a single turn that produces a coherent final answer;
 /// every native runtime streams under the hood, so we assert the runtime
 /// returned the expected token and reached a clean end-of-message.
-pub async fn run_live_native_provider_smoke(
+pub(crate) async fn native_provider_smoke(
+    mut probe: Probe<'_>,
     provider: &dyn Provider,
     model: &str,
     label: &str,
@@ -54,6 +56,7 @@ pub async fn run_live_native_provider_smoke(
     }];
     let system = "You are a live provider smoke test. Answer with the exact requested token only.";
     let outcome = consume_native_stream(
+        &mut probe,
         provider,
         &messages,
         &[],
@@ -74,17 +77,14 @@ pub async fn run_live_native_provider_smoke(
         outcome.diagnostics()
     );
 
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::NON_STREAMING_CHAT_COMPLETION,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
     .with_evidence("model", serde_json::json!(model))
     .with_evidence("matched_expected_content", serde_json::json!(true))
     .with_evidence("stop_reason", serde_json::json!(outcome.stop_reason));
-    if let Some(usage) = outcome.usage_evidence() {
-        stage = stage.with_evidence("usage", usage);
-    }
-    Ok(stage)
+    Ok(probe.attach(stage))
 }
 
 /// Stage: streaming chat completion against an arbitrary native provider.
@@ -92,7 +92,8 @@ pub async fn run_live_native_provider_smoke(
 /// Some native runtimes deliver a single coalesced response that jcode re-emits
 /// as one or more text deltas, so we assert the runtime produced streamed text
 /// and a clean end-of-message rather than requiring a high delta count.
-pub async fn run_live_native_provider_stream_smoke(
+pub(crate) async fn native_provider_stream_smoke(
+    mut probe: Probe<'_>,
     provider: &dyn Provider,
     model: &str,
     label: &str,
@@ -121,6 +122,7 @@ pub async fn run_live_native_provider_stream_smoke(
     while attempts < MAX_ATTEMPTS {
         attempts += 1;
         let candidate = consume_native_stream(
+            &mut probe,
             provider,
             &messages,
             &[],
@@ -160,7 +162,7 @@ pub async fn run_live_native_provider_stream_smoke(
         outcome.diagnostics()
     );
 
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::STREAMING_CHAT_COMPLETION,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
@@ -170,10 +172,7 @@ pub async fn run_live_native_provider_stream_smoke(
     .with_evidence("total_events", serde_json::json!(outcome.total_events))
     .with_evidence("matched_expected_content", serde_json::json!(true))
     .with_evidence("stop_reason", serde_json::json!(outcome.stop_reason));
-    if let Some(usage) = outcome.usage_evidence() {
-        stage = stage.with_evidence("usage", usage);
-    }
-    Ok(stage)
+    Ok(probe.attach(stage))
 }
 
 /// Stage: reasoning capability (observe-only).
@@ -193,7 +192,8 @@ pub async fn run_live_native_provider_stream_smoke(
 /// plus a coherent answer); it never hard-fails just because reasoning was
 /// hidden or absent. The classification is recorded as the `reasoning_capability`
 /// evidence. Expected-to-reason gating (a capability list) can layer on later.
-pub async fn run_live_native_provider_reasoning_smoke(
+pub(crate) async fn native_provider_reasoning_smoke(
+    mut probe: Probe<'_>,
     provider: &dyn Provider,
     model: &str,
     label: &str,
@@ -222,6 +222,7 @@ pub async fn run_live_native_provider_reasoning_smoke(
                   finish with the required REASON_TEST_ANSWER=<number> line.";
 
     let outcome = consume_native_stream(
+        &mut probe,
         provider,
         &messages,
         &[],
@@ -252,7 +253,7 @@ pub async fn run_live_native_provider_reasoning_smoke(
     );
 
     let classification = outcome.reasoning_capability();
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::REASONING_CAPABILITY,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
@@ -272,8 +273,5 @@ pub async fn run_live_native_provider_reasoning_smoke(
     )
     .with_evidence("total_events", serde_json::json!(outcome.total_events))
     .with_evidence("stop_reason", serde_json::json!(outcome.stop_reason));
-    if let Some(usage) = outcome.usage_evidence() {
-        stage = stage.with_evidence("usage", usage);
-    }
-    Ok(stage)
+    Ok(probe.attach(stage))
 }

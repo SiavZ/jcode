@@ -42,8 +42,15 @@ pub(super) fn handle(
             ephemeral_chars,
             ephemeral_message_count,
         } => {
+            // An external legacy turn can send its KV boundary before any
+            // event that adopts the turn. Do not lose the closed-call fence.
+            if app.cost.remote_call.closed && app.current_message_id.is_none() && !app.is_processing
+            {
+                app.reset_streaming_tps();
+            }
             remote.reset_call_output_tokens_seen();
             app.begin_remote_kv_cache_request(app_mod::KvCacheRequestSignature {
+                wire: Default::default(),
                 system_static_hash,
                 tools_hash,
                 messages_hash,
@@ -59,7 +66,8 @@ pub(super) fn handle(
             });
             false
         }
-        ServerEvent::ConnectionType { connection } => {
+        ServerEvent::ConnectionType { connection, cache } => {
+            app.note_cache_connection(&connection, cache);
             app.connection_type = Some(connection);
             app.update_terminal_title();
             false
@@ -69,6 +77,7 @@ pub(super) fn handle(
             if let Some(listener) =
                 crate::network_retry::parse_waiting_for_network_connection_phase(&phase)
             {
+                app.retry_provisional_remote_usage(remote.call_output_tokens_seen());
                 app.connection_phase_started = None;
                 app.status = ProcessingStatus::WaitingForNetwork { listener };
                 return true;
@@ -80,6 +89,7 @@ pub(super) fn handle(
                 "waiting for response" => crate::message::ConnectionPhase::WaitingForResponse,
                 "streaming" => crate::message::ConnectionPhase::Streaming,
                 _ if phase.starts_with("retrying (") && phase.ends_with(')') => {
+                    app.retry_provisional_remote_usage(remote.call_output_tokens_seen());
                     let inner = &phase[10..phase.len() - 1];
                     let (attempt, max) = inner
                         .split_once('/')
@@ -116,6 +126,12 @@ pub(super) fn handle(
             // resolved report, or consume an explicit confirmation request.
             if tier == "auto" {
                 return false;
+            }
+            if !app.cost.remote_call.closed {
+                app.cost.remote_call.tier = Some(tier.clone());
+                if app.cost.remote_call.prior_total.is_some() {
+                    app.reprice_remote_call();
+                }
             }
             // An older in-flight response must not confirm a newly requested tier.
             if app_mod::service_tier_display_label(requested.as_deref().unwrap_or("default"))
@@ -154,6 +170,15 @@ pub(super) fn handle(
         }
         ServerEvent::TextDone => false,
         ServerEvent::MessageEnd { stop_reason } => {
+            // Some providers send their final counters *after* MessageEnd.
+            // Until then, never display yesterday's context as this call.
+            app.cost.remote_call.message_ended = true;
+            if app.cost.remote_call.usage.is_empty() && !app.cost.remote_call.closed {
+                app.checkpoint_remote_prompt();
+                app.cost.remote_call.missing = true;
+                app.withdraw_stream_prompt();
+                app.broadcast_stream_usage();
+            }
             app.streaming.response_output.finish(stop_reason.as_deref());
             app.pause_streaming_tps(true);
             app.stream_message_ended = true;
@@ -174,6 +199,7 @@ pub(super) fn handle(
             // The partial output is gone, so the retried attempt starts clean.
             app.remote_turn_streamed_output = false;
             remote.clear_pending();
+            remote.reset_call_output_tokens_seen();
             app.connection_phase_started = Some(Instant::now());
             app.status = ProcessingStatus::Connecting(crate::message::ConnectionPhase::Retrying {
                 attempt,
@@ -181,9 +207,16 @@ pub(super) fn handle(
             });
             true
         }
-        ServerEvent::UpstreamProvider { provider } => {
+        ServerEvent::UpstreamProvider {
+            provider,
+            model,
+            auth_method,
+        } => {
+            if let Some(model) = model {
+                return app.observe_serving_route(provider, &model, auth_method);
+            }
             app.upstream_provider = Some(provider);
-            false
+            true
         }
         ServerEvent::AgentModelsChanged {
             id,

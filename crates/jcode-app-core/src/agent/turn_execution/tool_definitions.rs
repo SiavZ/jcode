@@ -19,13 +19,27 @@
 use super::*;
 
 impl Agent {
+    pub(in crate::agent) fn add_inline_html(&self, tools: &mut Vec<ToolDefinition>) {
+        use crate::tool::{Tool, inline_html};
+        if inline_html::enabled(&self.session.id)
+            && self.validate_tool_allowed(inline_html::NAME).is_ok()
+            && !tools.iter().any(|tool| tool.name == inline_html::NAME)
+        {
+            tools.push(inline_html::InlineHtml.to_definition());
+        }
+    }
+
     pub(in crate::agent) async fn tool_definitions(&mut self) -> Vec<ToolDefinition> {
         use crate::tool::Tool;
         let mut tools = self.cached_tool_definitions().await;
-        // Effort can change without resetting the locked tool prefix.
+        // Apply after the locked snapshot so another client resuming this
+        // session neither inherits nor misses the issuing client's renderer.
+        self.add_inline_html(&mut tools);
+        // Offer the client clock for Persistent, including API sessions that
+        // can no longer add hosted tools after compaction. The provider drops
+        // the function whenever it can use a native clock instead.
         if self.provider.reasoning_effort().as_deref() == Some("persistent")
             && jcode_provider_core::reasoning::supports_openai_persistent(&self.provider.model())
-            && self.provider.credential_mode() != jcode_provider_core::CredentialMode::ApiKey
             && self.validate_tool_allowed("clock").is_ok()
             && !tools.iter().any(|tool| tool.name == "clock")
         {
@@ -212,9 +226,10 @@ impl Agent {
             .map(|names| names.iter().cloned().collect());
         let allowed = enabled.as_ref().or(self.allowed_tools.as_ref());
         let mut tools = self.registry.definitions(allowed).await;
-        if sdk
-            .as_ref()
-            .is_some_and(|config| self.is_jarvis_root(config))
+        if (self.hosted_jarvis.is_some()
+            || sdk
+                .as_ref()
+                .is_some_and(|config| self.is_jarvis_root(config)))
             && let Some(swarm) = tools.iter_mut().find(|tool| tool.name == "swarm")
         {
             // Replace only the stock policy. Preserve a user's swarm-prompt.md

@@ -4,7 +4,8 @@
 // crates/jcode-base/src/kv_cache_monitor.rs
 // ├── crates/jcode-base/src/cache_invalidation.rs
 // ├── crates/jcode-base/src/kv_cache_monitor/miss.rs
-// └── crates/jcode-base/src/kv_cache_monitor/tests.rs
+// ├── crates/jcode-base/src/kv_cache_monitor/tests.rs
+// └── crates/jcode-base/src/kv_cache_monitor/wire.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/kv_cache_monitor.rs
 // ├── crates/jcode-base/src/kv_cache_monitor/tests.rs
@@ -37,6 +38,8 @@ use std::time::{Duration, Instant};
 
 mod miss;
 pub use miss::*;
+mod wire;
+pub use wire::{CacheEvidence, RequestWire, WireDiagnostics, notice_tags};
 
 /// Misses smaller than this are noise (provider cache block granularity).
 pub const MIN_MISSED_TOKENS: u64 = 1_024;
@@ -247,6 +250,7 @@ pub struct RequestRoute {
 struct Baseline {
     route: RequestRoute,
     signature: RequestSignature,
+    wire: RequestWire,
     reusable_cache_tokens: u64,
     completed_at: Instant,
     /// UTC day on which the baseline request was sent (its cache was written).
@@ -257,6 +261,7 @@ struct Baseline {
 struct Pending {
     route: RequestRoute,
     signature: RequestSignature,
+    wire: RequestWire,
     provider_compaction: bool,
     utc_day: i64,
     started_at: Instant,
@@ -297,9 +302,24 @@ impl KvCacheMonitor {
             route,
             signature,
             provider_compaction: false,
+            wire: RequestWire::default(),
             utc_day,
             started_at: Instant::now(),
         });
+    }
+
+    pub fn observe_wire(&mut self, observation: jcode_message_types::cache::CacheObservation) {
+        if let Some(pending) = &mut self.pending {
+            pending
+                .wire
+                .observe(observation, self.baseline.as_ref().map(|b| &b.wire));
+        }
+    }
+
+    pub fn note_connection(&mut self, connection: &str) -> Option<CacheEvidence> {
+        let wire = &mut self.pending.as_mut()?.wire.diagnostics;
+        wire.connection(connection);
+        (wire.evidence != CacheEvidence::default()).then_some(wire.evidence)
     }
 
     /// Mark compaction evidenced by the completed provider stream, not by a
@@ -336,10 +356,15 @@ impl KvCacheMonitor {
             self.baseline = Some(Baseline {
                 route: pending.route,
                 signature: pending.signature,
+                wire: pending.wire,
                 reusable_cache_tokens,
                 completed_at: Instant::now(),
                 utc_day: pending.utc_day,
             });
+        } else {
+            // A completed request supersedes the previous prefix. A missing
+            // or zero boundary cannot predict a later read or refresh its TTL.
+            self.baseline = None;
         }
         miss
     }
@@ -402,8 +427,14 @@ fn classify(
                 .position(|(a, b)| a != b),
         },
     );
+    let wire = pending.wire.diagnostics;
+    let detail = wire
+        .change_detail(reason)
+        .map(str::to_owned)
+        .unwrap_or(detail);
     Some(KvCacheMiss {
         reason,
+        wire,
         prefix_unchanged: matches!(reason, MissReason::LowRead | MissReason::ZeroRead)
             && pending
                 .signature
@@ -450,6 +481,9 @@ fn reason(baseline: &Baseline, pending: &Pending, read: u64) -> Option<MissReaso
     // Native compaction explains a transcript-prefix or cache-read loss only.
     if pending.provider_compaction {
         return Some(MissReason::Compaction);
+    }
+    if let Some(change) = pending.wire.diagnostics.changed() {
+        return Some(change);
     }
     if !cur.extends(prev) {
         return Some(MissReason::PrefixChanged);

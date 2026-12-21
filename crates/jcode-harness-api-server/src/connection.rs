@@ -17,7 +17,7 @@
 // ├── external: serde_json [runtime]
 // ├── external: std [runtime]
 // └── external: tokio [runtime]
-use crate::{allocator, framing::*, probes::*, timing, translate};
+use crate::{BridgeMode, allocator, framing::*, probes::*, timing, translate};
 use anyhow::{Context, Result};
 use jcode_harness_api::{API_VERSION_MAJOR, ApiEvent, ErrorCode, ServerFrame};
 use jcode_transport::Stream;
@@ -29,7 +29,7 @@ pub(super) async fn run_bridge_stream_inner<R, W>(
     read_half: R,
     mut write_half: W,
     legacy_socket: PathBuf,
-    cleanup_on_eof: bool,
+    mode: BridgeMode,
 ) -> Result<()>
 where
     R: tokio::io::AsyncRead + Unpin,
@@ -57,7 +57,7 @@ where
     };
     let reply_to = hello["id"].as_u64().unwrap_or(0);
     let named_usage = hello["named_token_usage"].as_bool().unwrap_or(false);
-    let client_name = hello["client"].as_str().unwrap_or("");
+    let client_name = hello_client_name(&hello);
     let compatible = hello["req"] == "hello"
         && hello["min_version"].as_u64().unwrap_or(0) <= u64::from(API_VERSION_MAJOR)
         && hello["max_version"].as_u64().unwrap_or(0) >= u64::from(API_VERSION_MAJOR);
@@ -91,6 +91,7 @@ where
         timing::ms(hello_at.elapsed() - daemon_connected),
     ));
     let user_connections_supported = daemon_caps.iter().any(|cap| cap == "session_connections");
+    let live_attach_supported = daemon_caps.iter().any(|cap| cap == "live_attach");
     let runtime_commands_supported = daemon_caps.iter().any(|cap| cap == "runtime_commands");
     let rewind_checkpoints_supported = daemon_caps.iter().any(|cap| cap == "rewind_checkpoints");
     let session_tools_supported = daemon_caps.iter().any(|cap| cap == "session_tools");
@@ -162,9 +163,10 @@ where
     state.session_tool_policy_supported =
         daemon_caps.iter().any(|cap| cap == "session_tool_policy");
     state.supports_user_response = hello["supports_user_response"].as_bool().unwrap_or(false);
-    state.client_name = Some(client_name.to_string()).filter(|n| !n.is_empty());
+    state.client_name = daemon_client_name(&hello);
     state.runtime_commands_supported = runtime_commands_supported;
     state.soft_interrupt_ids_supported = soft_interrupt_ids_supported;
+    state.require_live = mode == BridgeMode::LiveHandoff;
 
     // 3. Pump both directions in one select loop so translation state stays
     //    single-threaded.
@@ -191,7 +193,7 @@ where
                     }
                 };
                 if n == 0 {
-                    if cleanup_on_eof && let Some((session, cancel)) = state.eof_cleanup() {
+                    if mode == BridgeMode::CleanupOnEof && let Some((session, cancel)) = state.eof_cleanup() {
                         if let Some(cancel) = cancel {
                             tokio::time::timeout(std::time::Duration::from_secs(2), write_json_line(&mut legacy_write, &cancel)).await.context("EOF cancellation timed out")??;
                         }
@@ -240,6 +242,22 @@ where
                             )).await?;
                             continue;
                         }
+                    }
+                }
+                // An already-running older TUI daemon ignores require_live.
+                // Check its connected users, not a list assembled from disk.
+                // A failed or unsupported probe must also fail closed.
+                if state.require_live && !live_attach_supported && request["req"] == "attach_session" {
+                    let target = request["session_id"].as_str().unwrap_or("");
+                    if !daemon_user_connections(&legacy_socket).await.session_ids.contains(target) {
+                        write_json_line(&mut write_half, &ServerFrame::reply(
+                            request["id"].as_u64().unwrap_or(0),
+                            ApiEvent::Error {
+                                code: ErrorCode::UnknownSession,
+                                message: format!("Could not confirm a live connection for session '{target}' on this daemon"),
+                            },
+                        )).await?;
+                        continue;
                     }
                 }
                 if request["req"] == "list_sessions" {
@@ -334,4 +352,38 @@ where
             }
         }
     }
+}
+
+fn hello_client_name(hello: &Value) -> &str {
+    hello["client"].as_str().unwrap_or("")
+}
+
+// Use the existing daemon client_name extension mechanism. Older daemons
+// simply ignore this segment and older clients remain opted out.
+fn daemon_client_name(hello: &Value) -> Option<String> {
+    const TOKEN: &str = "inline_html_v1";
+    // The public API requires explicit consent, even for a client whose
+    // version string happens to contain the private daemon marker.
+    let mut parts: Vec<_> = hello_client_name(hello)
+        .split('/')
+        .filter(|part| *part != TOKEN)
+        .collect();
+    if hello["supports_inline_html"] == true {
+        parts.push(TOKEN);
+    }
+    let name = parts.join("/");
+    (!name.is_empty()).then_some(name)
+}
+
+#[test]
+fn inline_html_hello_opt_in() {
+    let mut hello = serde_json::json!({"client":"jcode-ios/2"});
+    assert_eq!(daemon_client_name(&hello).as_deref(), Some("jcode-ios/2"));
+    hello["client"] = "jcode-ios/2/inline_html_v1".into();
+    assert_eq!(daemon_client_name(&hello).as_deref(), Some("jcode-ios/2"));
+    hello["supports_inline_html"] = true.into();
+    assert_eq!(
+        daemon_client_name(&hello).as_deref(),
+        Some("jcode-ios/2/inline_html_v1")
+    );
 }

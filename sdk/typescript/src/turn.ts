@@ -10,7 +10,7 @@
 // ├── sdk/typescript/src/client.ts
 // └── sdk/typescript/test/error-docs.test.ts
 import { HarnessError } from "./errors.js";
-import type { ApiEvent, ImageAttachment, TurnStopReason } from "./protocol.js";
+import type { ApiEvent, MediaAttachment, TurnStopReason, UsagePricingStatus } from "./protocol.js";
 import {
   assertRetryCount,
   buildStructuredCorrectionPrompt,
@@ -23,7 +23,8 @@ import {
 } from "./structured.js";
 
 export interface RunOptions {
-  images?: ImageAttachment[];
+  /** Image or video attachments as [MIME type, standard base64] pairs. */
+  images?: MediaAttachment[];
   onEvent?: (event: ApiEvent) => void;
   /**
    * Auto-answer permission prompts.
@@ -53,7 +54,20 @@ export interface TurnResult {
   messages: AssistantTextMessage[];
   reasoning: string;
   toolCalls: Array<{ callId: string; name: string; output: string; error?: string }>;
-  usage?: { input: number; output: number; cacheReadInput?: number; cacheCreationInput?: number; effectiveBudget?: number };
+  /** Latest provider request in this turn, not a sum of calls. Missing counts are unknown. */
+  usage?: {
+    input: number;
+    output: number;
+    /** Full prompt, already including cache hits and writes. Absent if unknown. */
+    promptTokens?: number;
+    cacheReadInput?: number;
+    cacheCreationInput?: number;
+    /** Parts of cacheCreationInput, not additional tokens. */
+    cacheWriteTtls?: { fiveMinutes: number; oneHour: number };
+    /** This response only. Partial or absent coverage does not mean free. */
+    pricing?: UsagePricingStatus;
+    effectiveBudget?: number;
+  };
 }
 
 export interface AssistantTextMessage {
@@ -145,6 +159,14 @@ export async function collectTurn(
           cacheCreationInput: event.cache_creation_input,
           effectiveBudget: event.effective_budget,
         };
+        if (event.prompt_tokens !== undefined) result.usage.promptTokens = event.prompt_tokens;
+        if (event.cache_write_ttls) {
+          result.usage.cacheWriteTtls = {
+            fiveMinutes: event.cache_write_ttls.five_minutes,
+            oneHour: event.cache_write_ttls.one_hour,
+          };
+        }
+        if (event.pricing !== undefined) result.usage.pricing = event.pricing;
         break;
       case "permission_request":
         if (options.autoApprove) {

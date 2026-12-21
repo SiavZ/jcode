@@ -60,7 +60,14 @@ impl AnthropicProvider {
             oauth_preflight_done: Arc::new(AtomicBool::new(
                 self.oauth_preflight_done.load(Ordering::Relaxed),
             )),
-            direct_transport: self.direct_transport.clone(),
+            direct_transport: DirectTransportConfig {
+                tenant_model_fallback: Arc::new(AtomicBool::new(
+                    self.direct_transport
+                        .tenant_model_fallback
+                        .load(Ordering::Acquire),
+                )),
+                ..self.direct_transport.clone()
+            },
             profile_api_key: self.profile_api_key.clone(),
             profile_models: self.profile_models.clone(),
         }
@@ -214,6 +221,9 @@ impl Provider for AnthropicProvider {
         {
             anyhow::bail!("Model {} not supported by Anthropic provider", model);
         }
+        self.direct_transport
+            .tenant_model_fallback
+            .store(false, Ordering::Release);
         *self
             .model
             .write()

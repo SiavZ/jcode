@@ -7,6 +7,7 @@
 //! ├── crates/jcode-message-types/src/lib.rs
 //! ├── crates/jcode-plan/src/lib.rs
 //! ├── crates/jcode-protocol/src/auth_identity.rs
+//! ├── crates/jcode-protocol/src/builtin_commands.rs
 //! ├── crates/jcode-protocol/src/comm_format.rs
 //! ├── crates/jcode-protocol/src/command/mod.rs
 //! ├── crates/jcode-protocol/src/history.rs
@@ -19,6 +20,7 @@
 //! ├── crates/jcode-protocol/src/services/mod.rs
 //! ├── crates/jcode-protocol/src/swarm_status.rs
 //! ├── crates/jcode-protocol/src/transport.rs
+//! ├── crates/jcode-protocol/src/usage.rs
 //! ├── crates/jcode-protocol/src/wire.rs
 //! ├── crates/jcode-selfdev-types/src/lib.rs
 //! ├── crates/jcode-session-types/src/lib.rs
@@ -58,6 +60,7 @@
 use serde::{Deserialize, Serialize};
 
 mod auth_identity;
+pub mod builtin_commands;
 mod comm_format;
 pub mod command;
 mod history;
@@ -119,6 +122,8 @@ fn default_model_direction() -> i8 {
 
 /// `Pong.capabilities` entry of servers that accept `Request::ClientFocus`.
 pub const CLIENT_FOCUS_CAPABILITY: &str = "client_focus";
+/// The daemon distinguishes videos from still images in MIME-tagged `images` pairs.
+pub const VIDEO_INPUT_CAPABILITY: &str = "video_input.v1";
 /// `Pong.capabilities` entry of servers that apply `Request::Compact.focus`.
 pub const COMPACT_FOCUS_CAPABILITY: &str = "compact_focus";
 
@@ -164,20 +169,8 @@ pub enum CommDeliveryMode {
     Wake,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TokenUsageTotals {
-    /// Full prompt tokens for requests with cache telemetry. None means legacy
-    /// records lack per-request accounting, not that the total is zero.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_prompt_tokens: Option<u64>,
-    pub messages_with_token_usage: usize,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    /// Input tokens from requests where the provider reported cache telemetry.
-    pub cache_reported_input_tokens: u64,
-    pub cache_read_input_tokens: u64,
-    pub cache_creation_input_tokens: u64,
-}
+mod usage;
+pub use usage::{TokenUsageTotals, UsagePricingStatus};
 
 #[cfg(test)]
 mod planning_mode_tests;

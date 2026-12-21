@@ -204,6 +204,7 @@ impl AmbientRunnerHandle {
             ambient_tools::register_ambient_session(ambient_session_id.clone());
             ambient_tools::take_cycle_result();
             *aq = Some((
+                ambient_session_id.clone(),
                 agent.soft_interrupt_queue(),
                 agent.graceful_shutdown_signal(),
             ));

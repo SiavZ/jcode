@@ -8,75 +8,11 @@
 //! src/cli/acp/turn_state.rs
 //! └── src/cli/acp.rs
 use super::*;
-#[derive(Debug, Default)]
-pub(super) struct TurnUsage {
-    pub(super) reported: bool,
-    pub(super) input_tokens: u64,
-    pub(super) output_tokens: u64,
-    pub(super) cached_read_tokens: Option<u64>,
-    pub(super) cached_write_tokens: Option<u64>,
-    call_snapshot: (u64, u64, Option<u64>, Option<u64>),
-}
-impl TurnUsage {
-    pub(super) fn begin_call(&mut self) {
-        self.call_snapshot = (0, 0, None, None);
-    }
-    pub(super) fn observe_snapshot(
-        &mut self,
-        input: u64,
-        output: u64,
-        read: Option<u64>,
-        write: Option<u64>,
-    ) {
-        let old = self.call_snapshot;
-        self.add(
-            input.saturating_sub(old.0),
-            output.saturating_sub(old.1),
-            read.map(|v| v.saturating_sub(old.2.unwrap_or(0))),
-            write.map(|v| v.saturating_sub(old.3.unwrap_or(0))),
-        );
-        self.call_snapshot = (
-            input.max(old.0),
-            output.max(old.1),
-            read.map(|v| v.max(old.2.unwrap_or(0))).or(old.2),
-            write.map(|v| v.max(old.3.unwrap_or(0))).or(old.3),
-        );
-    }
-    pub(super) fn add(&mut self, input: u64, output: u64, read: Option<u64>, write: Option<u64>) {
-        self.reported = true;
-        self.input_tokens = self.input_tokens.saturating_add(input);
-        self.output_tokens = self.output_tokens.saturating_add(output);
-        for (total, value) in [
-            (&mut self.cached_read_tokens, read),
-            (&mut self.cached_write_tokens, write),
-        ] {
-            if let Some(v) = value {
-                *total = Some(total.unwrap_or(0).saturating_add(v));
-            }
-        }
-    }
-    fn to_acp(&self) -> Option<Value> {
-        if !self.reported {
-            return None;
-        }
-        let total = self
-            .input_tokens
-            .saturating_add(self.output_tokens)
-            .saturating_add(self.cached_read_tokens.unwrap_or(0))
-            .saturating_add(self.cached_write_tokens.unwrap_or(0));
-        let mut value = json!({"totalTokens":total,"inputTokens":self.input_tokens,"outputTokens":self.output_tokens});
-        if let Some(v) = self.cached_read_tokens {
-            value["cachedReadTokens"] = json!(v);
-        }
-        if let Some(v) = self.cached_write_tokens {
-            value["cachedWriteTokens"] = json!(v);
-        }
-        Some(value)
-    }
-}
+// TurnUsage lives in usage.rs (upstream 470d6bbb33).
 #[derive(Debug, Default)]
 pub(super) struct TurnOutcome {
-    acked: bool,
+    /// Usage before the ack belongs to an earlier turn (prompt_execution).
+    pub(super) acked: bool,
     interrupted: bool,
     terminal: Option<&'static str>,
 }

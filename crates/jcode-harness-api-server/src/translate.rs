@@ -12,6 +12,7 @@
 // ├── crates/jcode-harness-api-server/src/translate/messages.rs
 // ├── crates/jcode-harness-api-server/src/translate/metadata.rs
 // ├── crates/jcode-harness-api-server/src/translate/models.rs
+// ├── crates/jcode-harness-api-server/src/translate/preview.rs
 // ├── crates/jcode-harness-api-server/src/translate/recent_index.rs
 // ├── crates/jcode-harness-api-server/src/translate/requests.rs
 // ├── crates/jcode-harness-api-server/src/translate/rewind.rs
@@ -24,6 +25,7 @@
 // ├── crates/jcode-harness-api-server/src/translate/tool_events.rs
 // ├── crates/jcode-harness-api-server/src/translate/turn_identity.rs
 // ├── crates/jcode-harness-api-server/src/translate/turn_identity_tests.rs
+// ├── crates/jcode-harness-api-server/src/translate/usage.rs
 // ├── crates/jcode-harness-api-server/src/translate_attachment_frames.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests/rewind_tests.rs
@@ -80,6 +82,7 @@ mod history;
 mod messages;
 mod metadata;
 mod models;
+mod preview;
 mod recent_index;
 mod requests;
 mod rewind;
@@ -99,6 +102,7 @@ mod tool_events;
 mod turn_identity;
 #[cfg(test)]
 mod turn_identity_tests;
+mod usage;
 
 #[cfg(test)]
 #[path = "user_response_capability_tests.rs"]
@@ -107,6 +111,7 @@ mod user_response_capability_tests;
 use control_replies::SimpleKind;
 use jcode_harness_api::{
     ApiEvent, ErrorCode, HistoryMessage, ModelRouteInfo, ServerFrame, SessionInfo, TextMatch,
+    TurnStopReason,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -117,6 +122,10 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 use std::time::{SystemTime, UNIX_EPOCH};
+
+fn context_tokens(value: &Value) -> Option<usize> {
+    usize::try_from(value.as_u64()?).ok()
+}
 
 #[cfg(test)]
 pub(crate) fn jcode_home_test_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -145,6 +154,7 @@ static NEXT_TEXT_ID: AtomicU64 = AtomicU64::new(1);
 #[derive(Debug, Default)]
 pub struct BridgeState {
     turn_fence: turn_identity::TurnFence,
+    turn_usage: usage::TurnUsage,
     /// Cleared before every redirect so EOF can never target a borrowed session.
     owns_attachment: bool,
     /// Refreshed from an authoritative source-daemon Ping before each list.
@@ -161,6 +171,8 @@ pub struct BridgeState {
     pending_soft_interrupts_at_done: Option<u32>,
     /// Whether an unannounced transport loss should crash the attached session.
     pub crash_on_disconnect: bool,
+    /// The embedded handoff must not restore a disconnected target from disk.
+    pub(super) require_live: bool,
     /// Client-side inline response renderer, negotiated in Hello.
     pub supports_user_response: bool,
     pub supports_tool_output_delta: bool,
@@ -178,7 +190,7 @@ pub struct BridgeState {
     /// A turn can belong to another attachment or a server-initiated wake.
     observed_turn_active: bool,
     /// Deduplicate specific limit/cancel notices from the subsequent failure.
-    turn_stop_reason: Option<jcode_harness_api::TurnStopReason>,
+    turn_stop_reason: Option<TurnStopReason>,
     activity_version: u64,
     pending_activity_snapshots: std::collections::HashMap<u64, u64>,
     /// Control requests also emit done, sometimes after their richer reply.

@@ -53,7 +53,7 @@ mod model;
 mod paths;
 mod tokenize;
 
-pub use gate::{GateOutcome, Justification, gate};
+pub use gate::{GateOutcome, Justification, gate, gate_with_reflection};
 pub use model::{RiskAssessment, RiskContext, RiskFinding, RiskLevel};
 pub use paths::{ProtectedPaths, is_catastrophic_target};
 pub use tokenize::{Token, tokenize};

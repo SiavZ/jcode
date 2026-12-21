@@ -39,8 +39,9 @@ pub(super) async fn process_reserved_locked_context_with_server_failover(
             std::time::Duration::from_secs(30),
         );
     }
-    retry_turn_with_server_failover(agent, lease, result, reminder, event_tx.clone()).await?;
-    super::runtime_ssh_loops::run_reserved_followups(agent, lease, event_tx).await
+    let result =
+        retry_turn_with_server_failover(agent, lease, result, reminder, event_tx.clone()).await;
+    super::runtime_ssh_loops::run_reserved_followups(agent, lease, result, event_tx).await
 }
 
 
@@ -78,6 +79,8 @@ pub(super) async fn retry_turn_with_server_failover(
 ) -> anyhow::Result<()> {
     agent.validate_server_turn(lease)?;
     let mut attempts = 0;
+    // Turn-local only: the relay may not publish local account cooldowns.
+    let mut attempted_accounts = HashSet::new();
     while let Err(error) = &result {
         if attempts >= MAX_SERVER_FAILOVERS {
             break;
@@ -105,7 +108,7 @@ pub(super) async fn retry_turn_with_server_failover(
         {
             break;
         }
-        let Some(target) = pick_failover_target(agent, &message) else {
+        let Some(target) = pick_failover_target(agent, &message, &mut attempted_accounts) else {
             break;
         };
         if let Err(switch_error) = apply_failover_target(agent, &target, attempts + 1, &event_tx) {
@@ -115,6 +118,9 @@ pub(super) async fn retry_turn_with_server_failover(
             ));
             break;
         }
+        // Keep the dispatched identity even if a runtime does not expose
+        // its new binding through the session route on the next failure.
+        attempted_accounts.extend(target_pool_key(&target.spec, target.selection.as_ref()));
         attempts += 1;
         result = agent
             .continue_turn_after_failover(lease, reminder.clone(), event_tx.clone())

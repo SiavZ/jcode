@@ -63,22 +63,17 @@ impl App {
     /// Reset session and streaming state so a turn can be safely retried after
     /// an emergency compaction or truncation changed the context.
     ///
-    /// Every auto-recovery path used to inline this same ~15-line block; keeping
-    /// it in one place means they can no longer drift apart (e.g. one path
-    /// forgetting to clear `streaming_cache_creation_tokens`). Callers that hold
-    /// the compaction manager lock must `drop` it before calling this.
+    /// Synchronous recovery and payload trimming can bypass the regular
+    /// compaction event. Do not reuse the old context if the retry fails.
     fn reset_state_for_compaction_retry(&mut self) {
-        self.provider_session_id = None;
-        self.session.provider_session_id = None;
-        self.context_warning_shown = false;
+        if !self.cost.remote_call.prompt_invalidated {
+            self.invalidate_kv_cache_after_compaction();
+        }
+        self.mark_stream_usage_call_boundary();
+        self.withdraw_stream_prompt();
         self.clear_streaming_render_state();
         self.stream_buffer.clear();
         self.streaming_tool_calls.clear();
-        self.streaming.streaming_input_tokens = 0;
-        self.streaming.streaming_output_tokens = 0;
-        self.streaming.streaming_cache_read_tokens = None;
-        self.streaming.streaming_cache_creation_tokens = None;
-        self.kv_cache.current_api_usage_recorded = false;
         self.thought_line_inserted = false;
         self.thinking_prefix_emitted = false;
         self.thinking_buffer.clear();

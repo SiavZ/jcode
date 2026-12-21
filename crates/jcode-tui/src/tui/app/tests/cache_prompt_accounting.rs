@@ -54,9 +54,53 @@ fn record_reported_test_cache_usage(app: &mut App) -> bool {
 }
 
 #[test]
+fn cache_accounting_new_sparse_report_forgets_only_the_previous_request() {
+    let mut app = create_named_provider_test_app("anthropic", "alias");
+    for (input, read) in [(Some(100), 10), (None, 20)] {
+        app.begin_kv_cache_request(&[Message::user("test")], &[], "system", "");
+        assert!(!app.apply_stream_usage_input_report(None, None, None));
+        let mut usage = jcode_provider_core::SimpleCompletionUsage::default();
+        usage.observe(input, Some(1), Some(read), None);
+        app.preview_local_usage(&usage);
+        assert!(app.apply_stream_usage_input_report(input, Some(read), None));
+        assert_eq!(
+            app.streaming.streaming_input_tokens,
+            input.unwrap_or_default()
+        );
+        app.settle_local_call(&usage, true);
+    }
+    assert_eq!(app.observed_session_tokens(), (130, 2));
+    assert!(app.cost.tokens_partial());
+    assert_eq!(app.total_session_tokens(), None);
+}
+
+#[test]
+fn cache_accounting_inline_transport_bit_also_applies_before_settlement() {
+    let mut app = create_named_provider_test_app("worker", "alias");
+    for (inclusive, prompt, reusable) in [(true, 100, 100), (false, 185, 85)] {
+        app.begin_kv_cache_request(&[Message::user("test")], &[], "system", "");
+        let mut usage = jcode_provider_core::SimpleCompletionUsage {
+            input_includes_cache: Some(inclusive),
+            ..Default::default()
+        };
+        usage.observe(Some(100), Some(7), Some(80), Some(5));
+        app.preview_local_usage(&usage);
+        app.apply_stream_usage_input_report(Some(100), Some(80), Some(5));
+        assert_eq!(app.current_stream_context_tokens(), Some(prompt));
+        app.settle_local_call(&usage, true);
+        assert_eq!(
+            app.token_accounting.cache_next_optimal_input_tokens,
+            Some(reusable)
+        );
+    }
+    assert_eq!(app.observed_session_tokens(), (285, 14));
+}
+
+#[test]
 fn local_usage_counts_tool_continuations_and_queued_prompts_once() {
     let home = tempfile::tempdir().unwrap();
     let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+    seed_gemini_pricing(home.path());
     let mut app =
         create_gemini_test_app_with_credential(jcode_provider_core::ResolvedCredential::ApiKey);
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -88,7 +132,8 @@ fn local_usage_counts_tool_continuations_and_queued_prompts_once() {
     assert!(second_cost > first_cost);
 
     assert!(app.prepare_queued_local_turn().0);
-    app.clear_live_usage_state();
+    // Upstream made clear_live_usage_state a whole-transcript discard that
+    // also zeroes the session cost; begin_kv_cache_request marks the call.
     messages.push(Message::user("Summarize it"));
     app.begin_kv_cache_request(&messages, &[], "system", "");
     usage.observe(Some(10_000), Some(20), Some(4_000), Some(500));
@@ -99,7 +144,11 @@ fn local_usage_counts_tool_continuations_and_queued_prompts_once() {
     assert_eq!(app.display_token_totals(), Some((31_000, 70)));
     assert_eq!(app.token_accounting.total_cache_read_tokens, 8_000);
     assert_eq!(app.token_accounting.total_cache_creation_tokens, 1_000);
-    assert!((app.cost.total_cost - second_cost - first_cost).abs() < 1e-6);
+    assert!(
+        (app.cost.total_cost - second_cost - first_cost).abs() < 1e-6,
+        "total {} second {second_cost} first {first_cost}",
+        app.cost.total_cost
+    );
 
     // A cancelled call must not charge the retained context. A subsequent
     // output-only report must not reuse that context as input either.
@@ -283,6 +332,10 @@ fn cache_accounting_remote_late_claude_usage_keeps_reusable_boundary() {
     for write in [1_000, 1_375] {
         app.handle_server_event(
             crate::protocol::ServerEvent::TokenUsage {
+                response_only: false,
+                prompt_tokens: None,
+                pricing: None,
+                cache_write_ttls: None,
                 effective_budget: None,
                 input: 2_482,
                 output: 100,
@@ -319,6 +372,10 @@ fn cache_accounting_remote_late_claude_usage_keeps_reusable_boundary() {
     });
     app.handle_server_event(
         crate::protocol::ServerEvent::TokenUsage {
+            response_only: false,
+            prompt_tokens: None,
+            pricing: None,
+            cache_write_ttls: None,
             effective_budget: None,
             input: 2_482,
             output: 101,
@@ -333,6 +390,21 @@ fn cache_accounting_remote_late_claude_usage_keeps_reusable_boundary() {
             .cache_next_optimal_input_tokens
             .is_none()
     );
+}
+
+/// Gemini is priced only from the models.dev catalog; there are no generic rates.
+fn seed_gemini_pricing(home: &std::path::Path) {
+    crate::storage::write_json(
+        &home.join("cache/models_dev_pricing.json"),
+        &serde_json::json!({
+            "cached_at_unix_secs": u64::MAX,
+            "providers": {"google": {"gemini-2.5-pro": {
+                "input_usd_per_mtok": 1.25, "output_usd_per_mtok": 10.0,
+                "cache_read_usd_per_mtok": 0.31, "cache_write_usd_per_mtok": 1.625
+            }}}
+        }),
+    )
+    .unwrap();
 }
 
 fn cache_accounting_openai_app() -> App {
@@ -358,6 +430,10 @@ fn cache_usage_event(
 ) {
     app.handle_server_event(
         crate::protocol::ServerEvent::TokenUsage {
+            response_only: false,
+            prompt_tokens: None,
+            pricing: None,
+            cache_write_ttls: None,
             effective_budget: None,
             input,
             output: 100,

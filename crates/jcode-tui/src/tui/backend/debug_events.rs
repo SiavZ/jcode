@@ -34,8 +34,8 @@ pub enum DebugEvent {
         mcp_servers: Vec<String>,
         skills: Vec<String>,
         session_id: Option<String>,
-        input_tokens: u64,
-        output_tokens: u64,
+        input_tokens: Option<u64>,
+        output_tokens: Option<u64>,
         cache_read_input_tokens: Option<u64>,
         cache_creation_input_tokens: Option<u64>,
         queued_messages: Vec<String>,
@@ -73,10 +73,10 @@ pub enum DebugEvent {
     /// Status changed
     StatusChanged { status: String },
 
-    /// Token usage update
+    /// Current response only. Null directions were not reported.
     TokenUsage {
-        input_tokens: u64,
-        output_tokens: u64,
+        input_tokens: Option<u64>,
+        output_tokens: Option<u64>,
         cache_read_input_tokens: Option<u64>,
         cache_creation_input_tokens: Option<u64>,
     },

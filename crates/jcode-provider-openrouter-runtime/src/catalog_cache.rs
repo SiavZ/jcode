@@ -138,8 +138,7 @@ impl OpenRouterProvider {
         self.supports_provider_features || self.profile_id.is_none() || self.is_user_named_profile()
     }
 
-    /// Whether the model catalog declares `image` as an accepted input modality
-    /// for this model.
+    /// `None` when the catalog has no declared input modalities for this model.
     ///
     /// Memory decides whenever it holds an opinion about the model, so a freshly
     /// fetched catalog is never overruled by a stale copy on disk. Only when
@@ -149,36 +148,35 @@ impl OpenRouterProvider {
     /// previous run, so memory alone would keep clamping images until the first
     /// refresh completed.
     ///
-    /// `supports_image_input` is a sync trait method, so the in-memory read uses
+    /// Input capability checks are synchronous, so the in-memory read uses
     /// `try_read` rather than awaiting the tokio lock; a busy lock defers to the
     /// disk copy instead of blocking.
-    pub(crate) fn catalog_declares_image_input(&self, model_id: &str) -> bool {
+    pub(crate) fn catalog_input_support(&self, model_id: &str, modality: &str) -> Option<bool> {
         if !self.supports_model_catalog {
-            return false;
+            return None;
         }
+        let declares = |model: &jcode_provider_openrouter::ModelInfo| {
+            (!model.input.is_empty()).then(|| {
+                model
+                    .input
+                    .iter()
+                    .any(|input| input.eq_ignore_ascii_case(modality))
+            })
+        };
         if let Ok(cache) = self.models_cache.try_read()
             && let Some(model) = cache
                 .models
                 .iter()
                 .find(|model| model.id.trim().eq_ignore_ascii_case(model_id))
         {
-            return declares_image_input(model);
+            return declares(model);
         }
-        self.load_usable_model_disk_cache_entry()
-            .is_some_and(|entry| {
-                entry
-                    .models
-                    .iter()
-                    .find(|model| model.id.trim().eq_ignore_ascii_case(model_id))
-                    .is_some_and(declares_image_input)
-            })
+        self.load_usable_model_disk_cache_entry().and_then(|entry| {
+            entry
+                .models
+                .iter()
+                .find(|model| model.id.trim().eq_ignore_ascii_case(model_id))
+                .and_then(declares)
+        })
     }
-}
-
-/// Whether one catalog entry declares `image` as an accepted input modality.
-fn declares_image_input(model: &jcode_provider_openrouter::ModelInfo) -> bool {
-    model
-        .input
-        .iter()
-        .any(|modality| modality.eq_ignore_ascii_case("image"))
 }

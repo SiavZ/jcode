@@ -1,23 +1,48 @@
 // Purpose: Preserve the exec worker implementation in bounded source parts.
 //! Owns a reverse execution connection for exactly one application session/workspace.
+use crate::tool::remote_exec::{
+    ReceiptImages, WorkerLifecycle, connect_worker_to_gateway_controlled,
+};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::AbortOnDropHandle;
 
-struct Worker(JoinHandle<Result<()>>);
-impl Drop for Worker {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
+// Bound even rapid rotations with long-running calls on every socket. Refuse a
+// saturated turn before submission rather than drop an outstanding receipt.
+const MAX_DRAINING_WORKERS: usize = 32;
+
+struct Worker {
+    task: AbortOnDropHandle<Result<()>>,
+    retire: CancellationToken,
+    images: Arc<ReceiptImages>,
+    // Progress polling may have overtaken a buffered SSE update. Keep the
+    // sequence and display name tied to this attachment, never a fork or reload.
+    machine: Option<(u64, String)>,
+}
+
+enum Attach<'a> {
+    Reuse,
+    NewTurn,
+    Recover { session: &'a str, generation: u64 },
 }
 
 struct State {
     session_id: String,
     working_dir: PathBuf,
     worker: Option<Worker>,
+    draining: Vec<AbortOnDropHandle<Result<()>>>,
     generation: u64,
     attachment: Option<(String, String)>,
+}
+
+impl State {
+    fn abort_workers(&mut self) {
+        self.worker = None;
+        self.draining.clear();
+        self.attachment = None;
+    }
 }
 
 pub(super) struct ExecutionWorker {
@@ -34,6 +59,7 @@ impl ExecutionWorker {
                 session_id: format!("sess_{}", uuid::Uuid::new_v4()),
                 working_dir,
                 worker: None,
+                draining: Vec::new(),
                 generation: 0,
                 attachment: None,
             }),
@@ -48,6 +74,63 @@ impl ExecutionWorker {
             .generation
     }
 
+    pub(super) fn session_binding(&self) -> (String, u64) {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        (state.session_id.clone(), state.generation)
+    }
+
+    pub(super) fn machine(&self) -> Option<String> {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let worker = state.worker.as_ref()?;
+        let (_, name) = worker.machine.as_ref()?;
+        (!worker.task.is_finished() && !name.is_empty()).then(|| name.clone())
+    }
+
+    pub(super) fn take_images(
+        &self,
+        call: &crate::message::ToolCall,
+        receipt: &str,
+    ) -> Vec<crate::tool::ToolImage> {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state
+            .worker
+            .as_ref()
+            .map_or_else(Vec::new, |w| w.images.take(call, receipt))
+    }
+
+    pub(super) fn observe_execution(&self, generation: u64, progress: &super::Progress) {
+        use super::Progress;
+        let update = match progress {
+            Progress::Handoff => None,
+            Progress::Snapshot(frame) | Progress::Delta { frame, .. } => {
+                let Some(name) = frame.execution_machine.as_ref() else {
+                    return;
+                };
+                Some((frame.seq, name))
+            }
+            Progress::Connection(..) => return,
+        };
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if state.generation != generation {
+            return;
+        }
+        let Some(worker) = state.worker.as_mut() else {
+            return;
+        };
+        match update {
+            None => worker.machine = None,
+            Some((seq, name))
+                if worker
+                    .machine
+                    .as_ref()
+                    .is_none_or(|(prior, _)| *prior < seq) =>
+            {
+                worker.machine = Some((seq, name.clone()));
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn fork(&self) -> Arc<Self> {
         Self::new(
             self.state
@@ -58,31 +141,30 @@ impl ExecutionWorker {
         )
     }
 
-    pub(super) fn set_session_id(&self, session_id: &str) {
+    pub(super) fn set_session_id(&self, session_id: &str) -> bool {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if state.session_id != session_id {
-            state.worker.take();
-            state.attachment = None;
-            state.generation = state.generation.wrapping_add(1);
-            state.session_id = session_id.to_string();
+        if state.session_id == session_id {
+            return false;
         }
+        state.abort_workers();
+        state.generation = state.generation.wrapping_add(1);
+        state.session_id = session_id.to_string();
+        true
     }
 
     pub(super) fn set_working_dir(&self, dir: &Path) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.working_dir != dir {
-            state.worker.take();
-            state.attachment = None;
+            state.abort_workers();
             state.generation = state.generation.wrapping_add(1);
             state.working_dir = dir.to_path_buf();
         }
     }
 
-    /// No turn is submitted until the upgrade and local tool registry are ready.
-    /// Failed or dead connections are replaced on the next completion attempt.
-    #[cfg(test)]
+    /// Recheck after a capability probe or account sync. A dead connection
+    /// can still be safely replaced before submitting the request.
     pub(super) async fn ensure_ready(&self, gateway: &str, grant: &str) -> Result<String> {
-        self.ensure_ready_inner(gateway, grant, false).await
+        self.ensure_ready_inner(gateway, grant, Attach::Reuse).await
     }
 
     /// A surviving TCP socket can still point to a draining gateway generation.
@@ -90,14 +172,37 @@ impl ExecutionWorker {
     /// discovering missing tools after inference has already started. Never
     /// retry or replay an already submitted turn here.
     pub(super) async fn ensure_ready_for_turn(&self, gateway: &str, grant: &str) -> Result<String> {
-        self.ensure_ready_inner(gateway, grant, true).await
+        self.ensure_ready_inner(gateway, grant, Attach::NewTurn)
+            .await
+    }
+
+    /// The gateway may still be waiting for this device for its next tool.
+    /// Never put an old turn's grant back after a rebind, or replace a live
+    /// socket that might be delivering a receipt for work already dispatched.
+    pub(super) async fn reconnect_pending(
+        &self,
+        gateway: &str,
+        grant: &str,
+        session: &str,
+        generation: u64,
+    ) -> Result<()> {
+        self.ensure_ready_inner(
+            gateway,
+            grant,
+            Attach::Recover {
+                session,
+                generation,
+            },
+        )
+        .await
+        .map(|_| ())
     }
 
     async fn ensure_ready_inner(
         &self,
         gateway: &str,
         grant: &str,
-        new_turn: bool,
+        mode: Attach<'_>,
     ) -> Result<String> {
         let _startup = self.startup.lock().await;
         let (session_id, working_dir, generation) = {
@@ -106,19 +211,38 @@ impl ExecutionWorker {
                 .attachment
                 .as_ref()
                 .is_some_and(|(url, token)| url == gateway && token == grant);
-            if !new_turn
-                && same_attachment
-                && state
-                    .worker
-                    .as_ref()
-                    .is_some_and(|worker| !worker.0.is_finished())
+            if let Attach::Recover {
+                session,
+                generation,
+            } = mode
             {
-                return Ok(state.session_id.clone());
+                anyhow::ensure!(
+                    same_attachment
+                        && state.generation == generation
+                        && state.session_id == session,
+                    "original execution workspace is no longer attached"
+                );
             }
-            // A renewed grant or endpoint is a new connection generation even
-            // when an earlier socket still looks live. Never reuse its binding.
-            state.worker.take();
-            state.attachment = None;
+            let new_turn = matches!(mode, Attach::NewTurn);
+            state.draining.retain(|task| !task.is_finished());
+            state.worker.take_if(|worker| worker.task.is_finished());
+            if !same_attachment {
+                // A renewed grant or endpoint revokes every prior generation.
+                state.abort_workers();
+            } else if !new_turn && state.worker.is_some() {
+                return Ok(state.session_id.clone());
+            } else if new_turn {
+                anyhow::ensure!(
+                    state.worker.is_none() || state.draining.len() < MAX_DRAINING_WORKERS,
+                    "too many execution workers still returning results before turn submission"
+                );
+                if let Some(worker) = state.worker.take() {
+                    worker.retire.cancel();
+                    state.draining.push(worker.task);
+                }
+                // Keep the binding even if the next upgrade fails. A later
+                // change of grant/URL must still revoke these retiring tasks.
+            }
             (
                 state.session_id.clone(),
                 state.working_dir.clone(),
@@ -132,27 +256,35 @@ impl ExecutionWorker {
         let sid = session_id.clone();
         let dir = working_dir.clone();
         let client_env = self.client_env;
-        let mut worker = Worker(tokio::spawn(async move {
-            crate::tool::remote_exec::connect_worker_to_gateway_ready(
+        let retire = CancellationToken::new();
+        let images = Arc::new(ReceiptImages::default());
+        let lifecycle = WorkerLifecycle {
+            ready: Some(ready_tx),
+            retire: retire.clone(),
+            images: Some(images.clone()),
+        };
+        let mut task = AbortOnDropHandle::new(tokio::spawn(async move {
+            connect_worker_to_gateway_controlled(
                 &gateway,
                 &sid,
                 &grant,
                 Some(&dir),
                 client_env,
-                Some(ready_tx),
+                lifecycle,
             )
             .await
         }));
         match tokio::time::timeout(std::time::Duration::from_secs(15), ready_rx).await {
             Ok(Ok(())) => {}
             Ok(Err(_)) => {
-                let outcome = (&mut worker.0)
-                    .await
-                    .context("execution worker task failed")?;
+                let outcome = (&mut task).await.context("execution worker task failed")?;
                 outcome.context("execution worker failed before readiness")?;
                 anyhow::bail!("execution worker closed before readiness");
             }
-            Err(_) => anyhow::bail!("execution worker attachment timed out after 15 seconds"),
+            Err(error) => {
+                return Err(error)
+                    .context("execution worker attachment timed out after 15 seconds");
+            }
         }
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.generation != generation
@@ -161,10 +293,19 @@ impl ExecutionWorker {
         {
             anyhow::bail!("session or workspace changed during execution worker attachment");
         }
-        if worker.0.is_finished() {
-            anyhow::bail!("execution worker disconnected before turn submission");
+        if task.is_finished() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotConnected,
+                "execution worker disconnected before turn submission",
+            )
+            .into());
         }
-        state.worker = Some(worker);
+        state.worker = Some(Worker {
+            task,
+            retire,
+            images,
+            machine: None,
+        });
         state.attachment = Some(attachment);
         Ok(session_id)
     }

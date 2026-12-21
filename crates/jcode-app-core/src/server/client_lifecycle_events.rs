@@ -71,6 +71,7 @@ impl Connection<'_> {
         let mut pending_request = Some(initial_request);
         let mut frame = Vec::new();
         loop {
+            let is_initial_request = pending_request.is_some();
             let request = if let Some(request) = pending_request.take() {
                 request
             } else {
@@ -191,7 +192,11 @@ impl Connection<'_> {
                 }
             };
 
-            if self.handle_request(request, &line).await?.is_break() {
+            if self
+                .handle_request(request, &line, is_initial_request)
+                .await?
+                .is_break()
+            {
                 break;
             }
         }

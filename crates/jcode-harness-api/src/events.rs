@@ -191,10 +191,20 @@ pub enum ApiEvent {
         input: u64,
         #[serde(alias = "output_tokens")]
         output: u64,
+        /// Full prompt size including cache hits and writes, normalized by the
+        /// daemon. Do not infer this by adding provider-specific counters.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt_tokens: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cache_read_input: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cache_creation_input: Option<u64>,
+        /// Breakdown of `cache_creation_input`. Absent when the split is unknown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cache_write_ttls: Option<CacheWriteTtls>,
+        /// Replaces the previous response's estimate. Absence is unknown, not free.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pricing: Option<UsagePricingStatus>,
         /// Authoritative effective context budget, when supplied by the daemon.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         effective_budget: Option<usize>,
@@ -260,6 +270,11 @@ pub enum ApiEvent {
     /// before the first output of the response that sees the messages.
     SoftInterruptInjected {
         session_id: String,
+        /// Delivered human input, including steers from another attachment.
+        /// Absent on older bridges and for daemon-originated context. Check
+        /// `client_ids`, not text equality, before settling a local preview.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        content: Option<String>,
         /// Ids from `soft_interrupt.client_id`, in queue order. Several queued
         /// messages are delivered as one user message. Empty when none of the
         /// delivered messages carried an id.
@@ -332,6 +347,12 @@ pub enum ApiEvent {
     /// without it the only proof a message landed is the reply, which can be
     /// minutes away.
     MessageAccepted { session_id: String },
+
+    /// A prompt that started a turn from another client attached to this
+    /// session. The daemon excludes the sender, which gets `MessageAccepted`
+    /// instead. Display this as user input, not assistant output.
+    PeerUserMessage { session_id: String, content: String },
+
     /// The harness needs a permission decision from the user.
     PermissionRequest {
         session_id: String,

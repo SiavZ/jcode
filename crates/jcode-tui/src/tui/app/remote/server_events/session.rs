@@ -28,12 +28,9 @@
 use super::*;
 
 pub(super) fn reset_session_usage(app: &mut App, remote: &mut impl RemoteEventState) {
-    app.clear_live_usage_state();
+    // Live state, token accounting, KV cache and history totals (upstream).
+    app.reset_session_usage();
     app.cost = Default::default();
-    app.token_accounting = Default::default();
-    app.kv_cache = Default::default();
-    app.remote_total_tokens = None;
-    app.remote_token_usage_totals = None;
     remote.reset_call_output_tokens_seen();
 }
 
@@ -47,20 +44,19 @@ pub(super) fn handle(
             if !app.prompt_history_switch_accepts(&session_id, None) {
                 return false;
             }
-            app.jarvis_session_changed(&session_id);
             if app.remote_session_id.as_ref() != Some(&session_id) {
                 // SessionId may precede History, which then sees the new ID.
                 if app.remote_session_id.is_some() {
                     reset_session_usage(app, remote);
                 }
-                app.remote_available_service_tiers = None;
                 app.invalidate_rewind_ui();
                 app.invalidate_agent_profile_ui();
             }
             remote.set_session_id(session_id.clone());
+            // Jarvis, cloud environment and service tiers read the previous ID.
+            app.leave_previous_remote_session(&session_id);
             app.set_remote_prompt_history_session(&session_id);
-            app.cloud_environment_session_changed(&session_id);
-            app.remote_session_id = Some(session_id.clone());
+            app.bind_remote_session(&session_id);
             crate::set_current_session(&session_id);
             if app.client_focused() {
                 app.note_client_focus(true);
@@ -118,6 +114,9 @@ pub(super) fn handle(
         }
         ServerEvent::Reloading { .. } => {
             app.scheduled_reload_recoveries.clear();
+            if !app.local_resume_needs_snapshot() {
+                app.local_resume = None;
+            }
             app.append_reload_message("🔄 Server reload initiated...");
             // In-process server reloads (self-dev build-reload) keep the same
             // server PID and never disconnect this client, so the reconnect-time

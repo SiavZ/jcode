@@ -265,6 +265,56 @@ fn decode_sse_chunk_surfaces_inline_error_frame() {
     )
     .unwrap_err();
     assert!(err.to_string().contains("Internal upstream error"));
+    let err = decode_sse_chunk(
+        GeminiSseEnvelope::DeveloperApi,
+        r#"{"error":{"message":"503 overloaded","details":[{"cause":"tool outcome unknown\u003a receipt missing"}]}}"#,
+    )
+    .unwrap_err();
+    assert_eq!(
+        jcode_tool_types::recovery::turn_stop(&err.to_string()),
+        Some(jcode_tool_types::recovery::TurnStop::Unknown)
+    );
+}
+
+#[test]
+fn decode_sse_chunk_surfaces_code_assist_response_errors() {
+    let err = decode_sse_chunk(
+        GeminiSseEnvelope::CodeAssist,
+        r#"{"response":{"error":{"message":"503 overloaded"}}}"#,
+    )
+    .unwrap_err();
+    assert_eq!(err.to_string(), "Gemini stream error: 503 overloaded");
+
+    let frame = r#"{"error":null,"response":{"error":{"message":"503 overloaded","details":[{"cause":"tool outcome unknown\u003a receipt missing"}]}}}"#;
+    let err = decode_sse_chunk(GeminiSseEnvelope::CodeAssist, frame).unwrap_err();
+    assert_eq!(
+        jcode_tool_types::recovery::turn_stop(&err.to_string()),
+        Some(jcode_tool_types::recovery::TurnStop::Unknown)
+    );
+    assert!(decode_sse_chunk(GeminiSseEnvelope::DeveloperApi, frame).is_ok());
+}
+
+#[test]
+fn decode_sse_chunk_keeps_stop_markers_in_code_assist_output_as_data() {
+    let response = decode_sse_chunk(
+        GeminiSseEnvelope::CodeAssist,
+        r#"{"response":{"error":null,"candidates":[{"content":{"role":"model","parts":[
+            {"text":"tool outcome unknown: example"},
+            {"functionCall":{"name":"log","args":{"error":{"message":"tool outcome unknown: example"}}}}
+        ]}}]}}"#,
+    )
+    .unwrap()
+    .unwrap();
+    let candidates = response.candidates.unwrap();
+    let parts = &candidates[0].content.as_ref().unwrap().parts;
+    assert_eq!(
+        parts[0].text.as_deref(),
+        Some("tool outcome unknown: example")
+    );
+    assert_eq!(
+        parts[1].function_call.as_ref().unwrap().args["error"]["message"],
+        "tool outcome unknown: example"
+    );
 }
 
 #[test]

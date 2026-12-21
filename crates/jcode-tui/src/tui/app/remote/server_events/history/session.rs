@@ -38,20 +38,17 @@ pub(super) fn enter(
     }
     let session_changed = prev_session_id != Some(session_id);
     if session_changed {
-        // Drop the previous session's snapshot and polling deadlines.
-        // Otherwise attach can inherit a 1s local / 2s SSH todo delay.
-        // A resume sends its authoritative todo snapshot before the
-        // large History frame. Keep that snapshot, never the old one.
+        // Keep only this attach's early snapshot and its poll deadline.
+        // Service tiers are reset by `bind_remote_session`.
         if app
             .remote_todos_payload
             .as_ref()
-            .is_some_and(|(id, _)| id != session_id)
+            .is_none_or(|(id, _)| id != session_id)
         {
             app.remote_todos_payload = None;
+            app.remote_todos_requested_at = None;
         }
-        app.remote_todos_requested_at = None;
         app.pinned_todos_checked_at = None;
-        app.remote_available_service_tiers = None;
         app.usage_reset.openai_quota_rejected = false;
     }
     // Bootstrap History predates early sends and restored holds on this connection.
@@ -97,6 +94,7 @@ pub(super) fn enter(
             app.queued_messages.clear();
             app.queued_message_images.clear();
             app.queued_commands.clear();
+            app.queued_command_attachments.clear();
             app.interleave_message = None;
             app.interleave_images.clear();
             app.clear_pending_soft_interrupt_tracking();
@@ -129,39 +127,28 @@ pub(super) fn enter(
 }
 pub(super) fn restore_usage(
     app: &mut App,
+    remote: &mut impl RemoteEventState,
     session_id: &str,
     session_changed: bool,
     total_tokens: Option<(u64, u64)>,
     token_usage_totals: Option<crate::protocol::TokenUsageTotals>,
+    has_assistant: bool,
 ) {
-    let history_total_tokens = total_tokens
-        .or_else(|| token_usage_totals.map(|totals| (totals.input_tokens, totals.output_tokens)));
-    if session_changed || history_total_tokens.is_some() {
-        app.remote_total_tokens = history_total_tokens;
+    if !session_changed && app.pending_remote_rewind_notice.is_some() {
+        // Rewinding within the same session discards the old prompt
+        // and pending request just as surely as a session switch.
+        app.reset_session_usage();
+        remote.reset_call_output_tokens_seen();
     }
-    if session_changed || token_usage_totals.is_some() {
-        app.remote_token_usage_totals = token_usage_totals;
-    }
-    if let Some(totals) = token_usage_totals {
-        app.token_accounting.total_input_tokens = 0;
-        app.token_accounting.total_output_tokens = 0;
-        app.token_accounting.total_cache_reported_input_tokens = 0;
-        app.token_accounting.total_cache_prompt_tokens = 0;
-        app.token_accounting.total_cache_read_tokens = 0;
-        app.token_accounting.total_cache_creation_tokens = 0;
-        app.token_accounting.total_cache_optimal_input_tokens = 0;
-        app.token_accounting.total_cache_optimal_read_tokens = 0;
-        // Restart the yield window: a baseline from before the refresh
-        // must not become the denominator of the next request.
-        app.token_accounting.cache_next_optimal_input_tokens = None;
-        app.token_accounting.last_cache_optimal_input_tokens = None;
-        app.token_accounting.current_request_has_optimal = false;
-        // Token totals are restored from history above, but the dollar
-        // cost was never reconstructed, so resumed sessions showed `$0`
-        // in the cost widget until a new call happened. Price the
-        // restored totals once to seed the displayed cost.
-        app.seed_cost_from_history_totals(&totals);
-    }
+    // A replacement resets `token_accounting` to its default, which also
+    // restarts the fork's optimal-read totals and yield window, then seeds
+    // the cost from the restored totals.
+    app.apply_history_usage(
+        token_usage_totals,
+        total_tokens,
+        session_changed || app.pending_remote_rewind_notice.is_some(),
+        has_assistant,
+    );
     if let Some(totals) = token_usage_totals {
         crate::logging::info(&format!(
             "Remote history token totals: session={} messages_with_usage={} input={} output={} cache_reported={} cache_read={} cache_write={}",

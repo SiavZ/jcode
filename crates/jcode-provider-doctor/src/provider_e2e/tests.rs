@@ -95,59 +95,6 @@ fn native_provider_specs_are_self_consistent() {
 }
 
 #[test]
-fn spend_accumulates_openai_style_usage_and_cost() {
-    let mut spend = DoctorSpend::default();
-    spend.accumulate(
-        Some(&serde_json::json!({
-            "prompt_tokens": 100,
-            "completion_tokens": 40,
-            "total_tokens": 140
-        })),
-        Some(&serde_json::json!(0.0012)),
-    );
-    spend.accumulate(
-        Some(&serde_json::json!({
-            "prompt_tokens": 10,
-            "completion_tokens": 5
-        })),
-        None,
-    );
-    assert_eq!(spend.billable_calls, 2);
-    assert_eq!(spend.prompt_tokens, 110);
-    assert_eq!(spend.completion_tokens, 45);
-    // Second call has no total_tokens, so it is derived as prompt+completion.
-    assert_eq!(spend.total_tokens, 155);
-    assert!(spend.has_token_data);
-    assert_eq!(spend.reported_cost_usd, Some(0.0012));
-    assert!(spend.human_summary().contains("155 tokens"));
-    assert!(spend.human_summary().contains("$0.001200"));
-}
-
-#[test]
-fn spend_handles_missing_usage_and_anthropic_style_keys() {
-    let mut spend = DoctorSpend::default();
-    // No usage at all (e.g. provider that omits it).
-    spend.accumulate(None, None);
-    assert_eq!(spend.billable_calls, 1);
-    assert!(!spend.has_token_data);
-    assert!(
-        spend
-            .human_summary()
-            .contains("token usage not reported by provider")
-    );
-
-    // Anthropic-style input_tokens/output_tokens.
-    spend.accumulate(
-        Some(&serde_json::json!({"input_tokens": 7, "output_tokens": 3})),
-        None,
-    );
-    assert_eq!(spend.prompt_tokens, 7);
-    assert_eq!(spend.completion_tokens, 3);
-    assert_eq!(spend.total_tokens, 10);
-    assert!(spend.has_token_data);
-}
-
-#[test]
 fn native_doctor_supports_claude_and_antigravity() {
     assert!(native_doctor_supports_provider("claude"));
     assert!(native_doctor_supports_provider("anthropic"));
@@ -302,10 +249,9 @@ fn reasoning_stage_detail_describes_each_classification() {
 #[test]
 fn push_reasoning_check_records_pass_for_clean_turn() {
     let mut checks = Vec::new();
-    let mut spend = DoctorSpend::default();
     let stage = LiveVerificationStage::passed(checkpoints::REASONING_CAPABILITY)
         .with_evidence("reasoning_capability", serde_json::json!("opaque"));
-    push_reasoning_check(Ok(stage), &mut checks, &mut spend);
+    push_reasoning_check(Ok(stage), &mut checks);
     assert_eq!(checks.len(), 1);
     assert_eq!(checks[0].checkpoint, checkpoints::REASONING_CAPABILITY);
     assert_eq!(checks[0].status, LiveVerificationStageStatus::Passed);
@@ -317,12 +263,7 @@ fn push_reasoning_check_skips_never_fails_on_probe_error() {
     // The observe-only reasoning checkpoint must never produce a failure that
     // could flip the tier to not-ready; a probe error is recorded as skipped.
     let mut checks = Vec::new();
-    let mut spend = DoctorSpend::default();
-    push_reasoning_check(
-        Err(anyhow::anyhow!("network blip")),
-        &mut checks,
-        &mut spend,
-    );
+    push_reasoning_check(Err(anyhow::anyhow!("network blip")), &mut checks);
     assert_eq!(checks.len(), 1);
     assert_eq!(checks[0].status, LiveVerificationStageStatus::Skipped);
     assert!(!checks[0].is_failure());

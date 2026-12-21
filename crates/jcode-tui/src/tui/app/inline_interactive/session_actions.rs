@@ -169,6 +169,7 @@ impl App {
             OverlayAction::Selected(result)
                 if matches!(self.session_picker_mode, SessionPickerMode::Onboarding) =>
             {
+                use crate::serverless::gateway::client_view::Choice;
                 let ids = match result {
                     PickerResult::Selected(ids)
                     | PickerResult::SelectedInNewTerminal(ids)
@@ -183,12 +184,14 @@ impl App {
                     PickerResult::StartNewSession => {
                         // User explicitly chose to start fresh; close the picker
                         // and show the onboarding suggestion cards.
+                        self.note_setup_choice(Choice::StartNewSession);
                         self.session_picker_overlay = None;
                         self.session_picker_mode = SessionPickerMode::Resume;
                         self.onboarding_show_suggestions();
                         return;
                     }
                     PickerResult::ReviewRecentProject => {
+                        self.note_setup_choice(Choice::ReviewRecentProject);
                         self.session_picker_overlay = None;
                         self.session_picker_mode = SessionPickerMode::Resume;
                         self.onboarding_start_recent_project_review();

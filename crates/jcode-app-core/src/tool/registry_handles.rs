@@ -47,7 +47,8 @@ pub struct Registry {
 pub(crate) struct WeakRegistry {
     tools: std::sync::Weak<RwLock<HashMap<String, Arc<dyn Tool>>>>,
     mcp_policy: Arc<StdRwLock<McpPolicyIndex>>,
-    plugin_mcp_refresh: Arc<RwLock<Option<PluginMcpRefresh>>>,
+    // Weak: the MCP manager it retains holds a WeakRegistry in its lazy-connect observer.
+    plugin_mcp_refresh: std::sync::Weak<RwLock<Option<PluginMcpRefresh>>>,
     skills: Arc<RwLock<SkillRegistry>>,
     compaction: Arc<RwLock<CompactionManager>>,
 }
@@ -57,7 +58,7 @@ impl WeakRegistry {
         Some(Registry {
             tools: self.tools.upgrade()?,
             mcp_policy: Arc::clone(&self.mcp_policy),
-            plugin_mcp_refresh: Arc::clone(&self.plugin_mcp_refresh),
+            plugin_mcp_refresh: self.plugin_mcp_refresh.upgrade()?,
             skills: Arc::clone(&self.skills),
             compaction: Arc::clone(&self.compaction),
         })
@@ -83,7 +84,7 @@ impl Registry {
         WeakRegistry {
             tools: Arc::downgrade(&self.tools),
             mcp_policy: Arc::clone(&self.mcp_policy),
-            plugin_mcp_refresh: Arc::clone(&self.plugin_mcp_refresh),
+            plugin_mcp_refresh: Arc::downgrade(&self.plugin_mcp_refresh),
             skills: Arc::clone(&self.skills),
             compaction: Arc::clone(&self.compaction),
         }

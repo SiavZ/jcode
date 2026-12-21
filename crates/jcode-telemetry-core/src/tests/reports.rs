@@ -230,6 +230,7 @@ pub(super) fn check_failure_metadata() {
             output_tokens: None,
             cache_read_input_tokens: Some(60),
             cache_creation_input_tokens: None,
+            ..Default::default()
         },
         "openai".into(),
         "served-model".into(),
@@ -295,40 +296,4 @@ pub(super) fn emit_usage() {
             cache_creation_input_tokens: None,
         },
     );
-}
-
-pub(super) fn check_normalization(usage: ProviderUsage) {
-    for provider in [
-        "openai",
-        "OpenAI",
-        "OpenAI-Compatible:claude",
-        "azure-openai",
-        "openrouter",
-        "OpenRouter:anthropic",
-        "DeepSeek",
-        "gemini",
-        "antigravity",
-        "copilot",
-    ] {
-        let normalized = usage.normalized(provider);
-        assert_eq!(normalized.input_tokens, 30, "{provider}");
-        assert_eq!(normalized.output_tokens, 20);
-        assert_eq!(normalized.cache_read_input_tokens, Some(60));
-        assert_eq!(normalized.cache_creation_input_tokens, Some(10));
-    }
-    for provider in ["anthropic", "claude", "bedrock", "unknown"] {
-        assert_eq!(usage.normalized(provider), usage, "{provider}");
-    }
-    let cache_only = ProviderUsage {
-        cache_read_input_tokens: Some(100),
-        cache_creation_input_tokens: Some(20),
-        ..ProviderUsage::default()
-    };
-    assert_eq!(cache_only.normalized("openai").input_tokens, 0);
-    assert!(!cache_only.normalized("openai").is_zero());
-    let missing_details = ProviderUsage {
-        input_tokens: 100,
-        ..ProviderUsage::default()
-    };
-    assert_eq!(missing_details.normalized("openai"), missing_details);
 }

@@ -171,11 +171,13 @@ use memory_ui::{
 };
 use memory_ui::{group_into_tiles, render_memory_tiles, split_by_display_width};
 use messages::get_cached_message_lines;
+#[cfg(test)]
+pub(crate) use messages::render_tool_message;
 #[cfg_attr(test, allow(unused_imports))]
 pub(crate) use messages::{
     TodoCardAgent, TodoCardBackgroundTask, compact_swarm_await_summary, render_assistant_message,
     render_background_task_message, render_reasoning_message, render_swarm_message,
-    render_system_message, render_tool_message, render_usage_message,
+    render_system_message, render_usage_message,
 };
 pub(crate) use output_style::adapt_buffer_for_emoji_preference;
 pub use pinned_ui::{
@@ -926,7 +928,7 @@ struct BodyCacheKey {
     /// body exactly like an image-set change does.
     expanded_images_version: u64,
     /// Live swarm-member data renders beneath the tool call that spawned each
-    /// member, so status/todo/tool-intent updates must invalidate the body.
+    /// member. A change needs to refresh those rows, not the entire body.
     swarm_members_signature: u64,
     latex_rendering: crate::config::LatexRenderingMode,
     show_link_urls: bool,
@@ -944,6 +946,8 @@ struct BodyCacheEntry {
     /// stitches older history above a cached suffix must verify numbering
     /// continuity against the offset the base was built with.
     prompt_offset: usize,
+    /// Includes queued prompts, which also affect baked-in prompt colors.
+    prompt_color_count: usize,
 }
 
 const BODY_CACHE_MAX_ENTRIES: usize = 8;
@@ -1002,76 +1006,6 @@ impl BodyCacheState {
     }
 
     #[cfg(test)]
-    fn best_incremental_base(
-        &self,
-        key: &BodyCacheKey,
-        _msg_count: usize,
-    ) -> Option<(Arc<PreparedMessages>, usize)> {
-        let regular = self
-            .entries
-            .iter()
-            .filter(|entry| {
-                entry.msg_count > 0
-                    && entry.key.width == key.width
-                    && entry.key.diff_mode == key.diff_mode
-                    && entry.key.diagram_mode == key.diagram_mode
-                    && entry.key.centered == key.centered
-                    && entry.key.compact_thinking == key.compact_thinking
-                    && entry.key.mermaid_aspect_bucket == key.mermaid_aspect_bucket
-                    // Anchored inline images render inside the body, and a
-                    // late-arriving image may target an already-prepared
-                    // message; only reuse bases built with the same image set.
-                    && entry.key.pin_images == key.pin_images
-                    && entry.key.inline_images_visible == key.inline_images_visible
-                    && entry.key.images_signature == key.images_signature
-                    && entry.key.expanded_images_version == key.expanded_images_version
-                    && entry.key.swarm_members_signature == key.swarm_members_signature
-                    && entry.key.latex_rendering == key.latex_rendering
-                    && entry.key.show_link_urls == key.show_link_urls
-                    && entry.key.last_response_age_label == key.last_response_age_label
-            })
-            .max_by_key(|entry| entry.msg_count)
-            .map(|entry| (entry.prepared.clone(), entry.msg_count));
-        let oversized = self
-            .oversized_entries
-            .iter()
-            .filter(|entry| {
-                entry.msg_count > 0
-                    && entry.key.width == key.width
-                    && entry.key.diff_mode == key.diff_mode
-                    && entry.key.diagram_mode == key.diagram_mode
-                    && entry.key.centered == key.centered
-                    && entry.key.compact_thinking == key.compact_thinking
-                    && entry.key.mermaid_aspect_bucket == key.mermaid_aspect_bucket
-                    // Anchored inline images render inside the body, and a
-                    // late-arriving image may target an already-prepared
-                    // message; only reuse bases built with the same image set.
-                    && entry.key.pin_images == key.pin_images
-                    && entry.key.inline_images_visible == key.inline_images_visible
-                    && entry.key.images_signature == key.images_signature
-                    && entry.key.expanded_images_version == key.expanded_images_version
-                    && entry.key.swarm_members_signature == key.swarm_members_signature
-                    && entry.key.latex_rendering == key.latex_rendering
-                    && entry.key.show_link_urls == key.show_link_urls
-                    && entry.key.last_response_age_label == key.last_response_age_label
-            })
-            .max_by_key(|entry| entry.msg_count)
-            .map(|entry| (entry.prepared.clone(), entry.msg_count));
-
-        match (regular, oversized) {
-            (Some(left), Some(right)) => {
-                if left.1 >= right.1 {
-                    Some(left)
-                } else {
-                    Some(right)
-                }
-            }
-            (Some(entry), None) | (None, Some(entry)) => Some(entry),
-            (None, None) => None,
-        }
-    }
-
-    #[cfg(test)]
     fn insert(
         &mut self,
         key: BodyCacheKey,
@@ -1080,7 +1014,7 @@ impl BodyCacheState {
         prompt_offset: usize,
     ) {
         let prepared_bytes = estimate_prepared_messages_bytes(&prepared);
-        self.insert_with_bytes(key, prepared, prepared_bytes, msg_count, prompt_offset);
+        self.insert_with_bytes(key, prepared, prepared_bytes, msg_count, prompt_offset, 0);
     }
 
     fn insert_with_bytes(
@@ -1090,6 +1024,7 @@ impl BodyCacheState {
         prepared_bytes: usize,
         msg_count: usize,
         prompt_offset: usize,
+        prompt_color_count: usize,
     ) {
         if prepared_bytes > BODY_CACHE_MAX_BYTES {
             if let Some(pos) = self
@@ -1105,6 +1040,7 @@ impl BodyCacheState {
                 prepared_bytes,
                 msg_count,
                 prompt_offset,
+                prompt_color_count,
             });
             while self.oversized_entries.len() > BODY_OVERSIZED_CACHE_MAX_ENTRIES {
                 self.oversized_entries.pop_back();
@@ -1137,6 +1073,7 @@ impl BodyCacheState {
             prepared_bytes,
             msg_count,
             prompt_offset,
+            prompt_color_count,
         });
         while self.entries.len() > BODY_CACHE_MAX_ENTRIES
             || self.total_bytes() > BODY_CACHE_MAX_BYTES
@@ -1354,6 +1291,7 @@ pub(super) fn release_frame_refs_to_body(base: &Arc<PreparedMessages>) {
 /// Drop only reconstructible presentation data. Call after retaining a bounded
 /// terminal frame so idle repaints cannot immediately recreate these caches.
 pub(crate) fn release_idle_render_caches() {
+    messages::clear_todo_payload_cache();
     jcode_tui_messages::clear_message_cache();
     jcode_tui_markdown::clear_highlight_cache();
     if let Ok(mut cache) = body_cache().lock() {
@@ -2526,10 +2464,8 @@ pub(crate) fn inline_image_expand_target_from_screen(column: u16, row: u16) -> O
     snapshot.inline_image_id_for_label_line(point.abs_line)
 }
 
-/// If a screen click landed on a collapsed/expanded swarm notification's
-/// `▸ expand` / `▾ collapse` badge, return the transcript message index so the
-/// caller can toggle that notification. Only clicks on the trailing badge
-/// token count, so the tldr text itself stays selectable.
+/// Return the transcript message index only for clicks on the trailing toggle
+/// badge. The summary and the empty cells after the badge stay selectable.
 pub(crate) fn swarm_expand_target_from_screen(column: u16, row: u16) -> Option<usize> {
     let point = copy_point_from_screen(column, row)?;
     if point.pane != crate::tui::CopySelectionPane::Chat {
@@ -2542,18 +2478,19 @@ pub(crate) fn swarm_expand_target_from_screen(column: u16, row: u16) -> Option<u
     };
     let text = snapshot.wrapped_plain_line(point.abs_line)?;
     let trimmed = text.trim_end();
-    let badge_start = [
+    let badge_columns = [
         messages::SWARM_EXPAND_BADGE,
         messages::SWARM_COLLAPSE_BADGE,
         messages::SWARM_DIFF_EXPAND_BADGE,
         messages::SWARM_DIFF_COLLAPSE_BADGE,
     ]
-    .iter()
+    .into_iter()
     .find_map(|badge| {
         let prefix = trimmed.strip_suffix(badge)?;
-        Some(line_display_width(prefix))
+        let start = line_display_width(prefix);
+        Some(start..start + line_display_width(badge))
     })?;
-    if point.column < badge_start {
+    if !badge_columns.contains(&point.column) {
         return None;
     }
     prepared.message_index_at_line(point.abs_line)
@@ -2666,6 +2603,8 @@ pub(crate) fn debug_chat_image_regions_json() -> String {
 #[path = "ui/overflow.rs"]
 mod overflow;
 use overflow::transcript_definitely_overflows;
+#[path = "ui/replay.rs"]
+mod replay;
 fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     let secondary = secondary_render_active();
     if !secondary {
@@ -2972,26 +2911,28 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     } else {
         None
     };
-    // Without a hint row, the queue preview gets its own row directly above
-    // the input line.
-    let queue_row_height: u16 = if pending_count > 0 && queue_hint.is_none() {
-        1
-    } else {
-        0
-    };
+    // The last preview can share the composer's hint row.
+    let queue_row_height = pending_count
+        .saturating_sub(usize::from(queue_hint.is_some()))
+        .min(usize::from(chat_area.height)) as u16;
     let input_width = chat_area.width;
 
     // Count user messages to show next prompt number
     let next_prompt = input_ui::next_input_prompt_number(app);
     let user_count = next_prompt.saturating_sub(1);
 
-    // Calculate input height based on the same wrapping logic used for rendering
-    // (max 10 lines visible, scrolls if more).
-    let base_input_height =
-        input_ui::wrapped_input_line_count(app, input_width, next_prompt + pending_count).min(10)
-            as u16;
-    // Add 1 line for command suggestions, shell mode hints, or the Ctrl+Enter hint.
-    let hint_line_height = input_ui::input_hint_line_height(app);
+    // Dashboard evidence belongs outside the scrollable transcript, in place
+    // of the editable prompt. Reserve exactly the rows we will paint.
+    let replay_banner = app
+        .replay_snapshot()
+        .map(|facts| replay::banner(facts, input_width));
+    let (base_input_height, hint_line_height) = if let Some(rows) = &replay_banner {
+        (rows.len() as u16, 0)
+    } else {
+        let lines =
+            input_ui::wrapped_input_line_count(app, input_width, next_prompt + pending_count);
+        (lines.min(10) as u16, input_ui::input_hint_line_height(app))
+    };
     // An open `/mcp` or `/skills` dialog replaces the input and inline UI,
     // drawn under the transcript like Claude Code's. It grows with its
     // content, up to about two thirds of the screen.
@@ -3009,8 +2950,8 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         .len()
         .min(usize::from(chat_area.height.saturating_sub(6))) as u16;
     let inline_ui_gap_height: u16 = blocker_height.max(if inline_block_height > 0 { 1 } else { 0 });
-    let input_height =
-        dialog_height.unwrap_or(base_input_height + hint_line_height + queue_row_height);
+    let composer_height = base_input_height + hint_line_height;
+    let input_height = dialog_height.unwrap_or(composer_height.saturating_add(queue_row_height));
 
     if let Some(ref mut capture) = debug_capture {
         capture.render_order.push("prepare_messages".to_string());
@@ -3292,21 +3233,21 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
             ]
         })
         .split(chat_area);
+    // Keep the composer visible even when the queue exceeds the viewport.
+    let queue_row_height = queue_row_height.min(chunks[7].height.saturating_sub(composer_height));
     let input_area = Rect {
         y: chunks[7].y + queue_row_height,
         height: chunks[7].height.saturating_sub(queue_row_height),
         width: input_width,
         ..chunks[7]
     };
-    let queue_area = match queue_hint {
-        Some(hint_width) => Rect::new(
-            input_area.x,
-            input_area.y,
-            input_area.width.saturating_sub(hint_width),
-            input_area.height.min(1),
-        ),
-        None => Rect::new(chunks[7].x, chunks[7].y, input_width, queue_row_height),
-    };
+    let shared_row = queue_hint.is_some() && input_area.height > hint_line_height;
+    let queue_area = Rect::new(
+        chunks[7].x,
+        chunks[7].y,
+        input_width,
+        queue_row_height + u16::from(shared_row),
+    );
     record_status_area(chunks[3]);
 
     // Capture layout info for visual debug
@@ -3314,7 +3255,7 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         capture.layout.use_packed = use_packed;
         capture.layout.estimated_content_height = content_height as usize;
         capture.layout.messages_area = Some(chunks[0].into());
-        if queue_row_height > 0 || queue_hint.is_some() {
+        if queue_area.height > 0 {
             capture.layout.queued_area = Some(queue_area.into());
         }
         capture.layout.status_area = Some(chunks[3].into());
@@ -3557,12 +3498,6 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
         });
     }
     let chrome_start = Instant::now();
-    if queue_row_height > 0 {
-        if let Some(ref mut capture) = debug_capture {
-            capture.render_order.push("draw_queued".to_string());
-        }
-        input_ui::draw_queued_aligned(frame, app, queue_area, user_count + 1, Alignment::Left);
-    }
     if let Some(ref mut capture) = debug_capture {
         capture.render_order.push("draw_status".to_string());
     }
@@ -3585,6 +3520,9 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
     let _input_cursor = if let Some(dialog) = app.dialog() {
         dialog.render(frame, chunks[7]);
         None
+    } else if let Some(rows) = replay_banner {
+        frame.render_widget(Paragraph::new(rows), input_area);
+        None
     } else {
         Some(input_ui::draw_input(
             frame,
@@ -3594,11 +3532,18 @@ fn draw_inner(frame: &mut Frame, app: &dyn TuiState) {
             &mut debug_capture,
         ))
     };
-    if queue_hint.is_some() {
+    if queue_area.height > 0 {
         if let Some(ref mut capture) = debug_capture {
             capture.render_order.push("draw_queued".to_string());
         }
-        input_ui::draw_queued_aligned(frame, app, queue_area, user_count + 1, Alignment::Left);
+        input_ui::draw_queued_aligned(
+            frame,
+            app,
+            queue_area,
+            user_count + 1,
+            Alignment::Left,
+            queue_hint.unwrap_or(0),
+        );
     }
 
     if agent_footer_height > 0 {

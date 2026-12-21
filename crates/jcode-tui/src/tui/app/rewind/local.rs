@@ -162,6 +162,8 @@ impl App {
     }
 
     fn reconcile_local_rewind_conversation(&mut self) {
+        crate::session_telemetry::clear_context(&self.session.id);
+        self.restore_local_usage();
         self.provider_session_id = None;
         self.session.provider_session_id = None;
         self.rewind_undo_snapshot = None;

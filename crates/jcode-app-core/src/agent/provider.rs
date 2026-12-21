@@ -66,7 +66,10 @@ impl Agent {
                     && message.content.iter().any(|block| {
                         matches!(block, ContentBlock::Text { text, .. }
                     if !text.trim().is_empty() && !text.starts_with("[System reminder:"))
-                            || matches!(block, ContentBlock::Image { .. })
+                            || matches!(
+                                block,
+                                ContentBlock::Image { .. } | ContentBlock::Video { .. }
+                            )
                     })
             })
             .map(|message| message.id.clone())
@@ -76,6 +79,9 @@ impl Agent {
     }
 
     pub(super) fn record_model_turn_usage(&mut self, turn_id: &str) {
+        if crate::tool::remote_exec::reserved_worker_scope(&self.session.id) {
+            return;
+        }
         self.sync_bound_account_route();
         if self.session.is_debug {
             return;
@@ -176,10 +182,23 @@ impl Agent {
         self.session.messages_for_provider()
     }
 
+    pub(crate) fn enable_account_failover(&mut self) -> Result<()> {
+        self.session.enable_account_failover(self.provider.as_ref())
+    }
+
     pub fn set_model(&mut self, model: &str) -> Result<()> {
+        self.set_inherited_model(model, None)
+    }
+
+    pub(crate) fn set_inherited_model(
+        &mut self,
+        model: &str,
+        automatic_source: Option<&str>,
+    ) -> Result<()> {
         self.set_model_from_provider_state_event(
             model,
             crate::provider::ProviderModelSelectionSource::User,
+            automatic_source,
         )
     }
 
@@ -208,11 +227,16 @@ impl Agent {
         selection: &crate::provider::RouteSelection,
         source: crate::provider::ProviderModelSelectionSource,
     ) -> Result<()> {
-        self.provider.set_route_selection(selection)?;
+        if matches!(source, crate::provider::ProviderModelSelectionSource::Auth) {
+            self.provider.set_onboarding_route(selection)?;
+        } else {
+            self.provider.set_route_selection(selection)?;
+        }
         self.adopt_provider_account_pins();
         let resolved_model = self.provider.model();
         self.session.provider_key = Some(selection.runtime_key.stable_id());
-        self.session.route_api_method = Some(selection.api_method.clone());
+        self.session.pin_route(selection.api_method.clone());
+        self.session.allow_model_fallback = self.provider.automatic_model_fallback();
         self.session.model = Some(self.provider_model());
         let event = crate::provider::ProviderStateEvent::selected_model(source, resolved_model);
         self.provider_runtime_state.apply(event);
@@ -231,6 +255,7 @@ impl Agent {
         self.set_model_from_provider_state_event(
             model,
             crate::provider::ProviderModelSelectionSource::Auth,
+            None,
         )
     }
 
@@ -238,34 +263,53 @@ impl Agent {
         &mut self,
         model: &str,
         source: crate::provider::ProviderModelSelectionSource,
+        automatic_source: Option<&str>,
     ) -> Result<()> {
         crate::provider::set_model_with_auth_refresh(self.provider.as_ref(), model)?;
         self.adopt_provider_account_pins();
-        let resolved_model = self.provider.model();
-        self.session.provider_key =
-            crate::provider::MultiProvider::session_provider_key_after_model_switch(
-                model,
-                self.provider.name(),
-                self.session.provider_key.as_deref(),
-            );
-        if self.provider.name().eq_ignore_ascii_case("antigravity") {
-            self.session.route_api_method = Some("acp".into());
-        } else if let Some(method) = self.provider.active_route_api_method() {
-            self.session.route_api_method = Some(method);
-        } else if let Some((method, label)) = self.observed_oauth_account_route() {
-            self.session.route_api_method = Some(format!("{method}@{label}"));
-        } else if self
-            .session
-            .route_api_method
-            .as_deref()
-            .is_some_and(|method| {
-                jcode_provider_core::oauth_account_label(method).is_some()
-                    || (self.provider.active_resolved_credential()
-                        == Some(jcode_provider_core::ResolvedCredential::ApiKey)
-                        && matches!(method, "claude-oauth" | "openai-oauth"))
-            })
-        {
+        if self.unresolved_relay_route() {
+            // A successful manual choice replaces the unavailable relay pin,
+            // even when the local provider does not expose an active method.
             self.session.route_api_method = None;
+        }
+        let resolved_model = self.provider.model();
+        if let Some(method) = automatic_source {
+            self.provider
+                .set_account_failover_for(&resolved_model, method, true);
+        }
+        if self.provider.name() == "serverless" {
+            self.session
+                .record_model_switch(self.provider.as_ref(), model);
+        } else {
+            // Session::record_model_switch minus its relay branch, except that a
+            // retained saved-account label is not evidence that requests use OAuth.
+            self.session.provider_key =
+                crate::provider::MultiProvider::session_provider_key_after_model_switch(
+                    model,
+                    self.provider.name(),
+                    self.session.provider_key.as_deref(),
+                );
+            self.session.allow_account_failover = false;
+            self.session.allow_model_fallback = false;
+            if self.provider.name().eq_ignore_ascii_case("antigravity") {
+                self.session.route_api_method = Some("acp".into());
+            } else if let Some(method) = self.provider.active_route_api_method() {
+                self.session.route_api_method = Some(method);
+            } else if let Some((method, label)) = self.observed_oauth_account_route() {
+                self.session.route_api_method = Some(format!("{method}@{label}"));
+            } else if self
+                .session
+                .route_api_method
+                .as_deref()
+                .is_some_and(|method| {
+                    jcode_provider_core::oauth_account_label(method).is_some()
+                        || (self.provider.active_resolved_credential()
+                            == Some(jcode_provider_core::ResolvedCredential::ApiKey)
+                            && matches!(method, "claude-oauth" | "openai-oauth"))
+                })
+            {
+                self.session.route_api_method = None;
+            }
         }
         self.session.model = Some(self.provider_model());
         let event = crate::provider::ProviderStateEvent::selected_model(source, resolved_model);

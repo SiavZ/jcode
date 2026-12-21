@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/compaction.rs
 // ├── crates/jcode-base/src/compaction/accounting.rs
 // ├── crates/jcode-base/src/compaction/background.rs
+// ├── crates/jcode-base/src/compaction/image_history_tests.rs
 // ├── crates/jcode-base/src/compaction/persistence_tests.rs
 // ├── crates/jcode-base/src/compaction/recovery.rs
 // ├── crates/jcode-base/src/compaction/recovery_tests.rs
@@ -34,6 +35,9 @@ use super::*;
 use crate::provider::{EventStream, Provider};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+#[path = "compaction/image_history_tests.rs"]
+mod image_history;
 
 struct MockSummaryProvider;
 

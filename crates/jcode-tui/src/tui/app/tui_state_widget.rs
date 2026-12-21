@@ -41,6 +41,36 @@ impl App {
         auth_method: crate::tui::info_widget::AuthMethod,
     ) -> Option<crate::tui::info_widget::UsageInfo> {
         let mut info = self.widget_usage_info_inner(route, auth_method)?;
+        if self.is_remote && !self.is_replay && !info.available && !info.limit_reached {
+            use crate::tui::info_widget::UsageProvider;
+            let provider = match info.provider {
+                UsageProvider::OpenAI => Some("openai"),
+                UsageProvider::Anthropic => Some("claude"),
+                _ => None,
+            };
+            if let Some(provider) = provider
+                && let Some(label) = remote_oauth_account_label(
+                    self.remote_provider_oauth_account_label.as_deref(),
+                    self.remote_credential_route_hint(),
+                )
+                && let Some(snapshot) = crate::tui::ui::header::startup_limits::for_overview(
+                    provider,
+                    label,
+                    self.remote_provider_oauth_email
+                        .as_ref()
+                        .map(|email| email.as_str()),
+                )
+            {
+                info = remote_oauth_widget_usage(
+                    info.provider,
+                    Some(&snapshot),
+                    false,
+                    info.output_tps,
+                );
+                info.account_hint = Some("cached".into());
+                return Some(info);
+            }
+        }
         if matches!(
             info.provider,
             crate::tui::info_widget::UsageProvider::OpenAI
@@ -66,6 +96,9 @@ impl App {
                     provider: crate::tui::info_widget::UsageProvider::CostBased,
                     available: true,
                     total_cost: cost as f32,
+                    tokens_partial: self
+                        .replay_facts()
+                        .is_none_or(|f| f.input_tokens.is_none() || f.output_tokens.is_none()),
                     input_tokens: self
                         .replay_facts()
                         .and_then(|f| f.input_tokens)
@@ -75,6 +108,22 @@ impl App {
                         .and_then(|f| f.output_tokens)
                         .unwrap_or(0),
                     ..Default::default()
+                })
+                .or_else(|| {
+                    let (input_tokens, output_tokens) = self.observed_session_tokens();
+                    (self.cost.priced
+                        || input_tokens > 0
+                        || output_tokens > 0
+                        || self.session_tokens_partial())
+                    .then(|| crate::tui::info_widget::UsageInfo {
+                        provider: crate::tui::info_widget::UsageProvider::CostBased,
+                        available: self.cost.priced && self.cost.price_available(),
+                        total_cost: self.cost.total_cost as f32,
+                        tokens_partial: self.session_tokens_partial(),
+                        input_tokens,
+                        output_tokens,
+                        ..Default::default()
+                    })
                 });
             return crate::tui::info_widget::InfoWidgetData {
                 model: self.session.model.clone(),
@@ -287,42 +336,53 @@ impl App {
         };
 
         let history_cache = self.remote_token_usage_totals;
-        let history_prompt = history_cache.map_or(Some(0), |usage| usage.cache_prompt_tokens);
+        let history_prompt = history_cache
+            .map_or(Some(0), |usage| usage.cache_prompt_tokens)
+            .filter(|_| !self.token_accounting.cache_prompt_incomplete);
         let history_read = history_cache.map_or(0, |usage| usage.cache_read_input_tokens);
         let history_write = history_cache.map_or(0, |usage| usage.cache_creation_input_tokens);
         let history_input = history_cache.map_or(0, |usage| usage.cache_reported_input_tokens);
         let cache_hit_info = (self.token_accounting.total_cache_prompt_tokens > 0
             || history_cache.is_some())
-        .then(|| crate::tui::info_widget::CacheHitInfo {
-            prompt_tokens: history_prompt.map(|prompt| {
-                prompt.saturating_add(self.token_accounting.total_cache_prompt_tokens)
-            }),
-            last_prompt_tokens: self.token_accounting.last_cache_prompt_tokens,
-            reported_input_tokens: history_input
-                .saturating_add(self.token_accounting.total_cache_reported_input_tokens),
-            read_tokens: history_read.saturating_add(self.token_accounting.total_cache_read_tokens),
-            creation_tokens: history_write
-                .saturating_add(self.token_accounting.total_cache_creation_tokens),
-            // History has no optimal denominator, so the yield uses live-only
-            // reads against live-only optimal input.
-            optimal_input_tokens: self.token_accounting.total_cache_optimal_input_tokens,
-            optimal_read_tokens: Some(self.token_accounting.total_cache_optimal_read_tokens),
-            last_reported_input_tokens: self.token_accounting.last_cache_reported_input_tokens,
-            last_read_tokens: self.token_accounting.last_cache_read_tokens,
-            last_creation_tokens: self.token_accounting.last_cache_creation_tokens,
-            last_optimal_input_tokens: self.token_accounting.last_cache_optimal_input_tokens,
-            miss_attributions: self
-                .kv_cache
-                .kv_cache_miss_samples
-                .iter()
-                .rev()
-                .map(|sample| crate::tui::info_widget::CacheMissAttribution {
-                    turn_number: sample.turn_number,
-                    call_index: sample.call_index,
-                    missed_tokens: sample.missed_tokens,
-                    reason: sample.reason.label().to_string(),
-                })
-                .collect(),
+        .then_some(())
+        .and_then(|()| {
+            Some(crate::tui::info_widget::CacheHitInfo {
+                prompt_tokens: history_prompt.and_then(|prompt| {
+                    prompt.checked_add(self.token_accounting.total_cache_prompt_tokens)
+                }),
+                last_prompt_tokens: self.token_accounting.last_cache_prompt_tokens,
+                reported_input_tokens: history_input
+                    .checked_add(self.token_accounting.total_cache_reported_input_tokens)?,
+                read_tokens: history_read
+                    .checked_add(self.token_accounting.total_cache_read_tokens)?,
+                creation_tokens: history_write
+                    .checked_add(self.token_accounting.total_cache_creation_tokens)?,
+                // History has no optimal denominator, so the yield uses live-only
+                // reads against live-only optimal input. An incomplete prompt
+                // total hides it, as it hides the hit rate (upstream).
+                optimal_input_tokens: if history_prompt.is_some() {
+                    self.token_accounting.total_cache_optimal_input_tokens
+                } else {
+                    0
+                },
+                optimal_read_tokens: Some(self.token_accounting.total_cache_optimal_read_tokens),
+                last_reported_input_tokens: self.token_accounting.last_cache_reported_input_tokens,
+                last_read_tokens: self.token_accounting.last_cache_read_tokens,
+                last_creation_tokens: self.token_accounting.last_cache_creation_tokens,
+                last_optimal_input_tokens: self.token_accounting.last_cache_optimal_input_tokens,
+                miss_attributions: self
+                    .kv_cache
+                    .kv_cache_miss_samples
+                    .iter()
+                    .rev()
+                    .map(|sample| crate::tui::info_widget::CacheMissAttribution {
+                        turn_number: sample.turn_number,
+                        call_index: sample.call_index,
+                        missed_tokens: sample.missed_tokens,
+                        reason: sample.reason.label().to_string(),
+                    })
+                    .collect(),
+            })
         });
 
         // Get active mermaid diagrams - only for margin mode (pinned mode uses dedicated pane)

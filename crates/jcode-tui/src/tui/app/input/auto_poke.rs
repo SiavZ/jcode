@@ -173,6 +173,7 @@ impl App {
             // completion. Do not spend work or assessment review budgets.
             self.last_auto_poke_fingerprint = None;
             self.auto_poke_attempts = 0;
+            self.peer_poke_fingerprint = None;
             self.push_display_message(DisplayMessage::system(format!(
                 "Auto-poke skipped: {}",
                 blockers.join(". ")
@@ -219,6 +220,7 @@ impl App {
             // one fresh nudge rather than being mistaken for the old stall.
             self.last_auto_poke_fingerprint = None;
             self.auto_poke_attempts = 0;
+            self.peer_poke_fingerprint = None;
             if todos.is_empty() && delivery_message.is_none() {
                 // No todo list exists yet for this session. Auto-poke is armed
                 // by default (`features.auto_poke`), so disarming here would
@@ -389,6 +391,11 @@ impl App {
         self.last_todo_ownership_fingerprint = None;
         let fingerprint =
             serde_json::to_string(&incomplete).unwrap_or_else(|_| poke_message.clone());
+        // A peer window owns continuation for this unchanged state.
+        if self.peer_poke_fingerprint.as_ref() == Some(&fingerprint) {
+            return false;
+        }
+        self.peer_poke_fingerprint = None;
         if self.last_auto_poke_fingerprint.as_ref() != Some(&fingerprint) {
             self.auto_poke_attempts = 0;
         }

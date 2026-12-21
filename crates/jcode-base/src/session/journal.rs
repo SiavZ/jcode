@@ -30,6 +30,7 @@
 //! metadata_requires_snapshot selects checkpoint versus append for changed state.
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 use super::{
     EnvSnapshot, SessionImproveMode, SessionStatus, StoredCompactionState, StoredMemoryInjection,
@@ -61,6 +62,8 @@ pub(super) struct SessionJournalMeta {
     pub(super) provider_session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) model_usage_turn_id: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) omitted_response_after: BTreeSet<String>,
     pub(super) provider_key: Option<String>,
     #[serde(default)]
     pub(super) route_api_method: Option<String>,
@@ -68,6 +71,10 @@ pub(super) struct SessionJournalMeta {
     /// from a new entry explicitly clearing the route to `None`.
     #[serde(default)]
     pub(super) route_api_method_present: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) allow_account_failover: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) allow_model_fallback: bool,
     pub(super) model: Option<String>,
     #[serde(default)]
     pub(super) reasoning_effort: Option<String>,
@@ -127,6 +134,7 @@ pub(super) enum PersistVectorMode {
 #[derive(Debug, Clone, Default)]
 pub(super) struct SessionPersistState {
     pub(super) snapshot_exists: bool,
+    pub(super) relay_version: Option<super::prewarm::Fingerprint>,
     pub(super) messages_len: usize,
     pub(super) env_snapshots_len: usize,
     pub(super) memory_injections_len: usize,
@@ -153,8 +161,11 @@ pub(super) fn metadata_requires_snapshot(
         || prev.agent_profile != current.agent_profile
         || prev.tool_restriction != current.tool_restriction
         || prev.tool_allowlist != current.tool_allowlist
+        || prev.omitted_response_after != current.omitted_response_after
         || prev.provider_key != current.provider_key
         || prev.route_api_method != current.route_api_method
+        || prev.allow_account_failover != current.allow_account_failover
+        || prev.allow_model_fallback != current.allow_model_fallback
         || prev.reasoning_effort != current.reasoning_effort
         || prev.context_cap != current.context_cap
         || prev.planning_mode != current.planning_mode

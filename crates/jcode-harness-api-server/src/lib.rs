@@ -231,7 +231,19 @@ pub async fn run_bridge_stdio_with_cleanup(
             let _ = std::io::copy(&mut std::io::stdin().lock(), &mut writer);
             let _ = writer.shutdown(std::net::Shutdown::Write);
         })?;
-    run_bridge_stream_inner(input, tokio::io::stdout(), legacy_socket, cleanup_on_eof).await
+    let mode = if cleanup_on_eof {
+        BridgeMode::CleanupOnEof
+    } else {
+        BridgeMode::Standard
+    };
+    run_bridge_stream_inner(input, tokio::io::stdout(), legacy_socket, mode).await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BridgeMode {
+    Standard,
+    CleanupOnEof,
+    LiveHandoff,
 }
 
 /// Serve one stable API connection over a duplex byte stream, including SSH
@@ -245,7 +257,27 @@ where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
-    run_bridge_stream_inner(read_half, write_half, legacy_socket, false).await
+    run_bridge_stream_inner(read_half, write_half, legacy_socket, BridgeMode::Standard).await
+}
+
+/// An embedded observer joining a live terminal session. Unlike a regular
+/// attach, reusing the socket path must not revive a saved chat on disk.
+pub async fn run_live_bridge_stream<R, W>(
+    read_half: R,
+    write_half: W,
+    legacy_socket: PathBuf,
+) -> Result<()>
+where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    run_bridge_stream_inner(
+        read_half,
+        write_half,
+        legacy_socket,
+        BridgeMode::LiveHandoff,
+    )
+    .await
 }
 
 #[cfg(all(test, unix))]

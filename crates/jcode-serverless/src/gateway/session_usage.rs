@@ -44,6 +44,9 @@ use std::{
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TurnUsage {
+    /// Final native response only. Never carry it into a handoff or turn totals.
+    #[serde(skip)]
+    pub response_usage: Option<super::ResponseUsage>,
     /// Executor-only metadata, never serialized in a tenant-facing turn.
     #[serde(skip)]
     pub execution_env: Option<String>,
@@ -151,7 +154,9 @@ fn preview(input: &str, max: usize) -> Option<String> {
             separator = !out.is_empty();
             continue;
         }
-        if out.len() + usize::from(separator) + c.len_utf8() > max {
+        // Look past the cutoff so clipping never exposes the first few bytes
+        // of a credential. Keep work bounded under the live metrics lock.
+        if out.len() + usize::from(separator) + c.len_utf8() > max + 32 {
             break;
         }
         if separator {
@@ -159,6 +164,11 @@ fn preview(input: &str, max: usize) -> Option<String> {
             separator = false;
         }
         out.push(c);
+    }
+    let mut out = jcode_provider_metadata::redact_key_tokens(&out).into_owned();
+    out.truncate(out.floor_char_boundary(max));
+    if out.ends_with(' ') {
+        out.pop();
     }
     (!out.is_empty()).then_some(out)
 }
@@ -174,7 +184,7 @@ impl UsageRecords {
                 {
                     continue;
                 }
-                let Some(record) = fs::File::open(entry.path())
+                let Some(mut record) = fs::File::open(entry.path())
                     .map_or_else(
                         |error| {
                             if error.kind() != std::io::ErrorKind::NotFound {
@@ -200,7 +210,14 @@ impl UsageRecords {
                 else {
                     continue;
                 };
-                let row = &record.row;
+                let row = &mut record.row;
+                // Existing records bypass the normal write-side preview path.
+                row.last_prompt = row.last_prompt.as_deref().and_then(|s| preview(s, 160));
+                row.plan_title = row.plan_title.as_deref().and_then(|s| preview(s, 256));
+                if let Some(error) = &mut row.last_error {
+                    error.message =
+                        jcode_provider_metadata::redact_key_tokens(&error.message).into_owned();
+                }
                 if valid_session_id(&row.tenant_id)
                     && valid_session_id(&row.session_id)
                     && entry.file_name().to_str()

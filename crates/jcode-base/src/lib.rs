@@ -98,6 +98,7 @@
 // ├── crates/jcode-base/src/subscription_api.rs
 // ├── crates/jcode-base/src/subscription_catalog.rs
 // ├── crates/jcode-base/src/subscription_notice.rs
+// ├── crates/jcode-base/src/swarm_traffic.rs
 // ├── crates/jcode-base/src/telegram.rs
 // ├── crates/jcode-base/src/terminal_launch.rs
 // ├── crates/jcode-base/src/todo.rs
@@ -275,6 +276,7 @@ pub mod storage;
 pub mod subscription_api;
 pub mod subscription_catalog;
 pub mod subscription_notice;
+pub mod swarm_traffic;
 pub mod telegram;
 pub mod telemetry {
     pub use jcode_telemetry_core::*;

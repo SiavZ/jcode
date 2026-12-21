@@ -43,9 +43,11 @@ pub(in crate::tui::app) async fn dispatch_due_remote_retry(
     app: &mut App,
     remote: &mut RemoteConnection,
 ) -> bool {
+    // The remote loop probes on both hints and timeout, alongside input.
     if !app
         .rate_limit_reset
         .is_some_and(|deadline| Instant::now() >= deadline)
+        || app.held_network_deadline().is_some()
     {
         return false;
     }
@@ -75,6 +77,14 @@ pub(in crate::tui::app) async fn dispatch_due_remote_retry(
     if !app.restore_remote_replay_skill() {
         return true;
     }
+    if let Some(reason) = app
+        .rate_limit_pending_message
+        .as_ref()
+        .and_then(|pending| remote.video_send_error(&pending.images))
+    {
+        app.set_status_notice(reason);
+        return false;
+    }
     let reset_time = app.rate_limit_reset.take();
     let account_change_resend = app.account_change_resend_at.take() == reset_time;
     let Some(pending) = app.rate_limit_pending_message.clone() else {
@@ -85,16 +95,8 @@ pub(in crate::tui::app) async fn dispatch_due_remote_retry(
         );
         return false;
     };
-    if matches!(app.status, ProcessingStatus::WaitingForNetwork { .. })
-        && !crate::network_retry::is_probably_online().await
-    {
-        app.schedule_pending_remote_network_wait("network probe still failing");
-        return true;
-    }
-    if matches!(app.status, ProcessingStatus::WaitingForNetwork { .. }) {
-        app.status = ProcessingStatus::Idle;
-        app.status_detail = None;
-    }
+    // Connectivity holds are probed and released by held_network.rs from the
+    // remote loop before this deadline can dispatch.
     // An account change already announced this resend; do not also claim the
     // old account's limit reset.
     if !account_change_resend {

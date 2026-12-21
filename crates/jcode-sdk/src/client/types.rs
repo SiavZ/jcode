@@ -32,6 +32,8 @@ pub struct ConnectOptions {
     pub ensure_runtime: bool,
     /// Desktop inline Markdown response renderer. Other clients leave false.
     pub supports_user_response: bool,
+    /// Opt in only with an isolated inline HTML renderer.
+    pub supports_inline_html: bool,
 }
 
 impl Default for ConnectOptions {
@@ -42,6 +44,7 @@ impl Default for ConnectOptions {
             request_timeout: Some(Duration::from_secs(30)),
             ensure_runtime: true,
             supports_user_response: false,
+            supports_inline_html: false,
         }
     }
 }
@@ -67,6 +70,7 @@ pub struct CreateSessionOptions {
 /// Options for a one-shot turn.
 #[derive(Default)]
 pub struct RunOptions {
+    /// Image or video attachments as `(MIME type, standard base64)` pairs, without data URL prefixes.
     pub images: Vec<(String, String)>,
     /// Called for every event of the turn, for progress rendering.
     #[allow(clippy::type_complexity)]
@@ -165,7 +169,15 @@ pub struct ToolCall {
 pub struct Usage {
     pub input: u64,
     pub output: u64,
+    /// Full prompt including cache hits and writes, when normalized by the daemon.
+    /// `None` means unknown. Do not add cache counters to this total.
+    pub prompt_tokens: Option<u64>,
     pub cache_read_input: Option<u64>,
     pub cache_creation_input: Option<u64>,
+    /// Parts of `cache_creation_input`, not additional tokens. `None` means unknown.
+    pub cache_write_ttls: Option<jcode_harness_api::CacheWriteTtls>,
+    /// API-equivalent estimate for this response only. `None` means unknown,
+    /// not zero. With partial coverage, zero counters can be placeholders.
+    pub pricing: Option<jcode_harness_api::UsagePricingStatus>,
     pub effective_budget: Option<usize>,
 }

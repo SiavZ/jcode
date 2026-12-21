@@ -26,8 +26,10 @@
 // └── crates/jcode-tui/src/tui/app/input/shortcuts.rs
 use super::*;
 
+pub(super) const READING_CLIPBOARD: &str = "Reading clipboard...";
+
 pub(in crate::tui::app) fn paste_from_clipboard(app: &mut App) {
-    app.set_status_notice("Reading clipboard...");
+    app.set_status_notice(READING_CLIPBOARD);
     spawn_clipboard_paste(app, ClipboardPasteKind::Smart);
 }
 
@@ -40,7 +42,8 @@ pub(super) fn is_clipboard_paste_shortcut(code: KeyCode, modifiers: KeyModifiers
 
 pub(super) fn active_clipboard_session_id(app: &App) -> String {
     app.active_client_session_id()
-        .unwrap_or(app.session.id.as_str())
+        .or(app.resume_session_id.as_deref())
+        .unwrap_or(&app.remote_client_instance_id)
         .to_string()
 }
 
@@ -58,16 +61,15 @@ pub(super) fn publish_clipboard_result(
 
 fn spawn_clipboard_paste(app: &App, kind: ClipboardPasteKind) {
     let session_id = active_clipboard_session_id(app);
-    let task_kind = kind.clone();
     spawn_blocking_or_thread(move || {
         let started = std::time::Instant::now();
-        let content = read_clipboard_for_paste(&task_kind);
+        let content = read_clipboard_for_paste(&kind);
         crate::logging::info(&format!(
             "clipboard_paste: read {:?} in {}ms",
             std::mem::discriminant(&content),
             started.elapsed().as_millis()
         ));
-        publish_clipboard_result(session_id, task_kind, content);
+        publish_clipboard_result(session_id, kind, content);
     });
 }
 
@@ -147,6 +149,8 @@ pub(super) fn preferred_wayland_text_type(types: &str) -> Option<&'static str> {
         Some("TEXT")
     } else if has_type("STRING") {
         Some("STRING")
+    } else if has_type("text/uri-list") {
+        Some("text/uri-list")
     } else {
         None
     }

@@ -40,11 +40,38 @@ impl App {
         {
             return false;
         }
-        self.remote_todos_payload = Some((session_id, payload));
+        self.remote_todos_payload = Some((session_id.clone(), payload));
+        let state = self.current_todo_state();
+        self.live_todo_worker_session = state
+            .3
+            .iter()
+            .any(|worker| {
+                worker.status == "running"
+                    && state.0.iter().any(|todo| {
+                        matches!(todo.status.as_str(), "in_progress" | "pending")
+                            && todo.blocked_by.is_empty()
+                            && !crate::todo::todo_requires_user_auth(todo)
+                            && todo.assigned_to.as_deref() == Some(worker.session_id.as_str())
+                    })
+            })
+            .then_some(session_id);
         self.refresh_todo_card_if_needed();
         self.refresh_todos_view_now();
         self.refresh_pinned_todos_now();
         true
+    }
+
+    /// Keep the last plan visible offline, but do not animate obsolete telemetry.
+    pub(in crate::tui::app) fn disconnect_todo_workers(&mut self) {
+        self.remote_todos_pushed = false;
+        self.request_remote_todos_refresh_soon();
+        if let Some((id, raw)) = &self.remote_todos_payload
+            && let Ok(serde_json::Value::Object(mut card)) = serde_json::from_str(raw)
+            && card.remove("workers").is_some()
+        {
+            card.remove("worker_live");
+            self.receive_remote_todos(id.clone(), serde_json::Value::Object(card).to_string());
+        }
     }
 
     pub(in crate::tui::app) fn set_todos_view_enabled(&mut self, enabled: bool, focus: bool) {
@@ -145,7 +172,7 @@ impl App {
     fn refresh_todos_view_cache(&mut self, force: bool) -> bool {
         let session_id = self.active_client_session_id();
         let state = self.current_todo_state();
-        let (todos, plan, goals) = &*state;
+        let (todos, plan, goals, _) = &*state;
         let next_hash = hash_todos_payload(session_id, todos, plan, goals);
         if !force && self.todos_view_rendered_hash == next_hash {
             return false;

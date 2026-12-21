@@ -7,6 +7,9 @@ use super::*;
 
 #[test]
 fn generated_session_id_detection() {
+    let isolated = "session_exec-fox_1790191044353_621ff7b98fbf962b";
+    assert!(is_generated_session_id(isolated));
+    assert_eq!(extract_session_name(isolated), Some("fox"));
     assert!(is_generated_session_id(
         "session_butterfly_1790191044353_621ff7b98fbf962b"
     ));

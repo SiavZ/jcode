@@ -16,21 +16,6 @@
 
 use super::*;
 
-/// Flatten bare-string or typed-block content, ignoring non-text blocks.
-fn flatten_content(content: &Value) -> String {
-    if let Some(text) = content.as_str() {
-        return text.to_string();
-    }
-    let Some(blocks) = content.as_array() else {
-        return String::new();
-    };
-    blocks
-        .iter()
-        .filter_map(|block| block["text"].as_str())
-        .collect::<Vec<_>>()
-        .join("")
-}
-
 impl BridgeState {
     pub(super) fn list_sessions(&mut self, api_id: u64, request: &Value) -> Vec<Outbound> {
         let list_started = std::time::Instant::now();
@@ -39,23 +24,32 @@ impl BridgeState {
         // live snapshot so unattached dashboards and global event
         // subscribers discover complete session state.
         let limit = request["limit"].as_u64().map(|limit| limit as usize);
+        let include_archived = request["include_archived"].as_bool().unwrap_or(false);
         let mut ids: BTreeSet<String> = Self::stored_session_ids(limit).into_iter().collect();
-        if limit.is_some() {
-            // Bookmarks are how users find old work, so a recency
-            // limit must never hide them from pickers.
-            ids.extend(Self::saved_session_ids());
-        }
-        let ids_loaded = list_started.elapsed();
         ids.extend(self.known_sessions.iter().cloned());
         if let Some(attached) = self.session_id.clone() {
             ids.insert(attached);
         }
         if let Some(limit) = limit {
-            let mut recent: Vec<_> = ids.into_iter().collect();
-            recent.sort_unstable_by_key(|id| std::cmp::Reverse(Self::session_modified_ms(id)));
-            recent.truncate(limit);
-            ids = recent.into_iter().collect();
+            // Bookmarks are how users find old work, so a recency limit must
+            // never hide them from pickers. Rank them before truncation:
+            // adding them to the candidates alone let the recency sort drop
+            // them again.
+            let saved = Self::saved_session_ids();
+            ids.extend(saved.iter().cloned());
+            if ids.len() > limit {
+                if !include_archived && !saved.is_empty() {
+                    let archive = Self::load_archive_state();
+                    ids.retain(|id| !archive.sessions.contains_key(id));
+                }
+                let mut recent: Vec<_> = ids.into_iter().collect();
+                recent.sort_by_cached_key(|id| {
+                    std::cmp::Reverse((saved.contains(id), Self::session_modified_ms(id)))
+                });
+                ids = recent.into_iter().take(limit).collect();
+            }
         }
+        let ids_loaded = list_started.elapsed();
         // Connected user clients must remain discoverable even when
         // their idle session is older than the persisted recency page.
         ids.extend(self.user_connected_sessions.iter().cloned());
@@ -120,7 +114,6 @@ impl BridgeState {
                 return Self::error_reply(api_id, ErrorCode::Internal, &message);
             }
         }
-        let include_archived = request["include_archived"].as_bool().unwrap_or(false);
         let mut sessions: Vec<_> = ids
             .into_iter()
             .filter(|session_id| include_archived || !archive.sessions.contains_key(session_id))
@@ -174,49 +167,5 @@ impl BridgeState {
             api_id,
             ApiEvent::Sessions { sessions },
         ))]
-    }
-
-    /// The last `limit` messages of a session, read from its stored record.
-    ///
-    /// Content blocks are flattened to their text, which is what a preview
-    /// wants: a reader glancing at another session needs the words, not the
-    /// tool-call structure around them.
-    pub(super) fn stored_tail(session_id: &str, limit: usize) -> Vec<HistoryMessage> {
-        let Some(path) = Self::session_record_path(session_id) else {
-            return vec![];
-        };
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return vec![];
-        };
-        let Ok(value) = serde_json::from_str::<Value>(&text) else {
-            return vec![];
-        };
-        let Some(messages) = value["messages"].as_array() else {
-            return vec![];
-        };
-        messages
-            .iter()
-            .rev()
-            .filter_map(|message| {
-                let role = message["role"].as_str()?;
-                // Only the conversation: a preview of tool traffic would be
-                // noise where the point is to recognise which conversation
-                // this is.
-                if role != "user" && role != "assistant" {
-                    return None;
-                }
-                let content = flatten_content(&message["content"]);
-                (!content.trim().is_empty()).then(|| HistoryMessage {
-                    response_stats: None,
-                    role: role.to_string(),
-                    content,
-                    tool: None,
-                })
-            })
-            .take(limit)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect()
     }
 }

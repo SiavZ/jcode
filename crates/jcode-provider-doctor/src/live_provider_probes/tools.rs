@@ -14,6 +14,7 @@
 // crates/jcode-provider-doctor/src/live_provider_probes/tools.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes.rs
 // └── crates/jcode-provider-doctor/src/live_provider_probes/antigravity.rs
+use super::Probe;
 use super::stream::*;
 use super::tool_replay::*;
 use anyhow::{Context, ensure};
@@ -50,7 +51,8 @@ use jcode_base::provider::Provider;
 ///    sequential loop in phase 2. Records `parallel_tool_calls: "verified"` when
 ///    the model emitted >=2 calls in one turn and the follow-up was accepted, or
 ///    `"skipped"` when the model only emitted one (best-effort, never a fail).
-pub async fn run_live_native_provider_tool_smoke(
+pub(crate) async fn native_provider_tool_smoke(
+    mut probe: Probe<'_>,
     provider: &dyn Provider,
     model: &str,
     label: &str,
@@ -86,6 +88,7 @@ pub async fn run_live_native_provider_tool_smoke(
     }];
 
     let first = consume_native_stream(
+        &mut probe,
         provider,
         &first_turn,
         &tools,
@@ -124,6 +127,7 @@ pub async fn run_live_native_provider_tool_smoke(
     ));
 
     let second = consume_native_stream(
+        &mut probe,
         provider,
         &history,
         &tools,
@@ -153,8 +157,6 @@ pub async fn run_live_native_provider_tool_smoke(
     // `consume_native_stream` below surfaces the regression. If the model never
     // makes a second tool call (common for providers that emit no signatures at
     // all), the phase records `multi_tool_replay: "skipped"` rather than failing.
-    let mut total_input = first.input_tokens + second.input_tokens;
-    let mut total_output = first.output_tokens + second.output_tokens;
     let mut multi_tool_replay = "skipped";
     let mut signatures_present: Vec<bool> = Vec::new();
 
@@ -197,6 +199,7 @@ pub async fn run_live_native_provider_tool_smoke(
             .count();
 
         let turn = consume_native_stream(
+            &mut probe,
             provider,
             &convo,
             &tools,
@@ -211,8 +214,6 @@ pub async fn run_live_native_provider_tool_smoke(
                  functionCall signature fails here when an earlier thought_signature is dropped)"
             )
         })?;
-        total_input += turn.input_tokens;
-        total_output += turn.output_tokens;
         if prior_calls >= 2 {
             multi_tool_replay = "verified";
         }
@@ -247,6 +248,7 @@ pub async fn run_live_native_provider_tool_smoke(
     let mut parallel_tool_calls = "skipped";
     let mut parallel_call_count = 0usize;
     let parallel_turn = consume_native_stream(
+        &mut probe,
         provider,
         &[Message {
             role: Role::User,
@@ -267,8 +269,6 @@ pub async fn run_live_native_provider_tool_smoke(
         std::time::Duration::from_secs(120),
     )
     .await?;
-    total_input += parallel_turn.input_tokens;
-    total_output += parallel_turn.output_tokens;
 
     if parallel_turn.tool_calls.len() >= 2 {
         parallel_call_count = parallel_turn.tool_calls.len();
@@ -294,6 +294,7 @@ pub async fn run_live_native_provider_tool_smoke(
             results,
         ];
         let parallel_followup = consume_native_stream(
+            &mut probe,
             provider,
             &convo,
             &tools,
@@ -308,8 +309,6 @@ pub async fn run_live_native_provider_tool_smoke(
                  accept parallel tool calls in a single message fails here)"
             )
         })?;
-        total_input += parallel_followup.input_tokens;
-        total_output += parallel_followup.output_tokens;
         ensure!(
             parallel_followup.saw_message_end,
             "native {label} parallel tool-call follow-up ended without a message_end event ({})",
@@ -318,7 +317,7 @@ pub async fn run_live_native_provider_tool_smoke(
         parallel_tool_calls = "verified";
     }
 
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::TOOL_CALL_PARSE,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
@@ -344,8 +343,5 @@ pub async fn run_live_native_provider_tool_smoke(
         serde_json::json!(parallel_call_count),
     )
     .with_evidence("followup_consumed_result", serde_json::json!(true));
-    if total_input != 0 || total_output != 0 {
-        stage = stage.with_evidence("usage", usage_evidence(total_input, total_output, 0, 0));
-    }
-    Ok(stage)
+    Ok(probe.attach(stage))
 }

@@ -6,10 +6,16 @@
 // ├── crates/jcode-base/src/mobile_http_tests.rs
 // ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
 // ├── crates/jcode-base/src/mobile_sync/background.rs
+// ├── crates/jcode-base/src/mobile_sync/commits.rs
 // ├── crates/jcode-base/src/mobile_sync/host.rs
 // ├── crates/jcode-base/src/mobile_sync/http.rs
+// ├── crates/jcode-base/src/mobile_sync/journal.rs
+// ├── crates/jcode-base/src/mobile_sync/locks.rs
+// ├── crates/jcode-base/src/mobile_sync/niri.rs
+// ├── crates/jcode-base/src/mobile_sync/scheduler.rs
 // ├── crates/jcode-base/src/mobile_sync/state.rs
 // ├── crates/jcode-base/src/mobile_sync/thumbnail.rs
+// ├── crates/jcode-base/src/mobile_sync/todo_payload.rs
 // ├── crates/jcode-base/src/mobile_sync/tools.rs
 // ├── crates/jcode-base/src/mobile_sync/wire_payload.rs
 // ├── crates/jcode-base/src/mobile_sync_backoff_tests.rs
@@ -71,7 +77,7 @@
 //! the account API key. Uploads are incremental: per-session high-water marks
 //! (message count + transcript and todo revisions) live in `~/.jcode/mobile_sync.json`.
 //! Successful session persistence wakes a debounced incremental pass. A 20s
-//! reconciliation also catches saves made by other processes and retries.
+//! reconciliation by one daemon per home catches external saves and retries.
 //!
 //! Only user-visible text is uploaded: user/assistant text, tool calls as a
 //! one-line summary, and tool results truncated. Assistant markdown images in
@@ -127,6 +133,10 @@ impl Drop for SyncTiming {
 
 pub const SYNC_INTERVAL: Duration = Duration::from_secs(20);
 const MAX_MESSAGES_PER_UPLOAD: usize = 200;
+const MAX_UPLOAD_BYTES: usize = 4 * 1024 * 1024;
+// The 3 MiB message budget leaves room for four JSON-escaped metadata
+// fields (up to six bytes per input byte), todos, delimiters and counters.
+const MAX_METADATA_FIELD_BYTES: usize = 16 * 1024;
 const MAX_TOOL_RESULT_CHARS: usize = 4_000;
 const MAX_TEXT_CHARS: usize = 100_000;
 const MAX_STRUCTURED_TOOLS: usize = 32;
@@ -145,16 +155,22 @@ const SYNC_DEBOUNCE: Duration = Duration::from_millis(150);
 // Evicted hints are recovered by the periodic snapshot/journal reconciliation.
 const MAX_DIRTY_SESSIONS: usize = 1024;
 static PERSISTED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+static PRIORITY_WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+// One buffered hint covers all new rows, including uploads during a claim.
+pub(crate) static LOCAL_PHONE_SESSION_UPLOADED: tokio::sync::Notify =
+    tokio::sync::Notify::const_new();
 static DIRTY_SESSIONS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static SYNC_PASS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-static FAILURE_BACKOFF: Mutex<Option<FailureBackoff>> = Mutex::new(None);
+static SYNC_MEMORY: Mutex<Option<SyncMemory>> = Mutex::new(None);
 
 // Process-local only: restarting, changing account/endpoint/home, or toggling
 // sync starts fresh. Failed uploads never advance durable successful progress.
 #[derive(Default)]
-struct FailureBackoff {
-    scope: (PathBuf, u64),
-    sessions: BTreeMap<String, FailedSession>,
+struct SyncMemory {
+    scope: (PathBuf, u64, String, u64),
+    failures: BTreeMap<String, FailedSession>,
+    journals: journal::Cache,
+    todos: todo_payload::Watch,
 }
 
 struct FailedSession {
@@ -162,43 +178,51 @@ struct FailedSession {
     attempts: u32,
     retry_at: Instant,
     read_error: bool,
+    accepted: Option<scheduler::Accepted>,
 }
 
-impl FailureBackoff {
+impl SyncMemory {
     fn deferred(&mut self, id: &str, revision: SessionRevision, fresh: bool, now: Instant) -> bool {
         if fresh
             || self
-                .sessions
+                .failures
                 .get(id)
                 .is_some_and(|failure| failure.revision != revision)
         {
-            self.sessions.remove(id);
+            self.failures.remove(id);
         }
-        self.sessions
+        self.failures
             .get(id)
             .is_some_and(|failure| now < failure.retry_at)
     }
 
-    fn failed(&mut self, id: &str, revision: SessionRevision, now: Instant, read_error: bool) {
+    fn failed(
+        &mut self,
+        id: &str,
+        revision: SessionRevision,
+        now: Instant,
+        read_error: bool,
+    ) -> &mut FailedSession {
         let attempts = self
-            .sessions
+            .failures
             .get(id)
             .map_or(1, |f| f.attempts.saturating_add(1));
-        if self.sessions.len() >= MAX_DIRTY_SESSIONS && !self.sessions.contains_key(id) {
-            self.sessions.pop_first();
+        if self.failures.len() >= MAX_DIRTY_SESSIONS && !self.failures.contains_key(id) {
+            self.failures.pop_first();
         }
         let seconds = 20u64
             .saturating_mul(1u64 << attempts.saturating_sub(1).min(4))
             .min(300);
-        self.sessions.insert(
-            id.to_owned(),
-            FailedSession {
+        self.failures
+            .entry(id.to_owned())
+            .insert_entry(FailedSession {
                 revision,
                 attempts,
                 retry_at: now + Duration::from_secs(seconds),
                 read_error,
-            },
-        );
+                accepted: None,
+            })
+            .into_mut()
     }
 }
 
@@ -208,6 +232,7 @@ impl FailureBackoff {
 pub(crate) fn notify_session_persisted(id: &str) {
     mark_dirty(id);
     PERSISTED.notify_one();
+    PRIORITY_WAKE.notify_one();
 }
 
 fn mark_dirty(id: &str) {
@@ -324,6 +349,10 @@ fn truncate(text: &str, max: usize) -> String {
     out.text
 }
 
+fn bounded_metadata(text: &str) -> &str {
+    &text[..text.floor_char_boundary(MAX_METADATA_FIELD_BYTES.min(text.len()))]
+}
+
 /// Assemble the exact prefix of joined blocks without visiting or copying their
 /// discarded tails. Keep checking block kinds separately for role selection.
 struct BoundedText {
@@ -372,6 +401,7 @@ impl BoundedText {
     }
 }
 
+#[cfg(test)]
 fn wire_fingerprint(messages: &[WireMessage], end: usize) -> u64 {
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     for message in messages.iter().take_while(|message| message.seq < end) {
@@ -398,30 +428,38 @@ pub(crate) fn valid_session_id(id: &str) -> bool {
 #[path = "mobile_sync/auto_enable.rs"]
 mod auto_enable;
 mod background;
+pub(crate) mod commits;
 mod host;
 mod http;
 #[path = "mobile_sync_incremental_cache.rs"]
 mod incremental_cache;
+mod journal;
+mod locks;
+#[cfg(target_os = "linux")]
+pub mod niri;
 #[path = "mobile_sync_progress.rs"]
 mod progress;
 #[path = "mobile_sync_helpers_01.rs"]
 mod reconciliation;
+mod scheduler;
 mod state;
 mod thumbnail;
 #[path = "mobile_sync_thumbnail_cache.rs"]
 mod thumbnail_cache;
+mod todo_payload;
 mod tools;
 #[path = "mobile_sync/wire_payload.rs"]
 mod wire_payload;
 
-use auto_enable::auto_enable_loop;
 pub(crate) use auto_enable::daemon_http_client;
 pub use auto_enable::{auto_enable_if_entitled, user_opted_out};
 #[cfg(test)]
 use background::background_sync;
 pub use background::spawn_background_sync;
-pub(crate) use host::host_name;
 pub use host::session_source;
+pub(crate) use host::{host_name, machine_name};
+#[cfg(test)]
+use http::upload_bytes;
 pub use http::{SyncedSession, discover_cloud_sessions, list_cloud_sessions, wipe_remote};
 #[cfg(test)]
 use http::{
@@ -429,13 +467,15 @@ use http::{
     upload_http_outcome,
 };
 use http::{UploadBody, upload};
-pub use reconciliation::sync_once;
-use reconciliation::sync_pass;
+use locks::state_lock;
 #[cfg(test)]
-use reconciliation::{candidate_sessions, incremental_messages, session_revision};
+use reconciliation::{candidate_sessions, incremental_messages};
+use reconciliation::{local_edit_stats, session_revision, sync_pass};
+pub use reconciliation::{sync_once, synced_session_title};
+pub(crate) use state::phone_messages_enabled;
 #[cfg(test)]
 use state::{MAX_CACHED_STATE_BYTES, PARSED_STATE, merge_progress};
-use state::{commit_progress, load_state_snapshot, state_lock, state_path, sync_still_enabled};
+use state::{commit_progress, load_state_snapshot, state_path, sync_still_enabled};
 pub use state::{is_enabled, load_state, save_state, set_phone_messages_off};
 use thumbnail::image_thumbnail;
 #[cfg(test)]

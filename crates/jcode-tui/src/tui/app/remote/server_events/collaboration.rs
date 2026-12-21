@@ -17,7 +17,7 @@
 // └── crates/jcode-tui/src/tui/app/turn_fields.rs
 use super::*;
 
-pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
+pub(super) fn handle(app: &mut App, event: ServerEvent, remote: &impl RemoteEventState) -> bool {
     match event {
         ServerEvent::SidePaneImages { session_id, images } => {
             if app.remote_session_id.as_deref() != Some(session_id.as_str()) {
@@ -52,10 +52,9 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
             session_id,
             payload,
             pushes,
-        } => {
-            app.remote_todos_pushed = pushes;
-            app.receive_remote_todos(session_id, payload)
-        }
+        } => crate::tui::app::remote::server_event_handlers::handle_todos(
+            app, remote, session_id, payload, pushes,
+        ),
         ServerEvent::SwarmStatus { members } => {
             if app.swarm_enabled {
                 // Surface member lifecycle transitions (done/failed/blocked/

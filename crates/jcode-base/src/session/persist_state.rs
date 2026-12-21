@@ -39,9 +39,12 @@ impl Session {
             compaction_unchanged: false,
             provider_session_id: self.provider_session_id.clone(),
             model_usage_turn_id: self.model_usage_turn_id.clone(),
+            omitted_response_after: self.omitted_response_after.clone(),
             provider_key: self.provider_key.clone(),
             route_api_method: self.route_api_method.clone(),
             route_api_method_present: true,
+            allow_account_failover: self.allow_account_failover,
+            allow_model_fallback: self.allow_model_fallback,
             model: self.model.clone(),
             reasoning_effort: self.reasoning_effort.clone(),
             account_pins: self.account_pins.clone(),
@@ -69,9 +72,33 @@ impl Session {
         }
     }
 
+    pub fn has_serverless_route(&self) -> bool {
+        self.provider_key.as_deref() == Some("serverless")
+            || self
+                .runtime
+                .as_deref()
+                .is_some_and(|runtime| runtime.to_ascii_lowercase().contains("serverless"))
+    }
+
+    /// An idle relay can outlive its window. A later checkpoint or journal
+    /// append belongs to another writer, not to this copy's shutdown path.
+    pub fn relay_storage_changed(&self) -> bool {
+        self.persist_state
+            .relay_version
+            .is_some_and(|saved| prewarm::fingerprint(&self.id) != Some(saved))
+    }
+
     pub(super) fn reset_persist_state(&mut self, snapshot_exists: bool) {
         self.persist_state = SessionPersistState {
             snapshot_exists,
+            relay_version: if snapshot_exists
+                && !self.externally_stored
+                && self.has_serverless_route()
+            {
+                prewarm::fingerprint(&self.id)
+            } else {
+                None
+            },
             messages_len: self.messages.len(),
             env_snapshots_len: self.env_snapshots.len(),
             memory_injections_len: self.memory_injections.len(),
@@ -131,9 +158,14 @@ impl Session {
         }
         self.provider_session_id = meta.provider_session_id;
         self.model_usage_turn_id = meta.model_usage_turn_id;
+        // An older writer's metadata must not clear known coverage gaps.
+        self.omitted_response_after
+            .extend(meta.omitted_response_after);
         self.provider_key = meta.provider_key;
         if meta.route_api_method_present {
             self.route_api_method = meta.route_api_method;
+            self.allow_account_failover = meta.allow_account_failover;
+            self.allow_model_fallback = meta.allow_model_fallback;
         }
         self.model = meta.model;
         self.reasoning_effort = meta.reasoning_effort;

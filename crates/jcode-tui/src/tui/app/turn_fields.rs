@@ -141,9 +141,13 @@ macro_rules! define_app {
             /// Slash (`/...`) and shell (`!...`) commands queued with Ctrl+Enter while
             /// a turn was running. They run as real commands once the turn ends.
             queued_commands: Vec<String>,
+            // Each command runs as an independent prompt with its own marker indices.
+            queued_command_attachments: Vec<Vec<(String, String)>>,
             hidden_queued_system_messages: Vec<String>,
             // Upstream provider (e.g., which provider OpenRouter routed to)
             upstream_provider: Option<String>,
+            // Display-only inference facts. Never write these back to the selection.
+            serving_route: Option<serverless_serving::ServingRoute>,
             // Active stream connection type (websocket/https/etc.)
             connection_type: Option<String>,
             // Provider-supplied human-readable transport detail for the current stream
@@ -208,9 +212,9 @@ macro_rules! define_app {
             // Batch progress (shown during batch tool execution)
             batch_progress: Option<crate::bus::BatchProgress>,
             processing_started: Option<Instant>,
-            // User-visible turn timer. Preserved across synthetic auto-poke follow-ups so elapsed time
-            // reflects the original user turn rather than only the latest poke resend.
+            // Start of the current live segment, retained across transport recovery.
             visible_turn_started: Option<Instant>,
+            poke_timing: turn_timing::PokeTiming,
             // When the last API response completed (for cache TTL tracking)
             last_api_completed: Option<Instant>,
             // Provider/model that produced the last completed API response. A warm cache is only
@@ -253,6 +257,8 @@ macro_rules! define_app {
             /// Last incomplete state and its bounded automatic continuation budget.
             last_auto_poke_fingerprint: Option<String>,
             auto_poke_attempts: u8,
+            /// Open work for which another attached window owns continuation.
+            peer_poke_fingerprint: Option<String>,
             /// Set when the current turn ended with a provider guardrail/refusal stop
             /// (ServerEvent::ProviderGuardrail). Consumed by the Done handler to
             /// update `consecutive_guardrail_stops`.
@@ -268,13 +274,17 @@ macro_rules! define_app {
             overnight_auto_poke: Option<OvernightAutoPokeState>,
             // Pending cross-provider resend after a failover warning/countdown.
             pending_provider_failover: Option<PendingProviderFailover>,
+            /// Selection at dispatch, only for quota errors before the first inference.
+            hosted_failover_source: Option<serverless_serving::Account>,
             /// Automatic targets attempted for the logical user turn, including held
             /// resends. Never reset this merely because a retry starts a new API call.
-            automatic_failover_targets: Vec<String>,
+            automatic_failover_targets: Vec<AutomaticFailoverAttempt>,
             automatic_failover_stopped: bool,
             // Interactive "switch to next best model/method and resend" offer surfaced
             // after a provider turn error; accepted with a keypress.
             pending_fallback_offer: Option<PendingFallbackOffer>,
+            // F2 is scoped to one failed request. Never mix it into the reload or user queues.
+            local_resume: Option<serverless_recovery::LocalResume>,
             // Remote sessions: the failed turn payload staged by an accepted fallback
             // offer, dispatched once the server confirms the route switch.
             pending_fallback_resend: Option<FallbackResendPayload>,
@@ -360,6 +370,7 @@ macro_rules! define_app {
             pending_background_client_reload: Option<(String, crate::bus::ClientMaintenanceAction)>,
             // Restart: if set, exec into current binary with this session ID (no build)
             restart_requested: Option<String>,
+            restart_local_requested: Option<String>,
             // Exit-mode idle hibernation: quit and leave a waiter that resumes this session
             hibernate_exit_requested: Option<String>,
             // `/cloud` or `/local` finished: reattach at the new location on quit.
@@ -378,7 +389,7 @@ macro_rules! define_app {
             cloud_recovery_auto_attempted: std::collections::HashSet<(String, String)>,
             // Pasted content storage (displayed as placeholders, expanded on submit)
             pasted_contents: Vec<String>,
-            // Pending pasted images (media_type, base64_data) attached to next message
+            // Image/video attachments use the same (media_type, base64_data) wire list.
             pending_images: Vec<(String, String)>,
             input_image_markers: input_images::InputImageMarkers,
             // Expanded prompt history (Alt+E) backfill: (transcript rows when the last
@@ -435,10 +446,6 @@ macro_rules! define_app {
             /// to target the agent repair brief (`jcode auth-test --provider X`). `None`
             /// when unknown.
             onboarding_import_failed_provider: Option<String>,
-            /// Whether the user explicitly committed a choice on the onboarding
-            /// "Telemetry settings" page. When true, the post-login default write is
-            /// skipped so it cannot clobber an explicit "send everything" opt-in.
-            onboarding_telemetry_choice_made: bool,
             /// Pending first-run model-validation request for the new-session screen.
             /// In remote/client mode the live default model is reported by the server
             /// asynchronously, so we record that a validation is wanted and let the

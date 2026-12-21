@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-usage-types/src/lib.rs
 // ├── crates/jcode-usage-types/src/onboarding_events.rs
+// ├── crates/jcode-usage-types/src/openai_credits.rs
 // ├── crates/jcode-usage-types/src/session_events.rs
 // ├── crates/jcode-usage-types/src/telemetry.rs
 // ├── external: serde [runtime]
@@ -71,9 +72,11 @@
 use serde::{Deserialize, Serialize};
 
 mod onboarding_events;
+mod openai_credits;
 mod session_events;
 mod telemetry;
 pub use onboarding_events::*;
+pub use openai_credits::OpenAiCredits;
 pub use session_events::*;
 pub use telemetry::*;
 
@@ -177,6 +180,7 @@ pub struct ProviderUsage {
     pub limits: Vec<UsageLimit>,
     pub extra_info: Vec<(String, String)>,
     pub hard_limit_reached: bool,
+    pub openai_credits: Option<OpenAiCredits>,
     pub openai_reset_credits: Option<OpenAiResetCredits>,
     pub anthropic_limit_reset: Option<AnthropicLimitResetOffer>,
     pub error: Option<String>,

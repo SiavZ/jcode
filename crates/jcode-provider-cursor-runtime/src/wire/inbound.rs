@@ -8,9 +8,9 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-cursor-runtime/src/wire/inbound.rs
 // └── crates/jcode-provider-cursor-runtime/src/wire.rs
-use super::protobuf::{decode_cursor_args_map, iter_fields};
-use anyhow::{Context, Result};
-use serde_json::{Map, Value};
+use super::protobuf::{checked_fields, decode_cursor_args_map, iter_fields};
+use anyhow::{Context, Result, bail};
+use serde_json::Value;
 
 // --------------------------------------------------------------------------
 // Inbound ExecServerMessage Types & Decoder
@@ -156,18 +156,20 @@ pub struct ExecServerMessage {
 
 /// Decode an `ExecServerMessage` from protobuf wire bytes.
 pub fn decode_exec_server_message(bytes: &[u8]) -> Result<ExecServerMessage> {
-    let mut id = 0u32;
-    let mut exec_id = String::new();
+    let mut id = None;
+    let mut exec_id = None;
     let mut variant = None;
 
-    for field in iter_fields(bytes) {
+    for field in checked_fields(bytes)? {
+        if !matches!(field.field, 1 | 15 | 19) && variant.is_some() {
+            bail!("Ambiguous Cursor execution request");
+        }
         match field.field {
-            1 => id = field.varint as u32,
-            15 => {
-                if let Ok(s) = std::str::from_utf8(field.data) {
-                    exec_id = s.to_string();
-                }
+            1 if field.wire == 0 && id.is_none() => id = Some(u32::try_from(field.varint)?),
+            15 if field.wire == 2 && exec_id.is_none() => {
+                exec_id = Some(std::str::from_utf8(field.data)?.to_string());
             }
+            1 | 15 => bail!("Invalid or duplicate Cursor execution ID"),
             19 => {
                 // span_context: tracing metadata, ignored
             }
@@ -302,37 +304,25 @@ pub fn decode_exec_server_message(bytes: &[u8]) -> Result<ExecServerMessage> {
             }
             11 => {
                 // McpArgs (name=1, args=2 map, tool_call_id=3, provider_identifier=4, tool_name=5)
-                let mut name = String::new();
-                let mut tool_call_id = String::new();
-                let mut provider_identifier = String::new();
-                let mut tool_name = String::new();
-                let args = decode_cursor_args_map(field.data).unwrap_or(Value::Object(Map::new()));
-
-                for f in iter_fields(field.data) {
-                    if f.field == 1
-                        && let Ok(s) = std::str::from_utf8(f.data)
-                    {
-                        name = s.to_string();
-                    } else if f.field == 3
-                        && let Ok(s) = std::str::from_utf8(f.data)
-                    {
-                        tool_call_id = s.to_string();
-                    } else if f.field == 4
-                        && let Ok(s) = std::str::from_utf8(f.data)
-                    {
-                        provider_identifier = s.to_string();
-                    } else if f.field == 5
-                        && let Ok(s) = std::str::from_utf8(f.data)
-                    {
-                        tool_name = s.to_string();
-                    }
-                }
+                anyhow::ensure!(field.wire == 2, "Invalid Cursor MCP request");
+                let args = decode_cursor_args_map(field.data)?;
+                let string = |number| -> Result<String> {
+                    let mut fields = iter_fields(field.data).filter(|f| f.field == number);
+                    let Some(value) = fields.next() else {
+                        return Ok(String::new());
+                    };
+                    anyhow::ensure!(
+                        value.wire == 2 && fields.next().is_none(),
+                        "Invalid or duplicate MCP field {number}"
+                    );
+                    Ok(std::str::from_utf8(value.data)?.to_string())
+                };
                 variant = Some(ExecServerMessageVariant::Mcp(McpArgs {
-                    name,
+                    name: string(1)?,
                     args,
-                    tool_call_id,
-                    provider_identifier,
-                    tool_name,
+                    tool_call_id: string(3)?,
+                    provider_identifier: string(4)?,
+                    tool_name: string(5)?,
                 }));
             }
             14 => {
@@ -483,6 +473,16 @@ pub fn decode_exec_server_message(bytes: &[u8]) -> Result<ExecServerMessage> {
     }
 
     let variant = variant.context("ExecServerMessage contained no execution oneof payload")?;
+    // Both legacy numeric and newer string identities are supported. An
+    // executable request must supply at least one usable correlation key.
+    let id = id.unwrap_or(0);
+    let exec_id = exec_id.unwrap_or_else(String::new);
+    if matches!(variant, ExecServerMessageVariant::Mcp(_)) {
+        anyhow::ensure!(
+            id != 0 || !exec_id.trim().is_empty(),
+            "Missing Cursor execution ID"
+        );
+    }
     Ok(ExecServerMessage {
         id,
         exec_id,

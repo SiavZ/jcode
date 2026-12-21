@@ -30,10 +30,9 @@ pub struct PushPayload {
     pub session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_title: Option<String>,
-    /// The session's own name. The API shows it on the notification's second
-    /// line, leaving `session_title` as a short where/what/how-long headline.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session_name: Option<String>,
+    /// The deployed API maps `session_name` directly to the APNs subtitle.
+    #[serde(rename = "session_name", skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
     pub body: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<u64>,
@@ -48,14 +47,14 @@ pub struct PushPayload {
     pub duration_secs: Option<u64>,
 }
 
-/// Context shown ahead of the session name so a notification says where it
-/// came from before anything else.
+/// The host and repository are metadata only, not part of the alert text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PushLabels {
     pub origin: Option<String>,
     pub repo: Option<String>,
     pub elapsed: Option<Duration>,
     pub todos: Option<crate::agents_status::TodoProgress>,
+    pub prompt: Option<String>,
 }
 
 impl PushLabels {
@@ -81,6 +80,7 @@ impl PushLabels {
             origin: Some(origin_label().to_string()),
             repo: dir.and_then(|dir| repo_label(std::path::Path::new(dir))),
             elapsed,
+            prompt: None,
             todos: match crate::todo::load_todos(session_id) {
                 Ok(items) => crate::agents_status::TodoProgress::from_items(&items),
                 Err(_) => None,
@@ -88,10 +88,6 @@ impl PushLabels {
         }
     }
 }
-
-const LABEL_SEPARATOR: &str = " \u{00B7} ";
-
-pub(super) const TITLE_MAX_CHARS: usize = 120;
 
 /// Name of the repository containing `dir`, else the directory's own name.
 /// The home directory and filesystem root identify nothing, so they are
@@ -126,10 +122,6 @@ fn lookup_session_working_dir(session_id: &str) -> Option<String> {
     }
 }
 
-pub(super) fn humanize_duration(elapsed: Duration) -> String {
-    humanize_secs(&elapsed.as_secs().to_string())
-}
-
 pub fn build_payload(
     kind: PushKind,
     session_id: &str,
@@ -155,11 +147,10 @@ pub fn build_payload_with(
     turn_id: Option<u64>,
     labels: &PushLabels,
 ) -> PushPayload {
-    let requested = kind;
     let title = session_title
         .map(str::trim)
         .filter(|t| !t.is_empty())
-        .map(|t| truncate_chars(&plain_inline(t), 120))
+        .map(plain_inline)
         .or_else(|| lookup_session_title(session_id));
     // An answer that ends by asking the user something is waiting on them.
     let (kind, summary) = match kind {
@@ -186,10 +177,6 @@ pub fn build_payload_with(
         truncate_words(&collapsed, BODY_MAX_CHARS)
     };
     let duration_secs = labels.elapsed.map(|elapsed| elapsed.as_secs());
-    // Each line has one job. The headline says where the session runs, which
-    // repo, what happened and how long it took, and is short enough to fit a
-    // lock screen. The session name gets the second line to itself and the
-    // body carries only the result.
     let clean_label = |label: &Option<String>| {
         label
             .as_deref()
@@ -204,36 +191,20 @@ pub fn build_payload_with(
     };
     let origin = clean_label(&labels.origin);
     let repo = clean_label(&labels.repo);
-    let run_time = labels.elapsed.map(humanize_duration);
-    let mut status = match (kind_status(kind), run_time) {
-        // A finished turn needs no word beyond its check mark and run time.
-        (_, Some(time)) if kind == PushKind::TurnDone => format!("{} {time}", kind_marker(kind)),
-        (word, Some(time)) => format!("{} {word}{LABEL_SEPARATOR}{time}", kind_marker(kind)),
-        (word, None) => format!("{} {word}", kind_marker(kind)),
+    let title = notification::title(title.as_deref().unwrap_or(""), duration_secs);
+    let subtitle = if kind == PushKind::Wake {
+        None
+    } else {
+        notification::subtitle(
+            labels.todos.map(|p| (p.done, p.total)),
+            labels.prompt.as_deref().unwrap_or(""),
+        )
     };
-    if requested == PushKind::TurnDone
-        && let Some(progress) = labels.todos.and_then(todo_indicator)
-    {
-        status = format!("{progress}{LABEL_SEPARATOR}{status}");
-    }
-    // Reserve the complete progress/status/runtime suffix before budgeting labels.
-    let context_budget = TITLE_MAX_CHARS
-        .saturating_sub(status.chars().count() + 2 * LABEL_SEPARATOR.chars().count());
-    let context_cap = LABEL_MAX_CHARS.min(context_budget / 2);
-    let origin = origin.map(|label| truncate_chars(&label, context_cap));
-    let repo = repo.map(|label| truncate_chars(&label, context_cap));
-    let headline = [origin.clone(), repo.clone(), Some(status)]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(LABEL_SEPARATOR);
-    let session_name = title;
-    let title = Some(truncate_chars(&headline, TITLE_MAX_CHARS));
     PushPayload {
         kind,
         session_id: session_id.to_string(),
-        session_title: title,
-        session_name,
+        session_title: Some(title),
+        subtitle,
         body,
         // Message ids are random u64s. JSON numbers above 2^53 lose precision
         // in JavaScript and the API rejects them, so fold into the safe range.
@@ -244,49 +215,7 @@ pub fn build_payload_with(
     }
 }
 
-/// Keep large plans bounded while retaining their actual task count.
-pub(super) fn todo_indicator(progress: crate::agents_status::TodoProgress) -> Option<String> {
-    let total = progress.total;
-    if total == 0 {
-        return None;
-    }
-    let done = progress.done.min(total);
-    let active = progress.active.min(total - done);
-    let bubbles = if total <= 8 {
-        format!(
-            "{}{}{}",
-            "●".repeat(done as usize),
-            "◐".repeat(active as usize),
-            "○".repeat((total - done - active) as usize)
-        )
-    } else {
-        // Same filled/empty glyph convention as the info widget's limit bar.
-        let filled = (u64::from(done) * 8 / u64::from(total)) as usize;
-        format!("{}{}", "▰".repeat(filled), "▱".repeat(8 - filled))
-    };
-    Some(format!("{bubbles} {done}/{total}"))
-}
-
 const JS_SAFE_INT_MASK: u64 = (1 << 53) - 1;
-
-pub fn kind_marker(kind: PushKind) -> &'static str {
-    match kind {
-        PushKind::TurnDone => "\u{2705}",   // white check mark
-        PushKind::TurnError => "\u{274C}",  // cross mark
-        PushKind::NeedsInput => "\u{2753}", // question mark
-        PushKind::Wake => "\u{23F0}",       // alarm clock
-    }
-}
-
-/// The word that follows the marker in the headline.
-fn kind_status(kind: PushKind) -> &'static str {
-    match kind {
-        PushKind::TurnDone => "Done",
-        PushKind::TurnError => "Failed",
-        PushKind::NeedsInput => "Needs input",
-        PushKind::Wake => "Update",
-    }
-}
 
 fn lookup_session_title(session_id: &str) -> Option<String> {
     if cfg!(test) || session_id.is_empty() {
@@ -295,5 +224,4 @@ fn lookup_session_title(session_id: &str) -> Option<String> {
     crate::process_title::terminal_display_title_for_id(session_id)
         .map(|t| plain_inline(t.trim()))
         .filter(|t| !t.is_empty())
-        .map(|t| truncate_chars(&t, 120))
 }

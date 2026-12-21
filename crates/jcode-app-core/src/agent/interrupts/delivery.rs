@@ -13,10 +13,10 @@
 use super::Agent;
 use super::{
     InjectedSoftInterrupt, NoToolCallOutcome, PostToolInterruptOutcome, SoftInterruptMessage,
-    SoftInterruptSource,
+    SoftInterruptSource, SwarmNudge,
 };
 use crate::logging;
-use crate::message::{ContentBlock, Role};
+use crate::message::{ContentBlock, Role, ToolDefinition};
 use crate::protocol::ServerEvent;
 use crate::session::StoredDisplayRole;
 use anyhow::Result;
@@ -32,16 +32,16 @@ fn soft_interrupt_session_display_role(source: SoftInterruptSource) -> Option<St
     }
 }
 
-fn soft_interrupt_protocol_display_role(source: SoftInterruptSource) -> Option<String> {
-    match source {
-        SoftInterruptSource::User => None,
-        SoftInterruptSource::JarvisUser => Some("jarvis_user".to_string()),
-        SoftInterruptSource::System | SoftInterruptSource::PeerMessage => {
-            Some("system".to_string())
+fn soft_interrupt_protocol_display_role(role: Option<StoredDisplayRole>) -> Option<String> {
+    role.map(|role| {
+        match role {
+            StoredDisplayRole::JarvisUser => "jarvis_user",
+            StoredDisplayRole::System => "system",
+            StoredDisplayRole::BackgroundTask => "background_task",
+            StoredDisplayRole::FileActivity => "file_activity",
         }
-        SoftInterruptSource::BackgroundTask => Some("background_task".to_string()),
-        SoftInterruptSource::FileActivity => Some("file_activity".to_string()),
-    }
+        .to_owned()
+    })
 }
 
 impl Agent {
@@ -127,13 +127,19 @@ impl Agent {
             );
             let mut blocks: Vec<ContentBlock> = std::mem::take(images)
                 .into_iter()
-                .map(|(media_type, data)| ContentBlock::Image { media_type, data })
+                .map(|(media_type, data)| ContentBlock::attachment(media_type, data))
                 .collect();
             if !content.is_empty() {
                 blocks.push(ContentBlock::Text {
                     text: content.clone(),
                     cache_control: None,
                 });
+            }
+            if matches!(
+                source,
+                SoftInterruptSource::User | SoftInterruptSource::JarvisUser
+            ) {
+                agent.auto_poke_guard = Default::default();
             }
             agent.add_message_with_display_role(
                 Role::User,
@@ -219,11 +225,31 @@ impl Agent {
         Ok(NoToolCallOutcome::Break)
     }
 
-    /// Record a user message a remote agent loop injected mid-turn, as if the
+    /// Both delivery confirmation and persistence must agree on provenance.
+    /// Only legacy events without a caller id need content-based recovery.
+    pub(crate) fn relayed_display_role(
+        content: &str,
+        display_role: Option<&str>,
+        client_ids: &[String],
+    ) -> Option<StoredDisplayRole> {
+        match display_role {
+            Some("user") => None,
+            Some("jarvis_user") => Some(StoredDisplayRole::JarvisUser),
+            Some("file_activity") => Some(StoredDisplayRole::FileActivity),
+            Some("background_task") => Some(StoredDisplayRole::BackgroundTask),
+            // Unknown future notice types must not acknowledge user input.
+            Some(_) => Some(StoredDisplayRole::System),
+            None if client_ids.is_empty() => crate::message::legacy_display_role(content),
+            None => None,
+        }
+    }
+
+    /// Record a message a remote agent loop injected mid-turn, as if the
     /// local loop had injected it, and return the client notification.
     pub(in crate::agent) fn record_relayed_soft_interrupt(
         &mut self,
         content: String,
+        display_role: Option<String>,
         client_ids: Vec<String>,
     ) -> ServerEvent {
         logging::info(&format!(
@@ -232,18 +258,22 @@ impl Agent {
             content.len(),
             client_ids.len()
         ));
+        let role = Self::relayed_display_role(&content, display_role.as_deref(), &client_ids);
+        if matches!(role, None | Some(StoredDisplayRole::JarvisUser)) {
+            self.auto_poke_guard = Default::default();
+        }
         self.add_message_with_display_role(
             Role::User,
             vec![ContentBlock::Text {
                 text: content.clone(),
                 cache_control: None,
             }],
-            soft_interrupt_session_display_role(SoftInterruptSource::User),
+            role,
         );
         self.persist_session_best_effort("relayed soft interrupt");
         ServerEvent::SoftInterruptInjected {
             content,
-            display_role: soft_interrupt_protocol_display_role(SoftInterruptSource::User),
+            display_role: soft_interrupt_protocol_display_role(role),
             point: "remote".to_string(),
             tools_skipped: None,
             client_ids,
@@ -291,8 +321,31 @@ impl Agent {
         );
     }
 
-    pub(in crate::agent) fn take_post_tool_soft_interrupt(&mut self) -> PostToolInterruptOutcome {
+    pub(in crate::agent) fn maybe_queue_swarm_nudge(
+        &self,
+        swarm_nudge: &SwarmNudge,
+        tools: &[ToolDefinition],
+    ) {
+        if self.session.parent_id.is_none()
+            && !self.is_graceful_shutdown()
+            && swarm_nudge.take_if_due(self.session_id(), tools)
+        {
+            self.queue_soft_interrupt(
+                crate::todo::SWARM_PARALLELISM_NUDGE_MESSAGE.to_owned(),
+                Vec::new(),
+                false,
+                SoftInterruptSource::System,
+            );
+        }
+    }
+
+    pub(in crate::agent) fn take_post_tool_soft_interrupt(
+        &mut self,
+        swarm_nudge: &SwarmNudge,
+        tools: &[ToolDefinition],
+    ) -> PostToolInterruptOutcome {
         self.maybe_queue_todo_adoption_nudge();
+        self.maybe_queue_swarm_nudge(swarm_nudge, tools);
         let injected = self.inject_soft_interrupts();
         if !injected.is_empty() {
             PostToolInterruptOutcome::SoftInterrupt {
@@ -324,7 +377,9 @@ impl Agent {
             .enumerate()
             .map(|(idx, interrupt)| ServerEvent::SoftInterruptInjected {
                 content: interrupt.content,
-                display_role: soft_interrupt_protocol_display_role(interrupt.source),
+                display_role: soft_interrupt_protocol_display_role(
+                    soft_interrupt_session_display_role(interrupt.source),
+                ),
                 point: point.to_string(),
                 tools_skipped: if idx == 0 { tools_skipped } else { None },
                 client_ids: interrupt.client_ids,

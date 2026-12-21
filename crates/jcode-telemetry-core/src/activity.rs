@@ -56,7 +56,7 @@ impl TurnTelemetry {
             output_tokens: 0,
             cache_read_input_tokens: 0,
             cache_creation_input_tokens: 0,
-            total_tokens: 0,
+            total_tokens: Some(0),
             feature_memory_used: false,
             feature_swarm_used: false,
             feature_web_used: false,

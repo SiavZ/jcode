@@ -67,9 +67,18 @@ impl Tool for BgTool {
     }
 
     async fn execute(&self, input: Value, ctx: ToolContext) -> Result<ToolOutput> {
+        Self::execute_with_manager(background::global(), input, ctx).await
+    }
+}
+
+impl BgTool {
+    pub(super) async fn execute_with_manager(
+        manager: &background::BackgroundTaskManager,
+        input: Value,
+        ctx: ToolContext,
+    ) -> Result<ToolOutput> {
         let params: BgInput = serde_json::from_value(input)?;
         let action = resolve_action(&params)?;
-        let manager = background::global();
 
         match action.as_str() {
             "list" => {
@@ -106,13 +115,20 @@ impl Tool for BgTool {
                         task.task_id,
                         crate::util::truncate_str(&display_name, 28),
                         task.tool_name,
-                        status_label(&task.status),
+                        if task.outcome_unknown() {
+                            "unknown"
+                        } else {
+                            status_label(&task.status)
+                        },
                         duration,
                         crate::util::truncate_str(&progress, 28),
                         &task.session_id[..8.min(task.session_id.len())]
                     ));
                 }
 
+                if tasks.iter().any(|task| task.outcome_unknown()) {
+                    output.push_str("\nUnknown: no receipt. Check the workspace and logs before taking further action. Do not rerun these tasks.\n");
+                }
                 Ok(ToolOutput::new(output).with_title("bg list").with_metadata(json!({
                     "tasks": tasks.iter().map(|task| task_metadata(manager, task)).collect::<Vec<_>>(),
                     "count": tasks.len(),
@@ -131,8 +147,12 @@ impl Tool for BgTool {
                     if !output.is_empty() {
                         output.push_str("\n---\n");
                     }
-                    output.push_str(&format_task_details(&task));
-                    if matches!(task.status, BackgroundTaskStatus::Failed) {
+                    let details = missing_receipt_notice(&ctx, &task)
+                        .unwrap_or_else(|| format_task_details(&task));
+                    output.push_str(&details);
+                    if matches!(task.status, BackgroundTaskStatus::Failed)
+                        && !task.outcome_unknown()
+                    {
                         crate::logging::warn(&format!(
                             "[tool:bg] task {} ({}) failed in session {} exit_code={:?} error={}",
                             task.task_id,
@@ -164,15 +184,31 @@ impl Tool for BgTool {
                 } else {
                     params.tail_lines.or(params.lines)
                 };
-                let output = manager.output(&task_id).await.ok_or_else(|| {
-                    anyhow::anyhow!(
+                let output = manager.output(&task_id).await;
+                let status = manager.status(&task_id).await;
+                let notice = status
+                    .as_ref()
+                    .and_then(|task| missing_receipt_notice(&ctx, task));
+                let output = match output {
+                    Some(output) => output,
+                    None if notice.is_some() => String::new(),
+                    None => anyhow::bail!(
                         "Output not found for task: {}. Task may not exist or output file was deleted.",
                         task_id
-                    )
-                })?;
+                    ),
+                };
                 let (rendered, truncated) = output_preview(&output, tail);
-                let status = manager.status(&task_id).await;
-                let rendered = if let Some(ref info) = status
+                let rendered = if let Some(notice) = notice {
+                    // Adopted tasks store the transport error in lieu of stdout.
+                    // Keep any actual partial output, but not that synthetic reply.
+                    if rendered.is_empty()
+                        || status.as_ref().and_then(|s| s.error.as_deref()) == Some(output.as_str())
+                    {
+                        notice
+                    } else {
+                        format!("{notice}\n{rendered}")
+                    }
+                } else if let Some(ref info) = status
                     && info.status != crate::bus::BackgroundTaskStatus::Running
                 {
                     let mut header = format!(
@@ -223,6 +259,10 @@ impl Tool for BgTool {
             }
 
             "cleanup" => {
+                anyhow::ensure!(
+                    !super::super::remote_exec::reserved_worker_scope(&ctx.session_id),
+                    "Global background cleanup is unavailable in hosted sessions"
+                );
                 let max_age = params.max_age_hours.unwrap_or(24);
                 let filter = parse_status_filter(params.status_filter.as_ref());
                 let dry_run = params.dry_run.unwrap_or(false);

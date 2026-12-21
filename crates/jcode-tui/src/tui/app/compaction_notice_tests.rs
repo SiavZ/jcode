@@ -98,7 +98,7 @@ fn native_auto_compaction_notice_reaches_terminal_without_invented_usage() {
     let raw = r#"{"type":"response.output_item.done","item":{"id":"cmp_123","type":"compaction","encrypted_content":"enc_abc"}}"#;
     let event = jcode_provider_openai::stream::parse_openai_response_event(
         raw,
-        &mut false,
+        &mut Default::default(),
         &mut false,
         &mut Default::default(),
         &mut Default::default(),

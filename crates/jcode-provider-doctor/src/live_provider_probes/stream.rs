@@ -17,30 +17,10 @@
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/tests.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/tools.rs
 // └── crates/jcode-provider-doctor/src/live_provider_probes_tool_replay.rs
+use crate::doctor_spend::{NativeCall, Probe};
 use anyhow::{Context, anyhow};
 use jcode_base::message::{Message, StreamEvent, ToolDefinition};
 use jcode_base::provider::Provider;
-
-/// Convert the provider's streamed token-usage event into the OpenAI-style
-/// `usage` evidence object the ledger/spend accounting already understands
-/// (`input_tokens`/`output_tokens`, mirrored into `prompt_tokens`/
-/// `completion_tokens`).
-pub(super) fn usage_evidence(
-    input_tokens: u64,
-    output_tokens: u64,
-    cache_read: u64,
-    cache_creation: u64,
-) -> serde_json::Value {
-    serde_json::json!({
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-        "prompt_tokens": input_tokens,
-        "completion_tokens": output_tokens,
-        "total_tokens": input_tokens + output_tokens,
-        "cache_read_input_tokens": cache_read,
-        "cache_creation_input_tokens": cache_creation,
-    })
-}
 
 /// Outcome of consuming a native Claude stream for a single probe.
 #[derive(Default)]
@@ -64,10 +44,6 @@ pub(super) struct NativeClaudeStreamOutcome {
     pub(super) saw_message_end: bool,
     pub(super) stop_reason: Option<String>,
     pub(super) tool_calls: Vec<NativeClaudeToolCall>,
-    pub(super) input_tokens: u64,
-    pub(super) output_tokens: u64,
-    pub(super) cache_read: u64,
-    pub(super) cache_creation: u64,
 }
 
 #[cfg(test)]
@@ -104,18 +80,6 @@ pub(super) struct NativeClaudeToolCall {
 }
 
 impl NativeClaudeStreamOutcome {
-    pub(super) fn usage_evidence(&self) -> Option<serde_json::Value> {
-        if self.input_tokens == 0 && self.output_tokens == 0 {
-            return None;
-        }
-        Some(usage_evidence(
-            self.input_tokens,
-            self.output_tokens,
-            self.cache_read,
-            self.cache_creation,
-        ))
-    }
-
     /// Compact, secret-free description of what the stream produced, for failure
     /// messages (`stop_reason`, event/text/thinking counts).
     pub(super) fn diagnostics(&self) -> String {
@@ -166,26 +130,45 @@ impl NativeClaudeStreamOutcome {
 /// tool-name mapping) rather than re-implementing the wire protocol, so the
 /// doctor exercises the exact code path a real session uses.
 pub(super) async fn consume_native_stream(
+    probe: &mut Probe<'_>,
     provider: &dyn Provider,
     messages: &[Message],
     tools: &[ToolDefinition],
     system: &str,
     timeout: std::time::Duration,
 ) -> anyhow::Result<NativeClaudeStreamOutcome> {
-    use futures::StreamExt;
-
-    let mut stream = provider
+    let stream = provider
         .complete(messages, tools, system, None)
         .await
         .context("open native provider stream")?;
+    drain_native_events(
+        probe,
+        provider.name(),
+        stream,
+        || provider.native_result_sender(),
+        timeout,
+    )
+    .await
+}
 
-    tokio::time::timeout(timeout, async move {
+pub(super) async fn drain_native_events(
+    probe: &mut Probe<'_>,
+    transport: &str,
+    mut stream: jcode_base::provider::EventStream,
+    result_sender: impl Fn() -> Option<jcode_base::provider::NativeToolResultSender>,
+    timeout: std::time::Duration,
+) -> anyhow::Result<NativeClaudeStreamOutcome> {
+    use futures::StreamExt;
+
+    let mut call = NativeCall::default();
+    let result = tokio::time::timeout(timeout, async {
         let mut outcome = NativeClaudeStreamOutcome::default();
         let mut current_tool: Option<String> = None;
         let mut pending_tools = std::collections::HashMap::<String, NativeClaudeToolCall>::new();
         while let Some(event) = stream.next().await {
             outcome.total_events += 1;
             let event = event.context("native provider stream event error")?;
+            call.observe(&event);
             let input_id = match &event {
                 StreamEvent::ToolInputDeltaFor { id, .. } | StreamEvent::ToolUseEndFor { id } => {
                     Some(id.clone())
@@ -279,8 +262,7 @@ pub(super) async fn consume_native_stream(
                         input_json: input.to_string(),
                         thought_signature: None,
                     });
-                    let sender = provider
-                        .native_result_sender()
+                    let sender = result_sender()
                         .context("native provider emitted a tool call without a result bridge")?;
                     sender
                         .send(jcode_base::provider::NativeToolResult::success(
@@ -291,24 +273,11 @@ pub(super) async fn consume_native_stream(
                         .await
                         .context("send native provider tool result")?;
                 }
-                StreamEvent::TokenUsage {
-                    input_tokens,
-                    output_tokens,
-                    cache_read_input_tokens,
-                    cache_creation_input_tokens,
-                } => {
-                    if let Some(value) = input_tokens {
-                        outcome.input_tokens = value;
-                    }
-                    if let Some(value) = output_tokens {
-                        outcome.output_tokens = value;
-                    }
-                    if let Some(value) = cache_read_input_tokens {
-                        outcome.cache_read = value;
-                    }
-                    if let Some(value) = cache_creation_input_tokens {
-                        outcome.cache_creation = value;
-                    }
+                StreamEvent::RetryRollback { .. } => {
+                    std::mem::take(&mut call).record(probe, transport);
+                    outcome = NativeClaudeStreamOutcome::default();
+                    current_tool = None;
+                    pending_tools.clear();
                 }
                 StreamEvent::MessageEnd { stop_reason } => {
                     outcome.saw_message_end = true;
@@ -325,6 +294,9 @@ pub(super) async fn consume_native_stream(
         }
         Ok(outcome)
     })
-    .await
-    .context("native provider stream timed out")?
+    .await;
+    // Runtime complete() already wrote the provider ledger. Only aggregate
+    // its observations here, including partial usage on errors/timeouts.
+    call.record(probe, transport);
+    result.context("native provider stream timed out")?
 }

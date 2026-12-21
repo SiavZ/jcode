@@ -130,6 +130,7 @@ mod disk_cache;
 mod display;
 mod flight;
 mod local_activity;
+pub use local_activity::is_local_usage_detail;
 mod model;
 mod openai_helpers;
 mod openai_reset;
@@ -155,13 +156,13 @@ pub use anthropic_reset::{
 use api_keys::enqueue_api_key_usage_tasks;
 pub(crate) use cache::anthropic_usage_cache_key;
 pub use cache::carry_anthropic_usage_across_token_refresh;
-pub(crate) use cache::hydrate_persisted_account_usage;
 pub(crate) use cache::note_openai_unavailability_observed;
 pub(crate) use cache::update_anthropic_usage_credentials;
 use cache::*;
 pub use cache::{
     account_known_exhausted, cached_account_usage_snapshot, cached_account_usage_status_snapshot,
 };
+pub(crate) use cache::{hydrate_persisted_account_usage, request_account_exhausted};
 #[cfg(test)]
 pub(crate) use cache::{openai_usage_generation, store_openai_usage_for_generation_then};
 pub use claude_code::{
@@ -170,7 +171,9 @@ pub use claude_code::{
 pub use disk_cache::{
     export_last_good as export_limits_snapshot, import_last_good as import_limits_snapshot,
 };
-pub use jcode_usage_types::{OpenAiResetCredits, ProviderUsage, ProviderUsageProgress, UsageLimit};
+pub use jcode_usage_types::{
+    OpenAiCredits, OpenAiResetCredits, ProviderUsage, ProviderUsageProgress, UsageLimit,
+};
 pub use model::*;
 pub use openai_reset::{
     OpenAiUsageResetOutcome, PendingOpenAiUsageReset, consume_openai_usage_reset,
@@ -226,7 +229,7 @@ use reports::*;
 pub use reports::{fetch_all_provider_usage, fetch_all_provider_usage_progressive};
 mod tasks;
 use flight::{cache_anthropic_usage_failure, cache_anthropic_usage_failure_with_hint};
-use local_activity::attach_activity;
+use reports::{sort_reports_most_recent_first, sourced};
 use tasks::*;
 mod snapshots;
 use snapshots::*;
@@ -316,11 +319,45 @@ const RATE_LIMIT_BACKOFF: Duration = Duration::from_secs(900);
 /// Minimum interval between /usage command fetches (per provider).
 const PROVIDER_USAGE_CACHE_TTL: Duration = Duration::from_secs(120);
 
-/// Cached provider usage reports (used by /usage command).
-/// Keyed by provider display name.
-static PROVIDER_USAGE_CACHE: std::sync::OnceLock<
-    std::sync::Mutex<HashMap<String, (Instant, ProviderUsage)>>,
-> = std::sync::OnceLock::new();
+/// Cache provider probes only. Local activity is projected on every read, not
+/// written back with a fresh timestamp or copied between different homes.
+struct ProviderUsageCache {
+    home: std::path::PathBuf,
+    fetched_at: Instant,
+    reports: Vec<ProviderUsage>,
+}
+
+static PROVIDER_USAGE_CACHE: std::sync::Mutex<Option<ProviderUsageCache>> =
+    std::sync::Mutex::new(None);
+
+fn provider_cache_home() -> Option<std::path::PathBuf> {
+    match crate::storage::jcode_dir() {
+        Ok(home) => Some(home),
+        Err(error) => {
+            crate::logging::warn(&format!("Skipping provider usage cache: {error}"));
+            None
+        }
+    }
+}
+
+fn cached_provider_reports(home: Option<&std::path::Path>) -> (Vec<ProviderUsage>, bool) {
+    let Ok(cache) = PROVIDER_USAGE_CACHE.lock() else {
+        return Default::default();
+    };
+    let Some(cache) = cache
+        .as_ref()
+        .filter(|cache| Some(cache.home.as_path()) == home)
+    else {
+        return Default::default();
+    };
+    let now = Instant::now();
+    let fresh = !cache.reports.is_empty()
+        && cache
+            .reports
+            .iter()
+            .all(|report| provider_usage_cache_is_fresh(now, cache.fetched_at, report));
+    (cache.reports.clone(), fresh)
+}
 
 #[cfg(test)]
 mod tests;

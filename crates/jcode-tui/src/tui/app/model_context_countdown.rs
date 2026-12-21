@@ -90,6 +90,9 @@ impl App {
                 true
             }
             KeyCode::Enter => {
+                if self.intercept_login_or_chat_key() {
+                    return true;
+                }
                 let trimmed = self.input.trim();
                 if trimmed.is_empty() {
                     return true;
@@ -112,62 +115,6 @@ impl App {
                 true
             }
             _ => false,
-        }
-    }
-
-    pub(super) fn failover_countdown_message(to_label: &str) -> String {
-        format!("↪ Switching to {to_label} in 3s. Esc to cancel.")
-    }
-
-    pub(super) fn failover_switching_message(to_label: &str) -> String {
-        format!("↪ Switching to {to_label} and retrying.")
-    }
-
-    /// The in-flight switch line is superseded by the confirmed
-    /// "Switched to model" notice, which names the model and account.
-    fn remove_failover_switching_message(&mut self) {
-        if let Some(idx) = self.display_messages.iter().rposition(|message| {
-            message.role == "system"
-                && message.content.starts_with("↪ Switching to ")
-                && message.content.ends_with(" and retrying.")
-        }) {
-            self.remove_display_message(idx);
-        }
-    }
-
-    /// The whole outcome of an automatic failover on one line. A spent
-    /// account's error says nothing the notice does not, so it is folded in
-    /// as the cause. Any other error stays visible above the notice.
-    pub(in crate::tui::app) fn confirmed_failover_message(
-        &mut self,
-        model: &str,
-        suffix: &str,
-    ) -> String {
-        self.remove_failover_switching_message();
-        let usage_exhausted = self.display_messages.last().is_some_and(|message| {
-            message.role == "error"
-                && jcode_provider_core::is_definitive_usage_exhaustion(&message.content)
-        });
-        let cause = if usage_exhausted {
-            self.remove_display_message(self.display_messages.len() - 1);
-            "Usage limit reached. "
-        } else {
-            ""
-        };
-        format!("✓ {cause}Switched to model: {model}{suffix}. Retrying.")
-    }
-
-    /// The countdown line is only meaningful while the countdown runs. Once the
-    /// switch happens (or is canceled), drop it so the transcript keeps just the
-    /// outcome rather than how long we waited.
-    fn remove_failover_countdown_message(&mut self, to_label: &str) {
-        let countdown = Self::failover_countdown_message(to_label);
-        if let Some(idx) = self
-            .display_messages
-            .iter()
-            .rposition(|message| message.role == "system" && message.content == countdown)
-        {
-            self.remove_display_message(idx);
         }
     }
 

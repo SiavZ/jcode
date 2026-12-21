@@ -318,6 +318,19 @@ pub fn is_gemini_model_id(value: &str) -> bool {
             .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_'))
 }
 
+/// Gemini chat models accept inline video, unlike dedicated image, speech,
+/// and embedding variants. Prefer explicit catalog modalities when available.
+pub fn model_supports_video_input(model: &str) -> bool {
+    let model = model.trim().trim_start_matches("models/");
+    is_gemini_model_id(model)
+        && !model.split('-').any(|part| {
+            matches!(
+                part,
+                "image" | "banana" | "tts" | "transcribe" | "audio" | "embedding"
+            )
+        })
+}
+
 #[cfg(test)]
 #[path = "gemini_tests.rs"]
 mod tests;

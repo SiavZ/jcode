@@ -33,17 +33,14 @@ use super::*;
 
 impl App {
     pub(super) fn open_loading_model_picker(&mut self, current_model: &str) {
-        let model_label = if current_model.trim().is_empty() || current_model == "unknown" {
-            "Loading models…".to_string()
-        } else {
-            current_model.to_string()
-        };
-        self.inline_view_state = None;
-        self.inline_interactive_state = Some(InlineInteractiveState {
-            kind: PickerKind::Model,
-            filtered: vec![0],
-            entries: vec![PickerEntry {
-                name: model_label,
+        // A model entry can be selected, saved as a default or converted to an
+        // agent override. Render the loading message without creating one.
+        let mut entries = Vec::new();
+        if current_model.trim() != "unknown"
+            && jcode_provider_core::is_listable_model_name(current_model)
+        {
+            entries.push(PickerEntry {
+                name: current_model.to_string(),
                 options: vec![PickerOption {
                     provider: self.provider.name().to_string(),
                     api_method: "current".to_string(),
@@ -62,7 +59,13 @@ impl App {
                 old: false,
                 created_date: None,
                 effort: None,
-            }],
+            });
+        }
+        self.inline_view_state = None;
+        self.inline_interactive_state = Some(InlineInteractiveState {
+            kind: PickerKind::Model,
+            filtered: (0..entries.len()).collect(),
+            entries,
             selected: 0,
             column: 0,
             filter: String::new(),

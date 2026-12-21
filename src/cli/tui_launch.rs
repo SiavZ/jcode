@@ -147,6 +147,7 @@ pub struct TuiLaunchOptions {
     pub resume_session: Option<String>,
     /// Model switch requested via `--model-from-session`.
     pub startup_model: Option<String>,
+    pub local_resume_from: Option<u32>,
     pub startup_hints: Option<setup_hints::StartupHints>,
     pub server_spawning: bool,
     pub fresh_spawn: bool,
@@ -161,6 +162,7 @@ pub async fn run_tui_client(options: TuiLaunchOptions) -> Result<()> {
     let TuiLaunchOptions {
         resume_session,
         startup_model,
+        local_resume_from,
         startup_hints,
         server_spawning,
         fresh_spawn,
@@ -228,7 +230,11 @@ pub async fn run_tui_client(options: TuiLaunchOptions) -> Result<()> {
     }
     startup_profile::mark("terminal_title");
 
-    let mut app = tui::App::new_for_remote_with_options(resume_session.clone(), fresh_spawn);
+    let mut app = if let (Some(owner), Some(id)) = (local_resume_from, &resume_session) {
+        tui::App::new_for_local_resume(id.clone(), owner)
+    } else {
+        tui::App::new_for_remote_with_options(resume_session.clone(), fresh_spawn)
+    };
     if let Some(model_spec) = initial_model_spec {
         app.set_initial_model_spec(model_spec);
     }

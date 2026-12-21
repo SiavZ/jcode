@@ -16,10 +16,15 @@ use super::*;
 use crate::{terminal_eprintln as eprintln, terminal_print as print, terminal_println as println};
 
 impl Agent {
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn apply_blocking_event(
         &mut self,
         round: &mut StreamRound,
         usage_recorder: &mut StreamUsageRecorder,
+        usage: &mut AttemptUsage,
+        receipts: &mut ToolReceipts,
+        status: Option<&crate::server::CaptureStatus>,
+        preview_shown: &mut bool,
         thinking_start: &mut Option<Instant>,
         event: StreamEvent,
         print_output: bool,
@@ -81,11 +86,19 @@ impl Agent {
                 }
             }
             StreamEvent::ToolUseStart { id, name } => {
-                if round.streaming_tools.contains_key(&id)
-                    || round.tool_calls.iter().any(|tool: &ToolCall| tool.id == id)
+                if round
+                    .streaming_tools
+                    .get(&id)
+                    .is_some_and(|(tc, _)| tc.name == name)
                 {
                     return Ok(EventAction::Next);
                 }
+                anyhow::ensure!(
+                    !round.streaming_tools.contains_key(&id)
+                        && !round.tool_calls.iter().any(|tool: &ToolCall| tool.id == id),
+                    "{}: duplicate tool ID",
+                    crate::network_retry::INFERENCE_NO_REPLAY
+                );
                 if trace {
                     eprintln!("\n[trace] tool_use_start name={} id={}", name, id);
                 }
@@ -176,7 +189,6 @@ impl Agent {
                 content,
                 is_error,
             } => {
-                round.executed_native_tool = true;
                 if !is_error {
                     self.mirror_native_todo_write(&round.tool_calls, &tool_use_id);
                 }
@@ -192,6 +204,12 @@ impl Agent {
                 round
                     .sdk_tool_results
                     .insert(tool_use_id, (content, is_error));
+                self.checkpoint_receipts(
+                    &mut round.text_content,
+                    &mut round.tool_calls,
+                    &mut round.sdk_tool_results,
+                    None,
+                )?;
             }
             StreamEvent::GeneratedImage {
                 id,
@@ -238,48 +256,34 @@ impl Agent {
                     }
                 }
             }
+            StreamEvent::InputIncludesCache(inclusive) => usage.observe_layout(inclusive),
+            StreamEvent::MeteredCost(nanos) => usage.observe_cost(nanos),
             StreamEvent::TokenUsage {
                 input_tokens,
                 output_tokens,
                 cache_read_input_tokens,
                 cache_creation_input_tokens,
             } => {
-                if let Some(input) = input_tokens {
-                    round.usage_input = Some(input);
-                }
-                if let Some(output) = output_tokens {
-                    round.usage_output = Some(output);
-                }
-                if cache_read_input_tokens.is_some() {
-                    round.usage_cache_read = cache_read_input_tokens;
-                }
-                if cache_creation_input_tokens.is_some() {
-                    round.usage_cache_creation = cache_creation_input_tokens;
-                }
-                usage_recorder.observe(
-                    self.provider.name(),
-                    &self.provider.model(),
-                    [
-                        round.usage_input,
-                        round.usage_output,
-                        round.usage_cache_read,
-                        round.usage_cache_creation,
-                    ],
+                let accepted = usage.observe(
+                    usage_recorder,
+                    input_tokens,
+                    output_tokens,
+                    cache_read_input_tokens,
+                    cache_creation_input_tokens,
                 );
-                if let Some(input) = round.usage_input {
-                    self.update_compaction_usage_from_stream(
-                        input,
-                        round.usage_cache_read,
-                        round.usage_cache_creation,
+                if accepted && let Some(status) = status {
+                    let [input, output, ..] = usage.counters();
+                    status.usage(
+                        usage.prompt_tokens.or(input),
+                        output,
+                        usage.pricing() == Some(crate::protocol::UsagePricingStatus::Partial),
+                        usage.mirror,
                     );
                 }
-                if trace {
+                if accepted && trace {
+                    let [input, output, read, write] = usage.counter_labels();
                     eprintln!(
-                        "[trace] token_usage input={} output={} cache_read={} cache_write={}",
-                        round.usage_input.unwrap_or(0),
-                        round.usage_output.unwrap_or(0),
-                        round.usage_cache_read.unwrap_or(0),
-                        round.usage_cache_creation.unwrap_or(0)
+                        "[trace] token_usage input={input} output={output} cache_read={read} cache_write={write}"
                     );
                 }
             }
@@ -292,9 +296,21 @@ impl Agent {
             }
             StreamEvent::SoftInterruptRelayed {
                 content,
+                display_role,
                 client_ids,
             } => {
-                self.record_relayed_soft_interrupt(content, client_ids);
+                let event = self.record_relayed_soft_interrupt(content, display_role, client_ids);
+                if print_output
+                    && let ServerEvent::SoftInterruptInjected {
+                        content,
+                        display_role: Some(role),
+                        ..
+                    } = event
+                    && role == "system"
+                    && let Some(summary) = crate::todo::auto_poke_display_summary(&content)
+                {
+                    eprintln!("{summary}");
+                }
             }
             StreamEvent::ConnectionPhase { phase } => {
                 if trace {
@@ -302,11 +318,21 @@ impl Agent {
                 }
             }
             StreamEvent::StatusDetail { detail } => {
+                if print_output && !*preview_shown && detail == crate::message::video::PREVIEW {
+                    eprintln!("{detail}");
+                    *preview_shown = true;
+                }
                 if trace {
                     eprintln!("[trace] status_detail={}", detail);
                 }
                 self.last_status_detail = Some(detail);
             }
+            // The provider already applied the serving identity. The
+            // non-interactive loop has no attached header to refresh.
+            StreamEvent::CacheObservation(_)
+            | StreamEvent::CacheWriteTtls(_)
+            | StreamEvent::ServingAccount { .. }
+            | StreamEvent::ServingRoute { .. } => {}
             StreamEvent::ServiceTier { tier, .. } => {
                 if trace {
                     eprintln!("[trace] provider_service_tier={tier}");
@@ -317,8 +343,9 @@ impl Agent {
             }
             StreamEvent::RetryRollback { attempt, max } => {
                 // Preserve reported usage from the failed attempt, but
-                // never let its model or counters bleed into the retry.
+                // never let its model, counters or cost bleed into the retry.
                 usage_recorder.finish();
+                usage.rollback();
                 // Transient transport fault mid-stream; the provider is
                 // replaying the request. Discard this attempt's partial
                 // output so the replay doesn't duplicate it in history.
@@ -366,8 +393,7 @@ impl Agent {
                 if reason.is_some() {
                     round.stop_reason = reason;
                 }
-                // Don't break yet - wait for SessionId which comes after MessageEnd
-                // (but stream close will also end the loop for providers without SessionId)
+                // A provider may still send accounting and tool receipts.
             }
             StreamEvent::SessionId(sid) => {
                 if trace {
@@ -375,10 +401,6 @@ impl Agent {
                 }
                 self.provider_session_id = Some(sid.clone());
                 self.session.provider_session_id = Some(sid);
-                // We've received session_id, can exit the loop now
-                if round.saw_message_end {
-                    return Ok(EventAction::End);
-                }
             }
             StreamEvent::UpstreamProvider { provider } => {
                 // Log upstream provider for local trace output
@@ -394,14 +416,13 @@ impl Agent {
                 status,
             } => {
                 if round.store_reasoning_content {
-                    round
-                        .openai_reasoning_items
-                        .push(ContentBlock::OpenAIReasoning {
-                            id,
-                            summary,
-                            encrypted_content,
-                            status,
-                        });
+                    round.provider_native_items.push_openai_reasoning(
+                        round.text_content.len(),
+                        id,
+                        summary,
+                        encrypted_content,
+                        status,
+                    );
                 }
             }
             StreamEvent::Compaction {
@@ -429,7 +450,12 @@ impl Agent {
                 tool_name,
                 input,
             } => {
-                round.executed_native_tool = true;
+                anyhow::ensure!(
+                    !round.streaming_tools.contains_key(&request_id)
+                        && !round.tool_calls.iter().any(|tc| tc.id == request_id),
+                    "{}: native call duplicates a drafted tool",
+                    crate::network_retry::INFERENCE_NO_REPLAY
+                );
                 // Execute native tool and send result back to SDK bridge
                 if trace {
                     eprintln!(
@@ -437,10 +463,10 @@ impl Agent {
                         request_id, tool_name
                     );
                 }
-
-                self.execute_native_bridge_call(request_id, tool_name, input)
-                    .await;
+                self.run_native_callback(receipts, request_id, tool_name, input)
+                    .await?;
             }
+            // prepare_stream_item normalizes both error representations.
             StreamEvent::Error {
                 message,
                 retry_after_secs,

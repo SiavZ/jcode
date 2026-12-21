@@ -8,6 +8,7 @@
 // ├── crates/jcode-base/src/message/parsing.rs
 // ├── crates/jcode-base/src/message/redaction.rs
 // ├── crates/jcode-base/src/message/tests.rs
+// ├── crates/jcode-base/src/message/video.rs
 // └── crates/jcode-message-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/message.rs
@@ -107,18 +108,19 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/{assistant_checkpoints.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/{git_widgets.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/{part_02.rs} ./crates/jcode-tui/src/tui/app/turn/{response.rs}
-// ├── ./crates/jcode-tui/src/tui/app/turn/{stream_input.rs, tool_events.rs}
-// └── ./crates/jcode-tui/src/tui/backend/{debug_events.rs} ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
+// ├── ./crates/jcode-tui/src/tui/app/turn/{tool_events.rs} ./crates/jcode-tui/src/tui/backend/{debug_events.rs}
+// └── ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
 use jcode_background_types::{
     BackgroundTaskCompleted, BackgroundTaskProgressEvent, BackgroundTaskStatus,
 };
 
 pub use jcode_message_types::{
-    CacheControl, ConnectionPhase, ContentBlock, InputShellResult, Message, NO_REPLY_STOP_REASON,
-    Role, SharedContent, StreamEvent, TOOL_OUTPUT_MISSING_TEXT, ToolCall, ToolDefinition,
-    cache_relevant_message_hashes, cache_relevant_message_value, cache_relevant_messages,
-    ends_with_fresh_user_turn, extend_stable_hash, messages_with_dynamic_system_context,
-    provider_native, replace_text_suffix, sanitize_tool_id, stable_message_hash,
+    CacheControl, CacheWriteTtls, ConnectionPhase, ContentBlock, InputShellResult, Message,
+    NO_REPLY_STOP_REASON, Role, SharedContent, StreamEvent, TOOL_OUTPUT_MISSING_TEXT, ToolCall,
+    ToolDefinition, cache_relevant_message_hashes, cache_relevant_message_value,
+    cache_relevant_messages, ends_with_fresh_user_turn, extend_stable_hash,
+    messages_with_dynamic_system_context, provider_native, replace_text_suffix, sanitize_tool_id,
+    stable_message_hash,
 };
 
 mod redaction;
@@ -132,6 +134,7 @@ pub use parsing::{
     parse_background_task_started_notification_markdown,
 };
 mod notifications;
+pub mod video;
 pub use notifications::{
     background_task_display_label, background_task_status_notice,
     format_background_task_notification_markdown, format_background_task_progress_markdown,
@@ -145,6 +148,16 @@ pub use images::{
     generated_image_rendered_image, generated_image_summary, generated_image_tool_input,
     generated_image_visual_context_blocks,
 };
+
+pub use jcode_session_types::transcript::hosted_swarm_wait_outcome;
+
+/// For old relays without typed delivery metadata only. New deliveries retain
+/// their source independently of the provider-facing user role.
+pub fn legacy_display_role(text: &str) -> Option<crate::session::StoredDisplayRole> {
+    jcode_session_types::transcript::legacy_display_role(text).or_else(|| {
+        crate::todo::is_auto_poke_message(text).then_some(crate::session::StoredDisplayRole::System)
+    })
+}
 
 /// Persist the model's reasoning for an assistant turn.
 ///

@@ -50,6 +50,31 @@ macro_rules! catalog_methods {
             "unknown".to_string()
         }
 
+        /// Model confirmed by the latest inference, when a relay knows it. This
+        /// is display metadata, never the model to persist, pin or send next.
+        fn serving_model(&self) -> Option<String> {
+            None
+        }
+
+        /// Actual upstream family behind a runtime wrapper, not the transport's
+        /// name and not an inference from the model's spelling.
+        fn serving_provider(&self) -> Option<String> {
+            None
+        }
+
+        /// Non-billing method observed by the executing transport. No credential
+        /// probes here: this can be read on the display path. Dual-auth providers
+        /// already report their authoritative credential via ModelChanged.
+        fn serving_auth_method(&self) -> Option<ServingAuth> {
+            None
+        }
+
+        /// Display name of the workspace executor selected by a relay, when
+        /// confirmed by this session's active worker. Never a routing authority.
+        fn execution_machine(&self) -> Option<String> {
+            None
+        }
+
         /// Human-readable description of the auth method the active provider will
         /// actually use for the next request (e.g. "OAuth" or "API key"), or `None`
         /// when there is no meaningful OAuth-vs-API-key distinction. UI surfaces use
@@ -136,6 +161,11 @@ macro_rules! catalog_methods {
             false
         }
 
+        /// Whether this specific model and transport understand native video input.
+        fn supports_video_input(&self) -> bool {
+            false
+        }
+
         /// Whether this provider path natively supports deferred tool definitions
         /// (`ToolDefinition::defer_loading`) loaded by `ContentBlock::ToolReference`
         /// without invalidating the prompt cache. Providers that return false must
@@ -160,8 +190,31 @@ macro_rules! catalog_methods {
             self.set_model(&selection.routed_model_spec())
         }
 
-        /// Allow consented account rotation for an automatically selected source route.
+        /// A quality-first onboarding route is not a manual model choice.
+        fn set_onboarding_route(&self, selection: &RouteSelection) -> Result<()> {
+            self.set_route_selection(selection)?;
+            self.set_automatic_model_fallback_for(&selection.model, Some(&selection.api_method));
+            Ok(())
+        }
+
+        /// Tenant policies are independent. Retrying on the same account is not consent to rotate.
         fn set_automatic_account_failover(&self, _enabled: bool) {}
+        /// Some(true) identifies an automatic default. None means a legacy client
+        /// whose choice is unknown, never permission to change models silently.
+        fn set_automatic_model_fallback(&self, _enabled: Option<bool>) {}
+        fn automatic_model_fallback(&self) -> bool {
+            false
+        }
+        fn set_automatic_model_fallback_for(&self, _model: &str, _method: Option<&str>) {}
+        /// Selection intent, independent of the account's current availability.
+        fn automatic_account_failover(&self) -> bool {
+            false
+        }
+        /// Change relay policy only if this model and credential are still active.
+        fn set_account_failover_for(&self, _model: &str, _method: &str, _enabled: bool) -> bool {
+            false
+        }
+        fn set_retry_recoverable_rate_limits(&self, _enabled: bool) {}
 
         /// List available models for this provider.
         fn available_models(&self) -> Vec<&'static str> {

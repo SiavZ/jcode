@@ -29,6 +29,7 @@ impl JcodeClient {
         let connect = ConnectOptions {
             socket_path: Some(instance.socket_path.clone()),
             supports_user_response: false,
+            supports_inline_html: false,
             client_name: options.client_name.clone(),
             request_timeout: options.request_timeout,
             ensure_runtime: false,
@@ -113,6 +114,7 @@ impl JcodeClient {
                 client: options.client_name.clone(),
                 supports_tool_output_delta: true,
                 supports_user_response: options.supports_user_response,
+                supports_inline_html: options.supports_inline_html,
             },
             hello_timeout,
         )?;

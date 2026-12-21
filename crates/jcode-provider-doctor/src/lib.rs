@@ -2,6 +2,7 @@
 // Invariants: Compile sandbox lifecycle fixtures only for tests and keep the existing diagnostic exports.
 // Outbound module/file tree:
 // crates/jcode-provider-doctor/src/lib.rs
+// ├── crates/jcode-provider-doctor/src/doctor_spend.rs
 // ├── crates/jcode-provider-doctor/src/lifecycle_driver.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes.rs
 // └── crates/jcode-provider-doctor/src/provider_e2e.rs
@@ -21,6 +22,7 @@
 //!   its provider matrices.
 #![deny(unsafe_code)]
 
+mod doctor_spend;
 pub mod live_provider_probes;
 pub mod provider_e2e;
 

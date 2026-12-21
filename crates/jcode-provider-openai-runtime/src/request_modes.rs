@@ -34,10 +34,7 @@ impl OpenAITransportMode {
     pub(super) fn for_request(self, request: &Value) -> Self {
         // Only the HTTP path can recover a rejected hosted clock before
         // streaming. Apply this before both socket reuse and fresh connects.
-        if request
-            .pointer("/reasoning/experimental/persistent")
-            .is_some()
-        {
+        if super::persistent_reasoning::enabled(request) {
             Self::HTTPS
         } else {
             self

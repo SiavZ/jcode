@@ -22,6 +22,7 @@
 // ├── crates/jcode-telemetry-core/src/tests/preferences.rs
 // ├── crates/jcode-telemetry-core/src/tests/reports.rs
 // ├── crates/jcode-telemetry-core/src/tests/todos.rs
+// ├── crates/jcode-telemetry-core/src/tests/tokens.rs
 // ├── crates/jcode-telemetry-core/src/tests_additional_tests.rs
 // ├── crates/jcode-telemetry-core/src/usage.rs
 // ├── crates/jcode-usage-types/src/lib.rs
@@ -154,14 +155,6 @@ fn test_session_end_event_serialization() {
 }
 
 #[test]
-fn test_record_token_usage_aggregates_session_and_turn() {
-    let _guard = lock_telemetry_test_state();
-    start_test_session();
-    activity::check_token_totals();
-    reset_session();
-}
-
-#[test]
 fn usage_report_rejections_do_not_trip_the_process_breaker() {
     assert!(payload_is_breaker_exempt(
         &serde_json::json!({"event": "usage_report"})
@@ -205,20 +198,75 @@ fn usage_report_falls_back_to_global_session_and_skips_zero_usage() {
 }
 
 #[test]
-fn provider_usage_normalizes_cache_subsets_by_transport_not_model() {
-    let usage = ProviderUsage {
-        input_tokens: 100,
-        output_tokens: 20,
-        cache_read_input_tokens: Some(60),
-        cache_creation_input_tokens: Some(10),
-    };
-    reports::check_normalization(usage);
-}
-
-#[test]
 fn simple_completion_usage_prefers_observed_request_metadata() {
     let _guard = lock_empty_capture();
     reports::check_observed_metadata();
+}
+
+#[test]
+fn simple_completion_retries_report_each_measured_attempt_once() {
+    let _guard = lock_telemetry_test_state();
+    for (provider, fresh_input, total) in [("openrouter", 30, 100), ("claude", 100, 170)] {
+        let mut usage = jcode_provider_core::SimpleCompletionUsage {
+            request_provider: Some(provider.into()),
+            requested_model: Some("alias".into()),
+            resolved_model: Some("first".into()),
+            ..Default::default()
+        };
+        usage.observe_cumulative(Some(100), None, Some(60), Some(10));
+        usage.rollback_attempt();
+        usage.rollback_attempt(); // No measurements during setup.
+        usage.observe_cumulative(Some(0), None, None, None);
+        usage.rollback_attempt(); // All-zero reports are not spend.
+        usage.observe_cumulative(Some(9), Some(4), None, None);
+        let session = Some("retry-session");
+        for failed in [false, true] {
+            TEST_EMITTED_PAYLOADS.lock().unwrap().clear();
+            let mut usage = usage.clone();
+            if failed {
+                // Even a terminal failure before usage must keep both earlier attempts.
+                usage.rollback_attempt();
+                assert!(usage.is_empty());
+                let error = anyhow::Error::new(jcode_provider_core::SimpleCompletionError::new(
+                    anyhow::anyhow!("private error"),
+                    usage,
+                    provider.into(),
+                    "alias".into(),
+                ))
+                .context("caller context");
+                record_simple_completion_failure_usage(session, UsageSource::Sidecar, &error);
+            } else {
+                record_simple_completion_usage(
+                    session,
+                    "fallback",
+                    "fallback-model",
+                    UsageSource::Compaction,
+                    usage,
+                );
+            }
+            let reports = TEST_EMITTED_PAYLOADS.lock().unwrap().clone();
+            assert_eq!(reports.len(), 2);
+            assert_ne!(reports[0]["event_id"], reports[1]["event_id"]);
+            let source = if failed { "sidecar" } else { "compaction" };
+            for report in &reports {
+                assert_eq!(report["provider"], provider);
+                assert_eq!(report["session_id"], "retry-session");
+                assert_eq!(report["source"], source);
+                assert_eq!(report["requested_model"], "alias");
+                assert_eq!(report["responses"], 1);
+            }
+            assert_eq!(reports[0]["resolved_model"], "first");
+            assert_eq!(reports[0]["input_tokens"], fresh_input);
+            assert_eq!(reports[0]["cache_read_input_tokens"], 60);
+            assert_eq!(reports[0]["cache_creation_input_tokens"], 10);
+            assert_eq!(reports[0]["total_tokens"], total);
+            assert!(reports[1].get("resolved_model").is_none());
+            assert_eq!(reports[1]["model"], "alias");
+            assert_eq!(reports[1]["input_tokens"], 9);
+            assert_eq!(reports[1]["output_tokens"], 4);
+            assert_eq!(reports[1]["total_tokens"], 13);
+        }
+    }
 }
 
 #[test]
@@ -492,3 +540,4 @@ mod additional_permanent_telemetry_statuses_trip_the_process_breaker;
 
 #[path = "tests/account_consent.rs"]
 mod account_consent;
+mod tokens;

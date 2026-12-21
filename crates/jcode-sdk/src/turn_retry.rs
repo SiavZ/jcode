@@ -39,6 +39,8 @@
 use std::time::{Duration, Instant};
 
 use jcode_harness_api::{ApiEvent, ErrorCode, TurnStopReason};
+pub use jcode_tool_types::recovery::model_access_check_failed_lowercase;
+use jcode_tool_types::recovery::turn_stop;
 
 /// Hidden instruction sent to resume a turn after a transient failure.
 pub const CONTINUATION_REMINDER: &str = "[auto] The previous model request failed with a transient error and was retried automatically. Continue the task from where you left off. Do not repeat tool calls or edits that already completed.";
@@ -179,21 +181,28 @@ impl TurnRetry {
     /// The retry could not be sent (for example the connection is down).
     /// Reschedule it rather than losing it.
     pub fn send_failed(&mut self, now: Instant) {
-        self.due = Some(now + self.policy.base_delay);
+        // A late delivery notification must not resurrect a stopped turn.
+        if !self.suppressed {
+            self.due = Some(now + self.policy.base_delay);
+        }
     }
 
     /// Observe one event from the session's stream.
     pub fn observe(&mut self, event: &ApiEvent, now: Instant) -> RetryDecision {
         match event {
-            ApiEvent::TurnStopped { reason, .. } => {
+            ApiEvent::TurnStopped {
+                reason, message, ..
+            } => {
                 self.stop = Some(*reason);
-                if matches!(
-                    reason,
-                    TurnStopReason::Interrupted
-                        | TurnStopReason::Crash
-                        | TurnStopReason::ProviderGuardrail
-                        | TurnStopReason::LimitReached
-                ) {
+                if turn_stop(message).is_some()
+                    || matches!(
+                        reason,
+                        TurnStopReason::Interrupted
+                            | TurnStopReason::Crash
+                            | TurnStopReason::ProviderGuardrail
+                            | TurnStopReason::LimitReached
+                    )
+                {
                     self.suppressed = true;
                     return self.cancel_pending();
                 }
@@ -202,7 +211,7 @@ impl TurnRetry {
             // A completed turn proves the session works again. The API
             // bridge also closes a failed turn with TurnDone right after its
             // Error. That close neither cancels the retry nor resets the
-            // budget. Real new work cancels a retry through MessageAccepted.
+            // budget. New input cancels a retry, including a peer's prompt.
             ApiEvent::TurnDone { .. } => {
                 if std::mem::take(&mut self.awaiting_close) {
                     return RetryDecision::None;
@@ -221,7 +230,9 @@ impl TurnRetry {
             {
                 self.user_cancelled()
             }
-            // Another client (or the server) started work in this session.
+            // A peer starts a new request without acknowledging a local send.
+            ApiEvent::PeerUserMessage { .. } => self.user_sent(),
+            // Local acceptance can also be for our own retry. Keep its budget.
             ApiEvent::MessageAccepted { .. } => {
                 self.suppressed = false;
                 self.cancel_pending()
@@ -233,6 +244,13 @@ impl TurnRetry {
 
     fn observe_error(&mut self, code: ErrorCode, message: &str, now: Instant) -> RetryDecision {
         let stop = self.stop.take();
+        // The API bridge may convey the receipt on either TurnStopped or
+        // Error. Keep it latched across TurnDone and late transport errors.
+        if turn_stop(message).is_some() {
+            self.suppressed = true;
+            self.due = None;
+            self.awaiting_close = false;
+        }
         if self.suppressed {
             return RetryDecision::GaveUp {
                 attempts: self.attempts,

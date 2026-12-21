@@ -70,6 +70,7 @@ impl App {
         self.todo_confidence_spike_challenged = restored.todo_confidence_spike_challenged;
         self.last_todo_ownership_fingerprint = restored.last_todo_ownership_fingerprint;
         self.final_response_todo_fingerprint = restored.final_response_todo_fingerprint;
+        self.peer_poke_fingerprint = restored.peer_poke_fingerprint;
         self.last_auto_poke_fingerprint = restored.last_auto_poke_fingerprint;
         self.auto_poke_attempts = restored.auto_poke_attempts;
         self.todo_final_response_requested = self.final_response_todo_fingerprint.is_some();
@@ -82,10 +83,12 @@ impl App {
             restored.queued_message_images
         };
         let mut recovered_followups = Vec::new();
+        let mut interleave_image_count = 0;
         if let Some(interleave_message) = restored.interleave_message
             && (!interleave_message.trim().is_empty() || !restored.interleave_images.is_empty())
         {
             recovered_followups.push(interleave_message);
+            interleave_image_count = restored.interleave_images.len();
             queued_message_images.splice(0..0, restored.interleave_images);
         }
         let recovered_interrupts = restored
@@ -97,6 +100,11 @@ impl App {
                 recovered_interrupts.len()
             ));
             recovered_followups.extend(recovered_interrupts);
+            // Same order as the text: interleave, then interrupts, then the queue.
+            queued_message_images.splice(
+                interleave_image_count..interleave_image_count,
+                restored.pending_soft_interrupt_resend_images,
+            );
         }
         if !recovered_followups.is_empty() {
             let mut recovered_queue = recovered_followups;
@@ -108,6 +116,7 @@ impl App {
         self.queued_messages = queued_messages;
         self.queued_message_images = queued_message_images;
         self.queued_commands = restored.queued_commands;
+        self.queued_command_attachments = restored.queued_command_attachments;
         if self.has_queued_followups() {
             if self.is_remote {
                 // Do not synthesize a processing turn for restored remote follow-ups.

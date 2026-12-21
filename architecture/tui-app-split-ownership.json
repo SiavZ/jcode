@@ -554,45 +554,6 @@
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Instant"}
       ]
     },
-    "crates/jcode-tui/src/tui/app/turn/api_wait_input.rs": {
-      "owner": "phase00-crate-jcode-tui",
-      "kind": "first-party",
-      "role": "pre-stream turn input handling",
-      "build_identity": "jcode-tui",
-      "reusable": false,
-      "purpose": "Handle terminal input while a local turn waits for the provider stream to open.",
-      "invariants": "An interrupt clears pending interleaves and streaming state before breaking, and event-stream errors stay nonfatal.",
-      "public_api": [
-        "handle_api_wait_input"
-      ],
-      "tests": [],
-      "registrations": [
-        "turn.rs mod api_wait_input"
-      ],
-      "outbound": [
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "logging::warn"},
-        {"target": "crates/jcode-tui-core/src/korean_input.rs", "kind": "static", "usage": "runtime", "evidence": "normalize_key_event"},
-        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "DisplayMessage"},
-        {"target": "crates/jcode-tui/src/tui/app.rs", "kind": "static", "usage": "runtime", "evidence": "App via tui::app"},
-        {"target": "crates/jcode-tui/src/tui/app/input/events.rs", "kind": "static", "usage": "runtime", "evidence": "handle_key_press_event"},
-        {"target": "crates/jcode-tui/src/tui/app/input/followups.rs", "kind": "static", "usage": "runtime", "evidence": "schedule_queued_dispatch_after_interrupt"},
-        {"target": "crates/jcode-tui/src/tui/app/input/paste_dispatch.rs", "kind": "static", "usage": "runtime", "evidence": "handle_paste"},
-        {"target": "crates/jcode-tui/src/tui/app/input/redraw.rs", "kind": "static", "usage": "runtime", "evidence": "update_copy_badge_key_event, should_redraw_after_resize"},
-        {"target": "crates/jcode-tui/src/tui/app/input/shortcuts.rs", "kind": "static", "usage": "runtime", "evidence": "is_scroll_only_key"},
-        {"target": "crates/jcode-tui/src/tui/app/input/streaming.rs", "kind": "static", "usage": "runtime", "evidence": "clear_streaming_render_state"},
-        {"target": "crates/jcode-tui/src/tui/app/navigation/mouse.rs", "kind": "static", "usage": "runtime", "evidence": "handle_mouse_event"},
-        {"target": "crates/jcode-tui/src/tui/app/run_shell.rs", "kind": "static", "usage": "runtime", "evidence": "reset_status_spinner_interval"},
-        {"target": "crates/jcode-tui/src/tui/app/run_shell/repaint.rs", "kind": "static", "usage": "runtime", "evidence": "StatusSpinnerRenderer, draw_full"},
-        {"target": "crates/jcode-tui/src/tui/app/spinner_ticker.rs", "kind": "static", "usage": "runtime", "evidence": "SpinnerTicker"},
-        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "runtime", "evidence": "set_client_focused, note_client_focus"},
-        {"target": "crates/jcode-tui/src/tui/app/state_ui_messages.rs", "kind": "static", "usage": "runtime", "evidence": "push_display_message"},
-        {"target": "crates/jcode-tui/src/tui/app/voice_input.rs", "kind": "static", "usage": "runtime", "evidence": "handle_voice_key_event, observe_voice_key_release"},
-        {"target": "crates/jcode-tui/src/tui/terminal_modes.rs", "kind": "static", "usage": "runtime", "evidence": "reapply_configured_terminal_modes_after_focus"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result"},
-        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "Event, KeyEventKind, MouseEventKind"},
-        {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "DefaultTerminal"}
-      ]
-    },
     "crates/jcode-tui/src/tui/app/helpers/fast_mode.rs": {
       "owner": "phase00-crate-jcode-tui",
       "kind": "first-party",

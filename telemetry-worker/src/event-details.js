@@ -12,6 +12,7 @@
 import { concurrencyEntries, rawConcurrencyScalar } from "./concurrency.js";
 import { boolToInt } from "./events.js";
 import { insertDynamic } from "./event-db.js";
+import { lifecycleTokenEntries } from "./usage-report.js";
 
 export async function insertConcurrencyDetails(env, body) {
   if (typeof body.event_id !== "string" || !body.event_id) return false;
@@ -43,9 +44,7 @@ export async function insertTurnDetails(env, body, columns) {
     ["turn_success", boolToInt(body.turn_success)],
     ["turn_abandoned", boolToInt(body.turn_abandoned)],
     ["turn_end_reason", body.turn_end_reason || null],
-    ["input_tokens", body.input_tokens || 0],
-    ["output_tokens", body.output_tokens || 0],
-    ["total_tokens", body.total_tokens || 0],
+    ...lifecycleTokenEntries(body),
     ["assistant_responses", body.assistant_responses || 0],
     ["first_assistant_response_ms", body.first_assistant_response_ms ?? null],
     ["first_tool_call_ms", body.first_tool_call_ms ?? null],

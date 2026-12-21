@@ -16,39 +16,34 @@
 use jcode_message_types::StreamEvent;
 use serde_json::Value;
 
-pub(super) fn extract_error_with_retry(
-    response: &Option<Value>,
-    top_level_error: &Option<Value>,
-) -> (String, Option<u64>) {
-    let error = response
-        .as_ref()
-        .and_then(|r| r.get("error"))
-        .or(top_level_error.as_ref());
+/// Only for `error` / `response.failed` envelopes. Preserve sibling causes
+/// before selecting the human-readable message and retry hint.
+pub fn extract_error_with_retry(frame: &Value) -> (String, Option<u64>) {
+    let response = &frame["response"];
+    let error = [&response["error"], &frame["error"]]
+        .into_iter()
+        .find(|error| !error.is_null())
+        .unwrap_or(frame);
+    let (message, hint) = format_stream_error(response, error);
+    match jcode_provider_core::recovery::error_envelope_stop(frame) {
+        Some(stop) => (format!("{} {message}", stop.marker()), None),
+        None => (message, hint),
+    }
+}
 
-    let error = match error {
-        Some(e) => e,
-        None => {
-            if let Some(resp) = response.as_ref()
-                && let Some(msg) = resp
-                    .get("status_message")
-                    .or_else(|| resp.get("message"))
-                    .and_then(|v| v.as_str())
-            {
-                return (msg.to_string(), None);
-            }
-            return (
-                "OpenAI response stream error (no error details)".to_string(),
-                None,
-            );
-        }
-    };
-
+fn format_stream_error(response: &Value, error: &Value) -> (String, Option<u64>) {
     let message = error
         .get("message")
         .and_then(|v| v.as_str())
+        .or_else(|| error.as_str())
+        .or_else(|| response["status_message"].as_str())
+        .or_else(|| response["message"].as_str())
         .unwrap_or("OpenAI response stream error (unknown)")
         .to_string();
-    let error_type = error.get("type").and_then(|v| v.as_str());
+    let error_type = error
+        .get("type")
+        .and_then(Value::as_str)
+        .filter(|kind| !matches!(*kind, "error" | "response.failed" | "response.error"));
     let code = error.get("code").and_then(|v| v.as_str());
 
     let message_lower = message.to_lowercase();
@@ -71,12 +66,7 @@ pub(super) fn extract_error_with_retry(
     let retry_after = error
         .get("retry_after")
         .and_then(|v| v.as_u64())
-        .or_else(|| {
-            response
-                .as_ref()
-                .and_then(|r| r.get("retry_after"))
-                .and_then(|v| v.as_u64())
-        });
+        .or_else(|| response["retry_after"].as_u64());
 
     // Codex subscription exhaustion delivered as a stream error event (the
     // WebSocket transport): add the stable account-usage-limit marker so
@@ -178,10 +168,15 @@ fn extract_last_assistant_message_phase(response: &Value) -> Option<String> {
     })
 }
 
-pub(super) fn extract_stop_reason_from_response(response: &Value) -> Option<String> {
+pub(super) fn extract_stop_reason_from_response(
+    response: &Value,
+    tools_complete: bool,
+) -> Option<String> {
     let status = response.get("status").and_then(|v| v.as_str());
     if status == Some("completed") {
-        if extract_last_assistant_message_phase(response).as_deref() == Some("commentary") {
+        if !tools_complete
+            && extract_last_assistant_message_phase(response).as_deref() == Some("commentary")
+        {
             return Some("commentary".to_string());
         }
         return None;
@@ -247,7 +242,7 @@ mod account_usage_limit_tests {
             "resets_at": "unknown",
             "resets_in_seconds": " 20 "
         });
-        let (message, _) = extract_error_with_retry(&None, &Some(error));
+        let (message, _) = extract_error_with_retry(&serde_json::json!({ "error": error }));
         assert_eq!(
             jcode_provider_core::classify_account_usage_limit(&message),
             None
@@ -261,7 +256,7 @@ mod account_usage_limit_tests {
             "message": "The usage limit has been reached",
             "resets_in_seconds": 7200
         });
-        let (message, _) = extract_error_with_retry(&None, &Some(error));
+        let (message, _) = extract_error_with_retry(&serde_json::json!({ "error": error }));
         let limit = jcode_provider_core::classify_account_usage_limit(&message)
             .unwrap_or_else(|| panic!("marker missing: {message}"));
         assert!(limit.resets_at.is_some());
@@ -271,7 +266,7 @@ mod account_usage_limit_tests {
             "message": "limit",
             "resets_in_seconds": 20
         });
-        let (message, _) = extract_error_with_retry(&None, &Some(short));
+        let (message, _) = extract_error_with_retry(&serde_json::json!({ "error": short }));
         assert_eq!(
             jcode_provider_core::classify_account_usage_limit(&message),
             None

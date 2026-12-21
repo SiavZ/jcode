@@ -28,12 +28,11 @@ fn test_copy_selection_mouse_drag_extracts_expected_multiline_range() {
         .unwrap();
 
     let layout = crate::tui::ui::last_layout_snapshot().expect("layout snapshot");
-    let (visible_start, visible_end) =
-        crate::tui::ui::copy_viewport_visible_range().expect("visible copy range");
+    let (visible_start, reply_rows) = visible_copy_message_rows(1);
 
     let mut fn_line = None;
     let mut print_line = None;
-    for abs_line in visible_start..visible_end {
+    for abs_line in reply_rows {
         let text = crate::tui::ui::copy_viewport_line_text(abs_line).unwrap_or_default();
         if text.contains("fn main() {") {
             fn_line = Some((abs_line, text.clone()));
@@ -116,10 +115,9 @@ fn test_copy_selection_mouse_click_does_not_enter_mode() {
     render_and_snap(&app, &mut terminal);
 
     let layout = crate::tui::ui::last_layout_snapshot().expect("layout snapshot");
-    let (visible_start, visible_end) =
-        crate::tui::ui::copy_viewport_visible_range().expect("visible copy range");
+    let (visible_start, mut reply_rows) = visible_copy_message_rows(1);
 
-    let target = (visible_start..visible_end)
+    let target = reply_rows
         .find_map(|abs_line| {
             let text = crate::tui::ui::copy_viewport_line_text(abs_line)?;
             let byte = text.find("println!(\"hello\");")?;
@@ -165,12 +163,11 @@ fn test_copy_selection_mouse_drag_auto_copies_and_keeps_highlight() {
     render_and_snap(&app, &mut terminal);
 
     let layout = crate::tui::ui::last_layout_snapshot().expect("layout snapshot");
-    let (visible_start, visible_end) =
-        crate::tui::ui::copy_viewport_visible_range().expect("visible copy range");
+    let (visible_start, reply_rows) = visible_copy_message_rows(1);
 
     let mut fn_line = None;
     let mut print_line = None;
-    for abs_line in visible_start..visible_end {
+    for abs_line in reply_rows {
         let text = crate::tui::ui::copy_viewport_line_text(abs_line).unwrap_or_default();
         if text.contains("fn main() {") {
             fn_line = Some((abs_line, text.clone()));

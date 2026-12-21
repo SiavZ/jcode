@@ -85,6 +85,30 @@ async fn begin_connect_deduplicates_concurrent_attempts() {
 }
 
 #[tokio::test]
+async fn cancelling_connection_leader_wakes_waiters_and_releases_slot() {
+    let pool = SharedMcpPool::new(McpConfig::default());
+    let ConnectAttempt::Leader(notify) = pool.begin_connect("slow").await else {
+        panic!("first call must lead");
+    };
+    let guard = super::LeaderGuard {
+        name: "slow".into(),
+        connecting: pool.connecting.clone(),
+        notify: Some(notify.clone()),
+    };
+    let waiting = pool.wait_for_connect("slow", &notify);
+    tokio::pin!(waiting);
+    assert!(futures::poll!(&mut waiting).is_pending());
+    drop(guard);
+    tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
+        .await
+        .unwrap();
+    assert!(matches!(
+        pool.begin_connect("slow").await,
+        ConnectAttempt::Leader(_)
+    ));
+}
+
+#[tokio::test]
 async fn reconnect_waiter_observes_leader_completion_before_registration() {
     let pool = SharedMcpPool::new(McpConfig::default());
     let ConnectAttempt::Leader(leader) = pool.begin_connect("early").await else {

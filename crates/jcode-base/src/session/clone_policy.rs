@@ -22,7 +22,7 @@ impl Session {
     /// failover-home history, bookmarks and replay bookkeeping start fresh.
     pub fn clone_for_fork(&self) -> Self {
         let mut child = self.create_handoff_child(self.compaction.clone());
-        child.replace_messages(self.messages.clone());
+        child.inherit_history(self);
         child.append_fork_notice(&self.id, self.display_name());
         child
     }
@@ -44,8 +44,7 @@ impl Session {
         child.tool_allowlist = self.tool_allowlist.clone();
         child.working_dir = self.working_dir.clone();
         child.model = self.model.clone();
-        child.provider_key = self.provider_key.clone();
-        child.route_api_method = self.route_api_method.clone();
+        child.inherit_provider_route(self);
         child.reasoning_effort = self.reasoning_effort.clone();
         // Provider-native encrypted replay blocks are bound to their account.
         // The preferred pre-failover home belongs to the parent's history.

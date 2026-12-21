@@ -47,6 +47,11 @@ pub(super) fn settle(
     invalid_tool_calls_exhausted: bool,
     usage_recovery: Option<crate::protocol::UsageRecoveryCursor>,
 ) -> bool {
+    app.finish_failed_remote_call();
+    let hosted_stop = crate::network_retry::hosted_turn_stop(&message);
+    // Only the daemon may send the one policy follow-up. An Error here
+    // means it was suppressed or the provider still rejected the turn.
+    let policy_stop = crate::network_retry::is_cyber_policy_error(&message);
     // Clamp server hints so a bogus value cannot park the turn for days.
     // Account rotation already ran on the server. A structured offer
     // to switch providers must not become another retry of the spent
@@ -54,22 +59,14 @@ pub(super) fn settle(
     let is_failover_prompt = crate::provider::parse_failover_prompt_message(&message).is_some();
     let is_permanent_refresh_rejection =
         crate::auth::refresh_state::error_is_permanent_rejection(&message);
-    // Ownership is session-scoped, not provider-scoped. A reload can
-    // reconnect to a new generation while the old one still owns it.
-    let uncertain = message.contains("hosted turn outcome unknown:")
-        || [
-            "session already has an active turn",
-            "session already owned or unavailable",
-            "invalid or unavailable handoff",
-        ]
-        .iter()
-        .any(|reason| message.contains(&format!("turn failed (409 Conflict): {reason}")));
-    let cancelled = message.contains("turn failed (409 Conflict): turn execution or persistence failed: turn explicitly cancelled");
     // The serverless client already attempted a vault refresh once.
     let missing_login = message.contains("selected account is missing from the cloud vault")
         || message.contains("No AI provider account is signed in on this machine");
-    let reset_duration = if uncertain
-        || cancelled
+    let rejected = (!is_failover_prompt && hosted_stop.is_none())
+        .then(|| hosted_route_rejection(&message))
+        .flatten();
+    let reset_duration = if hosted_stop.is_some()
+        || policy_stop
         || missing_login
         || invalid_tool_calls_exhausted
         || is_failover_prompt
@@ -94,6 +91,15 @@ pub(super) fn settle(
             .rate_limit_pending_message
             .as_ref()
             .is_some_and(|pending| pending.retry_attempts >= App::AUTO_RETRY_MAX_ATTEMPTS);
+    // A retry keeps its payload, not ownership of this finished request.
+    // Otherwise a server wake (id 0) can start but its terminal event
+    // gets rejected as unrelated, leaving the last tool running forever.
+    // The fork's hold re-keys the retained draft before releasing the id.
+    app.hold_current_remote_request();
+    app.processing_started = None;
+    app.remote_resume_activity = None;
+    app.batch_progress = None;
+    app.streaming_tool_calls.clear();
     // Snapshot the failed turn's payload before the cleanup below (and
     // the retry-budget bookkeeping) clears it, so a fallback offer
     // armed at a terminal no-retry point can resend it after the user
@@ -112,7 +118,11 @@ pub(super) fn settle(
             });
     if !is_failover_prompt {
         app.push_turn_notice(
-            DisplayMessage::error(App::compact_provider_failure(&message)),
+            DisplayMessage::error(
+                rejected
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| App::compact_provider_failure(&message)),
+            ),
             &message,
         );
     }
@@ -132,16 +142,13 @@ pub(super) fn settle(
     }
     remote.clear_pending();
     remote.reset_call_output_tokens_seen();
-    if uncertain || cancelled || missing_login {
-        app.restore_terminal_remote_retry_input();
-        app.clear_pending_remote_retry();
-        crate::tui::app::commands::disable_auto_poke(app);
-        app.overnight_auto_poke = None;
-        if uncertain {
-            app.push_display_message(DisplayMessage::system(
-                        "The hosted turn may still be running. Check the session before resending. Nothing was retried automatically.".to_string(),
-                    ));
-        }
+    if hosted_stop.is_some() || missing_login {
+        app.stop_hosted_resend(hosted_stop, &message);
+        return false;
+    }
+    if policy_stop {
+        app.stop_turn_resend();
+        app.set_status_notice("Auto-poke stopped for this turn: cyber_policy");
         return false;
     }
     // Account quota exhaustion (e.g. OpenAI `usage_limit_reached`):
@@ -217,6 +224,16 @@ pub(super) fn settle(
             remote.reset_call_output_tokens_seen();
             return false;
         }
+    }
+    if rejected.is_some() {
+        app.restore_terminal_remote_retry_input();
+        app.clear_pending_remote_retry();
+        crate::tui::app::commands::disable_auto_poke(app);
+        app.overnight_auto_poke = None;
+        app.set_status_notice(
+            "Not retrying. Send again after resolving the account or model issue.",
+        );
+        return false;
     }
     if crate::provider::parse_failover_prompt_message(&message).is_some() {
         // The server already exhausted the same-provider account pool.

@@ -87,6 +87,10 @@ fn cache_accounting_remote_snapshots_count_openai_prompt_once() {
     ] {
         app.handle_server_event(
             crate::protocol::ServerEvent::TokenUsage {
+                response_only: false,
+                prompt_tokens: None,
+                pricing: None,
+                cache_write_ttls: None,
                 effective_budget: None,
                 input,
                 output: 100,
@@ -124,9 +128,13 @@ fn remote_late_cache_details_replace_only_the_current_call_cost() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
     let mut remote = crate::tui::backend::RemoteConnection::dummy();
-    let mut report = |app: &mut App, read, write, expected: f32| {
+    let mut report = |app: &mut App, read, write, expected: f64| {
         app.handle_server_event(
             crate::protocol::ServerEvent::TokenUsage {
+                response_only: false,
+                prompt_tokens: None,
+                pricing: None,
+                cache_write_ttls: None,
                 effective_budget: None,
                 input: 10_000,
                 output: 0,
@@ -155,6 +163,7 @@ fn gemini_cost_follows_the_selected_local_or_remote_credential() {
     use jcode_provider_core::ResolvedCredential::{ApiKey, Oauth};
     let home = tempfile::tempdir().unwrap();
     let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
+    seed_gemini_pricing(home.path());
     let rt = tokio::runtime::Runtime::new().unwrap();
     for (local, server) in [(ApiKey, Oauth), (Oauth, ApiKey)] {
         let mut app = create_gemini_test_app_with_credential(local);

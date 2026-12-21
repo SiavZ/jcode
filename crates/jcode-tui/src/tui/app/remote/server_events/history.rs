@@ -132,21 +132,72 @@ pub(super) fn handle(
     {
         app.invalidate_rewind_ui();
     }
-    app.remote_provider_oauth_email = provider_oauth_email.clone();
-    app.remote_provider_oauth_account_label = provider_oauth_account_label;
-    if resolved_credential == Some(jcode_provider_core::ResolvedCredential::Oauth)
-        && let Some(email) = provider_oauth_email
-        && let Some(provider) = provider_name.as_deref()
-    {
-        crate::telemetry::enqueue_oauth_account(provider, email.as_str());
+    let session_changed = prev_session_id.as_deref() != Some(session_id.as_str());
+    if session_changed {
+        app.hosted_failover_source = None;
+        app.serving_route = None;
+    }
+    // Catalog-only History carries no server identity. Classify it before
+    // applying optional snapshots so its empty defaults cannot erase
+    // restored panels or their retained images. Session switches and
+    // full same-session History remain authoritative, including empties.
+    let carries_server_identity =
+        server_name.is_some() || server_version.is_some() || is_canary.is_some();
+    // Catalog-only History must not satisfy F2's attach gate or
+    // consume the first real transcript, even with a cached session.
+    if app.awaiting_local_history() && !carries_server_identity {
+        return false;
+    }
+    let authoritative = session_changed || carries_server_identity;
+    // Catalog replies may have been built before the latest hosted inference.
+    let hosted = provider_name
+        .as_deref()
+        .map_or_else(|| app.is_serverless_session(), |p| p == "serverless");
+    // An attached busy session replays its live identity after History.
+    // The History itself can still carry the pre-turn route preference.
+    let busy_hosted = hosted
+        && (app.remote_turn_fence.active.is_some()
+            || activity
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.is_processing));
+    if busy_hosted && session_changed {
+        app.clear_hosted_account();
+    }
+    let apply_identity = !busy_hosted
+        && (authoritative
+            || !app.same_hosted_route(provider_name.as_deref(), provider_model.as_deref()));
+    if apply_identity {
+        app.remote_serverless_account_confirmed &= !session_changed
+            && app.remote_provider_oauth_account_label == provider_oauth_account_label
+            && app.remote_resolved_credential == resolved_credential;
+        app.remote_provider_oauth_email = provider_oauth_email.clone();
+        app.remote_provider_oauth_account_label = provider_oauth_account_label;
+        if resolved_credential == Some(jcode_provider_core::ResolvedCredential::Oauth)
+            && let Some(email) = provider_oauth_email
+            && let Some(provider) = provider_name.as_deref()
+        {
+            crate::telemetry::enqueue_oauth_account(provider, email.as_str());
+        }
     }
     let history_message_count = messages.len();
     let history_mcp_count = mcp_servers.len();
     let history_model = provider_model.clone();
+    let local_provider = app.awaiting_local_history().then(|| provider_name.clone());
+    let local_prompt = app.local_history_prompt(&messages);
+    let local_busy = activity
+        .as_ref()
+        .is_some_and(|snapshot| snapshot.is_processing);
 
     // Do not defer authoritative history behind a reload this client
     // cannot perform automatically, including hot-exec resume handoffs.
-    if app.auto_server_reload
+    // An owned daemon may wait for background work before it can
+    // upgrade. Once dispatch will only show a notice, accept History
+    // so a prompt held during attach can actually be sent.
+    // The F2 daemon was just started from this exact executable.
+    // Reloading mid-handoff would lose the one-shot continuation.
+    if !app.awaiting_local_history()
+        && app.auto_server_reload
+        && app.server_auto_reload_attempts < MAX_AUTO_SERVER_RELOADS
         && !crate::tui::is_ssh_remote()
         && should_defer_history_for_runtime_identity(server_has_update, server_version.as_deref())
     {
@@ -229,10 +280,10 @@ pub(super) fn handle(
     }
 
     remote.set_session_id(session_id.clone());
-    app.jarvis_session_changed(&session_id);
+    // Both read the previous remote_session_id, so they run before the bind.
+    app.leave_previous_remote_session(&session_id);
     app.set_remote_prompt_history_session(&session_id);
-    app.cloud_environment_session_changed(&session_id);
-    app.remote_session_id = Some(session_id.clone());
+    app.bind_remote_session(&session_id);
     history_laps.push(("pre_set_session", history_lap.elapsed().as_millis()));
     history_lap = Instant::now();
 
@@ -266,17 +317,17 @@ pub(super) fn handle(
     app.remote_session_facts_provisional = false;
     app.clear_remote_startup_phase();
     crate::tui::app::remote::announce_serverless_connected(app);
+    if authoritative || !remote.has_loaded_history() {
+        app.observe_hosted_history(history_message_count == 0);
+    }
     // The model-catalog response reuses the History event shape with
     // every server-identity, session-list and session-setting field left
     // empty. Applying those empties wiped the server name/icon/version/
     // canary flag, skills, and session list for a frame right after
     // startup, so the header and the Overview session row flickered
     // (`peak hare` -> `hare`), and reset per-session subagent/autoreview
-    // settings. Only overwrite what the event actually carries; a real
-    // session switch still resets everything.
-    let carries_server_identity =
-        server_name.is_some() || server_version.is_some() || is_canary.is_some();
-    let authoritative = session_changed || carries_server_identity;
+    // settings. Only overwrite what the event actually carries (see
+    // `authoritative` above); a real session switch still resets everything.
     app.apply_history_agent_settings(
         authoritative,
         subagent_model,
@@ -284,10 +335,15 @@ pub(super) fn handle(
         autoreview_enabled,
         autojudge_enabled,
     );
-    if upstream_provider.is_some() {
+    if upstream_provider.is_some() && !busy_hosted {
         app.upstream_provider = upstream_provider;
     }
-    if session_changed || resolved_credential.is_some() {
+    if apply_identity
+        && (session_changed
+            || hosted
+            || resolved_credential.is_some()
+            || app.awaiting_local_history())
+    {
         app.remote_resolved_credential = resolved_credential;
     }
     if session_changed || connection_type.is_some() {
@@ -307,13 +363,7 @@ pub(super) fn handle(
     history_laps.push(("pre_header_hint", history_lap.elapsed().as_millis()));
     history_lap = Instant::now();
     app.persist_remote_header_hint();
-    // Catalog-only History carries no server identity. Classify it before
-    // applying optional snapshots so its empty defaults cannot erase
-    // restored panels or their retained images. Session switches and
-    // full same-session History remain authoritative, including empties.
-    let carries_server_identity =
-        server_name.is_some() || server_version.is_some() || is_canary.is_some();
-    let authoritative = session_changed || carries_server_identity;
+    // Catalog-only defaults cannot erase restored panels or images.
     if authoritative || !side_panel.pages.is_empty() {
         app.set_side_panel_snapshot(side_panel);
     }
@@ -366,10 +416,12 @@ pub(super) fn handle(
 
     session::restore_usage(
         app,
+        remote,
         &session_id,
         session_changed,
         total_tokens,
         token_usage_totals,
+        messages.iter().any(|m| m.role == "assistant"),
     );
     app.workspace_client
         .sync_after_history(&session_id, &app.remote_sessions);
@@ -377,6 +429,7 @@ pub(super) fn handle(
     if app.auto_server_reload
         && !crate::tui::is_ssh_remote()
         && server_has_update == Some(true)
+        && !app.awaiting_local_history()
         && !app.pending_server_reload
     {
         app.pending_server_reload = true;
@@ -436,6 +489,7 @@ pub(super) fn handle(
             history_handler_start.elapsed().as_millis()
         ));
         remote.mark_history_loaded();
+        app.idle_hibernation.history_reload_needed = false;
         // History arrived: cancel the "stuck on loading session…"
         // recovery watchdog so it doesn't re-request on a later tick.
         app.clear_remote_history_wait();
@@ -460,6 +514,25 @@ pub(super) fn handle(
     // welcome tip). Re-apply it so it stays visible on the idle screen
     // instead of flashing for a moment and disappearing.
     app.reapply_pending_startup_notice_if_cleared();
+
+    if let Some(provider) = local_provider {
+        app.confirm_local_history(
+            &session_id,
+            provider.as_deref(),
+            history_model.as_deref(),
+            local_prompt,
+            local_busy,
+        );
+    }
+    if app.handles_local_recovery(&session_id) {
+        if carries_server_identity && !local_busy && app.remote_turn_fence.active.is_none() {
+            app.finish_local_resume_if_idle();
+        }
+        app.pending_reload_reconnect_status = None;
+        // F2 replaces this bootstrap's generic interruption directive.
+        // A replay of the same History must not launch a second turn.
+        return true;
+    }
 
     transcript::finish_reload(app, &session_id, was_interrupted, reload_recovery);
     // History is the completion signal for a session attach/resume and

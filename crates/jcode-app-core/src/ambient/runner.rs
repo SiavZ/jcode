@@ -113,8 +113,8 @@ struct AmbientRunnerInner {
     active_user_sessions: Arc<RwLock<usize>>,
     /// Daemon-owned workflow store, opened lazily beside the scheduled queue.
     workflows: std::sync::Mutex<Option<ambient::workflow_mirror::WorkflowMirror>>,
-    /// Reply queue and stop signal for the current headless ambient agent only.
-    active_cycle: RwLock<Option<(SoftInterruptQueue, InterruptSignal)>>,
+    /// Session id, reply queue and stop signal for the current headless ambient agent only.
+    active_cycle: RwLock<Option<(String, SoftInterruptQueue, InterruptSignal)>>,
 }
 
 impl AmbientRunnerHandle {
@@ -177,7 +177,7 @@ impl AmbientRunnerHandle {
     /// Returns true if injected into active cycle, false if queued as directive.
     pub async fn inject_message(&self, text: &str, source: &str) -> bool {
         let queue = self.inner.active_cycle.read().await;
-        if let Some((q, stop)) = queue.as_ref()
+        if let Some((session_id, q, stop)) = queue.as_ref()
             && !stop.is_set()
             && let Ok(mut q) = q.lock()
         {
@@ -188,6 +188,8 @@ impl AmbientRunnerHandle {
                 source: SoftInterruptSource::User,
                 client_id: None,
             });
+            drop(q);
+            crate::wait_registry::notify_user_input(session_id);
             logging::info(&format!(
                 "{} message injected into active ambient cycle: {}",
                 source,
@@ -223,7 +225,7 @@ impl AmbientRunnerHandle {
             Ok(())
         })?;
         // A quick restart can clear Disabled before the next journal poll.
-        if let Some((_, signal)) = active.as_ref() {
+        if let Some((_, _, signal)) = active.as_ref() {
             signal.fire();
         }
         self.nudge();
@@ -292,9 +294,14 @@ impl AmbientRunnerHandle {
         ambient_tools::init_safety_system(Arc::clone(&self.inner.safety));
 
         loop {
+            // Claiming removes items from disk before delivery starts. A
+            // private daemon must not retire between these two operations.
+            let delivery =
+                crate::server::reserve_per_run_delivery(crate::runtime_activity::global()).await;
             if let Err(error) = self.deliver_ready_direct_items(&provider).await {
                 logging::error(&format!("Scheduled delivery failed: {error:#}"));
             }
+            drop(delivery);
 
             scheduler.set_user_active(*self.inner.active_user_sessions.read().await > 0);
             scheduler.config.pause_on_active_session = config().ambient.pause_on_active_session;

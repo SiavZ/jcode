@@ -26,6 +26,7 @@
 // ├── crates/jcode-telemetry-core/src/state_support.rs
 // ├── crates/jcode-telemetry-core/src/tests.rs
 // ├── crates/jcode-telemetry-core/src/todo_state.rs
+// ├── crates/jcode-telemetry-core/src/token_usage.rs
 // ├── crates/jcode-telemetry-core/src/tools.rs
 // ├── crates/jcode-telemetry-core/src/usage.rs
 // ├── crates/jcode-telemetry-core/src/usage_outbox.rs
@@ -114,6 +115,8 @@ mod lifecycle;
 pub use concurrency::{ConcurrencySession, begin_concurrency_session};
 pub mod onboarding_trace;
 mod state_support;
+mod token_usage;
+pub use token_usage::{ProviderUsage, record_token_usage, record_token_usage_for_provider};
 mod usage_outbox;
 use chrono::{DateTime, NaiveDate, Utc};
 use jcode_usage_types::{
@@ -226,9 +229,8 @@ pub use tools::{TodoGateKind, record_command_family, record_todo_gate, record_to
 
 mod usage;
 pub use usage::{
-    ProviderUsage, UsageSource, record_provider_usage,
-    record_provider_usage_with_model_attribution, record_simple_completion_failure_usage,
-    record_simple_completion_usage, record_token_usage,
+    UsageSource, record_provider_usage, record_provider_usage_with_model_attribution,
+    record_response_usage, record_simple_completion_failure_usage, record_simple_completion_usage,
 };
 
 mod provenance;
@@ -283,7 +285,7 @@ struct TurnTelemetry {
     output_tokens: u64,
     cache_read_input_tokens: u64,
     cache_creation_input_tokens: u64,
-    total_tokens: u64,
+    total_tokens: Option<u64>,
     feature_memory_used: bool,
     feature_swarm_used: bool,
     feature_web_used: bool,
@@ -349,7 +351,7 @@ struct SessionTelemetry {
     output_tokens: u64,
     cache_read_input_tokens: u64,
     cache_creation_input_tokens: u64,
-    total_tokens: u64,
+    total_tokens: Option<u64>,
     feature_memory_used: bool,
     feature_swarm_used: bool,
     feature_web_used: bool,

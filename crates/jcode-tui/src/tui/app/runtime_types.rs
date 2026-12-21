@@ -218,6 +218,8 @@ pub struct RunResult {
     pub update_session: Option<String>,
     /// Session ID to restart (exec into current binary, no build)
     pub restart_session: Option<String>,
+    /// Resume the same saved conversation on the local daemon, not its serverless socket.
+    pub restart_local_session: Option<String>,
     /// Idle hibernation exited the client: wait for a key, then resume this session
     pub hibernate_session: Option<String>,
     /// After `/cloud` or `/local`: exec into the session at its new location.
@@ -383,54 +385,7 @@ pub(crate) struct AdvertisedHistoryBase {
     pub(crate) images: Option<Vec<crate::session::RenderedImage>>,
 }
 
-/// Inert provider used by runtime modes whose output is supplied by another source.
-///
-/// Remote clients render server events. Replay renders recorded events. Neither mode may call a
-/// live provider from the TUI process.
-pub(super) struct InertRuntimeProvider {
-    pub(super) runtime_mode: AppRuntimeMode,
-}
-
-impl InertRuntimeProvider {
-    pub(super) fn new(runtime_mode: AppRuntimeMode) -> Self {
-        Self { runtime_mode }
-    }
-
-    fn provider_label(&self) -> &'static str {
-        match self.runtime_mode {
-            AppRuntimeMode::RemoteClient => "remote",
-            AppRuntimeMode::Replay => "replay",
-            AppRuntimeMode::TestHarness => "test-harness",
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl Provider for InertRuntimeProvider {
-    fn name(&self) -> &str {
-        self.provider_label()
-    }
-    fn model(&self) -> String {
-        "unknown".to_string()
-    }
-
-    async fn complete(
-        &self,
-        _messages: &[Message],
-        _tools: &[crate::message::ToolDefinition],
-        _system: &str,
-        _session_id: Option<&str>,
-    ) -> Result<std::pin::Pin<Box<dyn futures::Stream<Item = Result<StreamEvent>> + Send>>> {
-        Err(anyhow::anyhow!(
-            "{} runtime does not allow live provider completion from the TUI",
-            self.provider_label()
-        ))
-    }
-
-    fn fork(&self) -> Arc<dyn Provider> {
-        Arc::new(InertRuntimeProvider::new(self.runtime_mode))
-    }
-}
+// InertRuntimeProvider lives in inert_provider.rs (upstream 99a0766ad1).
 
 pub(crate) fn extract_input_shell_command(input: &str) -> Option<&str> {
     input.trim().strip_prefix('!').map(str::trim)

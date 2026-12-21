@@ -466,7 +466,8 @@ fn background_task_progress_and_completion_are_structured() {
     assert_eq!(params["status"], "failed");
     assert_eq!(params["exitCode"], 101);
     assert_eq!(params["durationSecs"], 41.2);
-    assert_eq!(params["failureSummary"], "error: 2 tests failed");
+    // Upstream's failure parser drops the `error:` severity prefix.
+    assert_eq!(params["failureSummary"], "2 tests failed");
     assert_eq!(params["outputPreview"], "error: 2 tests failed");
     assert!(
         ext.observe("parent", &notification("plain peer message".into()))
@@ -592,6 +593,8 @@ fn account_usage_maps_to_usage_windows() {
         five_hour_ratio: Some(0.35),
         secondary_label: Some("7d".into()),
         seven_day_ratio: Some(0.125),
+        five_hour_resets_at: None,
+        seven_day_resets_at: None,
         resets_at: Some("2099-01-01T05:00:00Z".into()),
         error: None,
         banked_resets: None,

@@ -4,6 +4,16 @@
 fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Result<()> {
     let _lock = crate::storage::lock_test_env();
     let _env = IsolatedReloadRecoveryEnv::new();
+    // Another serverless window starts draining just as this server resumes.
+    crate::server::ReloadState {
+        request_id: "other-window".into(),
+        hash: "other-build".into(),
+        phase: crate::server::ReloadPhase::Starting,
+        pid: std::process::id() + 1,
+        timestamp: chrono::Utc::now().to_rfc3339(),
+        detail: None,
+    }
+    .write();
     let session_id = "session_accepted_reload_recovery";
     let continuation = "stored continuation accepted by server";
 
@@ -45,7 +55,10 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
         let (swarm_event_tx, _) = broadcast::channel(8);
 
         start_processing_message(
+            &SessionAgents::default(),
+            None,
             ProcessingMessage {
+                inline_html: false,
                 jarvis_voice: false,
                 id: 77,
                 content: "continue after reload".to_string(),
@@ -107,7 +120,10 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
         // real content is stripped and the content runs as a new prompt (see
         // delivered_replay_is_reminder_only), so it is not a no-op.
         start_processing_message(
+            &SessionAgents::default(),
+            None,
             ProcessingMessage {
+                inline_html: false,
                 jarvis_voice: false,
                 id: 78,
                 content: String::new(),
@@ -172,7 +188,10 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
                 )?;
             }
             start_processing_message(
+                &SessionAgents::default(),
+                None,
                 ProcessingMessage {
+                    inline_html: false,
                     jarvis_voice: false,
                     id,
                     content: continuation.to_string(),
@@ -267,7 +286,10 @@ fn reload_starting_rejects_new_turns_for_multiple_sessions() {
             let mut processing_task = None;
 
             start_processing_message(
+                &SessionAgents::default(),
+                None,
                 ProcessingMessage {
+                    inline_html: false,
                     jarvis_voice: false,
                     id: message_id,
                     content: format!("do not start {session_id} during reload"),

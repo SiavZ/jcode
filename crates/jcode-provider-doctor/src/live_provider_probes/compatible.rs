@@ -21,6 +21,7 @@
 // ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_target.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes.rs
 // └── crates/jcode-provider-doctor/src/live_provider_probes/tests.rs
+use super::{Probe, direct_usage};
 use anyhow::{Context, ensure};
 use jcode_base::provider_catalog::{OpenAiCompatibleProfile, ResolvedOpenAiCompatibleProfile};
 use serde::Deserialize;
@@ -174,7 +175,8 @@ pub(super) fn normalize_openai_compatible_model_id(
     model.to_string()
 }
 
-pub async fn run_live_openai_compatible_smoke(
+pub(crate) async fn openai_compatible_smoke(
+    mut probe: Probe<'_>,
     profile: OpenAiCompatibleProfile,
     api_key: &str,
     model: &str,
@@ -216,6 +218,11 @@ pub async fn run_live_openai_compatible_smoke(
     );
     let parsed: serde_json::Value = serde_json::from_str(&text)
         .with_context(|| format!("parse live {} smoke response", resolved.display_name))?;
+    let mut completion = direct_usage::Completion::default();
+    completion.observe(&parsed);
+    completion
+        .record(&mut probe, &resolved, api_key, model)
+        .await;
     let content = parsed
         .get("choices")
         .and_then(|choices| choices.get(0))
@@ -236,15 +243,16 @@ pub async fn run_live_openai_compatible_smoke(
     .with_duration_ms(started.elapsed().as_millis() as u64)
     .with_evidence("http_status", serde_json::json!(status.as_u16()))
     .with_evidence("matched_expected_content", serde_json::json!(true));
-    for key in ["id", "model", "usage", "cost"] {
+    for key in ["id", "model"] {
         if let Some(value) = parsed.get(key) {
             stage = stage.with_evidence(key, value.clone());
         }
     }
-    Ok(stage)
+    Ok(probe.attach(completion.evidence(stage)))
 }
 
-pub async fn run_live_openai_compatible_stream_smoke(
+pub(crate) async fn openai_compatible_stream_smoke(
+    mut probe: Probe<'_>,
     profile: OpenAiCompatibleProfile,
     api_key: &str,
     model: &str,
@@ -286,65 +294,32 @@ pub async fn run_live_openai_compatible_stream_smoke(
         text.trim()
     );
 
-    let mut content = String::new();
-    let mut chunk_count = 0usize;
-    let mut finish_reason = serde_json::Value::Null;
-    let mut usage = serde_json::Value::Null;
-    for line in text.lines() {
-        let Some(data) = line.trim().strip_prefix("data:") else {
-            continue;
-        };
-        let data = data.trim();
-        if data == "[DONE]" {
-            break;
-        }
-        if data.is_empty() {
-            continue;
-        }
-        let parsed: serde_json::Value = serde_json::from_str(data)
-            .with_context(|| format!("parse live {} stream chunk", resolved.display_name))?;
-        chunk_count += 1;
-        if let Some(reported) = parsed.get("usage").filter(|usage| !usage.is_null()) {
-            usage = reported.clone();
-        }
-        if let Some(delta) = parsed
-            .get("choices")
-            .and_then(|choices| choices.get(0))
-            .and_then(|choice| choice.get("delta"))
-            && let Some(part) = delta.get("content").and_then(|content| content.as_str())
-        {
-            content.push_str(part);
-        }
-        if let Some(reason) = parsed
-            .get("choices")
-            .and_then(|choices| choices.get(0))
-            .and_then(|choice| choice.get("finish_reason"))
-            .filter(|reason| !reason.is_null())
-        {
-            finish_reason = reason.clone();
-        }
-    }
+    let mut stream = direct_usage::Stream::default();
+    let parsed = stream.parse(&text);
+    stream
+        .completion
+        .record(&mut probe, &resolved, api_key, model)
+        .await;
+    parsed.with_context(|| format!("parse live {} stream chunk", resolved.display_name))?;
     ensure!(
-        content.contains("STREAM_TEST_OK"),
+        stream.content.contains("STREAM_TEST_OK"),
         "{} live stream smoke returned unexpected content: {:?}",
         resolved.display_name,
-        content
+        stream.content
     );
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::STREAMING_CHAT_COMPLETION,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
     .with_evidence("http_status", serde_json::json!(status.as_u16()))
-    .with_evidence("chunk_count", serde_json::json!(chunk_count))
-    .with_evidence("finish_reason", finish_reason)
+    .with_evidence("chunk_count", serde_json::json!(stream.chunks))
+    .with_evidence("finish_reason", stream.finish_reason)
     .with_evidence("matched_expected_content", serde_json::json!(true));
-    if !usage.is_null() {
-        stage = stage.with_evidence("usage", usage);
-    }
-    Ok(stage)
+    Ok(probe.attach(stream.completion.evidence(stage)))
 }
 
-pub async fn run_live_openai_compatible_tool_smoke(
+pub(crate) async fn openai_compatible_tool_smoke(
+    mut probe: Probe<'_>,
     profile: OpenAiCompatibleProfile,
     api_key: &str,
     model: &str,
@@ -411,6 +386,11 @@ pub async fn run_live_openai_compatible_tool_smoke(
             resolved.display_name
         )
     })?;
+    let mut completion = direct_usage::Completion::default();
+    completion.observe(&parsed);
+    completion
+        .record(&mut probe, &resolved, api_key, model)
+        .await;
     let tool_call = parsed
         .get("choices")
         .and_then(|choices| choices.get(0))
@@ -468,10 +448,10 @@ pub async fn run_live_openai_compatible_tool_smoke(
             .cloned()
             .unwrap_or(serde_json::Value::Null),
     );
-    for key in ["id", "model", "usage", "cost"] {
+    for key in ["id", "model"] {
         if let Some(value) = parsed.get(key) {
             stage = stage.with_evidence(key, value.clone());
         }
     }
-    Ok(stage)
+    Ok(probe.attach(completion.evidence(stage)))
 }

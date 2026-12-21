@@ -12,6 +12,8 @@
 use super::*;
 
 impl RemoteConnection {
+    // verify_ssh_ready stays in startup_connection.rs (identical to upstream 1802289d5e's copy).
+
     /// Switch the existing SSH connection, without consulting a local session file.
     /// Returning the request ID lets navigation roll back on a rejected resume.
     pub async fn resume_ssh_session(&mut self, session_id: &str) -> Result<u64> {

@@ -97,6 +97,8 @@ use deferred_operations::{
 };
 
 mod routes;
+#[cfg(test)]
+use routes::{apply_set_model, apply_set_route};
 pub(super) use routes::{
     automatic_failover_source_is_pool_member, handle_set_model, handle_set_route,
 };

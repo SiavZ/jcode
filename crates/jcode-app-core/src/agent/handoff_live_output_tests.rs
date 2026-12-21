@@ -67,6 +67,7 @@ async fn handed_off_detached_shell_keeps_its_output_file_live() {
         "bash".into(),
         serde_json::json!({"command":format!("printf '%s\\n' '{first}'; while [ -d '{}' ] && [ ! -f '{}' ]; do sleep 0.02; done; printf 'last-output\\n'", project.path().display(),release.display()),"timeout":80}),
         handoff_context(project.path(), "live-output"),
+        Default::default(),
         Duration::from_millis(20),
     ).await.unwrap();
     let id = task_id(&output.output);
@@ -132,6 +133,7 @@ async fn cleanup_preserves_every_shell_source_of_a_handed_off_batch() {
         "batch".into(),
         serde_json::json!({"tool_calls":calls}),
         handoff_context(project.path(), "live-batch"),
+        Default::default(),
         Duration::from_millis(20),
     )
     .await

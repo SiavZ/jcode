@@ -34,7 +34,7 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
             display_role,
             point,
             tools_skipped,
-            ..
+            client_ids,
         } => {
             crate::logging::info(&format!(
                 "REMOTE_INTERRUPT_EVENT_RECEIVED kind=soft_interrupt_injected session={:?} point={} display_role={:?} tools_skipped={:?} content_bytes={} content_chars={} pending_soft_interrupts={}",
@@ -46,27 +46,39 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
                 content.chars().count(),
                 app.pending_soft_interrupts.len()
             ));
-            let ops = app.stream_buffer.flush();
-            app.apply_stream_ops(ops);
-            if !app.streaming.streaming_text.is_empty() {
-                let duration = app.display_turn_duration_secs();
-                let flushed = app.take_streaming_text();
-                let flushed = app.collapse_reasoning_for_commit(flushed);
-                if !flushed.trim().is_empty() {
-                    app.push_display_message(DisplayMessage {
-                        role: "assistant".to_string(),
-                        content: flushed,
-                        tool_calls: vec![],
-                        duration_secs: duration,
-                        title: None,
-                        tool_data: None,
+            super::soft_interrupt::flush_stream(app);
+            let role = super::soft_interrupt::display_role(display_role, &content, &client_ids);
+            let injected_images = if jcode_session_types::transcript::is_human(&role) {
+                app.mark_soft_interrupt_injected(&content)
+            } else {
+                Vec::new()
+            };
+            if matches!(role.as_str(), "system" | "background_task")
+                && let Some(swarm) =
+                    crate::tui::app::remote_notifications::swarm_delivery_display_message(&content)
+            {
+                // Worker reports are shown on receipt, even if the coordinator is busy.
+                let already_shown = swarm
+                    .title
+                    .as_deref()
+                    .and_then(|title| title.strip_prefix("Swarm · "))
+                    .is_some_and(|name| {
+                        let receipt = format!("Task · {name}");
+                        app.display_messages().iter().rev().take(32).any(|message| {
+                            if message.role != "swarm"
+                                || message.title.as_deref() != Some(receipt.as_str())
+                            {
+                                return false;
+                            }
+                            jcode_tui_messages::parse_collapsible_swarm_content(&message.content)
+                                .and_then(|parsed| content.trim().strip_prefix(parsed.body.trim()))
+                                .is_some_and(|tail| tail.is_empty() || tail.starts_with("\n\n"))
+                        })
                     });
+                if !already_shown {
+                    app.push_display_message(swarm);
                 }
-                app.push_turn_footer(duration);
-            }
-            let injected_images = app.mark_soft_interrupt_injected(&content);
-            let role = display_role.unwrap_or_else(|| "user".to_string());
-            if role == "background_task" {
+            } else if role == "background_task" {
                 if let Some(completed) =
                     crate::message::parse_background_task_notification_markdown(&content)
                 {
@@ -96,30 +108,12 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
                         .unwrap_or_else(|| DisplayMessage::system(content.clone()));
                     app.push_display_message(row);
                 }
-            } else if let Some(swarm) =
-                crate::tui::app::remote_notifications::swarm_delivery_display_message(&content)
+            } else if matches!(role.as_str(), "system" | "user")
+                && let Some(summary) = crate::todo::auto_poke_display_summary(&content)
             {
-                // Worker reports are shown on receipt, even if the coordinator is busy.
-                let already_shown = swarm
-                    .title
-                    .as_deref()
-                    .and_then(|title| title.strip_prefix("Swarm · "))
-                    .is_some_and(|name| {
-                        let receipt = format!("Task · {name}");
-                        app.display_messages().iter().rev().take(32).any(|message| {
-                            if message.role != "swarm"
-                                || message.title.as_deref() != Some(receipt.as_str())
-                            {
-                                return false;
-                            }
-                            jcode_tui_messages::parse_collapsible_swarm_content(&message.content)
-                                .and_then(|parsed| content.trim().strip_prefix(parsed.body.trim()))
-                                .is_some_and(|tail| tail.is_empty() || tail.starts_with("\n\n"))
-                        })
-                    });
-                if !already_shown {
-                    app.push_display_message(swarm);
-                }
+                // Older servers can omit the role. Recognize tagged reminders
+                // before the generic context renderer exposes their instructions.
+                app.push_display_message(DisplayMessage::system(summary.to_owned()));
             } else if let Some(reminder) =
                 crate::tui::app::turn::system_reminder::system_reminder_body(&content)
             {
@@ -152,16 +146,9 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
                 // its own event in the conversation timeline.
                 let is_user = role == "user";
                 let title = (role == "system").then(|| "Context notification".to_string());
-                let shown = if role == "system" {
-                    crate::todo::auto_poke_display_summary(&content)
-                        .map(str::to_string)
-                        .unwrap_or_else(|| content.clone())
-                } else {
-                    content.clone()
-                };
                 app.push_display_message(DisplayMessage {
                     role,
-                    content: shown,
+                    content,
                     tool_calls: vec![],
                     duration_secs: None,
                     title,

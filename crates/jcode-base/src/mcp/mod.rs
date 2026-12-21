@@ -4,6 +4,7 @@
 // crates/jcode-base/src/mcp/mod.rs
 // ├── crates/jcode-base/src/mcp/budget.rs
 // ├── crates/jcode-base/src/mcp/client.rs
+// ├── crates/jcode-base/src/mcp/discovery.rs
 // ├── crates/jcode-base/src/mcp/manager.rs
 // ├── crates/jcode-base/src/mcp/oauth.rs
 // ├── crates/jcode-base/src/mcp/plugin_source.rs
@@ -33,6 +34,7 @@
 
 pub mod budget;
 mod client;
+mod discovery;
 mod manager;
 pub mod oauth;
 mod plugin_source;

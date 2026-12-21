@@ -166,6 +166,11 @@ fn test_remote_error_with_retryable_pending_schedules_retry() {
 #[test]
 fn hosted_turn_uncertainty_does_not_replay_pending_input() {
     for message in [
+        "hosted turn outcome unknown: could not verify original turn result: error sending request for url (https://example.org/sessions/private-id/turns/123/result): client",
+        "hosted turn outcome unknown: turn stream interrupted: https://example.org/sessions/private-id",
+        "hosted turn outcome unknown: turn stream ended without a result",
+        "hosted turn outcome unknown: turn stream interrupted: tool outcome unknown: SDK callback timed out",
+        "tool outcome unknown: SDK callback timed out after 120s. HTTP 429",
         "hosted turn outcome unknown: lost submission response",
         "turn failed (409 Conflict): session already has an active turn",
         "turn failed (409 Conflict): session already owned or unavailable",
@@ -177,6 +182,7 @@ fn hosted_turn_uncertainty_does_not_replay_pending_input() {
         let mut remote = crate::tui::backend::RemoteConnection::dummy();
         app.rate_limit_pending_message =
             Some(test_pending_remote_message("original", true, true, 0));
+        let before = app.display_messages().len();
         app.handle_server_event(
             crate::protocol::ServerEvent::Error {
                 id: 11,
@@ -189,6 +195,17 @@ fn hosted_turn_uncertainty_does_not_replay_pending_input() {
         assert!(app.rate_limit_pending_message.is_none());
         assert!(app.rate_limit_reset.is_none());
         assert!(app.pending_fallback_offer.is_none());
+        let messages = app.display_messages();
+        let notices = &messages[before..];
+        if message.contains("private-id") || message.ends_with("without a result") {
+            assert_eq!(notices.len(), 1);
+            let text = &notices[0].content;
+            assert!(text.contains("Could not confirm"));
+            assert!(text.contains("did not resend"));
+            assert!(!text.contains("https://") && !text.contains("private-id"));
+        } else {
+            assert!(notices.iter().any(|m| m.content.contains(message)));
+        }
         assert!(
             app.display_messages()
                 .iter()
@@ -200,6 +217,7 @@ fn hosted_turn_uncertainty_does_not_replay_pending_input() {
 #[test]
 fn hosted_stop_and_failed_vault_repair_restore_input_without_replay() {
     for message in [
+        "turn failed (502 Bad Gateway): turn execution or persistence failed: hosted inference retries exhausted: connection reset by peer",
         "turn failed (409 Conflict): turn execution or persistence failed: turn explicitly cancelled",
         "The selected account is missing from the cloud vault. Check /login.",
         "No AI provider account is signed in on this machine.",

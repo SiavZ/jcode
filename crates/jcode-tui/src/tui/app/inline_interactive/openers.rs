@@ -32,6 +32,14 @@ use crate::tui::{
     AgentModelTarget, InlineInteractiveState, PickerAction, PickerEntry, PickerKind, PickerOption,
 };
 
+impl InlineInteractiveState {
+    /// A loaded catalog with no models closes the picker. While it is loading
+    /// there may be no current model to offer, even before applying a filter.
+    pub(crate) fn is_loading_model_picker(&self) -> bool {
+        self.kind == PickerKind::Model && self.entries.is_empty()
+    }
+}
+
 impl App {
     pub(crate) fn open_agents_picker(&mut self) {
         if !self.is_remote

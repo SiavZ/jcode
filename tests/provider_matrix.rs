@@ -1,3 +1,5 @@
+// Matches src/lib.rs: the login/bootstrap future's layout exceeds the default query depth.
+#![recursion_limit = "256"]
 use anyhow::Result;
 use jcode::auth::{AuthState, AuthStatus, muse};
 use jcode::cli::provider_init::{

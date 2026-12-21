@@ -248,7 +248,7 @@ impl BackgroundTaskManager {
             .enter_session(session_id)
             .await;
         let (notify, wake) = normalize_delivery(notify, wake);
-        let task_id = Self::generate_task_id();
+        let task_id = Self::new_task_id(session_id);
         let output_path = self.output_dir.join(format!("{}.output", task_id));
         let status_path = self.output_dir.join(format!("{}.status.json", task_id));
         let started_at_rfc3339 = chrono::Utc::now().to_rfc3339();
@@ -278,9 +278,7 @@ impl BackgroundTaskManager {
             event_history: Vec::new(),
             stall_wake_seconds: None,
         };
-        if let Ok(json) = serde_json::to_string_pretty(&initial_status) {
-            let _ = std::fs::write(&status_path, json);
-        }
+        self.write_status_file(&status_path, &initial_status).await;
         Self::publish_task_started_activity(
             &task_id,
             tool_name,
@@ -375,16 +373,10 @@ impl BackgroundTaskManager {
                 drop(status_guard);
 
                 // Read output preview for notification
-                let output_preview = tokio::fs::read_to_string(&output_path_clone)
+                let output = tokio::fs::read_to_string(&output_path_clone)
                     .await
-                    .map(|s| {
-                        if s.len() > 500 {
-                            format!("{}...", crate::util::truncate_str(&s, 500))
-                        } else {
-                            s
-                        }
-                    })
                     .unwrap_or_default();
+                let output_preview = final_status.completion_preview(output);
 
                 // Drop this task from the live map only after its terminal status is
                 // persisted: "in the live map while the status file says Running"

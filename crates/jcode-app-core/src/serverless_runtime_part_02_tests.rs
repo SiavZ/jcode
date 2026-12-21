@@ -37,49 +37,11 @@ async fn byok_legacy_manual_disabled_and_unknown_versions_never_guess_alternates
     }
 }
 
-#[tokio::test]
-async fn byok_revision_mismatch_never_sends_secret_upstream() {
-    for credential in [
-        serde_json::json!({"secret": PRIMARY_SECRET, "routing_revision": 2}),
-        serde_json::json!({"secret": PRIMARY_SECRET}),
-    ] {
-        let (provider, server) = byok_mock(vec![
-            ("get /v1/vault/routing ", 200, routing_response()),
-            (
-                "x-jcode-provider: anthropic\r\n",
-                200,
-                credential.to_string(),
-            ),
-        ])
-        .await;
-        let error = provider.complete(&[], &[], "", None).await.err().unwrap();
-        assert!(error.to_string().contains("revision changed"));
-        assert!(!error.to_string().contains(PRIMARY_SECRET));
-        server.await.unwrap();
-    }
-}
+#[path = "serverless_runtime/live_routes_tests.rs"]
+mod live_routes_tests;
 
-#[tokio::test]
-async fn byok_alternate_revision_race_stops_before_using_reordered_secret() {
-    let (provider, server) = byok_mock(vec![
-        ("get /v1/vault/routing ", 200, routing_response()),
-        (
-            "x-jcode-provider: anthropic\r\n",
-            200,
-            credential(PRIMARY_SECRET),
-        ),
-        (PRIMARY_SECRET, 429, "rate limited".into()),
-        (
-            "x-jcode-provider: anthropic#2\r\n",
-            200,
-            serde_json::json!({"secret": ALTERNATE_SECRET, "routing_revision": 2}).to_string(),
-        ),
-    ])
-    .await;
-    let error = provider.complete(&[], &[], "", None).await.err().unwrap();
-    assert!(error.is::<RoutingRevisionChanged>());
-    server.await.unwrap();
-}
+#[path = "serverless_vault_revision_tests.rs"]
+mod vault_revision;
 
 #[tokio::test]
 async fn byok_retry_hint_survives_sanitized_upstream_error() {

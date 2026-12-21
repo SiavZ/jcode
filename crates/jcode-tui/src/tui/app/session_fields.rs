@@ -60,6 +60,8 @@ macro_rules! define_app {
             remote_model_catalog_generation: u64,
             /// Server-resolved billing identity for subscription and cost displays.
             remote_resolved_credential: Option<jcode_provider_core::ResolvedCredential>,
+            /// A hosted inference confirmed this identity, not just a route preference.
+            remote_serverless_account_confirmed: bool,
             remote_provider_oauth_email: Option<crate::protocol::ProviderOAuthEmail>,
             /// Daemon-selected saved account identity, independent of telemetry/email sharing.
             remote_provider_oauth_account_label: Option<String>,
@@ -76,6 +78,8 @@ macro_rules! define_app {
             model_catalog_after_history: bool,
             /// Legacy model selection when no startup account transaction was requested.
             pending_initial_model_spec: Option<String>,
+            experience: experience::Survey,
+            observation: client_observation::Observation,
             pending_startup_transcript: Option<std::sync::mpsc::Receiver<StartupTranscript>>,
             /// Fingerprint of the locally rendered startup transcript, delivered by
             /// the startup transcript thread before display conversion so the
@@ -172,8 +176,8 @@ macro_rules! define_app {
             tool_result_ids: HashSet<String>,
             // Number of provider messages already indexed for missing tool-output repair
             tool_output_scan_index: usize,
-            // Current session ID (from server in remote mode)
             remote_session_id: Option<String>,
+            accept_startup_pastes: bool,
             cloud_environment: cloud_environment::CloudEnvironment,
             jarvis_speech: Option<jcode_voice::speech::SpeechPlayer>,
             jarvis_listener: jarvis_listen::AlwaysListening,
@@ -216,8 +220,10 @@ macro_rules! define_app {
             autoreview_enabled: bool,
             // Automatic end-of-turn judge toggle for this session
             autojudge_enabled: bool,
-            // Last requested `/improve` mode for this session.
+            // Last requested `/improve` or `/refactor` mode for this session.
             improve_mode: Option<ImproveMode>,
+            // Persist a submitted loop-mode change at this session's turn boundary.
+            pending_improve_mode_session: Option<String>,
             // Suppress duplicate memory injection messages for near-identical prompts.
             last_injected_memory_signature: Option<(String, Instant)>,
             // Swarm feature toggle for this session
@@ -299,6 +305,8 @@ macro_rules! define_app {
             /// periodic poll is needed. Learned from the snapshots themselves and
             /// cleared on reconnect, since the next server may be an older build.
             remote_todos_pushed: bool,
+            /// Session with an active hosted lane. Keep redraw scheduling O(1).
+            live_todo_worker_session: Option<String>,
             /// Hash of the todo payload rendered into the inline chat todo card, used
             /// to keep the card live-updating while it stays in the transcript.
             todo_card_rendered_hash: u64,

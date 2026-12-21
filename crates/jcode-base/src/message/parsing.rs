@@ -18,7 +18,9 @@ use std::sync::OnceLock;
 /// their display role is a background notification, never a human prompt.
 pub fn is_background_task_notification_content(content: &str) -> bool {
     let trimmed = content.trim_start();
-    if trimmed.starts_with("🐝 **Swarm await finished**") {
+    if trimmed.starts_with("🐝 **Swarm await finished**")
+        || super::hosted_swarm_wait_outcome(trimmed).is_some()
+    {
         return true;
     }
     // Both parsers anchor on a `**Background task` header. Bail out before
@@ -32,7 +34,7 @@ pub fn is_background_task_notification_content(content: &str) -> bool {
 
 /// Normalize CRLF/CR to LF, borrowing when the input has no carriage returns
 /// (the common case) so per-frame role checks do not copy every message.
-fn normalize_line_endings(content: &str) -> std::borrow::Cow<'_, str> {
+pub(super) fn normalize_line_endings(content: &str) -> std::borrow::Cow<'_, str> {
     if content.contains('\r') {
         std::borrow::Cow::Owned(content.replace("\r\n", "\n").replace('\r', "\n"))
     } else {
@@ -228,12 +230,20 @@ pub fn parse_background_task_notification_markdown(
         .as_ref()?;
 
     let normalized = normalize_line_endings(content);
-    let mut sections = normalized.split("\n\n");
+    // Blank lines and even apparent metadata inside the fence are just
+    // output. Only the surrounding sections belong to the notification.
+    let (metadata, preview, footer) = match normalized.split_once("\n\n```text\n") {
+        Some((head, body)) => {
+            let (preview, footer) = body.split_once("\n```")?;
+            (head, Some(preview.to_string()), footer)
+        }
+        None => (normalized.as_ref(), None, ""),
+    };
+    let mut sections = metadata.split("\n\n").chain(footer.split("\n\n"));
     let header = sections.next()?.trim();
     let captures = header_re.captures(header)?;
     let (tool_name, display_name) = parse_background_task_header_label(&captures["label"]);
 
-    let mut preview: Option<String> = None;
     let mut failure_summary: Option<String> = None;
     let mut full_output_command: Option<String> = None;
 
@@ -250,19 +260,6 @@ pub fn parse_background_task_notification_markdown(
 
         if let Some(summary) = trimmed.strip_prefix("_Failure:_ ") {
             failure_summary = Some(summary.to_string());
-            continue;
-        }
-
-        if trimmed == "_No output captured._" {
-            preview = None;
-            continue;
-        }
-
-        if let Some(fenced) = trimmed
-            .strip_prefix("```text\n")
-            .and_then(|body| body.strip_suffix("\n```"))
-        {
-            preview = Some(fenced.to_string());
         }
     }
 

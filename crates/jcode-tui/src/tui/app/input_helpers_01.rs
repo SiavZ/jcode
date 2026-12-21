@@ -56,34 +56,16 @@ impl App {
                 || !self.hidden_queued_system_messages.is_empty()
                 || self.has_pending_cloud_recovery())
         {
-            let (has_combined, preserve_visible_turn) = self.prepare_queued_local_turn();
+            let (_, messages) = self.prepare_queued_local_turn();
             self.clear_streaming_render_state();
             self.stream_buffer.clear();
             self.thought_line_inserted = false;
             self.thinking_prefix_emitted = false;
             self.thinking_buffer.clear();
             self.streaming_tool_calls.clear();
-            self.streaming.streaming_input_tokens = 0;
-            self.streaming.streaming_output_tokens = 0;
-            self.streaming.streaming_cache_read_tokens = None;
-            self.streaming.streaming_cache_creation_tokens = None;
-            self.kv_cache.current_api_usage_recorded = false;
-            self.upstream_provider = None;
-            self.status_detail = None;
-            self.streaming.streaming_tps_start = None;
-            self.streaming.streaming_tps_elapsed = Duration::ZERO;
-            self.streaming.streaming_tps_collect_output = false;
-            self.streaming.streaming_total_output_tokens = 0;
-            self.streaming.streaming_tps_observed_output_tokens = 0;
-            self.streaming.streaming_tps_observed_elapsed = Duration::ZERO;
+            self.begin_inline_turn_usage();
             self.processing_started = Some(Instant::now());
-            if has_combined {
-                if preserve_visible_turn {
-                    self.visible_turn_started.get_or_insert_with(Instant::now);
-                } else {
-                    self.visible_turn_started = Some(Instant::now());
-                }
-            }
+            self.start_queued_turn_timing(&messages);
             self.is_processing = true;
             self.status = ProcessingStatus::Sending;
 
@@ -153,7 +135,8 @@ impl App {
     }
 
     /// Prepare the next queued turn without entering the terminal/provider loop.
-    pub(in crate::tui::app) fn prepare_queued_local_turn(&mut self) -> (bool, bool) {
+    /// Returns whether a user payload was committed, and the visible queued messages.
+    pub(in crate::tui::app) fn prepare_queued_local_turn(&mut self) -> (bool, Vec<String>) {
         let queued_messages = std::mem::take(&mut self.queued_messages);
         let hidden_reminders = std::mem::take(&mut self.hidden_queued_system_messages);
         let (messages, reminder, display_system_messages) =
@@ -187,7 +170,7 @@ impl App {
         }
         self.append_turn_system_reminder(turn_reminder);
         self.session_save_pending = true;
-        (has_combined, preserve_visible_turn)
+        (has_combined, messages)
     }
 
     /// Commit the combined queued user turn at the real provider/session boundary.
@@ -209,16 +192,10 @@ impl App {
             }
         };
         let images = std::mem::take(&mut self.queued_message_images);
-        self.add_provider_message(Message::user_with_images(combined, images.clone()));
-        let mut blocks: Vec<ContentBlock> = images
-            .into_iter()
-            .map(|(media_type, data)| ContentBlock::Image { media_type, data })
-            .collect();
-        blocks.push(ContentBlock::Text {
-            text: combined.to_string(),
-            cache_control: None,
-        });
-        self.session.add_message(Role::User, blocks);
+        let message = Message::user_with_images(combined, images);
+        self.session
+            .add_message(Role::User, message.content.clone());
+        self.add_provider_message(message);
         self.bind_local_rewind_checkpoint(rewind_checkpoint_id);
     }
 }

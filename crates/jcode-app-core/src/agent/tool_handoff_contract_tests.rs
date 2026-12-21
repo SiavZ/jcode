@@ -50,6 +50,7 @@ async fn custom_sdk_shell_names_keep_default_completion_delivery() {
             called.into(),
             serde_json::json!({"notify":false,"wake":false}),
             ctx,
+            Default::default(),
             Duration::from_millis(10),
         )
         .await
@@ -108,7 +109,7 @@ async fn check_cancelled_shell(detached: bool) {
         "command": format!("printf '%s' \"$$\" > '{}'; while [ ! -f '{}' ]; do sleep 0.02; done; printf late > '{}'",
             started.display(), release.display(), changed.display()),
         "timeout": 80,
-    }), ctx, Duration::from_millis(20)).await.unwrap();
+    }), ctx, Default::default(), Duration::from_millis(20)).await.unwrap();
     let id = output
         .output
         .split("task_id: ")
@@ -212,7 +213,14 @@ async fn check_explicit_timeout(name: &str, detached: bool) {
         "codemode" => serde_json::json!({"code":format!("return await tools.bash({shell});")}),
         _ => shell,
     };
-    let call = execute_with_background_budget(registry, name.into(), input, ctx, Duration::ZERO);
+    let call = execute_with_background_budget(
+        registry,
+        name.into(),
+        input,
+        ctx,
+        Default::default(),
+        Duration::ZERO,
+    );
     tokio::pin!(call);
     let handoff = tokio::time::timeout(Duration::from_secs(2), &mut call).await;
     // Release the subprocess even when the old executor ignores its deadline.
@@ -296,6 +304,7 @@ async fn handed_off_shell_preserves_exit_status_for_aliases_and_both_shell_paths
             name.into(),
             serde_json::json!({"command":format!("while [ ! -f '{}' ]; do sleep 0.02; done; printf shell-result; {termination}", release.display()),"timeout":80}),
             ctx,
+            Default::default(),
             Duration::from_millis(20),
         ).await.unwrap();
         let id = output

@@ -45,7 +45,10 @@ fn should_choose_a_live_picker_model_when_legacy_models_are_unavailable() -> Res
         "model_picker_enabled": true
     }))?;
 
-    assert_eq!(choose_default_model(&[model]), "gpt-6.1-sol");
+    assert_eq!(
+        choose_default_model(&[model]).as_deref(),
+        Some("gpt-6.1-sol")
+    );
     Ok(())
 }
 

@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-gemini-runtime/src/http.rs
+// ├── crates/jcode-provider-gemini-runtime/src/interaction_tests.rs
 // ├── crates/jcode-provider-gemini-runtime/src/lib.rs
 // ├── crates/jcode-provider-gemini/src/contents.rs
 // ├── crates/jcode-provider-gemini/src/interactions.rs
@@ -15,10 +16,16 @@
 // crates/jcode-provider-gemini-runtime/src/interactions.rs
 // ├── crates/jcode-provider-gemini-runtime/src/lib.rs
 // └── crates/jcode-provider-gemini-runtime/src/lib_provider_impl.rs
+use super::provider_impl::visible_error;
 use super::*;
+use jcode_base::provider_activity::{ResponseUsage, UsageDestination};
 use jcode_provider_gemini::interactions::{
-    InteractionEvent, PROVIDER_NATIVE_GEMINI, interaction_events,
+    InteractionEvent, InteractionResponse, PROVIDER_NATIVE_GEMINI, interaction_events,
 };
+
+#[cfg(test)]
+#[path = "interaction_tests.rs"]
+mod interaction_tests;
 
 /// Deferred definitions need Interactions tool retrieval, and history holding
 /// replay-only Interactions steps must keep using it so their signatures are
@@ -43,26 +50,93 @@ pub(super) async fn stream_interaction(
     tools: &[ToolDefinition],
     system: &str,
 ) {
-    let response = provider
+    let response = match provider
         .create_interaction(api_key, model, messages, tools, system)
-        .await;
-    if emit_interaction(tx, response).await.is_err() {
+        .await
+    {
+        Ok(response) => response,
+        Err(err) => {
+            let _ = tx.send(Err(visible_error(err))).await;
+            return;
+        }
+    };
+    emit_interaction_response(tx, model, response).await;
+}
+
+async fn emit_interaction_response(
+    tx: &mpsc::Sender<Result<StreamEvent>>,
+    model: &str,
+    response: InteractionResponse,
+) {
+    if emit_interaction(tx, model, response).await.is_err() {
         jcode_base::logging::debug("Gemini interaction receiver closed");
     }
 }
 
 async fn emit_interaction(
     tx: &mpsc::Sender<Result<StreamEvent>>,
-    response: Result<jcode_provider_gemini::interactions::InteractionResponse>,
+    model: &str,
+    response: InteractionResponse,
 ) -> Result<(), mpsc::error::SendError<Result<StreamEvent>>> {
-    let response = match response {
-        Ok(response) => response,
-        Err(err) => return tx.send(Err(err)).await,
+    let status = response.status.as_deref().unwrap_or("");
+    let failed = matches!(status, "failed" | "cancelled");
+    let served = response
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    // The full response is already here. Start the provider ledger write before
+    // any send can be cancelled by a closed consumer, even for failed attempts.
+    let receipt = if response.usage.is_some() || !failed {
+        let usage = response.usage.as_ref();
+        UsageDestination::ApiKey("gemini".into())
+            .record(
+                served.unwrap_or(model),
+                None,
+                ResponseUsage {
+                    input: usage.and_then(|u| u.total_input_tokens),
+                    output: usage.and_then(|u| u.total_output_tokens),
+                    read: usage.and_then(|u| u.total_cached_tokens),
+                    ..Default::default()
+                },
+            )
+            .await
+    } else {
+        None
     };
     tx.send(Ok(StreamEvent::ConnectionPhase {
         phase: ConnectionPhase::Streaming,
     }))
     .await?;
+    let events = if failed {
+        Vec::new()
+    } else {
+        interaction_events(&response)
+    };
+    let produced_output = events.iter().any(|event| {
+        matches!(
+            event,
+            InteractionEvent::Text(_) | InteractionEvent::FunctionCall { .. }
+        )
+    });
+    // A serving route resets downstream attempt measurements. Announce it
+    // before evidence for an accepted response, never for an unusable one.
+    if produced_output {
+        tx.send(Ok(StreamEvent::ServingRoute {
+            model: model.to_owned(),
+            auth_method: jcode_provider_core::ServingAuth::ApiKey,
+        }))
+        .await?;
+    }
+    if let Some(receipt) = receipt {
+        tx.send(Ok(receipt)).await?;
+    }
+    if let Some(model) = served {
+        tx.send(Ok(StreamEvent::ResolvedModel {
+            model: model.to_owned(),
+        }))
+        .await?;
+    }
     if let Some(usage) = response.usage.as_ref() {
         tx.send(Ok(StreamEvent::TokenUsage {
             input_tokens: usage.total_input_tokens,
@@ -72,8 +146,7 @@ async fn emit_interaction(
         }))
         .await?;
     }
-    let status = response.status.as_deref().unwrap_or("");
-    if matches!(status, "failed" | "cancelled") {
+    if failed {
         let detail = response
             .errors
             .as_ref()
@@ -82,13 +155,6 @@ async fn emit_interaction(
             .send(Err(anyhow::anyhow!("Gemini interaction {status}{detail}")))
             .await;
     }
-    let events = interaction_events(&response);
-    let produced_output = events.iter().any(|event| {
-        matches!(
-            event,
-            InteractionEvent::Text(_) | InteractionEvent::FunctionCall { .. }
-        )
-    });
     if !produced_output {
         return tx
             .send(Err(anyhow::anyhow!(
@@ -193,7 +259,13 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
-        let result = runtime.block_on(emit_interaction(&tx, Ok(Default::default())));
+        // A failed response without usage records no receipt, so this test
+        // never writes the real ledger; interaction_tests covers settlement.
+        let response = InteractionResponse {
+            status: Some("failed".into()),
+            ..Default::default()
+        };
+        let result = runtime.block_on(emit_interaction(&tx, "model", response));
         assert!(matches!(
             result,
             Err(mpsc::error::SendError(Ok(StreamEvent::ConnectionPhase {

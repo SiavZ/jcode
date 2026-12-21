@@ -1,3 +1,4 @@
+mod local_resume;
 #[path = "tool_unlock.rs"]
 mod tool_unlock;
 
@@ -44,7 +45,7 @@ impl Agent {
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("usage_limit_resume");
         // Keep the streaming loop off enclosing resume/publication future stacks.
-        let result = Box::pin(self.run_turn_streaming_mpsc(event_tx)).await;
+        let result = Box::pin(self.run_reserved_turn_streaming_mpsc(lease, event_tx)).await;
         self.fire_turn_end_hook(&result, turn_started_at, start_message_index);
         result
     }
@@ -62,39 +63,50 @@ impl Agent {
 
     /// Run a single turn with the given user message
     pub async fn run_once(&mut self, user_message: &str) -> Result<()> {
+        self.run_once_with_attachments(user_message, Vec::new())
+            .await
+    }
+
+    pub async fn run_once_with_attachments(
+        &mut self,
+        user_message: &str,
+        attachments: Vec<(String, String)>,
+    ) -> Result<()> {
+        self.run_foreground(user_message, attachments, true)
+            .await
+            .map(|_| ())
+    }
+
+    /// `run --json` and plain `run` differ in rendering, not lifecycle.
+    /// Internal captures must not start a foreground telemetry turn.
+    async fn run_foreground(
+        &mut self,
+        user_message: &str,
+        attachments: Vec<(String, String)>,
+        print_output: bool,
+    ) -> Result<String> {
         self.ensure_execution_policy_supported()?;
-        let rewind_checkpoint = self.checkpoint_user_input(user_message, false, false);
+        let rewind_checkpoint =
+            self.checkpoint_user_input(user_message, !attachments.is_empty(), false);
         self.refresh_plugin_mcp_before_prompt().await;
-        let _turn = self.claim_server_turn()?;
+        let lease = self.claim_server_turn()?;
         let _runtime_activity =
             crate::runtime_activity::global().try_enter_session(&self.session.id)?;
         self.announce_late_mcp_tools().await;
         self.announce_late_skills();
         self.inject_active_skill(user_message);
-        let input_id = self.add_message(
-            Role::User,
-            vec![ContentBlock::Text {
-                text: crate::prompt::with_swarm_user_message_reminder(
-                    user_message,
-                    self.provider.reasoning_effort().as_deref(),
-                ),
-                cache_control: None,
-            }],
-        );
+        self.append_user_context_message_with_display_role(user_message, attachments, None, false)?;
         self.bind_user_checkpoint(rewind_checkpoint)?;
-        if !user_message.trim().is_empty() {
-            self.begin_model_usage_turn(&input_id);
-        }
-        self.session.save()?;
         if trace_enabled() {
             eprintln!("[trace] session_id {}", self.session.id);
         }
+        crate::telemetry::record_turn();
         let turn_started_at = Instant::now();
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("run");
         // This loop never reports `no_reply`; drop a streaming turn's flag.
         self.last_turn_no_reply = false;
-        let result = self.run_turn(true).await.map(|_| ());
+        let result = self.run_turn_observed(&lease, print_output, None).await;
         // `jcode run` uses this path, so headless turns fire the same
         // lifecycle hooks as streaming turns (docs/HOOKS.md).
         self.fire_turn_end_hook(&result, turn_started_at, start_message_index);
@@ -112,6 +124,28 @@ impl Agent {
         user_message: &str,
         display_role: Option<crate::session::StoredDisplayRole>,
     ) -> Result<super::turn_loops::CapturedTurn> {
+        self.run_once_capture_turn(user_message, display_role, None)
+            .await
+    }
+
+    pub(crate) async fn run_once_capture_observed(
+        &mut self,
+        user_message: &str,
+        display_role: Option<crate::session::StoredDisplayRole>,
+        status: Option<&crate::server::CaptureStatus>,
+    ) -> Result<String> {
+        Ok(self
+            .run_once_capture_turn(user_message, display_role, status)
+            .await?
+            .text)
+    }
+
+    async fn run_once_capture_turn(
+        &mut self,
+        user_message: &str,
+        display_role: Option<crate::session::StoredDisplayRole>,
+        status: Option<&crate::server::CaptureStatus>,
+    ) -> Result<super::turn_loops::CapturedTurn> {
         self.ensure_execution_policy_supported()?;
         let rewind_checkpoint = self.checkpoint_user_input(
             user_message,
@@ -119,32 +153,31 @@ impl Agent {
             display_role.is_some_and(|role| role != crate::session::StoredDisplayRole::JarvisUser),
         );
         self.refresh_plugin_mcp_before_prompt().await;
-        let _turn = self.claim_server_turn()?;
+        let lease = self.claim_server_turn()?;
         let _runtime_activity =
             crate::runtime_activity::global().try_enter_session(&self.session.id)?;
         self.announce_late_mcp_tools().await;
         self.announce_late_skills();
         self.inject_active_skill(user_message);
-        let input_id = self.add_message_with_display_role(
-            Role::User,
-            vec![ContentBlock::Text {
-                text: crate::prompt::with_swarm_user_message_reminder(
-                    user_message,
-                    self.provider.reasoning_effort().as_deref(),
-                ),
-                cache_control: None,
-            }],
+        self.append_user_context_message_with_display_role(
+            user_message,
+            Vec::new(),
             display_role,
-        );
+            false,
+        )?;
         self.bind_user_checkpoint(rewind_checkpoint)?;
-        if !user_message.trim().is_empty() {
-            self.begin_model_usage_turn(&input_id);
-        }
-        self.session.save()?;
         if trace_enabled() {
             eprintln!("[trace] session_id {}", self.session.id);
         }
-        self.run_turn_with_outcome(false).await
+        self.run_turn_with_outcome(&lease, false, status).await
+    }
+
+    pub async fn run_once_capture_with_attachments(
+        &mut self,
+        user_message: &str,
+        attachments: Vec<(String, String)>,
+    ) -> Result<String> {
+        self.run_foreground(user_message, attachments, false).await
     }
 
     /// Run one conversation turn with streaming events via mpsc channel (per-client)
@@ -223,12 +256,31 @@ impl Agent {
         self.emit_context_messages_since(alert_start, &event_tx);
 
         let system_reminder = system_reminder.filter(|value| !value.trim().is_empty());
+        // The F2 client renders its own switch notice. Keep the instruction
+        // out of both the live context echo and the rendered transcript.
+        let local_resume = user_message.trim().is_empty()
+            && images.is_empty()
+            && system_reminder.as_deref() == Some(Self::LOCAL_RESUME_REMINDER);
+        if local_resume {
+            anyhow::ensure!(
+                self.uses_local_provider(),
+                "Local continuation requires a local provider"
+            );
+            anyhow::ensure!(
+                Self::local_resume_prompt(&self.session.messages).is_some(),
+                "Local continuation stopped: the request is missing or was already continued. Check the transcript before retrying."
+            );
+        }
         // A reminder-only turn (e.g. reload recovery) used to persist an empty
         // user message, so the model saw a blank prompt and asked about it.
         // Carry the reminder as the turn's message instead.
         let (user_message, system_reminder, display_role, continues_turn) = match system_reminder {
             Some(reminder) if user_message.trim().is_empty() && images.is_empty() => (
-                std::borrow::Cow::Owned(format!("[auto] {}", reminder.trim())),
+                std::borrow::Cow::Owned(if local_resume {
+                    reminder
+                } else {
+                    format!("[auto] {}", reminder.trim())
+                }),
                 None,
                 display_role.or(Some(crate::session::StoredDisplayRole::System)),
                 true,
@@ -260,9 +312,10 @@ impl Agent {
         )?;
         self.bind_user_checkpoint(rewind_checkpoint)?;
         // Jarvis input already has a user echo (or a turn-start pickup).
-        if continues_turn
-            || display_role
-                .is_some_and(|role| role != crate::session::StoredDisplayRole::JarvisUser)
+        if !local_resume
+            && (continues_turn
+                || display_role
+                    .is_some_and(|role| role != crate::session::StoredDisplayRole::JarvisUser))
         {
             self.emit_context_messages_since(input_start, &event_tx);
         }
@@ -283,11 +336,12 @@ impl Agent {
         let mcp_announcement_start = self.session.messages.len();
         self.announce_late_mcp_tools().await;
         self.emit_context_messages_since(mcp_announcement_start, &event_tx);
+        crate::session_metrics::record_turn(&self.session.id);
         crate::telemetry::record_turn();
         let turn_started_at = Instant::now();
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("chat");
-        let result = Box::pin(self.run_turn_streaming_mpsc(event_tx)).await;
+        let result = Box::pin(self.run_reserved_turn_streaming_mpsc(lease, event_tx)).await;
         self.fire_turn_end_hook(&result, turn_started_at, start_message_index);
         result
     }
@@ -313,7 +367,7 @@ impl Agent {
         let turn_started_at = Instant::now();
         let start_message_index = self.message_count();
         self.fire_turn_start_hook("failover");
-        let result = self.run_turn_streaming_mpsc(event_tx).await;
+        let result = self.run_reserved_turn_streaming_mpsc(lease, event_tx).await;
         self.fire_turn_end_hook(&result, turn_started_at, start_message_index);
         result
     }

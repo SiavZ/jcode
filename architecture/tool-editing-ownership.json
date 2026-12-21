@@ -790,6 +790,7 @@
       "tests": ["crates/jcode-app-core/src/tool/inflight.rs"],
       "registrations": ["mod.rs mod inflight"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/inflight/key.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod key"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Mutex and LazyLock protecting per-ID counts"}
       ]
     },
@@ -1725,6 +1726,7 @@
       "tests": ["crates/jcode-app-core/src/tool/creation_policy_tests.rs", "crates/jcode-app-core/src/tool/tests/mcp_collision.rs", "crates/jcode-app-core/src/tool/tests/sdk.rs", "crates/jcode-app-core/src/tool/tests_additional_tests.rs", "crates/jcode-app-core/src/tool/tests_part_05.rs", "crates/jcode-app-core/src/tool/touched_path_tests.rs"],
       "registrations": ["tests.rs include!"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/tests/mcp_startup.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path tests/mcp_startup.rs mod mcp_startup"},
         {"target": "crates/jcode-app-core/src/tool/tests_part_01.rs", "kind": "static", "usage": "test", "evidence": "MockProvider and shared registry imports"},
         {"target": "crates/jcode-app-core/src/tool/mod.rs", "kind": "static", "usage": "test", "evidence": "Registry and ToolContext"},
         {"target": "crates/jcode-app-core/src/tool/registry_builtins.rs", "kind": "static", "usage": "test", "evidence": "Registry::new"},

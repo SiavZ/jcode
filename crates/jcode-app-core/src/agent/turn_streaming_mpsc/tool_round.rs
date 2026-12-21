@@ -35,8 +35,15 @@ impl Agent {
         let mut executed_valid_call = false;
         let mut tool_results_dirty = false;
         for tool_index in 0..tool_count {
+            if self.is_graceful_shutdown() {
+                self.checkpoint_stopped_tools()?;
+                return Ok(std::ops::ControlFlow::Break(()));
+            }
             // === INJECTION POINT C (before): Check for urgent abort before each tool (except first) ===
-            if tool_index > 0 && self.has_urgent_interrupt() {
+            // Never start dependent calls concurrently with a handed-off tool.
+            if tool_index > 0
+                && (self.has_urgent_interrupt() || has_user_prompt(&self.soft_interrupt_queue))
+            {
                 crate::telemetry::record_user_cancelled();
                 // Add tool_results for all remaining skipped tools to maintain valid history
                 for skipped_tc in &round.tool_calls[tool_index..] {
@@ -111,29 +118,6 @@ impl Agent {
             executed_valid_call = true;
             self.validate_tool_allowed(&tc.name)?;
 
-            let is_native_tool = JCODE_NATIVE_TOOLS.contains(&tc.name.as_str());
-
-            if let Some((sdk_content, sdk_is_error)) = round.sdk_tool_results.remove(&tc.id) {
-                // For native tools, ignore SDK errors and execute locally
-                if !(is_native_tool && sdk_is_error) {
-                    let sdk_content = cap_sdk_tool_content_for_history(&tc.name, sdk_content);
-                    self.add_message(
-                        Role::User,
-                        vec![ContentBlock::ToolResult {
-                            tool_use_id: tc.id.clone(),
-                            content: sdk_content,
-                            is_error: if sdk_is_error { Some(true) } else { None },
-                        }],
-                    );
-                    tool_results_dirty = true;
-
-                    // NOTE: No injection here - wait for Point D after all tools
-
-                    continue;
-                }
-                // Fall through to local execution for native tools with SDK errors
-            }
-
             let ctx = ToolContext {
                 session_id: self.session.id.clone(),
                 message_id: message_id.clone(),
@@ -159,7 +143,8 @@ impl Agent {
             }
             let tool_start = Instant::now();
 
-            // Spawn independently so automatic and Alt+B handoffs keep it running.
+            let foreground = tool_handoff::requires_receipt(self.session_id(), &tc.name);
+            // Spawn independently so eligible automatic and Alt+B handoffs keep it running.
             let registry_clone = self.registry.clone();
             let tool_name_for_spawn = tc.name.clone();
             let tool_input_for_spawn = tc.input.clone();
@@ -167,42 +152,52 @@ impl Agent {
             let requested_handoff = handoff.request_signal();
             let tool_handle = crate::runtime_activity::spawn_session(
                 &self.session.id,
-                handoff.scope(async move {
-                    registry_clone
-                        .execute(&tool_name_for_spawn, tool_input_for_spawn, ctx)
-                        .await
-                }),
+                handoff.scope(crate::tool::inline_html::for_call(
+                    &self.session.id,
+                    &tc.name,
+                    async move {
+                        registry_clone
+                            .execute(&tool_name_for_spawn, tool_input_for_spawn, ctx)
+                            .await
+                    },
+                )),
             )
             .ok_or_else(|| anyhow::anyhow!("Session transfer in progress; tool not accepted"))?;
 
             // Reset background signal before waiting
             self.background_tool_signal.reset();
 
-            // All tools share the same default foreground budget, including
-            // tools without their own background execution support.
+            // A caller-side handoff cannot acknowledge a pending external effect.
             let bg_signal = self.background_tool_signal.clone();
             let shutdown_signal = self.graceful_shutdown.clone();
             let foreground_budget = tool_handoff::foreground_budget();
+            let allow_background = !foreground && auto_background_allowed(&tc.name, &tc.input);
+            let waiting = !foreground && tool_handoff::is_bg_wait(&tc.name, &tc.input);
             let resolved = Registry::resolve_tool_name_for_session(&self.session.id, &tc.name);
             let allow_reload_handoff =
                 resolved == "bash" && !crate::tool::sdk::custom(&self.session.id, resolved);
             let tool_result;
             let mut automatic_background = false;
-            let mut tool_handle = tool_handle;
-            let running_tool_guard =
-                crate::running_tool_registry::register(self.session_id(), &tc.id, &tc.name);
+            let mut prompt_background = false;
+            let mut tool_handle = tokio_util::task::AbortOnDropHandle::new(tool_handle);
+            let running_tool_guard = (!foreground).then(|| {
+                crate::running_tool_registry::register(self.session_id(), &tc.id, &tc.name)
+            });
             tokio::select! {
                 biased;
                 res = &mut tool_handle => {
-                    tool_result = Some(match res {
-                        Ok(r) => r,
-                        Err(e) => Err(anyhow::anyhow!("Tool task panicked: {}", e)),
-                    });
+                    tool_result = Some(tool_handoff::joined_tool(res));
+                }
+                _ = shutdown_signal.notified(), if foreground => {
+                    tool_handle.abort();
+                    tool_result = Some(Err(crate::tool::remote_exec::UnknownToolOutcome::new(
+                        "Tool wait interrupted before its receipt arrived."
+                    ).into()));
                 }
                 automatic = async { tokio::select! {
-                    automatic = wait_for_tool_handoff(&bg_signal, &shutdown_signal, auto_background_allowed(&tc.name, &tc.input), foreground_budget) => automatic,
+                    automatic = wait_for_tool_handoff(&bg_signal, &shutdown_signal, allow_background, foreground_budget) => automatic,
                     _ = requested_handoff.notified() => true,
-                }} => {
+                }}, if !foreground => {
                     automatic_background = automatic;
                     if self.is_graceful_shutdown() && allow_reload_handoff {
                         tool_result = match tokio::time::timeout(
@@ -211,14 +206,19 @@ impl Agent {
                         )
                         .await
                         {
-                            Ok(res) => Some(match res {
-                                Ok(r) => r,
-                                Err(e) => Err(anyhow::anyhow!("Tool task panicked: {}", e)),
-                            }),
+                            Ok(res) => Some(tool_handoff::joined_tool(res)),
                             Err(_) => None,
                         };
                     } else {
                         tool_result = None;
+                    }
+                }
+                _ = tool_handoff::user_prompt(self.session_id(), &self.soft_interrupt_queue), if allow_background || waiting => {
+                    if allow_background {
+                        prompt_background = true;
+                        tool_result = None;
+                    } else {
+                        tool_result = Some(Ok(tool_handoff::stop_wait(&tool_handle)));
                     }
                 }
             };
@@ -281,27 +281,27 @@ impl Agent {
                         );
                         tool_results_dirty = true;
                     }
-                    Err(e) => {
-                        let error_msg = format!("Error: {}", e);
+                    Err(mut e) => {
+                        let (error_msg, blocks) = tool_error_result(&tc.id, &mut e);
                         send_turn_event(
                             event_tx,
                             ServerEvent::ToolDone {
                                 id: tc.id.clone(),
                                 name: tc.name.clone(),
-                                output: error_msg.clone(),
-                                error: Some(error_msg.clone()),
+                                output: error_msg,
+                                error: Some(format!("Error: {e}")),
                             },
                         );
 
                         self.add_message_with_duration(
                             Role::User,
-                            vec![ContentBlock::ToolResult {
-                                tool_use_id: tc.id.clone(),
-                                content: error_msg,
-                                is_error: Some(true),
-                            }],
+                            blocks,
                             Some(tool_elapsed.as_millis() as u64),
                         );
+                        if e.is::<crate::tool::remote_exec::UnknownToolOutcome>() {
+                            self.checkpoint_stopped_tools()?;
+                            return Err(e);
+                        }
                         tool_results_dirty = true;
                     }
                 }
@@ -359,7 +359,7 @@ impl Agent {
                 self.session.save()?;
                 return Ok(std::ops::ControlFlow::Break(()));
             } else {
-                // Foreground budget expired or user pressed Alt+B.
+                // Budget expired, Alt+B, or an ASAP prompt arrived.
                 logging::info(&format!(
                     "Tool '{}' moved to background after {:.1}s",
                     tc.name,
@@ -376,11 +376,13 @@ impl Agent {
                         &self.session.id,
                         notify,
                         wake,
-                        tool_handle,
+                        tool_handle.detach(),
                     )
                     .await;
 
-                let reason = if automatic_background {
+                let reason = if prompt_background {
+                    tool_handoff::PROMPT_REASON.to_string()
+                } else if automatic_background {
                     // An explicit shell deadline can hand off before the budget.
                     tool_handoff::automatic_handoff_reason(if foreground_budget.is_zero() {
                         tool_elapsed
@@ -422,10 +424,6 @@ impl Agent {
 
                 self.background_tool_signal.reset();
             }
-
-            // NOTE: We do NOT inject between tools (non-urgent) because that would
-            // place user text between tool_results, which may violate API constraints.
-            // All non-urgent injection happens at Point D after all tools are done.
         }
 
         if tool_results_dirty {

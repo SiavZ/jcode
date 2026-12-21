@@ -36,7 +36,7 @@ pub(super) struct PendingContinuation {
     pub(super) incremental_stats: WsInputStats,
     pub(super) usage_diag: String,
     pub(super) usage_exhausted: bool,
-    pub(super) usage_recorder: OAuthUsageRecorder,
+    pub(super) usage_recorder: UsageRecorder,
     pub(super) continuation_request: Value,
 }
 
@@ -62,7 +62,7 @@ impl PendingContinuation {
             return PersistentWsResult::Failed("persistent WS missing after send".into());
         };
         // Stream the response, extracting the new response_id
-        let mut saw_text_delta = false;
+        let mut response_text = Default::default();
         let mut saw_thinking_delta = false;
         let mut streaming_tool_calls = HashMap::new();
         let mut completed_tool_items = HashSet::new();
@@ -162,7 +162,11 @@ impl PendingContinuation {
                         logged_first_server_event = true;
                     }
                     if classification.is_fallback_notice(&text) {
-                        return PersistentWsResult::Failed("server requested fallback".to_string());
+                        let failure = OpenAIStreamFailure::websocket_control(
+                            &text,
+                            "server requested fallback",
+                        );
+                        return PersistentWsResult::Failed(failure.detail());
                     }
 
                     let mut made_api_activity = if saw_api_activity {
@@ -202,7 +206,7 @@ impl PendingContinuation {
 
                     if let Some(mut event) = parse_openai_response_event(
                         &text,
-                        &mut saw_text_delta,
+                        &mut response_text,
                         &mut saw_thinking_delta,
                         &mut streaming_tool_calls,
                         &mut completed_tool_items,
@@ -216,11 +220,7 @@ impl PendingContinuation {
                             saw_response_completed = true;
                         }
                         if let StreamEvent::Error { ref message, .. } = event {
-                            let lower = message.to_lowercase();
-                            if is_retryable_error(&lower)
-                                || lower.contains("previous_response_not_found")
-                                || lower.contains("no tool output found for function call")
-                            {
+                            if OpenAIStreamFailure::permits_continuation_replay(message) {
                                 return PersistentWsResult::Failed(format!(
                                     "stream error: {}",
                                     message
@@ -232,7 +232,7 @@ impl PendingContinuation {
                             send_best_effort(tx, Ok(event)).await;
                             return PersistentWsResult::TerminalError;
                         }
-                        usage_recorder.observe(&event).await;
+                        usage_recorder.observe_and_send(&event, tx).await;
                         if tx.send(Ok(event)).await.is_err() {
                             consumer_dropped = true;
                             break;
@@ -241,11 +241,7 @@ impl PendingContinuation {
                     while let Some(mut event) = pending.pop_front() {
                         bind_requested_service_tier(&mut event, &requested_tier);
                         if let StreamEvent::Error { ref message, .. } = event {
-                            let lower = message.to_lowercase();
-                            if is_retryable_error(&lower)
-                                || lower.contains("previous_response_not_found")
-                                || lower.contains("no tool output found for function call")
-                            {
+                            if OpenAIStreamFailure::permits_continuation_replay(message) {
                                 return PersistentWsResult::Failed(format!(
                                     "stream error: {}",
                                     message
@@ -260,7 +256,7 @@ impl PendingContinuation {
                         if matches!(event, StreamEvent::MessageEnd { .. }) {
                             saw_response_completed = true;
                         }
-                        usage_recorder.observe(&event).await;
+                        usage_recorder.observe_and_send(&event, tx).await;
                         if tx.send(Ok(event)).await.is_err() {
                             consumer_dropped = true;
                             break;
@@ -291,11 +287,14 @@ impl PendingContinuation {
                     }
                     state.last_activity_at = Instant::now();
                 }
-                Ok(WsMessage::Close(_)) => {
+                Ok(WsMessage::Close(frame)) => {
                     if saw_response_completed {
                         break;
                     }
-                    return PersistentWsResult::Failed("server closed connection".to_string());
+                    let reason = frame.as_ref().map_or("", |frame| frame.reason.as_ref());
+                    let failure =
+                        OpenAIStreamFailure::websocket_control(reason, "server closed connection");
+                    return PersistentWsResult::Failed(failure.detail());
                 }
                 Ok(WsMessage::Pong(_)) | Ok(_) => {}
                 Err(e) => {

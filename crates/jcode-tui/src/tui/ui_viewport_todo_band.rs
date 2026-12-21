@@ -209,22 +209,24 @@ pub(super) fn pinned_todo_band_for_payload(
         (todo_viewport_height / 3).clamp(2, 12)
     };
     let content_budget = budget.min(max_body);
+    let mut total = 0;
+    // Clone and animate only the rows a collapsed band can show. A long plan
+    // can have thousands of lanes but the collapsed band shows at most 12.
     let mut card_lines = todo_margins::project_pinned_todo_card(
         payload,
         diff_mode,
         inner_width,
-        false,
-        <[Line<'static>]>::to_vec,
+        (!expanded).then_some(content_budget),
+        |rows| {
+            total = rows.len();
+            let keep = if expanded {
+                total
+            } else {
+                total.min(content_budget)
+            };
+            rows[..keep].to_vec()
+        },
     );
-    if !expanded && card_lines.len() > content_budget {
-        card_lines = todo_margins::project_pinned_todo_card(
-            payload,
-            diff_mode,
-            inner_width,
-            true,
-            <[Line<'static>]>::to_vec,
-        );
-    }
     PINNED_TODO_LAST_MAX.store(0, std::sync::atomic::Ordering::Relaxed);
     super::super::messages::animate_lane_spinners(&mut card_lines);
 
@@ -257,9 +259,9 @@ pub(super) fn pinned_todo_band_for_payload(
             &Line::from(Span::styled(label, Style::default().fg(dim_color()))),
             usize::from(inner_width),
         ));
-    } else if card_lines.len() > content_budget {
+    } else if total > content_budget {
         let shown = content_budget.saturating_sub(1);
-        let hidden = card_lines.len() - shown;
+        let hidden = total - shown;
         card.extend(card_lines.into_iter().take(shown));
         more_line = Some(card.len());
         card.push(super::super::truncate_line_with_ellipsis_to_width(

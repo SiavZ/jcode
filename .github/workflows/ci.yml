@@ -32,7 +32,6 @@
 # ├── scripts/check_unsafe_budget.py
 # ├── scripts/check_warning_budget.sh
 # ├── scripts/check_wildcard_reexport_budget.py
-# ├── scripts/compose_before_after.py
 # ├── scripts/generate_release_notes.sh
 # ├── scripts/install_justrust_ci.sh
 # ├── scripts/install_justrust_hosted_ci.sh
@@ -43,7 +42,6 @@
 # ├── scripts/setup_friction_eval.sh
 # ├── scripts/test_check_auth_regressions.sh
 # ├── scripts/test_check_warning_budget.sh
-# ├── scripts/test_compose_before_after.py
 # ├── scripts/test_generate_release_notes.py
 # ├── scripts/test_install_conversion.sh
 # ├── scripts/test_install_release_metadata.sh
@@ -79,6 +77,9 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+
+permissions:
+  contents: read
 
 # Release authorization needs a completed run for each exact main-push SHA.
 concurrency:
@@ -199,7 +200,6 @@ jobs:
           python3 scripts/test_generate_release_notes.py
           python3 scripts/test_selfdev_release_highlights.py
           python3 scripts/test_refresh_selfdev_discord.py
-          python3 scripts/test_compose_before_after.py
           python3 scripts/test_reconcile_preview_release.py
           python3 tests/test_preview_linux_hosted.py
           python3 tests/test_package_preview_linux_hosted.py
@@ -207,7 +207,39 @@ jobs:
           python3 tests/test_watch_release_run.py
           bash -n scripts/install_justrust_ci.sh scripts/build_linux_compat.sh scripts/quick-release.sh scripts/generate_release_notes.sh
       - name: Compile release automation scripts
-        run: python3 -m py_compile scripts/post_discord_release.py scripts/test_post_discord_release.py scripts/compose_before_after.py scripts/test_compose_before_after.py
+        run: python3 -m py_compile scripts/post_discord_release.py scripts/test_post_discord_release.py
+
+  # The optimized binary is not an input to the debug tests. Run the two
+  # builds concurrently, and require both results for exact-commit evidence.
+  linux-release:
+    name: Linux Release Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: recursive}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+          components: rust-src
+      - name: Install hosted justrust client
+        if: ${{ env.JCODE_CI_HAS_JUSTRUST == 'true' }}
+        run: bash scripts/install_justrust_hosted_ci.sh
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ env.JCODE_CI_HAS_JUSTRUST != 'true' }}
+        with:
+          key: linux-release-stablepin
+      - name: Build Linux release
+        shell: bash
+        env:
+          JCODE_API_KEY: ${{ secrets.JUSTRUST_API_KEY }}
+        run: |
+          RUSTC="$(rustup which rustc)"
+          export RUSTC
+          bash scripts/justrust_ci_run.sh build --locked --release --target x86_64-unknown-linux-gnu
+          git diff --exit-code -- Cargo.lock
 
   build:
     name: Build & Test (${{ matrix.os }})
@@ -265,6 +297,9 @@ jobs:
         env:
           JCODE_API_KEY: ${{ secrets.JUSTRUST_API_KEY }}
         run: bash .github/scripts/ci_unix.sh retention "${{ matrix.target }}"
+      - name: Check shared hosted agent and reverse-worker isolation
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/ci_unix.sh serverless "${{ matrix.target }}"
       - name: Run secret-input pty cohort (all platforms with a pty)
         if: runner.os != 'Windows'
         env:
@@ -463,6 +498,7 @@ jobs:
         run: bash scripts/install_justrust_ci.sh
       - name: Check full Windows ARM64 release configuration
         shell: pwsh
+        # Use the native MSVC toolchain and release features, including the companion.
         run: |
           & justrust check --local --locked -p jcode --bins --target aarch64-pc-windows-msvc --no-default-features --features pdf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

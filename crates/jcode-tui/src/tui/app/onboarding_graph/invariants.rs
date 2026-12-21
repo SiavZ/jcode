@@ -59,16 +59,26 @@ pub fn check_invariants() -> Vec<Violation> {
             }
         }
 
-        // 3. Escape hatch everywhere: from any node the user can sit on, there
-        //    is a way into a usable (possibly degraded) app.
+        // 3. Every interactive screen needs a real forward action. Neither a
+        //    bypass nor an automatic outcome like LoginFail counts.
         if !props.is_terminal
             && !props.is_transient
             && node != NodeId::Start
-            && !outs.iter().any(|e| e.is_escape)
+            && !outs.iter().any(|e| !e.is_escape && e.keystrokes > 0)
         {
             violations.push(Violation {
-                invariant: "escape_hatch",
-                detail: format!("{} has no escape edge", node.label()),
+                invariant: "forward_action",
+                detail: format!("{} has no non-skip forward action", node.label()),
+            });
+        }
+        // Only degraded routes can skip. The provider picker's explicit Skip
+        // is DeclineSignIn, not a silent bypass of a guided screen.
+        if !matches!(node, NodeId::EnvBlocked | NodeId::CredRejected)
+            && outs.iter().any(|e| e.edge == EdgeId::Skip)
+        {
+            violations.push(Violation {
+                invariant: "no_guided_skip",
+                detail: format!("{} has an implicit skip edge", node.label()),
             });
         }
 
@@ -152,8 +162,7 @@ pub fn check_invariants() -> Vec<Violation> {
     //    stops the flow until the user answers, so each one is real friction on
     //    the critical path. Failure nodes are exempt: after something went
     //    wrong, asking is correct, and auto-picking would be worse.
-    //    The serverless offer is the fourth: it is asked once per install and
-    //    never again after any answer, including Skip.
+    //    The serverless account chooser is the fourth, shown once per install.
     const MAX_FORCED_DECISIONS: usize = 4;
     let forced: Vec<&'static str> = NodeId::all()
         .into_iter()

@@ -64,18 +64,10 @@ pub(super) async fn run_replay(
     let mut remote = ReplayRemoteState::default();
 
     let mut replay_events = crate::replay::timeline_to_replay_events(&timeline);
-    let mut updates = None;
-    if app
-        .replay_facts()
-        .is_some_and(|f| f.live_progress.is_some())
-    {
-        // Dashboard snapshots are already in progress. Do not animate all the
-        // historical deltas before showing the current state.
-        live::render(&mut app, std::mem::take(&mut replay_events));
-        updates = jcode_env::var_os("JCODE_REPLAY_UPDATE_FILE").map(std::path::PathBuf::from);
-    }
-    let mut last_update = None;
+    let mut updates = live::start(&mut app, &mut replay_events);
+    let mut opening_header = app.auto_scroll_paused;
     let mut poll = interval(Duration::from_millis(400));
+    poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut event_index: usize = 0;
     let mut paused = false;
     let mut replay_speed = speed;
@@ -90,6 +82,9 @@ pub(super) async fn run_replay(
         }
 
         terminal.draw(|frame| crate::tui::ui::draw(frame, &app))?;
+        if std::mem::take(&mut opening_header) && crate::tui::ui::last_max_scroll() == 0 {
+            app.follow_chat_bottom();
+        }
 
         if app.should_quit {
             break;
@@ -99,12 +94,8 @@ pub(super) async fn run_replay(
 
         tokio::select! {
             _ = poll.tick(), if updates.is_some() && !paused => {
-                if let Some(path) = &updates
-                    && let Ok(modified) = std::fs::metadata(path).and_then(|m| m.modified())
-                    && last_update != Some(modified)
-                {
-                    last_update = Some(modified);
-                    if live::refresh(&mut app, path) { updates = None; }
+                if let Some(updates) = &mut updates {
+                    updates.poll(&mut app);
                 }
             }
             _ = redraw_interval.tick() => {
@@ -113,7 +104,7 @@ pub(super) async fn run_replay(
             }
             event = event_stream.next() => {
                 if let Some(Ok(event)) = event {
-                    handle_replay_input(&mut app, &mut terminal, event, replay_done, &mut paused, &mut replay_speed, &mut next_event_at);
+                    handle_replay_input(&mut app, event, replay_done, &mut paused, &mut replay_speed, &mut next_event_at);
                 }
             }
             _ = async {
@@ -148,6 +139,7 @@ pub(super) async fn run_replay(
         rebuild_session: None,
         update_session: None,
         restart_session: None,
+        restart_local_session: None,
         hibernate_session: None,
         cloud_handoff: None,
         exit_code: None,
@@ -238,7 +230,6 @@ pub(super) async fn run_swarm_replay(
 
 fn handle_replay_input(
     app: &mut App,
-    _terminal: &mut DefaultTerminal,
     event: Event,
     replay_done: bool,
     paused: &mut bool,
@@ -252,6 +243,12 @@ fn handle_replay_input(
             }
             KeyCode::Char('q') | KeyCode::Esc => {
                 app.should_quit = true;
+            }
+            KeyCode::Home if app.replay_facts().is_some_and(|f| f.snapshot) => {
+                app.scroll_up(usize::MAX);
+            }
+            KeyCode::End if app.replay_facts().is_some_and(|f| f.snapshot) => {
+                app.follow_chat_bottom();
             }
             KeyCode::Char(' ') => {
                 *paused = !*paused;

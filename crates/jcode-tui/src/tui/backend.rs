@@ -319,7 +319,8 @@ pub struct RemoteConnection {
     cloud_authority: Option<std::sync::Weak<std::sync::atomic::AtomicBool>>,
     screen_feed: Option<ScreenFeed>,
     pub(crate) jarvis_tools_configured: bool,
-    pub(crate) local_tools_request: Option<u64>,
+    // Remember the submitted mode, not the possibly changed preference at ack time.
+    pub(crate) local_tools_request: Option<(u64, bool)>,
     cloud_callbacks: Vec<tokio::task::AbortHandle>,
     client_instance_id: Option<String>,
     next_request_id: u64,
@@ -351,6 +352,8 @@ pub struct RemoteConnection {
     pub(crate) server_accepts_compact_focus: bool,
     /// Older servers reject checkpoint list/restore requests.
     server_accepts_rewind: bool,
+    /// A hot-reloaded composer can still be talking to an image-only daemon.
+    server_accepts_video: Option<bool>,
     /// Last (focused, hidden) state reported to this server, if any.
     reported_focus: Option<(bool, bool)>,
     last_account_usage_poll: Option<Instant>,
@@ -387,8 +390,8 @@ const ACCOUNT_USAGE_POLL: Duration = Duration::from_secs(30);
 const ACCOUNT_USAGE_POLL_UNFOCUSED: Duration = Duration::from_secs(300);
 
 pub(crate) trait RemoteEventState {
-    fn finish_local_tools_request(&mut self, _id: u64, _accepted: bool) -> bool {
-        false
+    fn finish_local_tools_request(&mut self, _id: u64, _accepted: bool) -> Option<bool> {
+        None
     }
     /// Replay has no outstanding control requests. Live connections track IDs.
     fn finish_runtime_command(&mut self, _id: u64) -> bool {
@@ -400,6 +403,8 @@ pub(crate) trait RemoteEventState {
     fn get_tool_input(&self, id: &str) -> serde_json::Value;
     fn handle_tool_exec(&mut self, id: &str, name: &str);
     fn handle_tool_done(&mut self, id: &str, name: &str, output: &str) -> String;
+    /// Drop just this call's state without reading files or rendering a local diff.
+    fn discard_tool(&mut self, id: &str);
     // Replays deliberately do not use wall-clock time: playback speed is arbitrary.
     fn take_tool_duration(&mut self, _id: &str) -> Option<f32> {
         None

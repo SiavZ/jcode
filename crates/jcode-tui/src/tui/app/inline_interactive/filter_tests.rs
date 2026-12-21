@@ -138,28 +138,6 @@ fn model_picker_tab_completes_only_whole_original_characters() {
 }
 
 #[test]
-fn model_picker_fuzzy_filter_prefers_previously_selected_route() {
-    let mut picker = InlineInteractiveState {
-        kind: PickerKind::Model,
-        filtered: vec![0, 1],
-        entries: vec![
-            picker_entry("claude-opus-4.6", "Cursor", 0),
-            picker_entry("claude-opus-4.5", "Anthropic", 150),
-        ],
-        selected: 0,
-        column: 0,
-        filter: "opus".to_string(),
-        preview: false,
-        scoped_route_restore: Vec::new(),
-        effort_step: None,
-    };
-
-    App::apply_inline_interactive_filter(&mut picker);
-
-    assert_eq!(picker.filtered, vec![1, 0]);
-}
-
-#[test]
 fn model_picker_literal_multi_word_match_outranks_heavily_used_loose_match() {
     let mut picker = InlineInteractiveState {
         kind: PickerKind::Model,

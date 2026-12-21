@@ -29,11 +29,8 @@
 // ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_tests.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// ├── crates/jcode-tui/src/tui/app/turn/network.rs
-// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 use crossterm::cursor::{RestorePosition, SavePosition};
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
@@ -354,6 +351,7 @@ impl StatusSpinnerRenderer {
             !sync || crossterm::execute!(terminal.backend_mut(), EndSynchronizedUpdate).is_ok();
         if frame_released {
             app.acknowledge_rendered_oauth_notice(&completed_buffer);
+            app.note_displayed_frame(completed_buffer.area);
         }
         crate::tui::ui::record_draw_call_attribution(crate::tui::ui::DrawCallAttribution {
             timestamp_ms: crate::tui::ui::wall_clock_ms(),

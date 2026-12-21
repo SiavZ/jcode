@@ -40,6 +40,8 @@ pub(crate) async fn stream_response(
         initial_status_detail,
         tx,
         None,
+        None,
+        None,
     )
     .await
 }
@@ -76,10 +78,7 @@ pub(crate) async fn recover_opaque_ws_rejection(
             result = &mut recovery, if !finished => {
                 if let Err(error) = result {
                     failed = true;
-                    failure_detail = Some(match error {
-                        OpenAIStreamFailure::Other(error) | OpenAIStreamFailure::FallbackToHttps(error) => format!("{error:#}"),
-                        OpenAIStreamFailure::OpaqueWsRejection => "invalid_request_error: Invalid request".into(),
-                    });
+                    failure_detail = Some(format!("{:#}", error.into_error()));
                 }
                 finished = true;
             }
@@ -92,7 +91,7 @@ pub(crate) async fn recover_opaque_ws_rejection(
                 },
                 Some(Err(error)) => {
                     failed = true;
-                    failure_detail = Some(error.to_string());
+                    failure_detail = Some(format!("{error:#}"));
                     break;
                 },
                 Some(event) => { if tx.send(event).await.is_err() { return; } }
@@ -101,9 +100,8 @@ pub(crate) async fn recover_opaque_ws_rejection(
         }
     }
     jcode_base::logging::info(&format!(
-        "OpenAI opaque websocket HTTPS recovery finished: success={} failure={}",
-        !failed,
-        failure_detail.as_deref().unwrap_or("none")
+        "OpenAI opaque websocket HTTPS recovery finished: success={}",
+        !failed
     ));
     if failed {
         emit_status_detail(tx, "opaque websocket rejection: HTTPS recovery failed").await;

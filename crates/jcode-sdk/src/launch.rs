@@ -310,6 +310,16 @@ fn sibling_exe_next_to(current: Option<&Path>, name: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn check_menubar(binary: &Path) -> std::io::Result<std::process::ExitStatus> {
+    jcode_env::command(binary)
+        .args(["--no-selfdev", "--no-update", "menubar", "--ensure"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+}
+
 #[cfg(unix)]
 fn read_daemon_pid(home: &Path, runtime_dir: &Path) -> Option<i32> {
     let raw = fs::read(home.join("servers.json")).ok()?;

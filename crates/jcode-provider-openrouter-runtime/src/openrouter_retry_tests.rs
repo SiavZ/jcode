@@ -57,12 +57,14 @@ fn openference_429_body_delay_flows_to_retry_loop() {
             },
             false,
             "conv",
-            &serde_json::json!({"model": "glm-5.3", "messages": [], "stream": true}),
+            &mut serde_json::json!({"model": "glm-5.3", "messages": [], "stream": true}),
+            false, // No output-limit correction.
             false, // Not Azure Responses.
             tx,
             Arc::new(Mutex::new(None)),
             "glm-5.3".to_string(),
             false, // Exercise chat-completions, not the Responses API.
+            &mut AttemptUsage::default(),
         )
         .await
         .expect_err("429 must surface as an error");
@@ -131,12 +133,14 @@ fn billing_402_stays_fatal_but_carries_reset_delay() {
             },
             false,
             "conv",
-            &serde_json::json!({"model": "glm-5.3", "messages": [], "stream": true}),
+            &mut serde_json::json!({"model": "glm-5.3", "messages": [], "stream": true}),
+            false, // No output-limit correction.
             false, // Not Azure Responses.
             tx,
             Arc::new(Mutex::new(None)),
             "glm-5.3".to_string(),
             false, // Exercise chat-completions, not the Responses API.
+            &mut AttemptUsage::default(),
         )
         .await
         .expect_err("402 must surface as an error");
@@ -241,6 +245,7 @@ fn cancelled_stream_stops_retrying_and_wakes_from_backoff() {
             Arc::new(Mutex::new(None)),
             "glm-5.3".to_string(),
             false, // Exercise chat-completions, not the Responses API.
+            None,
         )
         .await;
 
@@ -353,6 +358,7 @@ fn run_with_failing_first_attempt(first_body: String) -> RetryRun {
                 Arc::new(Mutex::new(None)),
                 "ntl/claude".to_string(),
                 false, // Exercise chat-completions, not the Responses API.
+                None,
             )
             .await;
         });

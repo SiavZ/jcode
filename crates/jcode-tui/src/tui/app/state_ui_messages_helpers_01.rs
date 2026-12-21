@@ -66,25 +66,3 @@ fn running_background_status_for(
             pid != 0 && pid <= i32::MAX as u32 && crate::platform::is_process_running(pid)
         })
 }
-
-
-/// 1 = UI-only reconnect/reload notice, 2 = resume directive/summary.
-fn reload_notice_rank(message: &DisplayMessage) -> Option<u8> {
-    if message.role != "system" || message.title.is_some() || !message.tool_calls.is_empty() {
-        return None;
-    }
-    let content = message.content.as_str();
-    if content.starts_with("✓ Reconnected successfully")
-        || content.starts_with("Reload complete - continuing")
-    {
-        return Some(1);
-    }
-    let stripped = content.strip_prefix("[auto] ").unwrap_or(content);
-    if content.starts_with("[auto] Your session was interrupted by a server reload")
-        || stripped.starts_with("Reload succeeded (")
-        || stripped.starts_with("Reload complete.")
-    {
-        return Some(2);
-    }
-    None
-}

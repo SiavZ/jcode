@@ -94,8 +94,7 @@ fn clone_session_for_review(
 ) -> anyhow::Result<(String, String)> {
     let parent_session_id = current_feedback_target_session_id(app);
     let mut child = Session::create(Some(parent_session_id), Some(session_title.to_string()));
-    child.replace_messages(app.session.messages.clone());
-    child.compaction = app.session.compaction.clone();
+    child.inherit_history(&app.session);
     child.agent_profile = app.session.agent_profile.clone();
     child.working_dir = app.session.working_dir.clone();
     child.model = Some(initial_model);
@@ -112,7 +111,7 @@ fn clone_session_for_review(
 #[path = "commands_review_clone_tests.rs"]
 mod clone_tests;
 
-fn clone_session_for_prompt(app: &App) -> anyhow::Result<(String, String)> {
+pub(super) fn clone_session_for_prompt(app: &App) -> anyhow::Result<(String, String)> {
     // Purpose: persist the exact local fork before terminal/startup submission.
     // Inbound: launch_forked_session_local -> clone_session_for_prompt.
     // Outbound: Session::clone_for_fork -> save. Shared policy owns inheritance
@@ -123,6 +122,8 @@ fn clone_session_for_prompt(app: &App) -> anyhow::Result<(String, String)> {
     child.autoreview_enabled = Some(app.autoreview_enabled);
     child.autojudge_enabled = Some(app.autojudge_enabled);
     child.save()?;
+    // Every user fork carries an independent copy of the parent's plan and todos.
+    crate::todo::copy_fork_todo_state(&app.session.id, &child.id)?;
     Ok((child.id.clone(), child.display_name().to_string()))
 }
 

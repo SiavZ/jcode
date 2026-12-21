@@ -40,6 +40,26 @@ pub fn ensure_runtime(options: &LaunchOptions, progress: &Progress<'_>) -> Resul
     // PATH fallback is intentionally not an upgrade candidate.
     #[cfg(unix)]
     if shared_upgrade::is_local_shared(&api, &legacy, &jcode) && socket_accepts(&legacy) {
+        // A new `serve` starts the session counter, but a warm daemon may
+        // outlive it. Let the packaged companion check the same opt-outs and
+        // singleton as cold startup, once per host, off the connection path.
+        #[cfg(target_os = "macos")]
+        if options.binary.is_some() {
+            static CHECK_MENUBAR: std::sync::Once = std::sync::Once::new();
+            CHECK_MENUBAR.call_once(|| {
+                let binary = jcode.clone();
+                if let Err(error) = std::thread::Builder::new()
+                    .name("jcode-menubar-check".into())
+                    .spawn(move || match check_menubar(&binary) {
+                        Ok(status) if status.success() => (),
+                        Ok(status) => eprintln!("jcode SDK menubar check exited with {status}"),
+                        Err(error) => eprintln!("jcode SDK could not check the menubar: {error}"),
+                    })
+                {
+                    progress(&format!("Could not start the menubar check: {error}"));
+                }
+            });
+        }
         shared_upgrade::offer(&legacy, &jcode, options.start_timeout, progress);
     }
     if socket_accepts(&api) {

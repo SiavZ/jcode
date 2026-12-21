@@ -37,8 +37,49 @@ pub(in crate::tui::app) fn queue_message(app: &mut App) {
 }
 
 pub(in crate::tui::app) fn stage_queued_input(app: &mut App, prepared: PreparedInput) {
-    app.queued_messages.push(prepared.expanded);
-    app.queued_message_images.extend(prepared.images);
+    stage_queued_payload(app, prepared.expanded, prepared.images);
+}
+
+/// Queued text is transport text without owned markers (44a05e5f73), so no
+/// marker numbers shift here; the attachments stay one flat list.
+pub(in crate::tui::app) fn stage_queued_payload(
+    app: &mut App,
+    text: String,
+    images: Vec<(String, String)>,
+) {
+    app.queued_messages.push(text);
+    app.queued_message_images.extend(images);
+}
+
+/// Put a prompt ahead of the queue, with its attachments ahead of theirs.
+pub(in crate::tui::app) fn prepend_queued_payload(
+    app: &mut App,
+    text: String,
+    mut images: Vec<(String, String)>,
+) {
+    app.queued_messages.insert(0, text);
+    images.append(&mut app.queued_message_images);
+    app.queued_message_images = images;
+}
+
+/// Move every unsent prompt into the queue in dispatch order (pending soft
+/// interrupts, the interleave, then queued prompts), each with its attachments.
+pub(in crate::tui::app) fn gather_pending_prompts(app: &mut App) {
+    if let Some(message) = app.interleave_message.take() {
+        let images = std::mem::take(&mut app.interleave_images);
+        // An image-only prompt has empty transport text but is still a prompt.
+        if !message.trim().is_empty() || !images.is_empty() {
+            prepend_queued_payload(app, message, images);
+        }
+    }
+    let mut interrupts = Vec::new();
+    while !app.pending_soft_interrupts.is_empty() {
+        interrupts.push(app.remove_pending_soft_interrupt(0));
+    }
+    app.pending_soft_interrupt_requests.clear();
+    for (text, images) in interrupts.into_iter().rev() {
+        prepend_queued_payload(app, text, images);
+    }
 }
 
 /// True for composer text that runs as a client command rather than a prompt:
@@ -52,20 +93,19 @@ pub(in crate::tui::app) fn is_queueable_command_input(input: &str) -> bool {
 /// command and run it as a real command once the turn ends, instead of
 /// running it now. Returns true when the command was queued.
 pub(in crate::tui::app) fn try_queue_command(app: &mut App) -> bool {
+    promote_dropped_images(app);
     if !app.is_processing() || !is_queueable_command_input(&app.input) {
         return false;
     }
-    let raw_input = std::mem::take(&mut app.input);
-    let expanded = expand_paste_placeholders(app, &raw_input);
-    app.pasted_contents.clear();
-    app.cursor_pos = 0;
-    app.clear_input_undo_history();
+    // The command's attachments leave with it, so a later prompt cannot send them.
+    let prepared = take_prepared_input(app);
     app.reset_tab_completion();
     // Close any picker preview the command text opened (e.g. `/model`).
     crate::tui::app::input::ComposerHooks::sync_model_picker_preview_from_input(app);
-    let command = expanded.trim().to_string();
+    let command = prepared.expanded.trim().to_string();
     app.set_status_notice(format!("Queued {} to run after this turn", command));
     app.queued_commands.push(command);
+    app.queued_command_attachments.push(prepared.images);
     true
 }
 
@@ -82,10 +122,16 @@ pub(in crate::tui::app) struct ComposerDraft {
 /// returning whatever the user was drafting so it can be restored afterwards.
 pub(in crate::tui::app) fn swap_in_queued_command(app: &mut App, command: String) -> ComposerDraft {
     app.set_status_notice(format!("Running queued {}", command));
+    // The command runs with the attachments queued with it, never the draft's.
+    let images = if app.queued_command_attachments.is_empty() {
+        Vec::new()
+    } else {
+        app.queued_command_attachments.remove(0)
+    };
     let draft = ComposerDraft {
         input: std::mem::replace(&mut app.input, command),
         cursor_pos: app.cursor_pos,
-        pending_images: std::mem::take(&mut app.pending_images),
+        pending_images: std::mem::replace(&mut app.pending_images, images),
         image_markers: std::mem::take(&mut app.input_image_markers),
         pasted_contents: std::mem::take(&mut app.pasted_contents),
     };
@@ -137,36 +183,13 @@ pub(in crate::tui::app) fn retrieve_pending_message_for_edit(app: &mut App) -> b
         return false;
     }
 
-    let mut parts: Vec<String> = Vec::new();
-    let mut had_pending = false;
-
-    if !app.pending_soft_interrupts.is_empty() {
-        while !app.pending_soft_interrupts.is_empty() {
-            let text = app.remove_pending_soft_interrupt(0);
-            let images = app.take_pending_soft_interrupt_images(&text);
-            app.pending_images.extend(images);
-            parts.push(text);
-        }
-        app.pending_soft_interrupt_requests.clear();
-        had_pending = true;
-    }
-    if let Some(msg) = app.interleave_message.take()
-        && !msg.is_empty()
-    {
-        app.pending_images.append(&mut app.interleave_images);
-        parts.push(msg);
-        had_pending = true;
-    }
-    if !app.queued_messages.is_empty() {
-        parts.extend(std::mem::take(&mut app.queued_messages));
+    gather_pending_prompts(app);
+    let parts = std::mem::take(&mut app.queued_messages);
+    if !parts.is_empty() {
         app.pending_images.append(&mut app.queued_message_images);
         if !app.has_queued_followups() {
             app.pending_queued_dispatch = false;
         }
-        had_pending = true;
-    }
-
-    if !parts.is_empty() {
         app.input = parts.join("\n\n");
         app.cursor_pos = app.input.len();
         app.ensure_input_image_markers();
@@ -179,14 +202,17 @@ pub(in crate::tui::app) fn retrieve_pending_message_for_edit(app: &mut App) -> b
     } else if let Some(command) = app.queued_commands.pop() {
         // Commands are recalled one at a time (newest first): joining several
         // would turn them into a single malformed command.
+        if let Some(images) = app.queued_command_attachments.pop() {
+            app.pending_images.extend(images);
+        }
         app.input = command;
         app.cursor_pos = app.input.len();
+        app.ensure_input_image_markers();
         crate::tui::app::input::ComposerHooks::sync_model_picker_preview_from_input(app);
         app.set_status_notice("Retrieved queued command for editing");
         return true;
     }
-
-    had_pending
+    !parts.is_empty()
 }
 
 pub(in crate::tui::app) fn send_action(app: &App, alternate_shortcut: bool) -> SendAction {

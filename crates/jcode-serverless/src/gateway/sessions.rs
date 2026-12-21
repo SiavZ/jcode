@@ -28,8 +28,10 @@ pub(super) struct Request<'a> {
     pub(super) client_env_header: Option<String>,
     pub(super) turn_id_header: Option<String>,
     pub(super) os_header: Option<&'static str>,
-    pub(super) supersede_stale_turn: bool,
+    pub(super) supersede_stale_turn: Option<String>,
     pub(super) stream_turn: bool,
+    pub(super) receipts: response_usage::ReceiptHeaders,
+    pub(super) grant_expires: u64,
     pub(super) migration: handoff::Headers,
 }
 
@@ -54,9 +56,25 @@ pub(super) async fn handle(
         os_header,
         supersede_stale_turn,
         stream_turn,
-        migration,
+        receipts,
+        grant_expires,
+        mut migration,
     } = request;
     if let Some(rest) = path.strip_prefix("/v1/sessions/") {
+        if let Some((session_id, tail)) = rest.split_once("/turns/")
+            && let Some(turn_id) = tail.strip_suffix("/result")
+        {
+            return turns::handle_result(
+                &mut stream,
+                &ctx,
+                method,
+                session_id,
+                turn_id,
+                receipts,
+                &metrics,
+            )
+            .await;
+        }
         if let Some((session_id, tail)) = rest.split_once("/turns/")
             && let Some(turn_id) = tail.strip_suffix("/progress")
         {
@@ -160,7 +178,7 @@ pub(super) async fn handle(
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .idle
-                        .track(ctx.tenant_id.as_key(), session_id, false)
+                        .track(ctx.tenant_id().as_key(), session_id, false)
                 })
                 .flatten();
             let shutdown = if idle.is_some() {
@@ -179,7 +197,7 @@ pub(super) async fn handle(
             let connection = {
                 let mut m = metrics.lock().unwrap_or_else(|e| e.into_inner());
                 m.worker_opened(WorkerSnapshot {
-                    tenant_id: ctx.tenant_id.as_key().to_string(),
+                    tenant_id: ctx.tenant_id().as_key().to_string(),
                     session_id: session_id.to_string(),
                     workdir: workdir_header.clone(),
                     connected_at_unix_s: now_unix_s(),
@@ -218,7 +236,9 @@ pub(super) async fn handle(
         {
             if rest.ends_with("/resume") != migration.resume.is_some()
                 || (migration.resume.is_some()
-                    && (!migration.enabled || turn_id_header.is_none() || supersede_stale_turn))
+                    && (!migration.enabled
+                        || turn_id_header.is_none()
+                        || supersede_stale_turn.is_some()))
             {
                 return respond(
                     &mut stream,
@@ -247,7 +267,7 @@ pub(super) async fn handle(
                 .await;
             }
             let errors = turns::TurnErrorSink {
-                tenant: ctx.tenant_id.as_key(),
+                tenant: ctx.tenant_id().as_key(),
                 session: session_id,
                 metrics: &metrics,
             };
@@ -276,7 +296,7 @@ pub(super) async fn handle(
             let allowed = metrics
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .check_rate_limit(ctx.tenant_id.as_key(), max_rpm);
+                .check_rate_limit(ctx.tenant_id().as_key(), max_rpm);
             if !allowed {
                 return errors
                     .plain(
@@ -286,6 +306,7 @@ pub(super) async fn handle(
                     )
                     .await;
             }
+            migration.grant_expires = grant_expires;
             return handle_live_turn(
                 &mut stream,
                 &ctx,
@@ -294,62 +315,20 @@ pub(super) async fn handle(
                 turn_id_header.as_deref(),
                 version_header.as_deref(),
                 os_header,
+                handlers.turn_admission,
                 handlers.turn_executor,
-                supersede_stale_turn,
+                supersede_stale_turn.as_deref(),
                 stream_turn,
+                capabilities_header.as_deref().is_some_and(|caps| {
+                    check_capabilities(Some(caps), &[CAP_TURN_RECOVERY_V1]).is_ok()
+                }),
+                receipts.include_usage(),
                 migration,
                 metrics,
             )
             .await;
         }
-        let session_id = rest;
-        if !valid_session_id(session_id) {
-            return respond(
-                &mut stream,
-                "400 Bad Request",
-                "text/plain",
-                b"invalid session id",
-            )
-            .await;
-        }
-        let rel = format!("sessions/{session_id}.json");
-        match method {
-            "PUT" => match ctx.store.write_scoped(&rel, &body) {
-                Ok(_) => {
-                    return respond(
-                        &mut stream,
-                        "200 OK",
-                        "application/json",
-                        br#"{"saved":true}"#,
-                    )
-                    .await;
-                }
-                Err(_) => {
-                    return respond(
-                        &mut stream,
-                        "500 Internal Server Error",
-                        "text/plain",
-                        b"write failed",
-                    )
-                    .await;
-                }
-            },
-            "GET" => match ctx.store.read_scoped(&rel) {
-                Ok(data) => return respond(&mut stream, "200 OK", "application/json", &data).await,
-                Err(_) => {
-                    return respond(&mut stream, "404 Not Found", "text/plain", b"not found").await;
-                }
-            },
-            _ => {
-                return respond(
-                    &mut stream,
-                    "405 Method Not Allowed",
-                    "text/plain",
-                    b"method not allowed",
-                )
-                .await;
-            }
-        }
+        return session_file::handle(&mut stream, &ctx, method, rest, &body).await;
     }
 
     respond(&mut stream, "404 Not Found", "text/plain", b"not found").await

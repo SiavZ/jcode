@@ -192,7 +192,7 @@ fn test_tool_call_example_in_completed_message_stays_text() {
     let mut pending = VecDeque::new();
     let event = handle_openai_output_item(
         serde_json::json!({"type":"message", "content":[{"type":"output_text", "text":text}]}),
-        &mut false,
+        &mut Default::default(),
         &mut false,
         &mut pending,
     );
@@ -208,12 +208,12 @@ fn test_handle_openai_output_item_normalizes_null_arguments() {
         "name": "bash",
         "arguments": "null",
     });
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut pending = VecDeque::new();
     let first = handle_openai_output_item(
         item,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut pending,
     )
@@ -248,14 +248,14 @@ fn test_handle_openai_output_item_preserves_bright_pearl_fixture_as_text() {
         }],
     });
 
-    let mut saw_text_delta = false;
+    let mut response_text = Default::default();
     let mut saw_thinking_delta = false;
     let mut pending = VecDeque::new();
     let mut events = Vec::new();
 
     if let Some(first) = handle_openai_output_item(
         item,
-        &mut saw_text_delta,
+        &mut response_text,
         &mut saw_thinking_delta,
         &mut pending,
     ) {

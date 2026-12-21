@@ -85,8 +85,8 @@ export function normalizeLabel(label) {
     candidates.add(c.replace(new RegExp(`-(${EFFORT})$`, "i"), ""));
   }
   for (const c of [...candidates]) {
-    // Anthropic dated ids: claude-opus-4-5-20251101 -> claude-opus-4-5.
-    let undated = c.replace(/-\d{8}$/, "");
+    // Native snapshots: Anthropic YYYYMMDD or OpenAI YYYY-MM-DD.
+    let undated = /^gpt-/i.test(c) ? c.replace(/-\d{4}-\d{2}-\d{2}$/, "") : c.replace(/-\d{8}$/, "");
     // Bare Anthropic family names: `opus-5-5` -> `claude-opus-5-5`.
     if (/^(opus|sonnet|haiku)-\d/i.test(undated)) undated = `claude-${undated}`;
     candidates.add(undated);
@@ -95,10 +95,9 @@ export function normalizeLabel(label) {
       candidates.add(undated.replace(/(\d)\.(\d)/g, "$1-$2"));
       candidates.add(undated.replace(/(\d)-(\d)(?!\d)/g, "$1.$2"));
     }
-    // Thinking/highspeed/tiered variants price the same as the base model.
-    // `-fast` and `-preview` are priced at the base rate too: a premium fast
-    // tier is understated, but that is closer than counting it as $0.
-    candidates.add(undated.replace(/-(thinking|highspeed|tiered|high|medium|low|fast|preview)$/i, ""));
+    // Never promote speed or preview variants to exact base prices. They
+    // can still produce a family_estimate, excluded from dollar coverage.
+    candidates.add(undated.replace(/-(thinking|tiered|high|medium|low)$/i, ""));
   }
   return [...candidates].filter(Boolean);
 }

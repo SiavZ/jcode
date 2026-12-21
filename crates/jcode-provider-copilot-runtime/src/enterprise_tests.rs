@@ -355,7 +355,7 @@ fn chat_completions_preserve_parallel_calls_and_only_record_valid_endings() {
             let replay = || async {
                 let (tx, mut rx) = mpsc::channel(32);
                 let response = client.get(&base).send().await.unwrap();
-                let result = provider.process_sse_stream(response, tx).await;
+                let result = provider.process_sse_stream(response, tx, "gpt-4.1").await;
                 let mut events = Vec::new();
                 while let Some(event) = rx.recv().await {
                     events.push(event.unwrap());

@@ -15,6 +15,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote_followups.rs
 // ├── crates/jcode-tui/src/tui/app/retry_policy.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/fallback_resend_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_offers.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs
@@ -258,7 +259,11 @@ fn test_new_user_submission_resets_automatic_failover_budget() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();
     let mut app = create_test_app();
-    app.automatic_failover_targets.push("spent-route".into());
+    app.automatic_failover_targets
+        .push(AutomaticFailoverAttempt {
+            exhausted_account: Some("openai:spent".into()),
+            target: "spent-route".into(),
+        });
     app.automatic_failover_stopped = true;
     app.input = "a new request".into();
     app.cursor_pos = app.input.len();
@@ -424,6 +429,10 @@ mod fallback_selection;
 
 #[path = "remote_failover_routes/fallback_offers.rs"]
 mod fallback_offers;
+
+/// Serverless quota failover: automatic resend, login rotation and no-replay cases.
+#[path = "fallback_resend_tests.rs"]
+mod fallback_resend_tests;
 
 #[path = "remote_failover_routes_additional_tests.rs"]
 mod additional_test_remote_background_shortcut_during_connection_phase;

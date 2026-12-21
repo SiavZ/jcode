@@ -145,6 +145,14 @@ pub fn clear_provider_unavailable_for_label(provider: &str, account_label: &str)
 }
 
 pub(super) fn record_provider_unavailable_for_key(key: String, reason: &str) {
+    // The local request guard already consults quota on each attempt. Echoing
+    // its refusal as a runtime denial would outlive a reset or a fresh sample.
+    let reason = reason.trim();
+    if reason == "OAuth usage exhausted"
+        || reason.ends_with(" is unavailable: OAuth usage exhausted")
+    {
+        return;
+    }
     if key.trim().is_empty() {
         return;
     }
@@ -160,7 +168,7 @@ pub(super) fn record_provider_unavailable_for_key(key: String, reason: &str) {
             key,
             RuntimeProviderUnavailability {
                 generation,
-                reason: reason.trim().to_string(),
+                reason: reason.to_string(),
                 recorded_at: Instant::now(),
                 observed_at: SystemTime::now(),
             },

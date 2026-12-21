@@ -153,11 +153,7 @@ pub(in crate::tui::app) fn route_prompt_to_new_session_local(app: &mut App) -> b
 }
 
 pub(in crate::tui::app) fn handle_alternate_enter(app: &mut App) {
-    if app.pending_login.is_some() {
-        app.submit_input();
-        return;
-    }
-    if try_queue_command(app) {
+    if app.intercept_login_or_chat_key() || try_queue_command(app) {
         return;
     }
 

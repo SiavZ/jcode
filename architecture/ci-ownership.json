@@ -171,12 +171,6 @@
         {
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
-          "target": "scripts/compose_before_after.py",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
           "target": "scripts/generate_release_notes.sh",
           "usage": "build"
         },
@@ -214,12 +208,6 @@
           "evidence": "root full workflow review and explicit direct invocation header",
           "kind": "static",
           "target": "scripts/test_check_warning_budget.sh",
-          "usage": "build"
-        },
-        {
-          "evidence": "root full workflow review and explicit direct invocation header",
-          "kind": "static",
-          "target": "scripts/test_compose_before_after.py",
           "usage": "build"
         },
         {

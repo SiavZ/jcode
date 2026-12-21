@@ -22,6 +22,7 @@
 // └── crates/jcode-provider-openai-runtime/src/openai_usage_recording.rs
 //! Recorded OAuth usage, deliberately separate from the API-key spend ledger.
 //! A stable sidecar lock serializes read/modify/atomic-replace across processes.
+use crate::provider::pricing::UsagePricing;
 use chrono::{DateTime, Local, Utc};
 use jcode_core::util::format_number_u64;
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,12 @@ struct Totals {
     requests: u64,
     input: u64,
     output: u64,
+    // At least one response reported this direction, including explicit zero.
+    // None is reserved for ledgers predating directional evidence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    input_reported: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_reported: Option<bool>,
     cached: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     cache_creation: u64,
@@ -61,7 +68,20 @@ fn format_usage_tokens(tokens: u64) -> String {
 }
 
 impl Totals {
+    fn reported(&self) -> (bool, bool) {
+        // A legacy zero is ambiguous unless at least one request was complete.
+        let complete = self.requests > self.incomplete_requests;
+        (
+            self.input_reported.unwrap_or(complete || self.input > 0),
+            self.output_reported.unwrap_or(complete || self.output > 0),
+        )
+    }
+
     fn add(&mut self, other: &Self) {
+        let (input, output) = self.reported();
+        let (more_input, more_output) = other.reported();
+        self.input_reported = Some(input || more_input);
+        self.output_reported = Some(output || more_output);
         self.requests = self.requests.saturating_add(other.requests);
         self.input = self.input.saturating_add(other.input);
         self.output = self.output.saturating_add(other.output);
@@ -86,7 +106,10 @@ impl Totals {
             format!("${:.2} est.", self.known_usd)
         };
         let cost = if self.unpriced_requests == self.requests && self.known_usd == 0.0 {
-            "cost unknown".into()
+            format!(
+                "cost unknown ({} unpriced)",
+                format_number_u64(self.unpriced_requests)
+            )
         } else if self.unpriced_requests > 0 {
             format!(
                 "{} + unknown cost ({} unpriced)",
@@ -100,6 +123,17 @@ impl Totals {
             " · partial tokens"
         } else {
             ""
+        };
+        let (input, output) = self.reported();
+        if !input && !output && self.cached == 0 && self.cache_creation == 0 {
+            return format!("tokens unknown · {cost}{partial}");
+        }
+        let direction = |reported: bool, count| {
+            if reported {
+                format_usage_tokens(count)
+            } else {
+                "unknown".into()
+            }
         };
         let cached = if self.cached > 0 {
             format!(" · {} cached", format_usage_tokens(self.cached))
@@ -116,8 +150,8 @@ impl Totals {
         };
         format!(
             "{} in · {} out{}{} · {}{}",
-            format_usage_tokens(self.input),
-            format_usage_tokens(self.output),
+            direction(input, self.input),
+            direction(output, self.output),
             cached,
             created,
             cost,
@@ -146,12 +180,35 @@ fn path() -> anyhow::Result<std::path::PathBuf> {
 }
 
 fn load(path: &Path) -> anyhow::Result<Store> {
-    super::load_ledger(path)
+    load_store(path, false)
+}
+
+fn load_store(path: &Path, locked_for_update: bool) -> anyhow::Result<Store> {
+    let data = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
+        Err(error) => return Err(error.into()),
+    };
+    // storage::read_json repairs the primary in place. A /usage reader doing
+    // that could overwrite a concurrent writer's freshly committed totals.
+    serde_json::from_slice(&data).or_else(|error| {
+        let backup = path.with_extension("bak");
+        if !backup.try_exists()? {
+            return Err(error.into());
+        }
+        let recovered = serde_json::from_slice(&std::fs::read(&backup)?)?;
+        if locked_for_update {
+            // write_json rotates the primary into .bak. Promote the good copy
+            // first, so even a failed write cannot leave only corrupt data.
+            std::fs::rename(backup, path)?;
+        }
+        Ok(recovered)
+    })
 }
 
 fn update(path: &Path, label: &str, totals: &Totals, now: DateTime<Local>) -> anyhow::Result<()> {
     let _lock = super::lock_ledger(path)?;
-    let mut store = load(path)?;
+    let mut store = load_store(path, true)?;
     let account = store.accounts.entry(label.to_string()).or_default();
     account.first_recorded = Some(
         account
@@ -168,54 +225,30 @@ fn update(path: &Path, label: &str, totals: &Totals, now: DateTime<Local>) -> an
     Ok(()) // Dropping the stable lock file releases the OS lock.
 }
 
-fn priced_usage(
+fn openai_priced_usage(
     model: &str,
     tier: Option<&str>,
     input: Option<u64>,
     output: Option<u64>,
     cached: Option<u64>,
+    created: Option<u64>,
 ) -> Totals {
     let cached = cached.unwrap_or(0);
-    let complete = input.is_some() && output.is_some() && cached <= input.unwrap_or(0);
-    let cost =
-        jcode_provider_core::pricing::openai_api_pricing_with_tier(model, tier).and_then(|price| {
-            if !complete {
-                return None;
-            }
-            let (input, output) = (input?, output?);
-            let input_price = price.input_price_per_mtok_micros?;
-            let output_price = price.output_price_per_mtok_micros?;
-            let cache_price = if cached > 0 {
-                price.cache_read_price_per_mtok_micros?
-            } else {
-                0
-            };
-            // Published >272K-input surcharges cover the full request, including
-            // cached input. GPT-5.5 documents this for standard/batch/flex only.
-            // https://developers.openai.com/api/docs/models/gpt-6-astra
-            // https://developers.openai.com/api/docs/models/gpt-5.5 (2026-09-07)
-            let base_model = model.strip_suffix("[1m]").unwrap_or(model);
-            let has_context_surcharge = base_model == "gpt-6-astra"
-                || (base_model == "gpt-5.5"
-                    && !tier.is_some_and(|tier| tier.trim().eq_ignore_ascii_case("priority")));
-            let long_context = has_context_surcharge && input > 272_000;
-            let input_multiplier = if long_context { 2.0 } else { 1.0 };
-            let output_multiplier = if long_context { 1.5 } else { 1.0 };
-            // OpenAI input_tokens INCLUDES cached input, output includes reasoning.
-            Some(
-                (((input - cached) as f64 * input_price as f64
-                    + cached as f64 * cache_price as f64)
-                    * input_multiplier
-                    + output as f64 * output_price as f64 * output_multiplier)
-                    / 1_000_000_000_000.0,
-            )
-        });
+    let created = created.unwrap_or(0);
+    let complete = input
+        .zip(output)
+        .is_some_and(|(n, _)| cached.checked_add(created).is_some_and(|c| c <= n));
+    let cost = input.zip(output).and_then(|(i, o)| {
+        UsagePricing::resolve("openai:api-key", model, tier)?.cost_for_usage(i, o, cached, created)
+    });
     Totals {
         requests: 1,
         input: input.unwrap_or(0),
         output: output.unwrap_or(0),
+        input_reported: Some(input.is_some()),
+        output_reported: Some(output.is_some()),
         cached,
-        cache_creation: 0,
+        cache_creation: created,
         known_usd: cost.unwrap_or(0.0),
         unpriced_requests: u64::from(cost.is_none()),
         incomplete_requests: u64::from(!complete),
@@ -234,10 +267,24 @@ pub fn record_openai_oauth_usage(
     output: Option<u64>,
     cached: Option<u64>,
 ) {
-    if label.trim().is_empty() || (input.is_none() && output.is_none() && cached.is_none()) {
+    record_openai_oauth_usage_with_writes(label, model, tier, input, output, cached, None)
+}
+
+/// Responses reports cache reads and writes *inside* input. Never infer writes
+/// from uncached tokens or add reasoning tokens to the output a second time.
+pub fn record_openai_oauth_usage_with_writes(
+    label: &str,
+    model: &str,
+    tier: Option<&str>,
+    input: Option<u64>,
+    output: Option<u64>,
+    cached: Option<u64>,
+    created: Option<u64>,
+) {
+    if label.trim().is_empty() {
         return;
     }
-    let totals = priced_usage(model, tier, input, output, cached);
+    let totals = openai_priced_usage(model, tier, input, output, cached, created);
     let result = path().and_then(|path| update(&path, label, &totals, Local::now()));
     if let Err(error) = result {
         crate::logging::warn(&format!(
@@ -278,42 +325,20 @@ fn anthropic_priced_usage(
     cache_creation_1h: Option<u64>,
 ) -> Totals {
     let cached = cache_read.unwrap_or(0);
-    let created = cache_creation.unwrap_or(0);
-    let complete = input.is_some() && output.is_some();
-    // Only trust a TTL breakdown that exactly accounts for all cache writes.
-    // Missing or inconsistent breakdowns must not silently get the 5m rate.
-    let writes_known = cache_creation_5m
-        .unwrap_or(0)
-        .checked_add(cache_creation_1h.unwrap_or(0))
-        == Some(created);
-    let cost = jcode_provider_core::pricing::anthropic_api_pricing_with_tier(model, tier).and_then(
-        |price| {
-            if !complete {
-                return None;
-            }
-            let (input, output) = (input?, output?);
-            let input_price = price.input_price_per_mtok_micros?;
-            let output_price = price.output_price_per_mtok_micros?;
-            let read_price = if cached > 0 {
-                price.cache_read_price_per_mtok_micros?
-            } else {
-                0
-            };
-            Some(
-                (input as f64 * input_price as f64
-                    + output as f64 * output_price as f64
-                    + cached as f64 * read_price as f64
-                    + if writes_known {
-                        (cache_creation_5m.unwrap_or(0) as f64 * 1.25
-                            + cache_creation_1h.unwrap_or(0) as f64 * 2.0)
-                            * input_price as f64
-                    } else {
-                        0.0
-                    })
-                    / 1_000_000_000_000.0,
-            )
-        },
-    );
+    let five = cache_creation_5m.unwrap_or(0);
+    let hour = cache_creation_1h.unwrap_or(0);
+    let created = cache_creation
+        .or_else(|| five.checked_add(hour))
+        .unwrap_or(0);
+    let complete = input.zip(output).is_some_and(|(n, _)| {
+        n.checked_add(cached)
+            .and_then(|n| n.checked_add(created))
+            .is_some()
+    });
+    let cost = input.zip(output).and_then(|(i, o)| {
+        UsagePricing::resolve("claude:api-key", model, tier)?
+            .anthropic_cost(i, o, cached, created, five, hour)
+    });
     Totals {
         requests: 1,
         input: input
@@ -321,10 +346,12 @@ fn anthropic_priced_usage(
             .saturating_add(cached)
             .saturating_add(created),
         output: output.unwrap_or(0),
+        input_reported: Some(input.is_some()),
+        output_reported: Some(output.is_some()),
         cached,
         cache_creation: created,
-        known_usd: cost.unwrap_or(0.0),
-        unpriced_requests: u64::from(cost.is_none() || !writes_known),
+        known_usd: cost.map_or(0.0, |(usd, _)| usd),
+        unpriced_requests: u64::from(!matches!(cost, Some((_, true)))),
         incomplete_requests: u64::from(!complete),
     }
 }
@@ -345,11 +372,7 @@ pub fn record_anthropic_oauth_usage(
     cache_creation_5m: Option<u64>,
     cache_creation_1h: Option<u64>,
 ) {
-    if label.trim().is_empty()
-        || [input, output, cache_read, cache_creation]
-            .iter()
-            .all(Option::is_none)
-    {
+    if label.trim().is_empty() {
         return;
     }
     let totals = anthropic_priced_usage(

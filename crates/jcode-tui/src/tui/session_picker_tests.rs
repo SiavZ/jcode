@@ -92,6 +92,18 @@ fn make_session(id: &str, short_name: &str, is_debug: bool, status: SessionStatu
 #[path = "session_picker_tests/identity_search.rs"]
 mod identity_search;
 
+fn preview_text(role: &str, content: impl Into<String>) -> PreviewMessage {
+    PreviewMessage {
+        role: role.into(),
+        content: content.into(),
+        tool_calls: Vec::new(),
+        tool_data: None,
+        duration_secs: None,
+        title: None,
+        timestamp: None,
+    }
+}
+
 fn make_session_with_flags(
     id: &str,
     short_name: &str,
@@ -103,24 +115,8 @@ fn make_session_with_flags(
     let title = "Test session".to_string();
     let working_dir = Some("/tmp".to_string());
     let messages_preview = vec![
-        PreviewMessage {
-            role: "user".to_string(),
-            content: "hello".to_string(),
-            tool_calls: Vec::new(),
-            tool_data: None,
-            duration_secs: None,
-            title: None,
-            timestamp: None,
-        },
-        PreviewMessage {
-            role: "assistant".to_string(),
-            content: "world".to_string(),
-            tool_calls: Vec::new(),
-            tool_data: None,
-            duration_secs: None,
-            title: None,
-            timestamp: None,
-        },
+        preview_text("user", "hello"),
+        preview_text("assistant", "world"),
     ];
     let search_index = build_search_index(
         id,
@@ -207,24 +203,11 @@ fn make_session_with_many_turns(id: &str, turns: usize) -> SessionInfo {
     let mut session = make_session(id, id, false, SessionStatus::Closed);
     let mut preview = Vec::new();
     for i in 0..turns {
-        preview.push(PreviewMessage {
-            role: "user".to_string(),
-            content: format!("user prompt number {i}"),
-            tool_calls: Vec::new(),
-            tool_data: None,
-            duration_secs: None,
-            title: None,
-            timestamp: None,
-        });
-        preview.push(PreviewMessage {
-            role: "assistant".to_string(),
-            content: format!("assistant reply number {i}"),
-            tool_calls: Vec::new(),
-            tool_data: None,
-            duration_secs: None,
-            title: None,
-            timestamp: None,
-        });
+        preview.push(preview_text("user", format!("user prompt number {i}")));
+        preview.push(preview_text(
+            "assistant",
+            format!("assistant reply number {i}"),
+        ));
     }
     session.first_user_prompt = preview.first().map(|m| m.content.clone());
     session.messages_preview = preview;

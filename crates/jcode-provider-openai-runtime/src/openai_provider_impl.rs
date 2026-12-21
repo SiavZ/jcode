@@ -40,12 +40,13 @@
 // └── crates/jcode-schema-dialect/tests/recovery_coverage.rs
 use super::openai_stream_cancellation::while_consumer_open;
 use super::openai_stream_runtime::{
-    recover_opaque_ws_rejection, stream_response, stream_response_websocket_persistent,
-    try_persistent_ws_continuation,
+    note_socket_reset, recover_opaque_ws_rejection, stream_response_explicit,
+    stream_response_websocket_persistent, try_persistent_ws_continuation,
 };
 #[cfg(test)]
 use super::response_request::canonical_request_fields;
 use super::*;
+use jcode_message_types::cache::{CacheObservation, WebSocketReset};
 
 #[path = "browser_catalog_refresh.rs"]
 mod browser_catalog_refresh;
@@ -72,6 +73,8 @@ struct StreamTask {
     persistent_ws: Arc<Mutex<Option<PersistentWsState>>>,
     request: Value,
     input_item_count: usize,
+    video: Option<video::Turn>,
+    persistent_fallback: Option<persistent_reasoning::Fallback>,
     tx: mpsc::Sender<Result<StreamEvent>>,
 }
 
@@ -91,6 +94,8 @@ impl StreamTask {
             persistent_ws,
             request,
             input_item_count,
+            video,
+            mut persistent_fallback,
             tx,
         } = self;
         // Normal path: fresh connection with full input (with retry logic)
@@ -218,7 +223,7 @@ impl StreamTask {
                 } else {
                     jcode_provider_core::fresh_transport_client()
                 };
-                stream_response(
+                stream_response_explicit(
                     attempt_client,
                     Arc::clone(&credentials),
                     account_pin.clone(),
@@ -240,13 +245,17 @@ impl StreamTask {
                         "https".to_string()
                     },
                     attempt_tx,
+                    None,
+                    video.as_ref(),
+                    persistent_fallback.take(),
                 )
                 .await
             };
-            let saw_output = attempt_guard.finish().await;
-            if tx.is_closed() {
+            let failure = result.as_ref().err().map(OpenAIStreamFailure::detail);
+            let Some(saw_output) = attempt_guard.finish_checked(&tx, failure.as_deref()).await
+            else {
                 return;
-            }
+            };
 
             match result {
                 Err(OpenAIStreamFailure::OpaqueWsRejection) => {
@@ -346,7 +355,10 @@ impl StreamTask {
                     last_error = Some(error);
                     continue;
                 }
-                Err(OpenAIStreamFailure::Other(error)) => {
+                Err(
+                    OpenAIStreamFailure::Other(error)
+                    | OpenAIStreamFailure::TenantPlanRejected(error),
+                ) => {
                     let overload_notice = retry_diagnostics.record(&format!("{error:#}"));
                     let elapsed_ms = attempt_started.elapsed().as_millis();
                     // Full anyhow chain ({:#}) so a send-level transport
@@ -354,7 +366,8 @@ impl StreamTask {
                     // request to OpenAI API")` (e.g. TLS BadRecordMac) is
                     // visible to the retry classifier.
                     let error_str = format!("{error:#}").to_lowercase();
-                    if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
+                    let hint = jcode_provider_core::retry_after::retry_after_from_error(&error);
+                    if is_retryable_error_with_hint(&error_str, hint) && attempt + 1 < MAX_RETRIES {
                         if saw_output {
                             // Partial output already reached the
                             // consumer; roll it back so the retried
@@ -390,8 +403,7 @@ impl StreamTask {
                             "Transient error after {}ms, will retry: {}",
                             elapsed_ms, error
                         ));
-                        next_retry_delay =
-                            jcode_provider_core::retry_after::retry_after_from_error(&error);
+                        next_retry_delay = hint;
                         last_error = Some(error);
                         continue;
                     }

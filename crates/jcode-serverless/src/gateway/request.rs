@@ -41,6 +41,7 @@ pub(super) async fn handle_request(
     let path = parts.next().unwrap_or("");
 
     let mut grant_token: Option<String> = None;
+    let mut mobile_account = None;
     let mut admin_token_hdr: Option<String> = None;
     let mut upgrade_proto: Option<String> = None;
     let mut workdir_header: Option<String> = None;
@@ -53,8 +54,9 @@ pub(super) async fn handle_request(
     let mut saw_client_os = false;
     let mut saw_client_version = false;
     let mut turn_id_header: Option<String> = None;
-    let mut supersede_stale_turn = false;
+    let mut supersede_stale_turn = None;
     let mut stream_turn = false;
+    let mut receipts = response_usage::ReceiptHeaders::default();
     let mut migration = handoff::Headers::default();
     let mut content_length: usize = 0;
     let mut header_count: usize = 0;
@@ -89,7 +91,23 @@ pub(super) async fn handle_request(
         if let Some((k, v)) = line.split_once(':') {
             let key = k.trim().to_ascii_lowercase();
             let val = v.trim();
-            if key == GRANT_HEADER {
+            if path == "/v1/mobile/turn" && key == "authorization" {
+                let Some(value) = val.strip_prefix("Bearer ").filter(|s| {
+                    mobile_account.is_none()
+                        && !s.is_empty()
+                        && s.len() <= 4096
+                        && s.bytes().all(|b| b.is_ascii_graphic())
+                }) else {
+                    return respond(
+                        &mut stream,
+                        "400 Bad Request",
+                        "text/plain",
+                        b"invalid authorization",
+                    )
+                    .await;
+                };
+                mobile_account = Some(SecretString::new(value));
+            } else if key == GRANT_HEADER {
                 grant_token = Some(val.to_string());
             } else if key == ADMIN_TOKEN_HEADER {
                 admin_token_hdr = Some(val.to_string());
@@ -139,13 +157,27 @@ pub(super) async fn handle_request(
             } else if key == TURN_ID_HEADER {
                 turn_id_header = Some(val.to_string());
             } else if key == SUPERSEDE_STALE_TURN_HEADER {
-                supersede_stale_turn = val == "1";
+                supersede_stale_turn = Some(val.to_owned());
             } else if key == STREAM_TURN_HEADER {
                 stream_turn = val == "1";
+            } else if key == SERVING_MODEL_HEADER {
+                receipts.serving_model = val == "1";
+            } else if key == RESPONSE_USAGE_HEADER {
+                receipts.set_response_usage(val);
             } else if key == "content-length" {
                 content_length = val.parse().unwrap_or(0);
             }
         }
+    }
+    if path.starts_with("/v1/client-view/") && content_length > client_view::MAX_BYTES {
+        drop(reader);
+        return respond(
+            &mut stream,
+            "413 Payload Too Large",
+            "text/plain",
+            b"client view too large",
+        )
+        .await;
     }
     if content_length > MAX_BODY_BYTES {
         drop(reader);
@@ -175,9 +207,18 @@ pub(super) async fn handle_request(
     drop(reader);
 
     if method == "GET" && path == "/health" {
+        let capabilities = SERVER_SUPPORTED_CAPABILITIES
+            .iter()
+            .filter(|&&cap| {
+                cap != CAP_MOBILE_CLOUD_V1
+                    || (handlers.mobile_models.is_some()
+                        && handlers.turn_executor.is_some()
+                        && handlers.account_verifier.is_some())
+            })
+            .collect::<Vec<_>>();
         let body = serde_json::json!({
             "ok": true,
-            "capabilities": SERVER_SUPPORTED_CAPABILITIES,
+            "capabilities": capabilities,
         })
         .to_string();
         return respond(&mut stream, "200 OK", "application/json", body.as_bytes()).await;
@@ -245,7 +286,7 @@ pub(super) async fn handle_request(
         )
         .await;
     };
-    let Ok((tenant_key, grant_provider)) = signer.verify(&token) else {
+    let Ok((tenant_key, grant_provider, grant_expires)) = signer.verify_with_expiry(&token) else {
         metrics
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -276,9 +317,14 @@ pub(super) async fn handle_request(
     // client renews only when under a minute remains), so mid-turn Auth Proxy
     // calls used to fail with 403. Mint a gateway-internal grant that covers
     // the whole turn. It never leaves this host.
-    let internal_grant = signer.issue(&tenant_id, &grant_provider, INTERNAL_TURN_GRANT_TTL_SECS);
-    let Ok(ctx) = TenantContext::remote(tenant_id, &storage_root, proxy_endpoint, internal_grant)
-    else {
+    let Ok(ctx) = TenantContext::hosted(
+        tenant_id,
+        &storage_root,
+        proxy_endpoint,
+        &signer,
+        &grant_provider,
+        INTERNAL_TURN_GRANT_TTL_SECS,
+    ) else {
         return respond(
             &mut stream,
             "500 Internal Server Error",
@@ -287,6 +333,46 @@ pub(super) async fn handle_request(
         )
         .await;
     };
+
+    if method == "POST" && matches!(path, "/v1/mobile/cloud" | "/v1/mobile/turn") {
+        return mobile_http::handle(
+            &mut stream,
+            &ctx,
+            &grant_provider,
+            &body,
+            handlers,
+            metrics,
+            (path == "/v1/mobile/turn").then_some(mobile_http::Submission {
+                account: mobile_account,
+                inline_html: mobile_http::inline_html_requested(capabilities_header.as_deref()),
+                turn_id: turn_id_header,
+                stream: stream_turn,
+                client_version: version_header,
+                client_os: os_header,
+            }),
+        )
+        .await;
+    }
+
+    if method == "POST"
+        && let Some(session) = path.strip_prefix("/v1/client-view/")
+    {
+        return client_view::receive(&mut stream, ctx.store(), session, &body, &metrics).await;
+    }
+
+    if method == "POST"
+        && let Some(session) = path.strip_prefix("/v1/feedback/invite/")
+        && valid_session_id(session)
+    {
+        let invited = onboarding::claim_invitation(ctx.store(), session).unwrap_or(false);
+        return respond(
+            &mut stream,
+            "200 OK",
+            "application/json",
+            if invited { b"true" } else { b"false" },
+        )
+        .await;
+    }
 
     let request = sessions::Request {
         method,
@@ -302,6 +388,8 @@ pub(super) async fn handle_request(
         os_header,
         supersede_stale_turn,
         stream_turn,
+        receipts,
+        grant_expires,
         migration,
     };
     sessions::handle(stream, ctx, request, handlers, metrics).await

@@ -15,13 +15,54 @@
 // └── external: tokio [runtime]
 use super::*;
 
+// Keep pool selection and command provenance in a single registry snapshot.
+pub(super) enum Target<'a> {
+    Local,
+    Offline,
+    Pool(&'a str, SessionWorkerConfig),
+}
+
+pub(super) fn session_worker_config(session_id: &str) -> Target<'_> {
+    let registered = SESSION_WORKERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(session_id)
+        .cloned();
+    let route = policy::select(
+        policy::scoped(session_id),
+        worker_required(session_id),
+        WORKER_MODE.load(Ordering::Relaxed),
+        registered.as_ref().map(|cfg| cfg.command.is_empty()),
+    );
+    match route {
+        policy::Route::Local => Target::Local,
+        policy::Route::Offline => Target::Offline,
+        policy::Route::Attached | policy::Route::DedicatedCommand => match registered {
+            Some(cfg) => Target::Pool(session_id, cfg),
+            None => Target::Offline,
+        },
+        policy::Route::Default => match worker_command() {
+            Some(command) => Target::Pool(
+                GLOBAL_POOL_KEY,
+                SessionWorkerConfig {
+                    command,
+                    working_dir: jcode_env::var_os(WORKDIR_ENV).map(PathBuf::from),
+                },
+            ),
+            None => Target::Local,
+        },
+    }
+}
+
 /// Observe the live dedicated client in the dispatch pool, without starting a
 /// worker or turning an anonymous slot's display label into a machine name.
 pub(crate) async fn selected_worker_usage(
     session_id: &str,
     submitting_env: Option<&str>,
 ) -> (Option<String>, Option<bool>) {
-    let client = if session_id.starts_with(SWARM_CHILD_PREFIX) {
+    let client = if sandbox::managed(session_id) {
+        sandbox::client(session_id).map(|(client, _)| client)
+    } else if session_id.starts_with(SWARM_CHILD_PREFIX) {
         match swarm_target(session_id) {
             Ok(target) => swarm_worker(&target),
             Err(error) => {
@@ -64,36 +105,6 @@ pub(crate) fn merge_worker_usage(
     }
 }
 
-/// Tells the worker to stop a call whose runtime future was dropped, for
-/// example when the user interrupts a turn.
-struct CancelOnDrop {
-    client: Arc<Client>,
-    id: u64,
-    armed: bool,
-}
-impl Drop for CancelOnDrop {
-    fn drop(&mut self) {
-        if self.armed {
-            self.client
-                .pending
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&self.id);
-            if self
-                .client
-                .frames
-                .send(Frame::Cancel { id: self.id })
-                .is_err()
-            {
-                crate::logging::debug(&format!(
-                    "Execution worker disconnected before cancel {}",
-                    self.id
-                ));
-            }
-        }
-    }
-}
-
 /// Run one routed tool call in the execution environment.
 pub(crate) async fn execute(name: &str, input: Value, ctx: &ToolContext) -> Result<ToolOutput> {
     if name == "bash" && input.get("run_in_background").and_then(Value::as_bool) == Some(true) {
@@ -124,11 +135,24 @@ async fn execute_background(mut input: Value, ctx: &ToolContext) -> Result<ToolO
     if let Some(fields) = input.as_object_mut() {
         fields.insert("run_in_background".into(), Value::Bool(false));
     }
-    let task_ctx = ctx.clone();
     let owner = Arc::new(crate::background::ToolHandoff::default());
+    let timeout = input.get("timeout").and_then(Value::as_u64);
+    // Never report a background task, or let it follow a later binding,
+    // if there was no worker when the model actually requested Bash.
+    let submitted =
+        if sandbox::managed(&ctx.session_id) || ctx.session_id.starts_with(SWARM_CHILD_PREFIX) {
+            Some(owner.scope(submit_call("bash", input.take(), ctx)).await?)
+        } else {
+            None
+        };
+    let task_ctx = ctx.clone();
     let handle = tokio::spawn(owner.scope(async move {
-        let timeout = input.get("timeout").and_then(Value::as_u64);
-        let work = call("bash", input, &task_ctx);
+        let work = async {
+            match submitted {
+                Some(request) => receive_call(request, &task_ctx.session_id).await,
+                None => call("bash", input, &task_ctx).await,
+            }
+        };
         let Some(ms) = timeout else {
             return work.await;
         };
@@ -163,81 +187,83 @@ async fn execute_background(mut input: Value, ctx: &ToolContext) -> Result<ToolO
 }
 
 async fn call(name: &str, input: Value, ctx: &ToolContext) -> Result<ToolOutput> {
+    let request = submit_call(name, input, ctx).await?;
+    receive_call(request, &ctx.session_id).await
+}
+
+async fn submit_call(name: &str, input: Value, ctx: &ToolContext) -> Result<transport::Request> {
     let (client, configured_dir) = client_for(&ctx.session_id).await?;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    client
-        .pending
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, tx);
-    let mut guard = CancelOnDrop {
-        client: Arc::clone(&client),
+    client.submit(Frame::Call {
         id,
-        armed: true,
+        name: name.into(),
+        input,
+        session_id: ctx.session_id.clone(),
+        message_id: ctx.message_id.clone(),
+        tool_call_id: ctx.tool_call_id.clone(),
+        working_dir: configured_dir.or_else(|| ctx.working_dir.clone()),
+        outer_handoff: crate::background::ToolHandoff::current_owner().is_some(),
+    })
+}
+
+async fn receive_call(mut request: transport::Request, session_id: &str) -> Result<ToolOutput> {
+    // A submitted call may already have changed the workspace. Neither a
+    // disconnect nor a late reply authorizes the next inference to repeat it.
+    let unknown = |err: anyhow::Error| {
+        anyhow::Error::new(UnknownToolOutcome::new(format!(
+            "{err}.{}",
+            env_hint(session_id)
+        )))
     };
-    let working_dir = configured_dir.or_else(|| ctx.working_dir.clone());
-    client
-        .frames
-        .send(Frame::Call {
-            id,
-            name: name.into(),
-            input,
-            session_id: ctx.session_id.clone(),
-            message_id: ctx.message_id.clone(),
-            tool_call_id: ctx.tool_call_id.clone(),
-            working_dir,
-            outer_handoff: crate::background::ToolHandoff::current_owner().is_some(),
-        })
-        .map_err(|_| {
-            anyhow::anyhow!(
-                "execution worker disconnected.{}",
-                env_hint(&ctx.session_id)
-            )
-        })?;
-    let result = loop {
-        match rx.recv().await {
-            Some(Ok(None)) => {
-                crate::background::ToolHandoff::request_handoff();
-            }
-            Some(Ok(Some(output))) => break Ok(output),
-            Some(Err(error)) => break Err(error),
-            None => {
-                return Err(anyhow::anyhow!(
-                    "execution worker disconnected.{}",
-                    env_hint(&ctx.session_id)
-                ));
-            }
-        }
+    let mut frame = request.recv(TOOL_REPLY_TIMEOUT).await.map_err(unknown)?;
+    // The worker relays its foreground deadline before the final result. From
+    // then on the call's background owner, not the reply deadline, bounds it.
+    while let Frame::HandoffRequest { .. } = frame {
+        crate::background::ToolHandoff::request_handoff();
+        frame = request
+            .recv(std::time::Duration::MAX)
+            .await
+            .map_err(unknown)?;
+    }
+    let Frame::Result {
+        output,
+        title,
+        metadata,
+        images,
+        error,
+        ..
+    } = frame
+    else {
+        return Err(UnknownToolOutcome::new("wrong tool result kind").into());
     };
-    guard.armed = false;
-    result.map_err(|e| {
-        let text = e.to_string();
-        if text.contains("execution worker disconnected") {
-            anyhow::anyhow!("{text}.{}", env_hint(&ctx.session_id))
-        } else {
-            e
-        }
+    if let Some(error) = error {
+        return Err(anyhow::Error::msg(error));
+    }
+    Ok(ToolOutput {
+        output,
+        title,
+        metadata,
+        images: images
+            .into_iter()
+            .map(|image| ToolImage {
+                media_type: image.media_type,
+                data: image.data,
+                label: image.label,
+            })
+            .collect(),
     })
 }
 
 /// Probe the remote execution environment's OS, arch, hostname, cwd, and git branch.
 pub async fn probe_env(session_id: &str, working_dir: Option<PathBuf>) -> Result<WorkerEnvInfo> {
     let (client, configured_dir) = client_for(session_id).await?;
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let (tx, rx) = oneshot::channel();
-    client
-        .pending_env
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, tx);
-    client
-        .frames
-        .send(Frame::ProbeEnv {
-            id,
-            working_dir: configured_dir.or(working_dir),
-        })
-        .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?;
-    rx.await
-        .map_err(|_| anyhow::anyhow!("execution worker disconnected"))?
+    let mut request = client.submit(Frame::ProbeEnv {
+        id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+        working_dir: configured_dir.or(working_dir),
+    })?;
+    let Frame::EnvInfo { info, .. } = request.recv(std::time::Duration::from_secs(15)).await?
+    else {
+        anyhow::bail!("wrong worker environment response");
+    };
+    Ok(info)
 }

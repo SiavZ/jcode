@@ -8,6 +8,7 @@
 // crates/jcode-provider-cursor-runtime/src/multiplexer.rs
 // ├── crates/jcode-provider-cursor-runtime/src/cursor_tests.rs
 // └── crates/jcode-provider-cursor-runtime/src/lib.rs
+use anyhow::{Context, Result};
 use jcode_provider_core::NativeToolResult;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -15,7 +16,7 @@ use tokio::sync::mpsc;
 
 #[derive(Clone, Default)]
 pub struct ToolResultMultiplexer {
-    routes: Arc<Mutex<HashMap<String, mpsc::Sender<NativeToolResult>>>>,
+    pub(crate) routes: Arc<Mutex<HashMap<String, mpsc::Sender<NativeToolResult>>>>,
 }
 
 impl ToolResultMultiplexer {
@@ -26,37 +27,33 @@ impl ToolResultMultiplexer {
     }
 
     pub fn register(&self, stream_uuid: &str, tx: mpsc::Sender<NativeToolResult>) -> StreamGuard {
-        if let Ok(mut routes) = self.routes.lock() {
-            routes.insert(stream_uuid.to_string(), tx);
-        }
+        let mut routes = self.routes.lock().unwrap_or_else(|err| err.into_inner());
+        routes.insert(stream_uuid.to_string(), tx);
         StreamGuard {
             stream_uuid: stream_uuid.to_string(),
             routes: self.routes.clone(),
         }
     }
 
-    pub fn dispatch(&self, result: NativeToolResult) {
+    pub fn dispatch(&self, result: NativeToolResult) -> Result<()> {
         let stream_uuid = result
             .request_id
             .split(':')
             .next()
-            .unwrap_or(&result.request_id);
-        let sender = match self.routes.lock() {
-            Ok(routes) => routes.get(stream_uuid).cloned(),
-            Err(_) => {
-                jcode_base::logging::warn(
-                    "Cannot dispatch Cursor tool result: route lock poisoned",
-                );
-                return;
-            }
-        };
-        if let Some(sender) = sender {
-            tokio::spawn(async move {
-                if sender.send(result).await.is_err() {
-                    jcode_base::logging::debug("Cursor turn closed before tool result delivery");
-                }
-            });
+            .unwrap_or_default()
+            .to_owned();
+        let mut routes = self.routes.lock().unwrap_or_else(|err| err.into_inner());
+        let sender = routes
+            .get(&stream_uuid)
+            .context("Late or unroutable Cursor native tool result")?;
+        // Never start an unbounded number of detached sends, or let one
+        // stalled stream block callbacks for all other provider forks. Closing
+        // a failed route makes that turn fail instead of losing a receipt.
+        if let Err(error) = sender.try_send(result) {
+            routes.remove(&stream_uuid);
+            anyhow::bail!("Cursor native tool result route failed: {error}");
         }
+        Ok(())
     }
 }
 
@@ -67,8 +64,9 @@ pub struct StreamGuard {
 
 impl Drop for StreamGuard {
     fn drop(&mut self) {
-        if let Ok(mut routes) = self.routes.lock() {
-            routes.remove(&self.stream_uuid);
-        }
+        self.routes
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .remove(&self.stream_uuid);
     }
 }

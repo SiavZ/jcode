@@ -23,6 +23,7 @@
 // ├── crates/jcode-todo-policy/src/tests/digest.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // └── crates/jcode-tui/src/tui/ui_tests/queued_reminders.rs
+use crate::directions;
 use crate::quality::{completion_confidence_passes, spike_completed_todos};
 use jcode_task_types::TodoItem;
 
@@ -36,6 +37,9 @@ const PRE_BUDGET_TODO_LONG_SESSION_REVIEW_MESSAGE: &str = "[automated todo asses
 /// Mid-turn nudge for sessions that keep working without ever opening a todo
 /// plan. Some models (notably Claude) rarely reach for the todo tool unprompted.
 pub const TODO_ADOPTION_NUDGE_MESSAGE: &str = "[auto] This session has no todo plan yet. Use the todo tool now to record the user's intent and a plan, then keep it current as you continue the work. Do not reply or wait for the user.";
+
+/// A prompt to reassess the remaining work, not an instruction to spawn.
+pub const SWARM_PARALLELISM_NUDGE_MESSAGE: &str = "[auto] Can any remaining work run in parallel? If it would save time, balance independent tasks between yourself and swarm workers. Avoid duplicating work and keep dependent steps sequential.";
 
 /// Tool calls a session may make before the todo adoption nudge fires.
 pub const TODO_ADOPTION_NUDGE_AFTER_TOOL_CALLS: usize = 3;
@@ -157,7 +161,7 @@ pub fn build_auto_poke_message(incomplete_count: usize) -> String {
 
 fn auto_poke_body(incomplete_count: usize) -> String {
     format!(
-        "You have {} incomplete todo{}. {AUTO_POKE_CONTINUE}",
+        "You have {} incomplete todo{}. {AUTO_POKE_CONTINUE} {AUTO_POKE_GUIDANCE}",
         incomplete_count,
         if incomplete_count == 1 { "" } else { "s" },
     )
@@ -166,6 +170,7 @@ fn auto_poke_body(incomplete_count: usize) -> String {
 /// Asks for real progress: an earlier "or update the todo tool" let a todo
 /// edit alone count as an answer.
 const AUTO_POKE_CONTINUE: &str = "Keep working on them.";
+const AUTO_POKE_GUIDANCE: &str = "Don't wait for a user reply or ask again for permission you already have. Continue all authorized work. This reminder is not approval. If only a step requiring explicit approval remains, state what you need once and stop.";
 const LEGACY_AUTO_POKE_CONTINUE: &str = "update the todo tool.";
 
 const SYSTEM_REMINDER_OPEN: &str = "<system-reminder>";
@@ -176,7 +181,7 @@ pub const AUTO_POKE_AUTOMATED_NOTE: &str =
     "Automated continuation from Jcode, not a message from the user.";
 
 /// The poke is persisted as a user-role turn, so tag it as a system reminder.
-fn wrap_auto_poke_reminder(body: &str) -> String {
+pub(crate) fn wrap_auto_poke_reminder(body: &str) -> String {
     format!("{SYSTEM_REMINDER_OPEN}\n{AUTO_POKE_AUTOMATED_NOTE}\n{body}\n{SYSTEM_REMINDER_CLOSE}")
 }
 
@@ -333,10 +338,15 @@ pub fn is_auto_poke_message(message: &str) -> bool {
     };
     (trimmed.starts_with("You have ")
         && first_line.contains(" incomplete todo")
-        && (first_line.ends_with(AUTO_POKE_CONTINUE)
+        && (first_line
+            .strip_suffix(AUTO_POKE_GUIDANCE)
+            .unwrap_or(first_line)
+            .trim_end()
+            .ends_with(AUTO_POKE_CONTINUE)
             || first_line.ends_with(LEGACY_AUTO_POKE_CONTINUE))
         && (trimmed == first_line
             || trimmed[first_line.len()..].starts_with("\nActionable todos:")))
+        || trimmed.starts_with(directions::REVIEW_PREFIX)
         || trimmed.starts_with(TODO_CLOSED_FEEDBACK_LOOP_CONTINUATION_MESSAGE)
         || trimmed.starts_with(PRE_COMPACT_TODO_CLOSED_FEEDBACK_LOOP_CONTINUATION_MESSAGE)
         || trimmed.starts_with(PRE_TODO_REMINDER_CLOSED_FEEDBACK_LOOP_CONTINUATION_MESSAGE)
@@ -370,6 +380,7 @@ pub fn is_auto_poke_message(message: &str) -> bool {
         || trimmed.starts_with(PRE_COMPACT_TODO_LONG_SESSION_REVIEW_MESSAGE)
         || trimmed.starts_with(PRE_BUDGET_TODO_LONG_SESSION_REVIEW_MESSAGE)
         || trimmed.starts_with(TODO_ADOPTION_NUDGE_MESSAGE)
+        || trimmed.starts_with(SWARM_PARALLELISM_NUDGE_MESSAGE)
 }
 
 /// Short, user-facing stand-in for a synthetic auto-poke/gate continuation.
@@ -382,6 +393,9 @@ pub fn auto_poke_display_summary(message: &str) -> Option<&'static str> {
     let trimmed = unwrap_auto_poke_reminder(message);
     if !is_auto_poke_message(trimmed) {
         return None;
+    }
+    if trimmed.starts_with(directions::REVIEW_PREFIX) {
+        return Some(directions::REVIEW_NOTICE);
     }
     if trimmed.starts_with("You have ") && trimmed.contains("\nActionable todos:") {
         return Some("Auto-poking: incomplete todos...");
@@ -421,7 +435,10 @@ pub fn auto_poke_display_summary(message: &str) -> Option<&'static str> {
         return Some("🔍 Rechecking the plan and assessments after extended work...");
     }
     if trimmed.starts_with(TODO_ADOPTION_NUDGE_MESSAGE) {
-        return Some("📝 Nudging the model to start a todo plan...");
+        return Some("📝 Todo reminder: asked the agent to start a plan");
+    }
+    if trimmed.starts_with(SWARM_PARALLELISM_NUDGE_MESSAGE) {
+        return Some("Swarm reminder: can workers tackle some tasks in parallel?");
     }
     if trimmed.starts_with(TODO_OWNERSHIP_CONTINUATION_MESSAGE)
         || trimmed.starts_with(PRE_COMPACT_TODO_OWNERSHIP_CONTINUATION_MESSAGE)

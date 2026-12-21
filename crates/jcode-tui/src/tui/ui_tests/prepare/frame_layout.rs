@@ -87,6 +87,11 @@ fn test_prepare_messages_live_batch_spinner_advances_between_frames() {
 
 #[test]
 fn test_prepare_messages_live_batch_centered_mode_uses_left_aligned_padding() {
+    let _lock = viewport_snapshot_test_lock();
+    let _fixture =
+        crate::tui::ui::header::scoped_unseen_changelog_entries_override_for_tests(vec![
+            "Include batch results for Cargo.toml".into(),
+        ]);
     let state = TestState {
         centered_mode: true,
         status: ProcessingStatus::RunningTool("batch".to_string()),
@@ -120,16 +125,15 @@ fn test_prepare_messages_live_batch_centered_mode_uses_left_aligned_padding() {
     };
 
     let prepared = prepare::prepare_messages(&state, 100, 20);
-    let prepared_lines = prepared.materialize_all_lines();
-    let batch_lines: Vec<&Line<'static>> = prepared_lines
-        .iter()
-        .filter(|line| {
-            let text = extract_line_text(line);
-            text.contains("batch") || text.contains("Cargo.toml")
-        })
-        .collect();
-
-    assert!(!batch_lines.is_empty(), "expected centered batch lines");
+    let batch_lines = live_batch_lines(&prepared);
+    for expected in ["batch · 0/1 done", "Cargo.toml"] {
+        assert!(
+            batch_lines
+                .iter()
+                .any(|line| extract_line_text(line).contains(expected)),
+            "missing {expected:?} in live batch: {batch_lines:?}"
+        );
+    }
     for line in batch_lines {
         assert_eq!(
             line.alignment,
@@ -143,6 +147,23 @@ fn test_prepare_messages_live_batch_centered_mode_uses_left_aligned_padding() {
             "centered live batch lines should start with padding"
         );
     }
+}
+
+#[test]
+fn poke_timing_footer_fits_one_narrow_row_and_keeps_the_total() {
+    let state = TestState {
+        display_messages: vec![DisplayMessage::meta(
+            "1m 45s total (2 pokes) · ↑123 ↓456 · 2m ago",
+        )],
+        ..Default::default()
+    };
+    let lines = prepare::prepare_messages(&state, 36, 20).materialize_all_lines();
+    let footer = lines
+        .iter()
+        .find(|line| extract_line_text(line).contains("1m 45s total (2 pokes)"))
+        .unwrap();
+    assert!(footer.width() <= 35);
+    assert!(extract_line_text(footer).ends_with('…'), "{footer}");
 }
 
 #[test]

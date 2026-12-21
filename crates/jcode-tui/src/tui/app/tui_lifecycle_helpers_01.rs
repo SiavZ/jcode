@@ -10,8 +10,7 @@
 // └── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
 // Purpose: Keep tui lifecycle helpers in bounded source units.
 impl App {
-    /// Mark that a server was just spawned - run_remote will retry initial connection
-    /// instead of failing fatally, allowing the TUI to show while the server starts.
+    /// Keep the TUI interactive and retry the connection while the spawned server starts.
     pub fn set_server_spawning(&mut self) {
         self.server_spawning = true;
         self.remote_startup_phase = Some(super::RemoteStartupPhase::StartingServer);

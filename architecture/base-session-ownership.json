@@ -13,6 +13,7 @@
       "tests": ["crates/jcode-base/src/message/tests.rs", "crates/jcode-base/src/message/tests/tools.rs"],
       "registrations": ["lib.rs pub mod message"],
       "outbound": [
+        {"target": "crates/jcode-base/src/message/video.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod video"},
         {"target": "crates/jcode-background-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "task completion and progress types"},
         {"target": "crates/jcode-base/src/message/images.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod images and generated_image_* re-exports", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/message/notifications.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod notifications", "relation": "module-declaration"},
@@ -289,6 +290,8 @@
       "tests": ["crates/jcode-base/src/session_tests/cases.rs", "crates/jcode-base/src/session_tests/cases/snapshots.rs", "crates/jcode-base/src/session_tests/cases/startup.rs"],
       "registrations": ["lib.rs pub mod session"],
       "outbound": [
+        {"target": "crates/jcode-base/src/session/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod usage"},
+        {"target": "crates/jcode-base/src/session/account_route.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod account_route"},
         {"target": "crates/jcode-base/src/id.rs", "kind": "static", "usage": "runtime", "evidence": "session and message ID imports"},
         {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "Message, Role and ContentBlock imports"},
         {"target": "crates/jcode-base/src/session/agent_models.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod agent_models", "relation": "module-declaration"},

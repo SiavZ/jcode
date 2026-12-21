@@ -46,7 +46,7 @@ impl CompactionManager {
     pub fn notify_message_added_blocks(&mut self, content: &[ContentBlock]) {
         self.total_turns += 1;
         self.suppress_compaction_until_new_message = false;
-        self.active_chars.append_exact(content_char_count(content));
+        self.active_chars.append(content);
     }
 
     /// Backward-compatible alias for `notify_message_added`.
@@ -73,8 +73,7 @@ impl CompactionManager {
     pub fn seed_restored_messages_with(&mut self, all_messages: &[Message]) {
         self.total_turns = all_messages.len();
         self.suppress_compaction_until_new_message = !all_messages.is_empty();
-        self.active_chars
-            .set_exact(all_messages.iter().map(message_char_count).sum());
+        self.active_chars = ActiveCharEstimate::from_messages(all_messages);
     }
 
     pub fn seed_restored_stored_messages_with(
@@ -83,12 +82,8 @@ impl CompactionManager {
     ) {
         self.total_turns = all_messages.len();
         self.suppress_compaction_until_new_message = !all_messages.is_empty();
-        self.active_chars.set_exact(
-            all_messages
-                .iter()
-                .map(|message| content_char_count(&message.content))
-                .sum(),
-        );
+        self.active_chars =
+            ActiveCharEstimate::from_contents(all_messages.iter().map(|m| m.content.as_slice()));
     }
 
     /// Restore a previously persisted compacted view.
@@ -128,12 +123,7 @@ impl CompactionManager {
         all_messages: &[Message],
     ) {
         self.restore_persisted_state(state, all_messages.len());
-        self.active_chars.set_exact(
-            self.active_messages(all_messages)
-                .iter()
-                .map(message_char_count)
-                .sum(),
-        );
+        self.active_chars = ActiveCharEstimate::from_messages(self.active_messages(all_messages));
     }
 
     pub fn restore_persisted_stored_state_with(
@@ -143,11 +133,8 @@ impl CompactionManager {
     ) {
         self.restore_persisted_state(state, all_messages.len());
         let start = self.compacted_count.min(all_messages.len());
-        self.active_chars.set_exact(
-            all_messages[start..]
-                .iter()
-                .map(|message| content_char_count(&message.content))
-                .sum(),
+        self.active_chars = ActiveCharEstimate::from_contents(
+            all_messages[start..].iter().map(|m| m.content.as_slice()),
         );
     }
 
@@ -245,7 +232,7 @@ impl CompactionManager {
             self.observed_input_tokens,
         ));
         self.compacted_count = all_messages.len();
-        self.active_chars.set_exact(0);
+        self.active_chars = ActiveCharEstimate::default();
         true
     }
 
@@ -313,10 +300,7 @@ impl CompactionManager {
         if self.active_chars.is_dirty()
             || self.active_messages_count() != self.active_messages(all_messages).len()
         {
-            self.active_messages(all_messages)
-                .iter()
-                .map(message_char_count)
-                .sum()
+            ActiveCharEstimate::from_messages(self.active_messages(all_messages)).value()
         } else {
             self.active_chars.value()
         }
@@ -362,6 +346,12 @@ impl CompactionManager {
     /// Store provider-reported input token usage for compaction decisions.
     pub fn update_observed_input_tokens(&mut self, tokens: u64) {
         self.observed_input_tokens = Some(tokens);
+    }
+
+    /// The active transcript no longer has a provider measurement. Keep the
+    /// estimator and its calibration, but do not use the old prompt as a floor.
+    pub fn clear_observed_input_tokens(&mut self) {
+        self.observed_input_tokens = None;
     }
 
     /// Best-effort current token count using the caller's messages.

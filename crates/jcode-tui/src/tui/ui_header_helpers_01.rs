@@ -56,10 +56,13 @@ pub(in crate::tui) fn build_header_sections(
     app: &dyn TuiState,
     width: u16,
 ) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
-    // No historical startup/account-router snapshot was recorded. Do not
-    // manufacture one using today's version, authentication and update state.
+    // Only dashboard snapshots have startup facts. Never consult the viewer's
+    // credentials, local tools, version or environment to fill missing fields.
     if app.is_replay() {
-        return (Vec::new(), Vec::new());
+        return match app.replay_snapshot() {
+            Some(facts) if !facts.background => replay::sections(app, facts, width),
+            _ => Default::default(),
+        };
     }
     let start = std::time::Instant::now();
     let auth = app.auth_status();

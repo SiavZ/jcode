@@ -24,11 +24,12 @@
 // └── crates/jcode-base/src/sidecar_part_01_tests.rs
 use super::*;
 use crate::auth;
+use crate::provider_activity::UsageDestination;
 use response_helpers::{
     anthropic_sidecar_prefers_api_key, build_claude_api_key_system_param,
     build_claude_system_param, build_openai_request, classify_openai_model_unavailable,
-    collect_openai_sse_text, extract_openai_response_text, is_anthropic_oauth_forbidden,
-    is_openai_model_unavailable, record_openai_sidecar_usage, resolve_openai_request_model,
+    is_anthropic_oauth_forbidden, is_openai_model_unavailable, parse_claude_response,
+    parse_openai_response, resolve_openai_request_model,
 };
 
 impl Sidecar {
@@ -60,8 +61,7 @@ impl Sidecar {
         match self
             .complete_openai_with_model(
                 &url,
-                creds.access_token.as_str(),
-                creds.account_id.as_deref(),
+                &creds,
                 is_chatgpt_mode,
                 system,
                 user_message,
@@ -93,8 +93,7 @@ impl Sidecar {
                 let fallback = self
                     .complete_openai_with_model(
                         &url,
-                        creds.access_token.as_str(),
-                        creds.account_id.as_deref(),
+                        &creds,
                         is_chatgpt_mode,
                         system,
                         user_message,
@@ -154,14 +153,16 @@ impl Sidecar {
     pub(super) async fn complete_openai_with_model(
         &self,
         url: &str,
-        access_token: &str,
-        account_id: Option<&str>,
+        creds: &auth::codex::CodexCredentials,
         is_chatgpt_mode: bool,
         system: &str,
         user_message: &str,
         model: &str,
         reasoning_effort: Option<&str>,
     ) -> std::result::Result<String, OpenAiSidecarError> {
+        let destination = UsageDestination::openai(creds);
+        let access_token = &creds.access_token;
+        let account_id = creds.account_id.as_deref();
         let request = build_openai_request(
             model,
             system,
@@ -193,31 +194,7 @@ impl Sidecar {
             .context("Failed to send request to OpenAI API")
             .map_err(OpenAiSidecarError::other)?;
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let body = response.text().await.unwrap_or_else(|error| {
-                crate::logging::warn(&format!(
-                    "Failed to read OpenAI error body ({status}): {}",
-                    error.without_url()
-                ));
-                String::new()
-            });
-            return Err(OpenAiSidecarError::Api { status, body });
-        }
-
-        if is_chatgpt_mode {
-            collect_openai_sse_text(response, model)
-                .await
-                .map_err(OpenAiSidecarError::other)
-        } else {
-            let result: serde_json::Value = response
-                .json()
-                .await
-                .context("Failed to parse OpenAI API response")
-                .map_err(OpenAiSidecarError::other)?;
-            record_openai_sidecar_usage(model, Some(&result), None);
-            extract_openai_response_text(&result).map_err(OpenAiSidecarError::other)
-        }
+        parse_openai_response(response, model, destination, is_chatgpt_mode).await
     }
 
     /// Complete via Claude Messages API
@@ -262,6 +239,8 @@ impl Sidecar {
         let creds = auth::claude::load_credentials()
             .context("Failed to load Claude credentials for sidecar")?;
 
+        let label = crate::provider_activity::anthropic_credential_label(true, &creds.access_token);
+        let destination = UsageDestination::anthropic(true, label.as_deref());
         let request = ClaudeMessagesRequest {
             model: &self.model,
             max_tokens: self.max_tokens,
@@ -292,7 +271,7 @@ impl Sidecar {
             .await
             .context("Failed to send request to Claude API")?;
 
-        Self::parse_claude_response(response, &self.model).await
+        parse_claude_response(response, &self.model, destination).await
     }
 
     /// Direct API-key completion path (`x-api-key`).
@@ -330,62 +309,11 @@ impl Sidecar {
             .await
             .context("Failed to send request to Claude API")?;
 
-        Self::parse_claude_response(response, &self.model).await
-    }
-
-    /// Shared response parsing for both Claude credential paths.
-    async fn parse_claude_response(response: reqwest::Response, model: &str) -> Result<String> {
-        if !response.status().is_success() {
-            let status = response.status();
-            let error_text = response.text().await.unwrap_or_else(|error| {
-                crate::logging::warn(&format!(
-                    "Failed to read Claude error body ({status}): {}",
-                    error.without_url()
-                ));
-                String::new()
-            });
-            return Err(SidecarHttpError {
-                provider: "Claude",
-                status,
-                body: error_text,
-            }
-            .into());
-        }
-
-        let result: ClaudeMessagesResponse = response
-            .json()
-            .await
-            .context("Failed to parse Claude API response")?;
-
-        if let Some(usage) = result.usage.as_ref() {
-            crate::telemetry::record_provider_usage_with_model_attribution(
-                None,
-                "claude",
-                model,
-                jcode_provider_core::nonempty_response_model(result.model.as_deref()),
-                crate::telemetry::UsageSource::Sidecar,
-                crate::telemetry::ProviderUsage {
-                    input_tokens: usage.input_tokens,
-                    output_tokens: usage.output_tokens,
-                    cache_read_input_tokens: usage.cache_read_input_tokens,
-                    cache_creation_input_tokens: usage.cache_creation_input_tokens,
-                },
-            );
-        }
-
-        let text = result
-            .content
-            .into_iter()
-            .filter_map(|block| {
-                if let ClaudeContentBlock::Text { text } = block {
-                    Some(text)
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("");
-
-        Ok(text)
+        parse_claude_response(
+            response,
+            &self.model,
+            UsageDestination::anthropic(false, None),
+        )
+        .await
     }
 }

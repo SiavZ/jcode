@@ -44,6 +44,15 @@ EOF
       bash scripts/justrust_ci_run.sh test --locked --target "$target" \
       -p jcode-app-core --lib retention_readiness -- --nocapture
     ;;
+  serverless)
+    # Shared hosted agent and reverse-worker isolation (Linux only in ci.yml).
+    python3 .github/scripts/run_with_timeout.py 600 \
+      "$(rustup which cargo)" test --locked --target "$target" \
+      -p jcode-app-core --lib serverless
+    python3 .github/scripts/run_with_timeout.py 600 \
+      "$(rustup which cargo)" test --locked --target "$target" \
+      -p jcode-base --lib -- serverless_external_store serverless_wait_ignores_foreign_progress
+    ;;
   secret-input)
     # Run masking tests on real PTYs, including cold macOS builds.
     python3 .github/scripts/run_with_timeout.py 600 \

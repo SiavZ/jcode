@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn default_watch_notify() -> bool {
     true
@@ -223,7 +223,8 @@ fn task_metadata(
         "tool_name": task.tool_name,
         "status": status_label(&task.status),
         "is_terminal": is_terminal(&task.status),
-        "is_success": is_success(&task.status, task.exit_code),
+        "outcome_unknown": task.outcome_unknown(),
+        "is_success": if task.outcome_unknown() { None } else { is_success(&task.status, task.exit_code) },
         "exit_code": task.exit_code,
         "error": task.error,
         "session_id": task.session_id,
@@ -330,68 +331,35 @@ fn output_preview(output: &str, tail: Option<usize>) -> (String, bool) {
     }
 }
 
-async fn filtered_tasks(
-    manager: &background::BackgroundTaskManager,
-    ctx: &ToolContext,
-    params: &BgInput,
-    default_session_only: bool,
-) -> Vec<background::TaskStatusFile> {
-    let mut tasks = manager.list().await;
-    let session_only = params.session_only.unwrap_or(default_session_only);
-    let filter = parse_status_filter(params.status_filter.as_ref());
-    tasks.retain(|task| {
-        (!session_only || task.session_id == ctx.session_id) && task_matches_filter(task, &filter)
-    });
-    tasks
+/// A successful inspection is a receipt for the read, not for the original
+/// command. Include the warning in text because batch drops subcall metadata.
+fn missing_receipt_notice(ctx: &ToolContext, task: &background::TaskStatusFile) -> Option<String> {
+    (ctx.execution_mode == super::ToolExecutionMode::AgentTurn
+        && task.session_id == ctx.session_id
+        && task.outcome_unknown())
+        .then(|| format!(
+            "Task: {}\nStatus: unknown (no receipt). The command may have completed. Check the workspace and logs. Do not rerun it automatically.\n",
+            task.task_id
+        ))
 }
 
-async fn resolve_task_ids(
-    manager: &background::BackgroundTaskManager,
-    ctx: &ToolContext,
-    params: &BgInput,
-    action: &str,
-    allow_multiple: bool,
-) -> Result<Vec<String>> {
-    let task_ids = params.task_ids.as_deref().unwrap_or(&[]);
-    if !task_ids.is_empty() {
-        if !allow_multiple && task_ids.len() > 1 {
-            return Err(anyhow::anyhow!(
-                "action '{}' accepts only one task_id; got {} task_ids",
-                action,
-                task_ids.len()
-            ));
-        }
-        return Ok(task_ids.to_vec());
+/// Waiting for completion gates further execution on the original receipt.
+fn require_wait_receipt(ctx: &ToolContext, task: &background::TaskStatusFile) -> Result<()> {
+    if let Some(notice) = missing_receipt_notice(ctx, task) {
+        return Err(super::remote_exec::UnknownToolOutcome::new(notice).into());
     }
-    if let Some(task_id) = params.task_id.clone() {
-        return Ok(vec![task_id]);
-    }
-
-    let mut tasks = filtered_tasks(manager, ctx, params, true).await;
-    if params.latest.unwrap_or(false) {
-        return tasks
-            .first()
-            .map(|task| vec![task.task_id.clone()])
-            .ok_or_else(|| anyhow::anyhow!("No matching background tasks found for latest=true"));
-    }
-
-    tasks.retain(|task| task.status == BackgroundTaskStatus::Running);
-    match tasks.as_slice() {
-        [task] => Ok(vec![task.task_id.clone()]),
-        [] => Err(anyhow::anyhow!(
-            "task_id is required for {} action unless exactly one matching running task exists in this session. Try `bg action=\"list\" status_filter=\"running\" session_only=true` or pass latest=true.",
-            action
-        )),
-        _ => Err(anyhow::anyhow!(
-            "Multiple matching running tasks found; pass task_id, task_ids, or latest=true. Matching task IDs: {}",
-            tasks
-                .iter()
-                .map(|task| task.task_id.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
-    }
+    Ok(())
 }
+
+#[path = "bg_selection.rs"]
+mod selection;
+use selection::{filtered_tasks, resolve_task_ids};
+
+// Upstream names this module `wait`; the fork's `bg/wait.rs` holds the wait action.
+#[path = "bg_wait.rs"]
+mod wait_events;
+use wait::{task_label, task_wait_reason};
+use wait_events::wait_many;
 
 mod actions;
 mod wait;
@@ -402,3 +370,7 @@ mod tests;
 #[cfg(test)]
 #[path = "bg_delivery_tests.rs"]
 mod delivery_tests;
+
+#[cfg(test)]
+#[path = "bg_ownership_tests.rs"]
+mod ownership_tests;

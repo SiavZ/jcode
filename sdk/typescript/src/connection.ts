@@ -17,6 +17,7 @@
 import net from "node:net";
 import type { EventEmitter } from "node:events";
 import { NdjsonDecoder, encodeFrame } from "./framing.js";
+import { normalizeHistoryUsage, normalizeTokenUsage } from "./usage.js";
 import { transportEndpoint } from "./sockets.js";
 import { HarnessError } from "./errors.js";
 import { ToolCallbacks, prepareTools, type SessionToolsOptions, type ToolResult } from "./tools.js";
@@ -101,6 +102,8 @@ export interface ConnectOptions {
   clientName?: string;
   /** Enable only when this client renders user_response tool calls inline. */
   supportsUserResponse?: boolean;
+  /** Opt in only with a sandbox for untrusted inline_html documents. */
+  supportsInlineHtml?: boolean;
   /** Supply a custom transport instead of dialing a Unix socket. */
   transport?: Transport;
   /** Milliseconds before a request without a reply rejects. 0 disables. */
@@ -169,6 +172,8 @@ export class Connection {
     }
     for (const raw of frames) {
       const frame = raw as ServerFrame;
+      if (frame.ev === "token_usage") normalizeTokenUsage(frame);
+      if (frame.ev === "history") normalizeHistoryUsage(frame);
       const replyTo = frame.reply_to;
       // Odd ids belong to requests, even ids to notifications such as
       // send_message whose rejection must still reach the turn stream.

@@ -1,24 +1,4 @@
 // Purpose: Keep serverless client helpers in bounded source units.
-impl LiveRelay {
-
-    /// The part of the final reply not yet shown live.
-    fn final_rest(&mut self, reply: String) -> String {
-        if !self.shown_any {
-            return reply;
-        }
-        if let Some(rest) = reply.strip_prefix(self.segment.as_str()) {
-            return rest.to_string();
-        }
-        if self.segment.trim() == reply.trim() {
-            return String::new();
-        }
-        // The final reply diverged from the live text (e.g. a retry); append
-        // it rather than lose content.
-        format!("\n\n{reply}")
-    }
-}
-
-
 fn is_raw_ip_https(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
@@ -162,9 +142,8 @@ fn collect_local_byok_upload() -> (
     // API keys are collected separately and appended after OAuth account
     // slots: an API key must not shadow the user's subscription accounts.
     let api_keys = local_byok_api_keys();
-    // Saved multi-account logins: import a non-exhausted account as the
-    // primary slot and the rest as `<provider>#N` alternates the runtime
-    // rotates through on rate limits. Known-exhausted accounts go last.
+    // Keep the active login as the failover source even when it is exhausted.
+    // Only routing can check consent before choosing a healthier sibling.
     if let Ok(accounts) = crate::auth::claude::list_accounts() {
         let now_ms = chrono::Utc::now().timestamp_millis();
         let usable: Vec<(String, String)> = accounts
@@ -179,12 +158,6 @@ fn collect_local_byok_upload() -> (
             "claude",
             crate::auth::claude::active_account_label(),
             usable,
-            |label| {
-                crate::usage::account_known_exhausted(
-                    crate::usage::MultiAccountProviderKind::Anthropic,
-                    label,
-                )
-            },
         );
     }
     if let Ok(accounts) = crate::auth::codex::list_accounts() {
@@ -203,12 +176,6 @@ fn collect_local_byok_upload() -> (
             "openai",
             crate::auth::codex::active_account_label(),
             usable,
-            |label| {
-                crate::usage::account_known_exhausted(
-                    crate::usage::MultiAccountProviderKind::OpenAI,
-                    label,
-                )
-            },
         );
     }
     if !creds.contains_key("anthropic")
@@ -219,8 +186,10 @@ fn collect_local_byok_upload() -> (
         creds.insert("anthropic".to_string(), c.access_token);
         keys.insert("anthropic".to_string(), "claude".to_string());
     }
+    // The bare `openai` account key selects ChatGPT OAuth in the vault.
+    // The generic Codex loader can also return a metered platform key.
     if !creds.contains_key("openai")
-        && let Ok(c) = crate::auth::codex::load_credentials()
+        && let Ok(c) = crate::auth::codex::load_oauth_credentials()
         && oauth_upload_is_live(c.expires_at, chrono::Utc::now().timestamp_millis())
         && !c.access_token.trim().is_empty()
     {
@@ -264,7 +233,6 @@ fn collect_local_byok_upload() -> (
 fn local_byok_api_keys() -> Vec<(String, String)> {
     [
         ("anthropic", "ANTHROPIC_API_KEY", "anthropic.env"),
-        ("openai", "OPENAI_API_KEY", "openai.env"),
         ("openrouter", "OPENROUTER_API_KEY", "openrouter.env"),
         ("gemini", "GEMINI_API_KEY", "gemini.env"),
     ]
@@ -273,6 +241,13 @@ fn local_byok_api_keys() -> Vec<(String, String)> {
         crate::provider_catalog::load_api_key_from_env_or_config(env_key, file)
             .map(|key| (provider.to_string(), key))
     })
+    // Resolve a single OpenAI key from the environment, /login, or a
+    // consented Codex auth.json, always through the metered slot path.
+    .chain(
+        crate::auth::codex::load_api_key_credentials()
+            .ok()
+            .map(|c| ("openai".to_string(), c.access_token)),
+    )
     .collect()
 }
 
@@ -319,99 +294,21 @@ fn provider_hidden(slot: &str, hidden: &[String]) -> bool {
 }
 
 
-/// Order saved accounts (active first unless known exhausted, exhausted
-/// last) and insert them as `provider`, `provider#2`, `provider#3`, ...
+/// Put the active login first if present, preserving saved order for all others.
 fn insert_account_slots(
     creds: &mut HashMap<String, String>,
     keys: &mut HashMap<String, String>,
     provider: &str,
     pool_provider: &str,
     active: Option<String>,
-    accounts: Vec<(String, String)>,
-    exhausted: impl Fn(&str) -> bool,
+    mut accounts: Vec<(String, String)>,
 ) {
-    let mut ordered: Vec<(bool, bool, String, String)> = accounts
-        .into_iter()
-        .map(|(label, secret)| {
-            let is_active = active.as_deref() == Some(label.as_str());
-            (exhausted(&label), !is_active, label, secret)
-        })
-        .collect();
-    // Stable: non-exhausted before exhausted, then active before others.
-    ordered.sort_by_key(|(ex, not_active, _, _)| (*ex, *not_active));
-    for (_, _, label, secret) in ordered {
+    accounts.sort_by_key(|(label, _)| active.as_ref() != Some(label));
+    for (label, secret) in accounts {
         let pool_key = crate::auth::account_pool::account_key(pool_provider, Some(&label));
         append_slot(creds, keys, provider, secret, pool_key);
     }
 }
-
-/// Exchange a Jcode account token (+ optional BYOK credentials) for a signed
-/// `X-Jcode-Tenant-Grant` from `POST /v1/auth/exchange`.
-pub async fn exchange_grant(
-    gateway_url: &str,
-    account_token: &str,
-    provider: &str,
-    credentials: HashMap<String, String>,
-) -> Result<GrantExchange> {
-    exchange_grant_with_routing(gateway_url, account_token, provider, credentials, None).await
-}
-
-
-/// Exchange credentials together with a local routing policy snapshot.
-pub async fn exchange_grant_with_routing(
-    gateway_url: &str,
-    account_token: &str,
-    provider: &str,
-    credentials: HashMap<String, String>,
-    routing: Option<jcode_provider_core::VaultRoutingManifest>,
-) -> Result<GrantExchange> {
-    jcode_serverless::gateway::validate_byok_snapshot(&credentials)?;
-    let client = build_http_client(gateway_url)?;
-    if routing.is_some() {
-        routing_capability::require_routing_capability(&client, gateway_url).await?;
-    }
-    let url = format!("{}/v1/auth/exchange", gateway_url.trim_end_matches('/'));
-    let mut body = serde_json::json!({
-        "account_token": account_token,
-        "provider": provider,
-        "credentials": credentials,
-    });
-    // Cosmetic operator metadata, never an authentication or routing input.
-    if let Some(email) = crate::provider_catalog::load_env_value_from_env_or_config(
-        crate::subscription_catalog::JCODE_ACCOUNT_EMAIL_ENV,
-        crate::subscription_catalog::JCODE_ENV_FILE,
-    )
-    .filter(|email| !email.trim().is_empty())
-    {
-        body["account_email"] = serde_json::Value::String(email.trim().to_owned());
-    }
-    if let Some(routing) = routing {
-        let oauth_credentials =
-            credential_lifecycle::collect_oauth_credentials(&credentials, &routing);
-        if !oauth_credentials.is_empty() {
-            body["oauth_credentials"] = serde_json::to_value(oauth_credentials)?;
-        }
-        body["routing"] = serde_json::to_value(routing)?;
-    }
-    let resp = client
-        .post(&url)
-        .json(&body)
-        .send()
-        .await
-        .with_context(|| format!("could not reach serverless gateway at {url}"))?;
-    if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp
-            .text()
-            .await
-            .unwrap_or_else(|error| format!("<could not read error response: {error}>"));
-        anyhow::bail!("auth exchange failed ({status}): {}", body.trim());
-    }
-    resp.json::<GrantExchange>()
-        .await
-        .context("invalid JSON from /v1/auth/exchange")
-}
-
 
 /// Execute a single turn on `POST /v1/sessions/<session_id>/turn`.
 pub async fn send_turn(
@@ -434,6 +331,11 @@ pub async fn send_turn_with_context(
     prompt: &str,
     context: Option<jcode_serverless::gateway::TurnContext>,
 ) -> Result<String> {
+    // Only the native provider owns a live, session-bound inference worker.
+    anyhow::ensure!(
+        !provider.trim().eq_ignore_ascii_case("worker"),
+        jcode_provider_core::failover::MISSING_PROVIDER
+    );
     send_turn_detailed(
         gateway_url,
         session_id,
@@ -444,19 +346,9 @@ pub async fn send_turn_with_context(
         None,
     )
     .await
-    .map(|(reply, _)| reply)
+    .map(|result| result.response)
 }
 
-
-/// OAuth label inside a vault account key (`claude:work` -> `work`). API-key
-/// and unlabeled slots carry no saved OAuth account.
-fn served_oauth_label(account_key: &str) -> Option<String> {
-    let (prefix, label) = account_key.split_once(':')?;
-    matches!(prefix, "claude" | "openai")
-        .then(|| label.trim())
-        .filter(|label| !label.is_empty())
-        .map(str::to_string)
-}
 fn turn_plan_title(session_id: &str) -> Option<String> {
     // Session IDs can be supplied by the CLI and the todo store uses them as
     // filenames. Only look up IDs accepted by the gateway.

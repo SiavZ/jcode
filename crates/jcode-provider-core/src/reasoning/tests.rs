@@ -31,6 +31,10 @@ fn provider_ladders_preserve_distinct_max_semantics() {
 #[test]
 fn default_effort_reports_documented_provider_defaults() {
     assert_eq!(
+        default_reasoning_effort(Some("openai"), Some("openai:gpt-6.3-astra-20261201")),
+        Some("persistent")
+    );
+    assert_eq!(
         default_reasoning_effort(Some("OpenCode Go"), Some("opencode-go:deepseek-v4.1-flash")),
         Some("high"),
         "DeepSeek thinking mode defaults to high, not medium (#2127)"

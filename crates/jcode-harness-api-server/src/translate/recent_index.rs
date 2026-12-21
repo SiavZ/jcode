@@ -130,7 +130,7 @@ impl BridgeState {
                     .filter(|block| block.kind == "text")
                     .filter_map(|block| block.text.as_deref());
                 let first = texts.next()?;
-                if first.trim_start().starts_with("<system-reminder>") {
+                if jcode_harness_api::transcript::history_role("user", first) != "user" {
                     return None;
                 }
                 std::iter::once(first)
@@ -266,22 +266,22 @@ impl BridgeState {
             .unwrap_or_else(|_| Vec::new())
     }
 
-    pub(super) fn saved_session_ids() -> Vec<String> {
+    pub(super) fn saved_session_ids() -> BTreeSet<String> {
         let Some(path) = Self::recent_session_index_path() else {
-            return Vec::new();
+            return BTreeSet::new();
         };
         let Ok(connection) = Connection::open(path) else {
-            return Vec::new();
+            return BTreeSet::new();
         };
         let Ok(mut statement) =
             connection.prepare("SELECT session_id FROM recent_sessions WHERE saved != 0")
         else {
-            return Vec::new();
+            return BTreeSet::new();
         };
         statement
             .query_map([], |row| row.get(0))
             .and_then(|rows| rows.collect())
-            .unwrap_or_else(|_| Vec::new())
+            .unwrap_or_else(|_| BTreeSet::new())
     }
 
     fn write_bootstrap_recent_session_index(ids: &[(SystemTime, String)]) {
@@ -304,8 +304,8 @@ impl BridgeState {
             if let Err(error) = transaction.execute(
                 "INSERT INTO recent_sessions (
                      session_id, working_dir, generated_title, custom_title,
-                     todo_title, updated_at_ms, last_active_at_ms
-                 ) VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?5)
+                     todo_title, updated_at_ms, last_active_at_ms, saved, save_label
+                 ) VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?5, ?6, ?7)
                  ON CONFLICT(session_id) DO NOTHING",
                 params![
                     session_id,
@@ -313,6 +313,8 @@ impl BridgeState {
                     metadata.title,
                     metadata.custom_title,
                     updated_at_ms,
+                    metadata.saved,
+                    metadata.save_label,
                 ],
             ) {
                 eprintln!("harness API bridge: cannot index session: {error}");

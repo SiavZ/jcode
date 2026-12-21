@@ -46,6 +46,8 @@ fn inherited_mcp_env_scrubs_provider_credentials() {
         "ANTHROPIC_API_KEY",
         "openai_api_key",
         "CURSOR_ACCESS_TOKEN",
+        "JCODE_SERVERLESS_GRANT",
+        "JCODE_SERVERLESS_VAULT_KEYS",
         "AWS_SECRET_ACCESS_KEY",
         "AWS_SESSION_TOKEN",
         "GOOGLE_APPLICATION_CREDENTIALS",

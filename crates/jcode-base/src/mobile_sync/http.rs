@@ -105,10 +105,18 @@ pub(super) struct UploadBody<'a> {
     /// Cumulative built-in edit counters from `sessions/edit-stats/<id>.json`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) edit_stats: Option<serde_json::Value>,
-    /// Session todo list, so the phone can render todo dots for synced rows.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) todos: Option<&'a [crate::todo::TodoItem]>,
+    /// Top-level todos, plan intent and (for compact snapshots) exact progress.
+    #[serde(flatten)]
+    pub(super) todos: Option<&'a todo_payload::Snapshot>,
     pub(super) messages: &'a [WireMessage],
+}
+
+pub(super) fn upload_bytes(body: &UploadBody<'_>) -> Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(body)?;
+    // Last line of defense if the schema or serializer changes. Never POST
+    // an oversized request or treat an unsent message as acknowledged.
+    anyhow::ensure!(bytes.len() <= MAX_UPLOAD_BYTES, "mobile upload too large");
+    Ok(bytes)
 }
 
 // Fixed labels distinguish actionable failures without logging response bodies,
@@ -139,10 +147,12 @@ pub(super) async fn upload(
         api_base.trim_end_matches('/'),
         session_id
     );
+    let bytes = upload_bytes(body)?;
     let response = client
         .post(url)
         .bearer_auth(api_key)
-        .json(body)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(bytes)
         .timeout(Duration::from_secs(30))
         .send()
         .await

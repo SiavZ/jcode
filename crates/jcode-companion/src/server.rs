@@ -278,19 +278,55 @@ async fn open(target: &str) -> Result<String> {
     jcode_desktop_open::open_target(&target).await
 }
 
-/// Run the companion until SIGTERM/SIGINT. Fails if another companion already
-/// owns the socket.
+struct Binding {
+    listener: jcode_transport::Listener,
+    #[cfg(unix)]
+    identity: (u64, u64),
+}
+
+/// Serialize check/unlink and bind/identify across concurrent companions. The
+/// lock is advisory, held only while changing the entry, never while serving.
+#[cfg(unix)]
+fn lock_socket_dir(path: &Path) -> Result<std::fs::File> {
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let lock = std::fs::File::open(dir)?;
+    lock.try_lock().context("companion socket directory busy")?;
+    Ok(lock)
+}
+
+/// The listener fd and its filesystem entry can have different inodes. Track
+/// the entry itself, without following a symlink installed in its place.
+#[cfg(unix)]
+fn socket_identity(path: &Path) -> std::io::Result<Option<(u64, u64)>> {
+    use std::io::ErrorKind;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => Ok(meta
+            .file_type()
+            .is_socket()
+            .then_some((meta.dev(), meta.ino()))),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Run until SIGTERM/SIGINT or the Unix socket is removed or replaced. Fails
+/// if another companion already owns the socket.
 pub async fn run(options: CompanionOptions) -> Result<()> {
     // Terminal spawns from this process must use the local launcher, never
     // loop back into the companion socket.
     jcode_base::env::set_var("JCODE_COMPANION", "1");
 
-    let listener = bind(&options.socket).await?;
+    let binding = bind(&options.socket).await?;
     #[cfg(unix)]
-    let owned_socket = std::fs::symlink_metadata(&options.socket)?;
+    let listener = &binding.listener;
     // Windows named-pipe acceptance replaces the listening pipe instance.
     #[cfg(windows)]
-    let mut listener = listener;
+    let mut listener = binding.listener;
     let capabilities = options.capabilities();
     let companion = Arc::new(Companion::new(capabilities));
     jcode_base::logging::info(&format!(
@@ -312,16 +348,21 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
     if options.browser_updates {
         tokio::spawn(browser_bridge_updates());
     }
-    {
-        let companion = companion.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(5));
-            loop {
-                tick.tick().await;
-                companion.expire_power_lease(Instant::now());
+    let maintenance = async {
+        let mut tick = tokio::time::interval(Duration::from_secs(5));
+        loop {
+            tick.tick().await;
+            companion.expire_power_lease(Instant::now());
+            // Unlinking a Unix socket leaves accept() waiting forever. Only
+            // exit on confirmed loss, not a transient error reading metadata.
+            #[cfg(unix)]
+            if socket_identity(&options.socket)
+                .is_ok_and(|current| current != Some(binding.identity))
+            {
+                break;
             }
-        });
-    }
+        }
+    };
 
     let accept = {
         let companion = companion.clone();
@@ -343,30 +384,26 @@ pub async fn run(options: CompanionOptions) -> Result<()> {
     let result = tokio::select! {
         result = accept => result,
         result = shutdown_signal() => result,
+        _ = maintenance => Ok(()),
     };
     companion.release_power();
+    // A signal or accept error can win the race with the next tick.
     #[cfg(unix)]
-    remove_if_same_socket(&options.socket, &owned_socket)?;
+    if let Ok(_lock) = lock_socket_dir(&options.socket) {
+        remove_if_same_socket(&options.socket, binding.identity)?;
+    }
     result
 }
 
 #[cfg(unix)]
-fn remove_if_same_socket(path: &Path, original: &std::fs::Metadata) -> std::io::Result<()> {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    match std::fs::symlink_metadata(path) {
-        Ok(current)
-            if current.file_type().is_socket()
-                && (current.dev(), current.ino()) == (original.dev(), original.ino()) =>
-        {
-            std::fs::remove_file(path)
-        }
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
+fn remove_if_same_socket(path: &Path, original: (u64, u64)) -> std::io::Result<()> {
+    match socket_identity(path)? {
+        Some(current) if current == original => std::fs::remove_file(path),
+        _ => Ok(()),
     }
 }
 
-async fn bind(path: &Path) -> Result<jcode_transport::Listener> {
+async fn bind(path: &Path) -> Result<Binding> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).with_context(|| {
             format!(
@@ -376,8 +413,10 @@ async fn bind(path: &Path) -> Result<jcode_transport::Listener> {
         })?;
     }
     #[cfg(unix)]
+    let _lock = lock_socket_dir(path)?;
+    #[cfg(unix)]
     if let Ok(original) = std::fs::symlink_metadata(path) {
-        use std::os::unix::fs::FileTypeExt;
+        use std::os::unix::fs::{FileTypeExt, MetadataExt};
         anyhow::ensure!(
             original.file_type().is_socket(),
             "{} is not a socket",
@@ -390,19 +429,13 @@ async fn bind(path: &Path) -> Result<jcode_transport::Listener> {
         )
         .await
         {
+            // The directory lock serializes stale cleanup so two starters cannot
+            // both pass the inode check and unlink each other's replacement.
             Ok(Err(err)) if err.kind() == std::io::ErrorKind::ConnectionRefused => {
-                // Serialize stale cleanup so two starters cannot both pass
-                // the inode check and then unlink each other's replacement.
-                let mut name = path.as_os_str().to_owned();
-                name.push(".lock");
-                let lock = std::fs::File::options()
-                    .create(true)
-                    .append(true)
-                    .open(name)?;
-                lock.try_lock().context("another companion is starting")?;
-                remove_if_same_socket(path, &original)?;
+                remove_if_same_socket(path, (original.dev(), original.ino()))?;
             }
-            Ok(Err(err)) => return Err(err.into()),
+            Ok(Err(err)) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Ok(Err(err)) => return Err(err).context("failed to check companion socket"),
             _ => anyhow::bail!("jcode companion is already running ({})", path.display()),
         }
     }
@@ -410,8 +443,13 @@ async fn bind(path: &Path) -> Result<jcode_transport::Listener> {
     if jcode_transport::is_socket_path(path) {
         anyhow::bail!("jcode companion is already running ({})", path.display());
     }
-    jcode_transport::Listener::bind(path)
-        .with_context(|| format!("failed to bind {}", path.display()))
+    let listener = jcode_transport::Listener::bind(path)
+        .with_context(|| format!("failed to bind {}", path.display()))?;
+    Ok(Binding {
+        listener,
+        #[cfg(unix)]
+        identity: socket_identity(path)?.context("companion socket disappeared at bind")?,
+    })
 }
 
 async fn serve(stream: jcode_transport::Stream, companion: &Companion) -> Result<()> {

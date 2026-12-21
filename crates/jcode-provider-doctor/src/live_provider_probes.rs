@@ -7,7 +7,9 @@
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/antigravity.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/claude.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/compatible.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/direct_usage.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/native.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/standalone.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/stream.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/tests.rs
 // ├── crates/jcode-provider-doctor/src/live_provider_probes/tools.rs
@@ -34,17 +36,24 @@
 //! exercises the exact code path a real subscription session uses rather than a
 //! re-implementation of the Messages API.
 
+use crate::doctor_spend::{Call, Probe};
+use jcode_base::provider::Provider;
+use jcode_base::provider_catalog::{OpenAiCompatibleProfile, ResolvedOpenAiCompatibleProfile};
+
 mod antigravity;
 mod claude;
 mod compatible;
+mod direct_usage;
 mod native;
+mod standalone;
 mod stream;
 mod tools;
-pub use antigravity::*;
-pub use claude::*;
+pub(crate) use antigravity::*;
+pub(crate) use claude::*;
 pub use compatible::*;
-pub use native::*;
-pub use tools::run_live_native_provider_tool_smoke;
+pub(crate) use native::*;
+pub use standalone::*;
+pub(crate) use tools::native_provider_tool_smoke;
 
 #[cfg(test)]
 mod tests;
@@ -55,7 +64,6 @@ mod tool_replay;
 #[cfg(test)]
 mod live_gemini_thought_tests {
     use super::*;
-    use jcode_base::provider::Provider;
     use jcode_provider_gemini_runtime::GeminiProvider;
 
     #[tokio::test]

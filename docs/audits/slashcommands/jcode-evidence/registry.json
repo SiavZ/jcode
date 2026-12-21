@@ -1,11 +1,11 @@
 {
   "commit": "005fcbb160098c6c929e553810ba73f4b38e1b34",
   "counts": {
-    "public": 120,
+    "public": 121,
     "hidden": 17,
     "remote": 5
   },
-  "total": 142,
+  "total": 143,
   "commands": [
     {
       "name": "/side",
@@ -971,6 +971,18 @@
         [
           "crates/jcode-tui/src/tui/app/commands.rs",
           3362
+        ]
+      ]
+    },
+    {
+      "name": "/jarvis",
+      "registration": "public",
+      "behavior": "Enable spoken replies for this session (on/off/status)",
+      "registry_line": null,
+      "source_hits": [
+        [
+          "crates/jcode-tui/src/tui/app/jarvis.rs",
+          32
         ]
       ]
     },

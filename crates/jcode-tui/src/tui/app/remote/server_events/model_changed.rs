@@ -101,11 +101,21 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
         }
         _ => None,
     };
-    let expected_provider =
-        jcode_provider_core::parse_provider_hint(&selection.provider_label);
-    let actual_provider = provider_name
-        .as_deref()
-        .and_then(jcode_provider_core::parse_provider_hint);
+    // The relay acknowledges the transport, not the catalog's
+    // display label (e.g. `OpenAI (work)`). Do not treat an
+    // unparseable label as permission to accept any provider.
+    let provider_matches = if app.is_serverless_session()
+        && expected_credential == Some(ResolvedCredential::Oauth)
+    {
+        provider_name.as_deref() == Some("serverless")
+            && selection.account_label().is_some()
+    } else {
+        let expected = jcode_provider_core::parse_provider_hint(&selection.provider_label);
+        let actual = provider_name
+            .as_deref()
+            .and_then(jcode_provider_core::parse_provider_hint);
+        expected.is_none_or(|provider| actual == Some(provider))
+    };
     let matches = selection.model == model
         && selection.account_label().is_none_or(|label| {
             provider_oauth_account_label.as_deref() == Some(label)
@@ -113,7 +123,7 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
         && expected_credential.is_none_or(|credential| {
             resolved_credential == Some(credential)
         })
-        && expected_provider.is_none_or(|provider| actual_provider == Some(provider));
+        && provider_matches;
     (!matches).then(|| {
         "The server did not confirm the requested failover model/account. Automatic resend stopped. Use /model to choose a route and resend.".to_string()
     })
@@ -140,21 +150,23 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
         // ModelChanged predates capability metadata. Fetch the typed
         // History catalog after a successful model/account switch.
         app.model_catalog_after_history = true;
+        let identity_changed = app.remote_provider_oauth_account_label
+            != provider_oauth_account_label
+            || app.remote_provider_oauth_email != provider_oauth_email
+            || app.remote_resolved_credential != resolved_credential;
         let account_actually_changed = !app.remote_session_facts_provisional
             && app.remote_provider_model.is_some()
-            && (app.remote_provider_oauth_account_label != provider_oauth_account_label
-                || app.remote_provider_oauth_email != provider_oauth_email
-                || app.remote_resolved_credential != resolved_credential);
+            && identity_changed;
         if app.remote_provider_model.as_deref() != Some(model.as_str())
-            || app.remote_provider_oauth_account_label != provider_oauth_account_label
-            || app.remote_provider_oauth_email != provider_oauth_email
-            || app.remote_resolved_credential != resolved_credential
+            || identity_changed
             || provider_name
                 .as_ref()
                 .is_some_and(|name| app.remote_provider_name.as_ref() != Some(name))
         {
             app.remote_available_service_tiers = None;
             app.usage_reset.openai_quota_rejected = false;
+            app.remote_serverless_account_confirmed = false;
+            app.serving_route = None;
         }
         app.remote_provider_oauth_email = provider_oauth_email;
         app.remote_provider_oauth_account_label = provider_oauth_account_label;
@@ -163,8 +175,8 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
         // user-visible switch, so only announce an actual model change.
         // A first-frame hint is not a model the user switched away from.
         let had_provisional_facts = std::mem::take(&mut app.remote_session_facts_provisional);
-        let model_actually_changed =
-            !had_provisional_facts && app.remote_provider_model.as_deref() != Some(model.as_str());
+        let same_model = app.remote_provider_model.as_ref() == Some(&model);
+        let model_actually_changed = !had_provisional_facts && !same_model;
         app.update_context_limit_for_model(&model, context_window);
         app.remote_provider_model = Some(model.clone());
         app.clear_remote_startup_phase();
@@ -173,6 +185,18 @@ pub(super) fn handle(app: &mut App, event: ServerEvent) -> bool {
         }
         let automatic_failover = automatic_route.is_some();
         if let Some(selection) = automatic_route {
+            // Manual offers share the acknowledgement fence, but only
+            // automatic switches record their target for this turn.
+            if same_model
+                && app.is_serverless_session()
+                && app
+                    .automatic_failover_targets
+                    .last()
+                    .is_some_and(|attempt| attempt.target == selection.routed_model_spec())
+                && let Some(account) = selection.account_label()
+            {
+                app.confirm_serverless_account_failover(account);
+            }
             app.session.route_api_method = Some(selection.api_method);
         }
         let acknowledged_provider = app

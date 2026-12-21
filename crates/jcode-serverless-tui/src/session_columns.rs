@@ -2,6 +2,10 @@
 // Invariants: Fit rows to the viewport while preserving separate input, output, age and route colors.
 // Outbound module/file tree:
 // crates/jcode-serverless-tui/src/session_columns.rs
+// ├── crates/jcode-serverless-tui/src/session_columns/accounts.rs
+// ├── crates/jcode-serverless-tui/src/session_columns/order.rs
+// ├── crates/jcode-serverless-tui/src/session_columns/versions.rs
+// ├── crates/jcode-serverless-tui/src/session_columns/viewport.rs
 // ├── crates/jcode-serverless-tui/src/session_columns_part_01.rs
 // ├── crates/jcode-serverless-tui/src/session_columns_part_02.rs
 // ├── crates/jcode-serverless-tui/src/widgets.rs
@@ -24,9 +28,16 @@ mod cells;
 #[path = "session_columns_part_02.rs"]
 mod rows;
 use cells::*;
-pub(super) use rows::{SessionPage, render_session_rows, selected_session};
+use rows::{RowKey, Table};
+pub(super) use rows::{SessionPage, TableView, selected_session};
 #[cfg(test)]
-pub(super) use rows::{account_lines, session_lines};
+pub(super) use rows::{account_lines, render_session_rows, session_lines};
+mod accounts;
+pub(super) mod order;
+mod versions;
+pub(super) use versions::{newest_baseline, semver_label};
+mod viewport;
+pub(super) use viewport::Viewport;
 
 /// Newest flagship generation per big-three vendor as (prefix, major, minor).
 /// Bump these when a new generation ships.
@@ -101,16 +112,6 @@ pub(super) fn age_color(age: &str) -> ratatui::style::Color {
     }
 }
 
-pub(super) fn is_onboarding_session(
-    snap: &GatewayStatusSnapshot,
-    tenant: &str,
-    session: &str,
-) -> bool {
-    snap.onboarding
-        .iter()
-        .any(|o| o.tenant_id == tenant && o.onboarding_sessions.iter().any(|s| s == session))
-}
-
 /// Closed sessions are gray when they ended normally, red when the last turn
 /// failed or prompts were accepted but no turn ever completed.
 pub(super) fn closed_status_color(
@@ -133,12 +134,37 @@ const COST_COLOR: ratatui::style::Color = WARN;
 /// Separates model and provider inside the shared route cell.
 const ROUTE_SEP: char = '\u{1f}';
 
-struct Columns([usize; 20]);
+struct Columns([usize; 21]);
+
+struct RowColors {
+    status: ratatui::style::Color,
+    route: ratatui::style::Color,
+    hours: ratatui::style::Color,
+    versions: [ratatui::style::Color; 2],
+}
+
+impl RowColors {
+    const HEADER: Self = Self {
+        status: HEADER,
+        route: MUTED,
+        hours: MUTED,
+        versions: [MUTED; 2],
+    };
+}
+
+// Most spaces in a row are separators and short runs of column padding.
+fn gap(width: usize) -> ratatui::text::Span<'static> {
+    const SPACES: &str = "                                                                ";
+    match SPACES.get(..width) {
+        Some(text) => ratatui::text::Span::styled(text, Style::default().fg(MUTED)),
+        None => s(" ".repeat(width), MUTED),
+    }
+}
 
 /// Display order: the runtime kind sits right after session status and the
 /// client build provenance, main-branch and auto-update flags right after versions.
-const ORDER: [usize; 20] = [
-    0, 15, 1, 2, 19, 16, 17, 18, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+const ORDER: [usize; 21] = [
+    0, 15, 1, 2, 19, 16, 17, 18, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20,
 ];
 
 impl Columns {
@@ -219,23 +245,10 @@ impl Columns {
             main,
             auto,
             resources,
+            0,
         ])
     }
 
-    fn accounts(width: usize) -> Self {
-        let os = if width >= 84 { 7 } else { 0 };
-        let status = if width >= 86 { 13 } else { 0 };
-        let quota = if width >= 55 { 16 } else { 12 };
-        let sub = if width >= 55 { 12 } else { 8 };
-        let hardware = 12;
-        let gaps = 3 + usize::from(os > 0) + usize::from(status > 0);
-        let email = width
-            .saturating_sub(os + status + quota + sub + hardware + gaps)
-            .min(45);
-        Self([
-            status, email, 0, 0, 0, 0, 0, 0, os, 0, quota, sub, 0, hardware, 0, 0, 0, 0, 0, 0,
-        ])
-    }
     fn environments(width: usize) -> Self {
         let status = if width >= 82 { 14 } else { 0 };
         let versions = if width >= 82 { 20 } else { 0 };
@@ -270,6 +283,7 @@ impl Columns {
             0,
             0,
             0,
+            0,
         ])
     }
     // Each argument is a distinct per-row render input; a params struct would only rename them.
@@ -277,16 +291,13 @@ impl Columns {
     fn row(
         &self,
         age: &str,
-        cells: [&str; 20],
+        cells: [&str; 21],
         width: usize,
         heading: bool,
-        color: ratatui::style::Color,
-        route_color: ratatui::style::Color,
-        hours_color: ratatui::style::Color,
+        colors: RowColors,
         prompt_count: Option<u64>,
-        version_colors: [ratatui::style::Color; 2],
     ) -> Line<'static> {
-        let mut spans = Vec::new();
+        let mut spans = Vec::with_capacity(48);
         let show_age = self.0[1] >= 19;
         for i in ORDER {
             let (size, value) = (self.0[i], cells[i]);
@@ -294,7 +305,7 @@ impl Columns {
                 continue;
             }
             if !spans.is_empty() {
-                spans.push(s(" ", MUTED));
+                spans.push(gap(1));
             }
             if !heading
                 && i == 6
@@ -317,9 +328,9 @@ impl Columns {
                         clip_str(value, remaining - 1)
                     };
                     let pad = remaining - 1 - preview.width();
-                    spans.push(s(" ", MUTED));
+                    spans.push(gap(1));
                     spans.push(s(preview, INK));
-                    spans.push(s(" ".repeat(pad), MUTED));
+                    spans.push(gap(pad));
                 }
                 continue;
             }
@@ -338,7 +349,7 @@ impl Columns {
                         if w == 0 {
                             break;
                         }
-                        spans.push(s(" ", MUTED));
+                        spans.push(gap(1));
                     }
                     let text = clip_str(text, w);
                     let pad = w.saturating_sub(text.width());
@@ -346,11 +357,11 @@ impl Columns {
                         (true, _) => HEADER,
                         _ if text == "-" => MUTED,
                         (false, 0) => model_color(model),
-                        _ => route_color,
+                        _ => colors.route,
                     };
                     spans.push(if heading { bold(text, fg) } else { s(text, fg) });
                     if pad != 0 {
-                        spans.push(s(" ".repeat(pad), MUTED));
+                        spans.push(gap(pad));
                     }
                 }
                 continue;
@@ -368,16 +379,16 @@ impl Columns {
                     },
                 )),
                 (false, 2) if let Some((runtime, client)) = text.split_once('/') => {
-                    spans.push(s(runtime, version_colors[0]));
+                    spans.push(s(runtime, colors.versions[0]));
                     spans.push(s("/", MUTED));
-                    spans.push(s(client, version_colors[1]));
+                    spans.push(s(client, colors.versions[1]));
                 }
                 (false, 3)
                     if let Some((input, output)) = text.split_once(' ')
                         && input.ends_with('↑') =>
                 {
                     spans.push(s(input, token_volume_color(input, INPUT_STEPS)));
-                    spans.push(s(" ", MUTED));
+                    spans.push(gap(1));
                     spans.push(s(output, token_volume_color(output, OUTPUT_STEPS)));
                 }
                 (false, _) => {
@@ -385,18 +396,18 @@ impl Columns {
                         MUTED
                     } else {
                         match i {
-                            0 => color,
+                            0 => colors.status,
                             1 => age_color(age),
                             3 => token_volume_color(value, INPUT_STEPS),
                             4 => cost_volume_color(value),
                             13 => COST_COLOR,
                             16 => build_color(value),
                             17 | 18 => flag_color(value),
-                            5 => route_color,
+                            5 => colors.route,
                             7 | 12 => ACCENT,
                             8 => INPUT_COLOR,
                             9 => HEADER,
-                            10 => hours_color,
+                            10 => colors.hours,
                             11 => match value {
                                 "free" => WARN,
                                 "plus" | "pro" | "max" | "ultra" | "flagship" => GOOD,
@@ -412,7 +423,7 @@ impl Columns {
                 }
             }
             if pad != 0 {
-                spans.push(s(" ".repeat(pad), MUTED));
+                spans.push(gap(pad));
             }
             if i == 1 && show_age {
                 let cell = format!(" {:<4}", clip_str(age, 4));

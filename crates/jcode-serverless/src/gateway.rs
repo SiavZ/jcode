@@ -6,8 +6,11 @@
 //! ├── crates/jcode-serverless/src/auth_proxy.rs
 //! ├── crates/jcode-serverless/src/gateway/admin.rs
 //! ├── crates/jcode-serverless/src/gateway/admin_reads.rs
+//! ├── crates/jcode-serverless/src/gateway/admin_session.rs
 //! ├── crates/jcode-serverless/src/gateway/cancellation.rs
+//! ├── crates/jcode-serverless/src/gateway/capabilities.rs
 //! ├── crates/jcode-serverless/src/gateway/client_identity.rs
+//! ├── crates/jcode-serverless/src/gateway/client_view.rs
 //! ├── crates/jcode-serverless/src/gateway/disk.rs
 //! ├── crates/jcode-serverless/src/gateway/exchange.rs
 //! ├── crates/jcode-serverless/src/gateway/handoff.rs
@@ -15,9 +18,14 @@
 //! ├── crates/jcode-serverless/src/gateway/idle.rs
 //! ├── crates/jcode-serverless/src/gateway/inventory.rs
 //! ├── crates/jcode-serverless/src/gateway/metrics.rs
+//! ├── crates/jcode-serverless/src/gateway/mobile.rs
+//! ├── crates/jcode-serverless/src/gateway/mobile_http.rs
 //! ├── crates/jcode-serverless/src/gateway/onboarding.rs
 //! ├── crates/jcode-serverless/src/gateway/oplog.rs
 //! ├── crates/jcode-serverless/src/gateway/request.rs
+//! ├── crates/jcode-serverless/src/gateway/response_usage.rs
+//! ├── crates/jcode-serverless/src/gateway/serving.rs
+//! ├── crates/jcode-serverless/src/gateway/session_file.rs
 //! ├── crates/jcode-serverless/src/gateway/session_index.rs
 //! ├── crates/jcode-serverless/src/gateway/session_usage.rs
 //! ├── crates/jcode-serverless/src/gateway/sessions.rs
@@ -28,6 +36,8 @@
 //! ├── crates/jcode-serverless/src/gateway/turn_types.rs
 //! ├── crates/jcode-serverless/src/gateway/turns.rs
 //! ├── crates/jcode-serverless/src/gateway/usage.rs
+//! ├── crates/jcode-serverless/src/gateway/vault_exchange.rs
+//! ├── crates/jcode-serverless/src/gateway/vault_routes.rs
 //! ├── crates/jcode-serverless/src/lib.rs
 //! ├── external: anyhow [runtime]
 //! ├── external: serde [runtime]
@@ -103,11 +113,13 @@ mod sessions;
 mod startup;
 use admin::admin_transcript_view;
 pub use exchange::validate_byok_snapshot;
-pub use startup::scan_inflight_checkpoints;
+pub use inventory::scan_inflight_checkpoints;
 
 mod admin_reads;
+mod admin_session;
 mod cancellation;
 mod client_identity;
+pub mod client_view;
 mod disk;
 pub mod handoff;
 mod hardware;
@@ -115,20 +127,36 @@ pub use hardware::TenantHardwareSnapshot;
 mod idle;
 mod inventory;
 mod metrics;
+mod mobile;
+mod mobile_http;
+pub use mobile_http::MobileWorkspace;
 mod onboarding;
 pub mod oplog;
-pub use onboarding::{OnboardingEvent, TenantOnboardingSnapshot};
+pub use onboarding::{
+    ExperienceFeedback, OnboardingEvent, TenantOnboardingSnapshot, submit_feedback,
+};
+mod response_usage;
+mod serving;
+pub use response_usage::{RESPONSE_USAGE_HEADER, ResponseUsage};
+mod session_file;
 pub mod session_index;
 mod session_usage;
+pub use serving::{live_serving_reporter, report_live_served_account, valid_served_model};
 mod turn_log;
 pub use session_usage::{SessionErrorSnapshot, SessionUsageSnapshot, TurnUsage};
 pub use turn_log::TurnLogEntry;
 mod turn_stream;
 mod turns;
+pub use turns::VaultRouteError;
 mod usage;
+mod vault_exchange;
+mod vault_routes;
+use admin_session::{admin_awaiting_admission, admin_session_path};
 pub use cancellation::{
-    InterleaveRequest, LiveTurnEvent, LiveTurnProgress, live_event_reporter, live_interleave_taker,
-    live_text_reporter, live_usage_reporter, report_live_usage,
+    InterleaveRequest, LiveInterleaves, LiveTurnEvent, LiveTurnProgress, LiveVaultSync,
+    live_event_reporter, live_execution_reporter, live_interleave_receiver, live_interleave_taker,
+    live_text_reporter, live_usage_reporter, live_video_preview_reporter, live_worker_reporter,
+    report_live_usage,
 };
 pub use disk::DiskProfile;
 pub use metrics::{
@@ -140,6 +168,7 @@ use metrics::{GatewayMetrics, now_unix_s};
 use turns::handle_live_turn;
 pub use usage::meter as meter_worker;
 pub use usage::{TenantEntitlementSnapshot, set_verified_account, set_verified_allowance};
+pub use vault_routes::{LiveVaultRoutes, account_oauth_mode};
 
 pub const WORKER_UPGRADE_PROTOCOL: &str = "jcode-exec-worker";
 /// Lifetime of gateway-minted Auth Proxy grants used while executing a turn.
@@ -156,23 +185,6 @@ const MAX_HEADER_LINES: usize = 64;
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_TURNS_PER_MINUTE: usize = 60;
 
-/// Resolves `<tenant>/<session>` to a saved gateway session file, rejecting traversal.
-fn admin_session_path(storage_root: &std::path::Path, rest: &str) -> Option<std::path::PathBuf> {
-    let (tenant, session) = rest.split_once('/')?;
-    let ok = |v: &str| {
-        !v.is_empty()
-            && v.len() <= 128
-            && v.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    };
-    (ok(tenant) && ok(session)).then(|| {
-        storage_root
-            .join("tenants")
-            .join(tenant)
-            .join("sessions")
-            .join(format!("{session}.json"))
-    })
-}
 pub const CAPABILITIES_HEADER: &str = "x-jcode-capabilities";
 /// Untrusted display metadata, never used to authorize or route a turn.
 pub const CLIENT_VERSION_HEADER: &str = "x-jcode-client-version";
@@ -180,50 +192,40 @@ pub const CLIENT_VERSION_HEADER: &str = "x-jcode-client-version";
 pub const CLIENT_ENV_HEADER: &str = "x-jcode-client-env";
 use client_identity::{CLIENT_OS_HEADER, client_env, client_os, client_version};
 pub const TURN_ID_HEADER: &str = "x-jcode-turn-id";
-/// Set by a client that has no turn of its own in flight for the session, so
-/// any turn the gateway still runs for it is orphaned (e.g. the client's local
-/// server reloaded mid-turn) and may be cancelled in favor of this one.
+/// UUID of the exact turn left behind by a crashed client. Legacy clients sent
+/// `1` whenever their own process was idle, even if another window was live.
 pub const SUPERSEDE_STALE_TURN_HEADER: &str = "x-jcode-supersede-stale-turn";
 /// Client opt-in for a `text/event-stream` turn response: live text and token
 /// events, then one terminal `done` or `error` event. Older gateways ignore it
 /// and reply with plain JSON, which clients detect by content type.
 pub const STREAM_TURN_HEADER: &str = "x-jcode-stream-turn";
+/// Older /result clients reject unknown receipt fields. Only a value of `1`
+/// opts this read into serving-model metadata. POST and /progress are additive.
+pub const SERVING_MODEL_HEADER: &str = "x-jcode-serving-model";
 
-pub const CAP_TURNS_V1: &str = "turns.v1";
-pub const CAP_WORKER_INFERENCE_V1: &str = "worker_inference.v1";
-pub const CAP_ACCOUNT_ROUTING_V1: &str = "account_routing.v1";
-/// Exact model and saved-account pins are honored rather than silently dropped.
-pub const CAP_EXACT_ROUTE_V1: &str = "exact_route.v1";
-pub const CAP_TURN_CONTEXT_V1: &str = "turn_context.v1";
-pub const CAP_TURN_CONTROLS_V1: &str = "turn_controls.v1";
-pub const CAP_TURN_CANCEL_V1: &str = "turns.cancel.v1";
-pub const CAP_IDLE_CLOSE_V1: &str = "worker.idle_close.v1";
-pub const CAP_EXEC_WORKER_V1: &str = "exec_worker.v1";
-pub const CAP_OUTPUT_CHUNK_V1: &str = "output_chunk.v1";
-pub const CAP_PROBE_ENV_V1: &str = "probe_env.v1";
-pub const CAP_RUN_HOOK_V1: &str = "run_hook.v1";
-pub const CAP_TURN_PROGRESS_V1: &str = "turns.progress.v1";
-pub const CAP_TURN_STREAM_V1: &str = "turns.stream.v1";
-
-pub const SERVER_SUPPORTED_CAPABILITIES: &[&str] = &[
-    CAP_TURNS_V1,
-    "handoff.v1",
-    CAP_TURN_CONTEXT_V1,
-    CAP_TURN_CONTROLS_V1,
-    CAP_ACCOUNT_ROUTING_V1,
-    CAP_WORKER_INFERENCE_V1,
-    CAP_EXACT_ROUTE_V1,
-    CAP_TURN_CANCEL_V1,
-    CAP_EXEC_WORKER_V1,
-    CAP_OUTPUT_CHUNK_V1,
-    CAP_PROBE_ENV_V1,
-    CAP_RUN_HOOK_V1,
-    CAP_TURN_PROGRESS_V1,
-    CAP_TURN_STREAM_V1,
-];
+mod capabilities;
+pub use capabilities::{
+    CAP_ACCOUNT_ROUTING_V1, CAP_EXACT_ROUTE_V1, CAP_EXEC_WORKER_V1, CAP_IDLE_CLOSE_V1,
+    CAP_JARVIS_V1, CAP_LIVE_OAUTH_V1, CAP_LIVE_VAULT_ROUTES_V1, CAP_MOBILE_CLOUD_V1,
+    CAP_OUTPUT_CHUNK_V1, CAP_PROBE_ENV_V1, CAP_RUN_HOOK_V1, CAP_TURN_CANCEL_V1,
+    CAP_TURN_CONTEXT_V1, CAP_TURN_CONTROLS_V1, CAP_TURN_PROGRESS_V1, CAP_TURN_RECOVERY_V1,
+    CAP_TURN_STREAM_V1, CAP_TURNS_V1, CAP_VIDEO_INPUT_V1, CAP_WORKER_CALLBACKS_V1,
+    CAP_WORKER_INFERENCE_V1, HOSTED_NO_REPLAY, SERVER_SUPPORTED_CAPABILITIES, check_capabilities,
+};
 
 mod turn_types;
-pub use turn_types::{TurnContext, TurnRequest, TurnResult, TurnRoute};
+pub use turn_types::{JarvisMode, TurnContext, TurnRequest, TurnResult, TurnRoute};
+
+/// Acquire executor resources after session admission but before charging usage.
+/// The returned guard stays alive until execution completes or is cancelled.
+pub type TurnAdmission = Arc<
+    dyn Fn(
+            TenantContext,
+            String,
+        ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Send + Sync>>> + Send>>
+        + Send
+        + Sync,
+>;
 
 pub type TurnExecutor = Arc<
     dyn Fn(
@@ -251,6 +253,8 @@ pub type WorkerAttachHandler = Arc<
 pub type AccountVerifier =
     Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Result<TenantId>> + Send>> + Send + Sync>;
 
+pub type MobileModels = fn(&[String]) -> Vec<jcode_harness_api::ModelRouteInfo>;
+
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct AuthExchangeRequest {
     pub account_token: String,
@@ -274,6 +278,9 @@ pub struct AuthExchangeRequest {
 
 #[derive(Clone, Default)]
 pub struct GatewayHandlers {
+    /// Discover provider-default models only for slots reported by this tenant's vault.
+    pub mobile_models: Option<MobileModels>,
+    pub turn_admission: Option<TurnAdmission>,
     pub turn_executor: Option<TurnExecutor>,
     pub worker_attach: Option<WorkerAttachHandler>,
     /// Verifies a Jcode account token and returns the canonical `TenantId` for `POST /v1/auth/exchange`.
@@ -318,33 +325,6 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-/// Verify that a client advertising `X-Jcode-Capabilities` supports all
-/// `required` capabilities. Clients that do not send the header are treated as
-/// unspecified (legacy/curl) so basic tooling keeps working.
-pub fn check_capabilities(
-    header: Option<&str>,
-    required: &[&str],
-) -> std::result::Result<(), Vec<String>> {
-    let Some(raw) = header else {
-        return Ok(());
-    };
-    let offered: HashSet<&str> = raw
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect();
-    let missing: Vec<String> = required
-        .iter()
-        .filter(|req| !offered.contains(**req))
-        .map(|s| (*s).to_string())
-        .collect();
-    if missing.is_empty() {
-        Ok(())
-    } else {
-        Err(missing)
-    }
-}
-
 async fn respond(
     stream: &mut TcpStream,
     status: &str,
@@ -363,11 +343,7 @@ async fn respond(
 
 /// Session identifiers accepted by the gateway and safe as local store keys.
 pub fn valid_session_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 128
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    crate::isolation::valid_component(id.as_bytes())
 }
 
 #[cfg(test)]

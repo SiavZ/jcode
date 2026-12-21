@@ -43,6 +43,7 @@ impl Connection<'_> {
         &mut self,
         mut request: Request,
         line: &str,
+        is_initial_request: bool,
     ) -> Result<ControlFlow<()>> {
         // A focus report only updates this connection's flag. It takes no
         // admission reservation and gets no Ack: it exists to remove wakeups.
@@ -279,12 +280,14 @@ impl Connection<'_> {
             .await;
             self.provisional_session = false;
         }
-        if let Err(message) = resolve_target_subscribe_working_dir(
-            &mut request,
-            self.control.sessions,
-            self.control.swarm_members,
-        )
-        .await
+        // The initial Subscribe was already resolved before provisional setup.
+        if !is_initial_request
+            && let Err(message) = resolve_target_subscribe_working_dir(
+                &mut request,
+                self.control.sessions,
+                self.control.swarm_members,
+            )
+            .await
         {
             self.send_event(ServerEvent::Error {
                 id: request.id(),

@@ -253,7 +253,7 @@ fn dump(title: &str, text: &str) {
 #[ignore = "artifact generator; run scripts/capture_onboarding.sh"]
 fn onboarding_import_happy_path_images() {
     use crate::external_auth::ExternalAuthReviewCandidate;
-    use crate::tui::app::onboarding_flow::{ImportReview, SummaryPill};
+    use crate::tui::app::onboarding_flow::ImportReview;
 
     let output_dir = jcode_env::var_os("JCODE_ONBOARDING_SCREENSHOT_DIR")
         .map(std::path::PathBuf::from)
@@ -288,8 +288,7 @@ fn onboarding_import_happy_path_images() {
 
     // ---- login_import: detected-logins summary, Import preselected ----
     {
-        let mut review = ImportReview::new(many_candidates()).unwrap();
-        review.focus_summary_pill(SummaryPill::Continue);
+        let review = ImportReview::new(many_candidates()).unwrap();
         let app = app_in_phase(OnboardingPhase::Login {
             import: Some(review),
         });
@@ -304,23 +303,6 @@ fn onboarding_import_happy_path_images() {
             import: Some(review),
         });
         write_onboarding_svg(&output_dir, "login-import-choose.svg", &app, width, height);
-    }
-
-    // ---- login_import (telemetry sub-page) ----
-    {
-        let mut review = ImportReview::new(many_candidates()).unwrap();
-        review.focus_summary_pill(SummaryPill::Telemetry);
-        review.open_telemetry();
-        let app = app_in_phase(OnboardingPhase::Login {
-            import: Some(review),
-        });
-        write_onboarding_svg(
-            &output_dir,
-            "login-import-telemetry.svg",
-            &app,
-            width,
-            height,
-        );
     }
 
     // ---- import committed, async import running (transient progress card) ----

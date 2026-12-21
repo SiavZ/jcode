@@ -186,7 +186,7 @@ fn counts_report_serializes_to_json() {
     assert_eq!(json, r#"{"total":4,"streaming":2}"#);
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 fn menubar_sandbox_detection() {
     use std::ffi::OsStr;
@@ -230,7 +230,7 @@ fn menubar_sandbox_detection() {
     ));
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 fn menubar_sandbox_detects_consistent_home_override() {
     use std::path::Path;
@@ -258,7 +258,7 @@ fn menubar_sandbox_detects_consistent_home_override() {
     ));
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 fn menubar_sandbox_accepts_symlinked_real_home() {
     let tmp = tempfile::tempdir().unwrap();
@@ -275,7 +275,7 @@ fn menubar_sandbox_accepts_symlinked_real_home() {
     ));
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 fn menubar_sandbox_fails_closed_without_passwd_home() {
     use std::ffi::OsStr;
@@ -312,7 +312,9 @@ fn menubar_args_fixture(exe: &[u8], argv: &[&[u8]]) -> Vec<u8> {
 
 #[test]
 fn menubar_helper_pids_matches_only_exact_menubar_argv() {
-    let ps = "100\n101\n102\n103\n104\n105\n106\njunk\n0\n";
+    // 108 has no readable record.
+    let ps = "100\n101\n102\n103\n104\n105\n106\n107\n108\njunk\n0\n";
+    const APP_JCODE: &[u8] = b"/Applications/Jcode.app/Contents/MacOS/jcode";
     let records = [
         (
             100,
@@ -334,13 +336,21 @@ fn menubar_helper_pids_matches_only_exact_menubar_argv() {
             104,
             menubar_args_fixture(b"/bin/vim", &[b"jcode", b"menubar"]),
         ),
+        (
+            106,
+            menubar_args_fixture(APP_JCODE, &[APP_JCODE, b"menubar"]),
+        ),
+        (
+            107,
+            menubar_args_fixture(APP_JCODE, &[APP_JCODE, b"menubar", b"--ensure"]),
+        ),
     ];
     assert_eq!(
         menubar_helper_pids(ps, 105, |pid| records
             .iter()
             .find(|(id, _)| *id == pid)
             .map(|(_, bytes)| bytes.clone())),
-        vec![100, 101]
+        vec![100, 101, 106]
     );
 }
 

@@ -55,6 +55,8 @@ impl MultiProvider {
         // Provider capabilities are authoritative at this request chokepoint.
         // Keep images in persisted history, but replace them in the ephemeral
         // request snapshot when the selected model/provider is text-only (#755).
+        let video_messages = crate::message::video::for_provider(messages, self)?;
+        let messages = video_messages.as_ref();
         let filtered_messages =
             image_clamp::filter_unsupported_outbound_images(messages, self.supports_image_input());
         let messages: &[Message] = filtered_messages.as_deref().unwrap_or(messages);
@@ -98,7 +100,7 @@ impl MultiProvider {
                     .or_else(|| {
                         account_failover::multi_account_provider_kind(active)
                             .filter(|kind| {
-                                crate::usage::account_known_exhausted(*kind, &bound_label)
+                                crate::usage::request_account_exhausted(*kind, &bound_label)
                             })
                             .map(|_| "OAuth usage exhausted".to_string())
                     })
@@ -166,6 +168,7 @@ impl MultiProvider {
         let sequence = Self::fallback_sequence(active);
         let mut notes: Vec<String> = Vec::new();
         let mut failover_reason: Option<String> = None;
+        let mut active_runtime_missing = false;
         let (estimated_input_chars, estimated_input_tokens) =
             Self::estimate_request_input(messages, tools, mode);
 
@@ -198,15 +201,14 @@ impl MultiProvider {
             }
 
             if !self.provider_is_configured(candidate) {
-                let note = format!("{}: not configured", label);
-                if candidate == active {
-                    crate::logging::warn(&format!(
-                        "Failover{}: skipping active provider {} (not configured)",
-                        mode.log_suffix(),
-                        label
-                    ));
-                }
-                notes.push(note);
+                // Only the reconciled slot check establishes a missing runtime.
+                // Keep looking for an approved route before suggesting login.
+                active_runtime_missing = true;
+                crate::logging::warn(&format!(
+                    "Failover{}: skipping active provider {} (not configured)",
+                    mode.log_suffix(),
+                    label
+                ));
                 continue;
             }
 
@@ -329,6 +331,9 @@ impl MultiProvider {
             }
         }
 
+        if active_runtime_missing {
+            return Err(Self::missing_provider_error());
+        }
         Err(self.no_provider_available_error(&notes))
     }
 

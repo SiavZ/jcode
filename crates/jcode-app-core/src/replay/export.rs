@@ -119,14 +119,21 @@ pub fn export_timeline(session: &Session) -> Vec<TimelineEvent> {
                     })
                     .collect();
 
-                // Thinking phase
-                if !text.is_empty() || !tool_uses.is_empty() {
-                    events.push(TimelineEvent {
-                        t,
-                        kind: TimelineEventKind::Thinking { duration: 800 },
-                    });
-                    t += 800;
-                }
+                // Even a hidden/reasoning-only response is a request boundary.
+                // Preserve its accounting without adding a pause to the replay.
+                let duration = if text.is_empty() && tool_uses.is_empty() {
+                    0
+                } else {
+                    800
+                };
+                events.push(TimelineEvent {
+                    t,
+                    kind: TimelineEventKind::Thinking {
+                        duration,
+                        usage_unavailable: msg.token_usage.is_none(),
+                    },
+                });
+                t += duration;
 
                 // Stream text
                 if !text.is_empty() {
@@ -149,8 +156,13 @@ pub fn export_timeline(session: &Session) -> Vec<TimelineEvent> {
                         kind: TimelineEventKind::TokenUsage {
                             input: usage.input_tokens,
                             output: usage.output_tokens,
+                            prompt_tokens: usage.prompt_tokens,
                             cache_read: usage.cache_read_input_tokens,
                             cache_creation: usage.cache_creation_input_tokens,
+                            partial: usage.partial,
+                            response_only: usage.response_only,
+                            unpriced: usage.unpriced,
+                            metered_cost_nanos: usage.response_cost_nanos(),
                         },
                     });
                 }
@@ -177,6 +189,18 @@ pub fn export_timeline(session: &Session) -> Vec<TimelineEvent> {
                     t += 200;
                 }
             }
+        }
+
+        // A contentless request has no assistant row. Replay its boundary at
+        // the surviving anchor without changing either neighboring receipt.
+        if session.has_omitted_response_after(&msg.id) {
+            events.push(TimelineEvent {
+                t,
+                kind: TimelineEventKind::Thinking {
+                    duration: 0,
+                    usage_unavailable: true,
+                },
+            });
         }
     }
 

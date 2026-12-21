@@ -90,7 +90,7 @@ pub(super) fn handle_background_task_completed(app: &mut App, task: BackgroundTa
             if app.processing_started.is_none() {
                 app.processing_started = Some(std::time::Instant::now());
             }
-            app.visible_turn_started = Some(std::time::Instant::now());
+            app.start_visible_turn();
         }
     }
 }
@@ -179,7 +179,7 @@ pub(super) fn handle_background_task_stalled(
             if app.processing_started.is_none() {
                 app.processing_started = Some(std::time::Instant::now());
             }
-            app.visible_turn_started = Some(std::time::Instant::now());
+            app.start_visible_turn();
         }
     }
 }

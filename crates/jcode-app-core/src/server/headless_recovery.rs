@@ -233,8 +233,9 @@ pub(super) async fn recover(server: &Server) {
                 super::live_turn::LiveTurnInput {
                     message: String::new(),
                     images: Vec::new(),
+                    inline_html: false,
                     system_reminder: Some(reminder),
-                    display_role: None,
+                    display_role: Some(crate::session::StoredDisplayRole::System),
                     status_detail: Some("resuming after reload".into()),
                 },
                 swarm,

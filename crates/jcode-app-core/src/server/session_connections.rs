@@ -66,8 +66,10 @@ pub(super) async fn connection_presence_pong(
             "runtime_commands".into(),
             "session_connections".into(),
             "rewind_checkpoints".into(),
+            "live_attach".into(),
             crate::protocol::CLIENT_FOCUS_CAPABILITY.into(),
             crate::protocol::COMPACT_FOCUS_CAPABILITY.into(),
+            crate::protocol::VIDEO_INPUT_CAPABILITY.into(),
         ],
         user_connected_session_ids: Some(user_connected_session_ids),
         user_connected_session_dirs: (!user_connected_session_dirs.is_empty())

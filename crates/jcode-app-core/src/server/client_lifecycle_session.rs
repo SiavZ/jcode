@@ -91,6 +91,7 @@ impl Connection<'_> {
                     handle_resume_session(
                         id,
                         session_id,
+                        false,
                         resume_working_dir.as_deref(),
                         client_instance_id.as_deref(),
                         client_has_local_history,

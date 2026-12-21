@@ -60,6 +60,8 @@ impl App {
             },
             remote_provider_name: self.remote_provider_name.clone(),
             current_api_method: self.current_route_api_method(),
+            // Same source as `ModelPickerCacheSignature::serverless_account_key`.
+            serverless_account_key: crate::tui::TuiState::confirmed_serverless_account_key(self),
             recent_authenticated_provider: self
                 .recent_authenticated_provider
                 .as_ref()

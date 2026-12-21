@@ -69,7 +69,7 @@ pub(super) async fn handle(
             )
             .await;
         }
-        let Some(file) = admin_session_path(&storage_root, rest) else {
+        let Some((tenant, session, file)) = admin_session_path(&storage_root, rest) else {
             return respond(stream, "400 Bad Request", "text/plain", b"bad session path").await;
         };
         // Sample activity before disk. If the turn finishes during these reads,
@@ -80,45 +80,8 @@ pub(super) async fn handle(
                 .unwrap_or_else(|e| e.into_inner())
                 .cancellations,
         );
-        let progress = rest
-            .split_once('/')
-            .and_then(|(tenant, session)| registry.admin_progress(tenant, session));
-        let checkpoint = tokio::fs::read(file.with_extension("checkpoint.json"))
-            .await
-            .map_or_else(
-                |error| {
-                    if error.kind() != std::io::ErrorKind::NotFound {
-                        crate::gateway::oplog::log(format!(
-                            "Admin transcript read unavailable: {error}"
-                        ));
-                    }
-                    None
-                },
-                Some,
-            );
-        let transcript = tokio::fs::read(&file).await.map_or_else(
-            |error| {
-                if error.kind() != std::io::ErrorKind::NotFound {
-                    crate::gateway::oplog::log(format!(
-                        "Admin transcript read unavailable: {error}"
-                    ));
-                }
-                None
-            },
-            Some,
-        );
-        return match admin_transcript_view(transcript, checkpoint, progress) {
-            Some(body) => respond(stream, "200 OK", "application/json", &body).await,
-            None => {
-                respond(
-                    stream,
-                    "404 Not Found",
-                    "text/plain",
-                    b"no saved transcript",
-                )
-                .await
-            }
-        };
+        let progress = registry.admin_progress(tenant, session);
+        return admin_session::serve(stream, storage_root, file, tenant, session, progress).await;
     }
 
     // Per-session turn ledger: requested vs served model, account, outcome.

@@ -66,7 +66,7 @@ fn completion_request_preserves_legacy_wire_contract() {
 }
 
 #[test]
-fn photo_wire_contract_validates_types_base64_and_total_budget() {
+fn attachment_wire_contract_validates_types_base64_and_total_budget() {
     use base64::Engine;
     let wire = |images| {
         serde_json::from_value::<MobileCommand>(serde_json::json!({
@@ -81,7 +81,27 @@ fn photo_wire_contract_validates_types_base64_and_total_budget() {
             .unwrap(),
         vec![("image/png".into(), "aGk=".into())]
     );
+    let mp4 = "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQy";
+    let mov = "AAAAGGZ0eXBxdCAgAAAAAHF0ICBxdCAg";
+    let webm = serde_json::json!({"media_type":"video/webm", "data":"GkXfow=="});
+    let mixed = wire(serde_json::json!([
+        valid, {"media_type":"video/mp4", "data":mp4}, webm,
+        {"media_type":"video/quicktime", "data":mov}
+    ]));
+    assert_eq!(
+        mixed.validated_images().unwrap(),
+        vec![
+            ("image/png".into(), "aGk=".into()),
+            ("video/mp4".into(), mp4.into()),
+            ("video/webm".into(), "GkXfow==".into()),
+            ("video/quicktime".into(), mov.into()),
+        ]
+    );
     for image in [
+        serde_json::json!({"media_type":"video/webm", "data":mp4}),
+        serde_json::json!({"media_type":"video/mp4", "data":"aGk="}),
+        serde_json::json!({"media_type":"video/quicktime", "data":"invalid!"}),
+        serde_json::json!({"media_type":"video/unknown", "data":mp4}),
         serde_json::json!({"media_type":"image/svg+xml", "data":"aGk="}),
         serde_json::json!({"media_type":"image/png", "data":""}),
         serde_json::json!({"media_type":"image/png", "data":"aGk"}),
@@ -101,6 +121,11 @@ fn photo_wire_contract_validates_types_base64_and_total_budget() {
         wire(serde_json::json!([image.clone()]))
             .validated_images()
             .is_ok()
+    );
+    assert!(
+        wire(serde_json::json!([image, webm]))
+            .validated_images()
+            .is_err()
     );
     assert!(
         wire(serde_json::json!([image, {"media_type":"image/gif", "data":"aGk="}]))

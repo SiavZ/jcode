@@ -34,7 +34,7 @@ impl LocalSessionHost for Host {
     }
 }
 
-async fn read_request(socket: &mut tokio::net::TcpStream) -> String {
+pub(super) async fn read_request(socket: &mut tokio::net::TcpStream) -> String {
     let mut bytes = Vec::new();
     loop {
         let mut buf = [0; 4096];

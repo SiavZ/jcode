@@ -23,7 +23,7 @@
 //! serverless session hours. Local sessions remain unrestricted. Tools still
 //! run on the user's own computer by default.
 //!
-//! Skipping is allowed but labelled "not recommended". The choice is saved to
+//! There is no skip or local-only path on this page. The choice is saved to
 //! `features.serverless` so the page never shows again. Rehearsals
 //! (`--onboarding-sim`, Alt+5) never send email, call the account API, or save.
 #[path = "onboarding_serverless_part_01.rs"]
@@ -40,7 +40,10 @@ pub(crate) enum ServerlessAsync {
     /// The sign-in email was sent.
     CodeSent(crate::account_login::EmailLogin),
     /// The account is created/signed in and its key is saved.
-    SignedIn { email: String },
+    SignedIn {
+        email: String,
+        account_id: Option<String>,
+    },
     /// The typed code was wrong.
     BadCode { attempts_remaining: Option<u32> },
     /// The code expired or was used up. Back to email entry.
@@ -115,8 +118,6 @@ pub(crate) enum ServerlessOption {
     OtherEmail,
     /// Sign in with Google in the browser (device approval page).
     Google,
-    /// Keep sessions local only.
-    Skip,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,7 +167,6 @@ impl ServerlessPage {
             options.push(ServerlessOption::OtherEmail);
             options.push(ServerlessOption::Google);
         }
-        options.push(ServerlessOption::Skip);
         Self {
             step: ServerlessStep::Choose,
             options,
@@ -208,11 +208,6 @@ impl ServerlessPage {
                     ServerlessOption::Google => {
                         ("Continue with Google".into(), "opens browser".into(), false)
                     }
-                    ServerlessOption::Skip => (
-                        "No, keep everything local".into(),
-                        "(not recommended)".into(),
-                        true,
-                    ),
                 })
                 .collect(),
             cursor: self.cursor,

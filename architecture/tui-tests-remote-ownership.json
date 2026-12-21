@@ -1097,6 +1097,7 @@
       "tests": ["crates/jcode-tui/src/tui/app/tests/remote_failover_routes.rs"],
       "registrations": ["remote_events_reload_04.rs include!(\"remote_failover_routes.rs\")"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/tests/fallback_resend_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path fallback_resend_tests.rs mod fallback_resend_tests"},
         {"target": "crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs", "kind": "declaration", "usage": "test", "evidence": "mod route_confirmation", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_selection.rs", "kind": "declaration", "usage": "test", "evidence": "mod fallback_selection", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/tests/remote_failover_routes/fallback_offers.rs", "kind": "declaration", "usage": "test", "evidence": "mod fallback_offers", "relation": "module-declaration"},

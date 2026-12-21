@@ -13,6 +13,21 @@ fn canonicalizes_edit_tool_names() {
 }
 
 #[test]
+fn diagnostics_after_long_plain_output_keep_case_and_unicode() {
+    let mut output = "\toutput: File✓  Error✓  failed to open a demo\n".repeat(512);
+    assert_eq!(parse_tool_failure(&output), None);
+    output.push_str("  [stderr] fAiLeD:  [read]  FaTaL:  accès refusé 界  \n");
+    output.push_str("error: weaker trailing error\nExit code: 128\n");
+    assert_eq!(
+        parse_tool_failure(&output),
+        Some(ToolFailureSummary {
+            reason: "accès refusé 界".into(),
+            exit_code: Some(128),
+        })
+    );
+}
+
+#[test]
 fn summarizes_tool_errors() {
     assert_eq!(
         concise_tool_error_summary("Error: missing field `command`").as_deref(),

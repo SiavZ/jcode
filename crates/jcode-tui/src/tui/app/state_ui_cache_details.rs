@@ -113,6 +113,9 @@ fn push_cache_baseline(lines: &mut Vec<String>, label: &str, baseline: Option<&K
 }
 
 pub(super) fn push_live_cache_state(app: &App, lines: &mut Vec<String>) {
+    let call = &app.cost.remote_call;
+    let checked_count =
+        |tokens: Option<u64>| tokens.map(bold_count).unwrap_or_else(|| "unknown".into());
     lines.push(format!(
         "- last_cache_reported_input_tokens: {}",
         opt_u64(app.token_accounting.last_cache_reported_input_tokens)
@@ -138,11 +141,11 @@ pub(super) fn push_live_cache_state(app: &App, lines: &mut Vec<String>) {
     lines.push("Current / live stream counters".to_string());
     lines.push(format!(
         "- streaming_input_tokens: {}",
-        bold_count(app.streaming.streaming_input_tokens)
+        checked_count(call.usage.input_tokens)
     ));
     lines.push(format!(
         "- streaming_output_tokens: {}",
-        bold_count(app.streaming.streaming_output_tokens)
+        checked_count(call.usage.output_tokens)
     ));
     lines.push(format!(
         "- streaming_total_output_tokens: {}",
@@ -150,11 +153,11 @@ pub(super) fn push_live_cache_state(app: &App, lines: &mut Vec<String>) {
     ));
     lines.push(format!(
         "- streaming_cache_read_tokens: {}",
-        opt_u64(app.streaming.streaming_cache_read_tokens)
+        opt_u64(call.usage.cache_read_input_tokens)
     ));
     lines.push(format!(
         "- streaming_cache_creation_tokens: {}",
-        opt_u64(app.streaming.streaming_cache_creation_tokens)
+        opt_u64(call.usage.cache_creation_input_tokens)
     ));
     lines.push(format!(
         "- current_api_usage_recorded: {}",

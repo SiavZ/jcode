@@ -31,7 +31,7 @@
 //!   2. [`graph`]: the authored nodes and edges, including the failure and
 //!      recovery nodes that the flow really has but never modelled.
 //!   3. [`check_invariants`]: the properties every future edit must preserve
-//!      (no dead ends, every failure recovers, bounded work, escape hatches).
+//!      (no dead ends, every failure recovers, bounded work, forward actions).
 //!
 //! The graph is deliberately *descriptive*: the live `App` state machine remains
 //! the implementation, and `onboarding_eval.rs` drives the real app across
@@ -64,7 +64,7 @@ pub enum NodeId {
     LoginOpenAi,
     /// Detected external CLI logins, shown as a checkbox review.
     LoginImport,
-    /// Nothing importable and the default sign-in was declined or failed.
+    /// No usable imports or a failed login: choose a provider manually.
     LoginRecovery,
     /// A login attempt failed. Distinct from `LoginRecovery` because we know the
     /// classified reason here and can offer a targeted next method.
@@ -144,7 +144,7 @@ pub enum EdgeId {
     RouteCredRejected,
     /// User picked the default provider sign-in.
     ChooseSignIn,
-    /// User declined the sign-in and deferred to `/login`.
+    /// User chose the provider picker's explicit Skip option to defer to `/login`.
     DeclineSignIn,
     /// Import review committed (any number of candidates).
     ImportAccepted,
@@ -219,8 +219,7 @@ pub struct NodeProps {
     /// "restart jcode".
     pub is_failure: bool,
     /// The user never rests here: it auto-advances before a frame is drawn.
-    /// Transient nodes are exempt from the escape-hatch rule because there is
-    /// nothing to escape from, but they still must make progress.
+    /// Transient nodes need no user action, but they still must make progress.
     pub is_transient: bool,
     /// Retained only for replay/test fixtures; the live flow never enters it.
     /// Exempt from reachability so the checker does not force us to invent a
@@ -298,7 +297,7 @@ pub fn node_props(node: NodeId) -> NodeProps {
             is_transient: false,
             is_legacy: false,
         },
-        // Optional: defaults to the first email, Esc/Skip keeps sessions local.
+        // The account chooser requires an explicit selection.
         Serverless => NodeProps {
             is_decision: true,
             has_default: false,

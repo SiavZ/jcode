@@ -131,6 +131,7 @@ impl AnthropicProvider {
                 }),
                 oauth_api_url: endpoint,
                 tenant: true,
+                tenant_model_fallback: Arc::new(AtomicBool::new(spec.allow_model_fallback)),
                 headers: Ok(HeaderMap::new()),
                 auth_mode: "header".to_owned(),
                 auth_header: "x-api-key".to_owned(),

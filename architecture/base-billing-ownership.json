@@ -200,6 +200,7 @@
       "tests": ["crates/jcode-base/src/provider_activity/tests.rs"],
       "registrations": ["lib.rs pub mod provider_activity"],
       "outbound": [
+        {"target": "crates/jcode-base/src/provider_activity_response.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path provider_activity_response.rs mod response"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn"},
         {"target": "crates/jcode-base/src/provider_activity/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/provider_activity_oauth.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod oauth_usage and re-exports", "relation": "module-declaration"},

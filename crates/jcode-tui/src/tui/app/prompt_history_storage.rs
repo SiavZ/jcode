@@ -273,7 +273,7 @@ pub(super) fn dedupe_keep_last(entries: Vec<String>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut reversed: Vec<String> = Vec::with_capacity(entries.len());
     for entry in entries.into_iter().rev() {
-        if seen.insert(entry.clone()) {
+        if !crate::provider_catalog::is_standalone_api_key(&entry) && seen.insert(entry.clone()) {
             reversed.push(entry);
         }
     }

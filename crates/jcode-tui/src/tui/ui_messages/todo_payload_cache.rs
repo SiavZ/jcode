@@ -1,24 +1,24 @@
 use super::*;
 
-// Cache data only: time-sensitive blocker policy and width/style rendering
-// remain live on every draw. One bounded entry retains no transcript history.
-const MAX_CACHED_TODO_PAYLOAD_BYTES: usize = 256 * 1024;
+// One bounded snapshot. Blocker policy and spinner animation remain live.
+// Long-lived plans can exceed 4 MiB. The entry is released on hibernation.
+const MAX_CACHED_TODO_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Default)]
-struct TodoPayloadCache {
-    entry: Option<(String, Option<std::sync::Arc<TodoCardPayload>>)>,
+pub(super) struct TodoPayloadCache {
+    pub(super) entry: Option<(String, Option<std::sync::Arc<TodoCardPayload>>)>,
+    pub(super) pinned: Option<pinned_card::PinnedCard>,
 }
 
 impl TodoPayloadCache {
-    fn get(&mut self, content: &str) -> Option<std::sync::Arc<TodoCardPayload>> {
+    pub(super) fn get(&mut self, content: &str) -> Option<std::sync::Arc<TodoCardPayload>> {
         if let Some((source, parsed)) = &self.entry
             && source == content
         {
             return parsed.clone();
         }
-        let parsed = serde_json::from_str::<TodoCardPayload>(content)
-            .ok()
-            .map(std::sync::Arc::new);
+        self.pinned = None;
+        let parsed = TodoCardPayload::parse(content).map(std::sync::Arc::new);
         self.entry = (content.len() <= MAX_CACHED_TODO_PAYLOAD_BYTES)
             .then(|| (content.to_owned(), parsed.clone()));
         parsed
@@ -26,12 +26,16 @@ impl TodoPayloadCache {
 }
 
 thread_local! {
-    static TODO_PAYLOAD_CACHE: std::cell::RefCell<TodoPayloadCache> =
+    pub(super) static TODO_PAYLOAD_CACHE: std::cell::RefCell<TodoPayloadCache> =
         std::cell::RefCell::new(TodoPayloadCache::default());
 }
 
 pub(super) fn cached_todo_payload(content: &str) -> Option<std::sync::Arc<TodoCardPayload>> {
     TODO_PAYLOAD_CACHE.with_borrow_mut(|cache| cache.get(content))
+}
+
+pub(in crate::tui::ui) fn clear_todo_payload_cache() {
+    TODO_PAYLOAD_CACHE.with_borrow_mut(|cache| *cache = TodoPayloadCache::default());
 }
 
 pub(super) fn render_todo_blocker_footer(
@@ -45,11 +49,8 @@ pub(super) fn render_todo_blocker_footer(
             usize::from(width),
         )
     };
-    let todos = payload.todos();
-    let goals = match payload {
-        TodoCardPayload::Current { goals, .. } => goals.as_slice(),
-        TodoCardPayload::Legacy(_) => &[],
-    };
+    let todos = &payload.todos;
+    let goals = &payload.goals;
     let mut lines: Vec<Line<'static>> = todos
         .iter()
         .filter(|todo| crate::todo::is_incomplete_todo(todo))

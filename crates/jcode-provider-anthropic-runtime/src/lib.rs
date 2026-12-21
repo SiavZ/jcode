@@ -26,6 +26,7 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_types.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_utf8_chunk_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/tenant.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/tenant_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
@@ -123,6 +124,7 @@ use transport::{anthropic_status_error, parse_sse_event, stream_response, tag_us
 mod tenant_tests;
 
 mod reasoning_request;
+mod tenant;
 mod usage_recording;
 use usage_recording::format_reset_duration;
 
@@ -153,9 +155,9 @@ use jcode_message_types::{ContentBlock, Role};
 use jcode_message_types::{Message, StreamEvent, ToolDefinition};
 #[cfg(test)]
 use jcode_provider_anthropic::{
-    ApiContentBlock, ApiThinking, ToolResultContent, ToolResultContentBlock,
+    ApiContentBlock, ApiSystem, ApiThinking, ToolResultContent, ToolResultContentBlock,
 };
-use jcode_provider_anthropic::{ApiMessage, ApiMetadata, ApiRequest, ApiSystem, ApiTool};
+use jcode_provider_anthropic::{ApiMessage, ApiMetadata, ApiRequest, ApiTool};
 use jcode_provider_core::{
     anthropic_is_1m_model as is_1m_model,
     anthropic_map_tool_name_from_oauth as map_tool_name_from_oauth,
@@ -248,6 +250,8 @@ struct DirectTransportConfig {
     api_url: String,
     oauth_api_url: Option<String>,
     tenant: bool,
+    /// An explicit set_model pins even a previously automatic tenant route.
+    tenant_model_fallback: Arc<AtomicBool>,
     headers: std::result::Result<HeaderMap, String>,
     auth_mode: String,
     auth_header: String,
@@ -259,6 +263,7 @@ impl DirectTransportConfig {
             api_url: direct_api_url(),
             oauth_api_url: None,
             tenant: false,
+            tenant_model_fallback: Arc::default(),
             headers: configured_direct_headers().map_err(|err| format!("{err:#}")),
             auth_mode: direct_auth_mode(),
             auth_header: jcode_env::var("JCODE_ANTHROPIC_AUTH_HEADER")
@@ -436,6 +441,7 @@ struct SseStreamState {
     cache_creation_input_tokens: Option<u64>,
     served_model: Option<String>,
     service_tier: Option<String>,
+    speed: Option<String>,
     cache_creation_5m: Option<u64>,
     cache_creation_1h: Option<u64>,
     /// Lowercased base id of the model we asked for, so `message_start` can flag

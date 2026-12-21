@@ -118,6 +118,9 @@ impl Session {
     }
 
     fn save_inner(&mut self, force: bool) -> Result<()> {
+        if self.externally_stored {
+            return Ok(());
+        }
         let _ownership = Self::lock_persistence(&self.id)?;
         // Shutdown waits for this guard so it cannot exit mid-checkpoint.
         let pre_start = Instant::now();

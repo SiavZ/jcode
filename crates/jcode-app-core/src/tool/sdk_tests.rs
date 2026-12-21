@@ -271,14 +271,26 @@ async fn sdk_callback_timeout_removes_pending() {
         tx.clone(),
     )
     .unwrap();
-    let error = execute_with_timeout(session, "callback", Value::Null, Duration::from_millis(1))
-        .await
-        .unwrap_err();
+    let error = execute_with_timeout(
+        session,
+        "callback",
+        Value::Null,
+        Duration::from_millis(1),
+        false,
+    )
+    .await
+    .unwrap_err();
     assert!(error.to_string().contains("timed out"));
+    assert!(error.is::<remote_exec::UnknownToolOutcome>());
+    assert!(crate::network_retry::classify_network_interruption(error.as_ref()).is_none());
     let ServerEvent::ToolCall { call_id, .. } = rx.recv().await.unwrap() else {
         unreachable!()
     };
     assert!(complete("timeout-owner", session, &call_id, "late".into(), None).is_err());
+    drop(rx);
+    let rejected = execute(session, "callback", Value::Null).await.unwrap_err();
+    assert!(rejected.to_string().contains("disconnected"));
+    assert!(!rejected.is::<remote_exec::UnknownToolOutcome>());
     configure(session, "timeout-owner", SessionToolConfig::default(), tx).unwrap();
     remove_session(session);
 }

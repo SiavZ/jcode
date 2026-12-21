@@ -12,7 +12,7 @@ use std::sync::Arc;
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::tui::app) struct InputImageMarkers {
     pub(super) text: String,
-    pub(super) spans: Vec<(usize, usize, usize)>,
+    pub(in crate::tui::app) spans: Vec<(usize, usize, usize)>,
 }
 
 impl InputImageMarkers {

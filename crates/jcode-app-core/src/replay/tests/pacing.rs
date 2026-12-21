@@ -15,7 +15,7 @@ fn test_auto_edit_compresses_tool_spans() {
         },
         TimelineEvent {
             t: 500,
-            kind: TimelineEventKind::Thinking { duration: 800 },
+            kind: thinking(800),
         },
         TimelineEvent {
             t: 1300,
@@ -85,7 +85,7 @@ fn test_auto_edit_compresses_post_tool_idle_gap() {
         },
         TimelineEvent {
             t: 500,
-            kind: TimelineEventKind::Thinking { duration: 800 },
+            kind: thinking(800),
         },
         TimelineEvent {
             t: 1500,
@@ -104,7 +104,7 @@ fn test_auto_edit_compresses_post_tool_idle_gap() {
         },
         TimelineEvent {
             t: 48000,
-            kind: TimelineEventKind::Thinking { duration: 800 },
+            kind: thinking(800),
         },
         TimelineEvent {
             t: 49000,
@@ -139,7 +139,7 @@ fn test_auto_edit_compresses_inter_prompt_gaps() {
         },
         TimelineEvent {
             t: 500,
-            kind: TimelineEventKind::Thinking { duration: 800 },
+            kind: thinking(800),
         },
         TimelineEvent {
             t: 1500,
@@ -160,7 +160,7 @@ fn test_auto_edit_compresses_inter_prompt_gaps() {
         },
         TimelineEvent {
             t: 30500,
-            kind: TimelineEventKind::Thinking { duration: 800 },
+            kind: thinking(800),
         },
         TimelineEvent {
             t: 31500,
@@ -203,7 +203,7 @@ fn test_auto_edit_clamps_thinking() {
         },
         TimelineEvent {
             t: 500,
-            kind: TimelineEventKind::Thinking { duration: 5000 },
+            kind: thinking(5000),
         },
         TimelineEvent {
             t: 5500,
@@ -221,7 +221,7 @@ fn test_auto_edit_clamps_thinking() {
     let edited = auto_edit_timeline(&events, &opts);
 
     match &edited[1].kind {
-        TimelineEventKind::Thinking { duration } => {
+        TimelineEventKind::Thinking { duration, .. } => {
             assert_eq!(*duration, 1200, "Thinking should be clamped to 1200ms");
         }
         _ => panic!("Expected Thinking event"),
@@ -237,7 +237,7 @@ fn test_auto_edit_preserves_already_fast_timeline() {
         },
         TimelineEvent {
             t: 200,
-            kind: TimelineEventKind::Thinking { duration: 500 },
+            kind: thinking(500),
         },
         TimelineEvent {
             t: 700,

@@ -1,5 +1,6 @@
 use super::*;
 use crate::auth::{ActiveCredential, ProviderAuth};
+use chrono::{TimeDelta, Utc};
 
 fn text(lines: Vec<Line<'static>>) -> String {
     lines
@@ -14,6 +15,11 @@ fn text(lines: Vec<Line<'static>>) -> String {
         .join("\n")
 }
 
+// Keep fixtures midway between minute boundaries while the renderer reads its clock.
+fn reset_after(offset: TimeDelta) -> String {
+    (Utc::now() + offset + TimeDelta::seconds(30)).to_rfc3339()
+}
+
 #[test]
 fn remote_rows_mask_email_and_show_quota() {
     let account = crate::usage::AccountUsageSnapshot {
@@ -24,9 +30,9 @@ fn remote_rows_mask_email_and_show_quota() {
         primary_label: Some("5-hour".into()),
         five_hour_ratio: Some(0.15),
         secondary_label: None,
-        seven_day_ratio: None,
-        five_hour_resets_at: None,
+        five_hour_resets_at: Some(reset_after(TimeDelta::minutes(15))),
         seven_day_resets_at: None,
+        seven_day_ratio: None,
         resets_at: None,
         error: None,
     };
@@ -35,11 +41,114 @@ fn remote_rows_mask_email_and_show_quota() {
         &[account],
         "openai",
         Some("work"),
+        None,
+        119,
     ));
     assert!(out.contains("openai"), "{out}");
     assert!(out.contains("j***y@example.com"), "{out}");
     assert!(!out.contains("jeremy@"), "{out}");
     assert!(out.contains("85%"), "{out}");
+    assert!(out.contains("↻ 15m"), "{out}");
+}
+
+#[test]
+fn quota_reset_countdowns_only_show_time_remaining() {
+    for (offset, expected) in [
+        (TimeDelta::zero(), "1m"),
+        (TimeDelta::minutes(45), "45m"),
+        (TimeDelta::minutes(135), "2h 15m"),
+        (TimeDelta::hours(51), "2d 3h"),
+    ] {
+        assert_eq!(
+            inventory::reset_countdown(&reset_after(offset)).as_deref(),
+            Some(expected)
+        );
+    }
+    let now = Utc::now();
+    for invalid in [
+        (now - TimeDelta::days(1)).to_rfc3339(),
+        now.to_rfc3339(),
+        "not a date".into(),
+    ] {
+        assert_eq!(inventory::reset_countdown(&invalid), None);
+    }
+}
+
+#[test]
+fn exhausted_window_keeps_its_own_reset_before_other_times_and_banked_expiry() {
+    let session = reset_after(TimeDelta::minutes(135));
+    let usage = crate::usage::AccountUsageSnapshot {
+        label: "work".into(),
+        email: None,
+        exhausted: true,
+        primary_label: None,
+        five_hour_ratio: Some(0.35),
+        five_hour_resets_at: Some(session.clone()),
+        secondary_label: None,
+        seven_day_ratio: Some(1.0),
+        seven_day_resets_at: Some(reset_after(TimeDelta::days(3) + TimeDelta::hours(5))),
+        resets_at: Some(session),
+        additional_windows: vec![crate::protocol::AccountUsageWindow {
+            label: "Spark".into(),
+            usage_ratio: 0.25,
+            resets_at: Some(reset_after(TimeDelta::days(4) + TimeDelta::hours(8))),
+        }],
+        error: None,
+    };
+    let mut identity = detail(
+        CredentialStatus::Blocked,
+        "openai    界***界@example.test".into(),
+        true,
+    );
+    append_banked_resets(
+        &mut identity,
+        &crate::usage::AccountBankedResets {
+            available: 1,
+            next_available_at: None,
+            expires_at: Some(reset_after(TimeDelta::days(8))),
+        },
+    );
+    for display_used in [false, true] {
+        let reset = "resets in 3d 5h";
+        let mut two_windows = remaining_bars(&usage, display_used);
+        two_windows.pop();
+        let typical = inline_account_row(identity.clone(), two_windows, 99);
+        assert!(typical.width() <= 99);
+        let out = typical.to_string();
+        assert!(out.contains(reset) && out.contains("↻ 1 reset"), "{out}");
+        assert!(out.contains("界***界@example.test"), "{out}");
+        for width in 0u16..=180 {
+            let budget = usize::from(width.saturating_sub(1));
+            let row = inline_account_row(
+                identity.clone(),
+                remaining_bars(&usage, display_used),
+                budget,
+            );
+            let fitted = fit_header_lines(vec![row], width);
+            assert_eq!(fitted.len(), 1);
+            assert!(fitted[0].width() <= budget);
+            let out = text(fitted);
+            if width >= 80 {
+                let weekly_part = out
+                    .split_once("7d ")
+                    .unwrap()
+                    .1
+                    .split_once("Spark ")
+                    .unwrap()
+                    .0;
+                assert!(weekly_part.contains(reset), "{width}: {out}");
+                assert!(
+                    weekly_part.contains(if display_used { "100%" } else { "0%" }),
+                    "{out}"
+                );
+            }
+            if width == 180 {
+                assert!(out.contains("↻ 2h 15m"), "{out}");
+                assert!(out.contains("↻ 4d 8h"), "{out}");
+                assert!(out.contains("↻ 1 reset · exp "), "{out}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -51,9 +160,9 @@ fn inline_account_rows_prioritize_all_limits_at_80_cells() {
         primary_label: Some("5-hour".into()),
         five_hour_ratio: Some(0.15),
         secondary_label: Some("7-day".into()),
-        seven_day_ratio: Some(0.42),
         five_hour_resets_at: None,
         seven_day_resets_at: None,
+        seven_day_ratio: Some(0.42),
         additional_windows: vec![crate::protocol::AccountUsageWindow {
             label: "Fable 7d".into(),
             usage_ratio: 0.73,
@@ -71,9 +180,15 @@ fn inline_account_rows_prioritize_all_limits_at_80_cells() {
         identity
             .spans
             .push(Span::raw(" · ↻ 2 resets · exp tomorrow"));
-        let row = inline_account_row(identity, remaining_bars(&usage, display_used));
+        let render = |budget| {
+            inline_account_row(
+                identity.clone(),
+                remaining_bars(&usage, display_used),
+                budget,
+            )
+        };
         for budget in [79, 119, 239] {
-            let fitted = fit_account_row(row.clone(), budget);
+            let fitted = render(budget);
             assert!(fitted.width() <= budget);
             let rendered = text(vec![fitted]);
             for label in ["5h", "7d", "Fable 7d"] {
@@ -87,10 +202,10 @@ fn inline_account_rows_prioritize_all_limits_at_80_cells() {
                 assert!(rendered.contains(percent), "{rendered}");
             }
         }
-        let narrow = fit_account_row(row.clone(), 39);
+        let narrow = render(39);
         assert!(narrow.width() <= 39);
         assert!(text(vec![narrow]).contains('…'));
-        assert!(text(vec![fit_account_row(row, 239)]).contains("2 resets"));
+        assert!(text(vec![render(239)]).contains("2 resets"));
     }
 }
 
@@ -103,9 +218,9 @@ fn account_headers_render_all_usage_windows_and_fit_unicode_widths() {
         primary_label: Some("session".into()),
         five_hour_ratio: Some(0.15),
         secondary_label: Some("7-day".into()),
-        seven_day_ratio: Some(0.42),
         five_hour_resets_at: None,
         seven_day_resets_at: None,
+        seven_day_ratio: Some(0.42),
         additional_windows: vec![
             crate::protocol::AccountUsageWindow {
                 label: "Fable 7d".into(),
@@ -149,15 +264,21 @@ fn account_headers_render_all_usage_windows_and_fit_unicode_widths() {
         (vec![], vec![usage.clone()], "openai"),
         (vec![usage.clone()], vec![], "anthropic"),
     ] {
-        let rows = remote_inventory_lines(&anthropic, &openai, provider, Some("work"));
-        assert_eq!(
-            rows.len(),
-            1,
-            "identity and all quotas share one logical row"
-        );
         for width in [0u16, 1, 2, 8, 24, 40, 80, 120, 240] {
-            let fitted = fit_header_lines(rows.clone(), width);
-            assert_eq!(fitted.len(), rows.len());
+            let rows = remote_inventory_lines(
+                &anthropic,
+                &openai,
+                provider,
+                Some("work"),
+                None,
+                usize::from(width.saturating_sub(1)),
+            );
+            let fitted = fit_header_lines(rows, width);
+            assert_eq!(
+                fitted.len(),
+                1,
+                "identity and all quotas share one logical row"
+            );
             for result in &fitted {
                 assert!(result.width() <= usize::from(width.saturating_sub(1)));
             }
@@ -219,8 +340,59 @@ fn snapshot_fixture() -> Inventory {
             ..Default::default()
         },
         expired: vec![("openai", "old".into())],
+        startup_limits: Vec::new(),
         antigravity: None,
+        openai_key: None,
+        openai_remaining_usd: None,
     }
+}
+
+#[test]
+fn monthly_key_cap_is_only_on_the_local_openai_key_row() {
+    let mut inventory = snapshot_fixture();
+    inventory
+        .pool
+        .members
+        .extend(["openai-api".into(), "anthropic-api".into()]);
+    let render = |inventory: &Inventory| {
+        inventory_lines(
+            &auth(),
+            ActiveCredentialOverrides::default(),
+            inventory,
+            "openai",
+            None,
+            Some("openai-api"),
+            119,
+        )
+    };
+    let before = render(&inventory);
+    assert!(!text(before.clone()).contains("monthly cap"));
+    inventory.openai_remaining_usd = Some(12.3456);
+    let after = render(&inventory);
+    assert_eq!(before.len(), after.len());
+    for (old, new) in before.iter().zip(&after) {
+        let line = text(vec![new.clone()]);
+        if line.contains("openai") && line.contains("API key") {
+            assert!(line.starts_with("> "), "{line}");
+            assert!(line.ends_with("monthly cap: ~$12.35 left"), "{line}");
+        } else {
+            assert_eq!(new, old);
+        }
+    }
+    assert_eq!(text(after.clone()).matches("monthly cap").count(), 1);
+    for width in [0, 1, 20, 40, 60, 80, 120] {
+        let fitted = fit_header_lines(after.clone(), width);
+        assert_eq!(fitted.len(), after.len());
+        assert!(
+            fitted
+                .iter()
+                .all(|row| row.width() <= usize::from(width.saturating_sub(1)))
+        );
+    }
+    inventory.openai_remaining_usd = Some(0.0);
+    assert!(text(render(&inventory)).contains("monthly cap: ~$0.00 left"));
+    let remote = remote_inventory_lines(&[], &[], "openai", None, Some("openai-api"), 119);
+    assert!(!text(remote).contains("monthly cap"));
 }
 
 #[test]
@@ -258,12 +430,7 @@ fn inventory_snapshots_share_storage_instead_of_deep_copying() {
     let original = cache.snapshot();
     let mut legacy_copies = 0;
     for _ in 0..1_000 {
-        let legacy = Inventory {
-            logins: original.logins.clone(),
-            pool: original.pool.clone(),
-            expired: original.expired.clone(),
-            antigravity: original.antigravity.clone(),
-        };
+        let legacy = (*original).clone();
         legacy_copies += usize::from(legacy.logins.as_ptr() != original.logins.as_ptr());
         let shared = cache.snapshot();
         assert!(Arc::ptr_eq(&shared, &original));
@@ -311,13 +478,16 @@ fn inventory_shared_snapshot_preserves_header_output() {
     };
     for provider in ["openai", "anthropic"] {
         for selected in [None, Some("work"), Some("other")] {
-            let expected = inventory_lines(&auth(), active, &direct, provider, selected);
-            let actual = inventory_lines(&auth(), active, &snapshot, provider, selected);
-            assert_eq!(actual, expected);
-            for width in [0, 1, 20, 40, 80, 120] {
+            for width in [0u16, 1, 20, 40, 80, 120] {
+                let budget = usize::from(width.saturating_sub(1));
+                let expected =
+                    inventory_lines(&auth(), active, &direct, provider, selected, None, budget);
+                let actual =
+                    inventory_lines(&auth(), active, &snapshot, provider, selected, None, budget);
+                assert_eq!(actual, expected);
                 assert_eq!(
-                    fit_header_lines(actual.clone(), width),
-                    fit_header_lines(expected.clone(), width)
+                    fit_header_lines(actual, width),
+                    fit_header_lines(expected, width)
                 );
             }
         }
@@ -353,6 +523,8 @@ fn router_inventory_follows_pool_order_within_priority_without_promoting_active(
         &inventory,
         "openai",
         Some("a"),
+        None,
+        119,
     );
     let rendered = text(lines.clone());
     assert_eq!(lines.len(), 4, "{rendered}");
@@ -409,6 +581,8 @@ fn router_inventory_hides_excluded_and_manual_credentials_even_if_active() {
         &inventory,
         "openai",
         Some("excluded"),
+        None,
+        119,
     ));
     assert!(rendered.contains("openrouter"));
     assert!(rendered.contains("API key"));
@@ -439,6 +613,8 @@ fn router_inventory_default_subscriptions_and_expiry_are_account_scoped() {
         &inventory,
         "openai",
         Some("bound"),
+        None,
+        119,
     );
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0].spans[1].content, "◐");
@@ -483,9 +659,9 @@ fn router_priorities_only_dim_original_identity_colors_and_fit_narrow_headers() 
         primary_label: Some("5h".into()),
         five_hour_ratio: Some(0.48),
         secondary_label: None,
-        seven_day_ratio: None,
         five_hour_resets_at: None,
         seven_day_resets_at: None,
+        seven_day_ratio: None,
         resets_at: None,
         error: None,
     };
@@ -529,9 +705,9 @@ fn router_inventory_usability_requires_account_scoped_evidence() {
         primary_label: Some("5h".into()),
         five_hour_ratio: Some(0.48),
         secondary_label: None,
-        seven_day_ratio: None,
         five_hour_resets_at: None,
         seven_day_resets_at: None,
+        seven_day_ratio: None,
         resets_at: None,
         error: None,
     };
@@ -645,6 +821,8 @@ fn router_inventory_empty_and_unknown_identities_remain_private() {
         &Inventory::default(),
         "",
         None,
+        None,
+        119,
     ));
     assert!(rendered.contains("No auto-routing accounts"));
     assert!(rendered.contains("/login"));
@@ -661,9 +839,9 @@ fn router_inventory_missing_usage_has_explicit_safe_status() {
         primary_label: None,
         five_hour_ratio: None,
         secondary_label: None,
-        seven_day_ratio: None,
         five_hour_resets_at: None,
         seven_day_resets_at: None,
+        seven_day_ratio: None,
         resets_at: None,
         error: None,
     };
@@ -718,40 +896,35 @@ fn banked_expiry_colors_cover_boundaries_and_unknown() {
 
 #[test]
 fn banked_resets_suffix_shows_count_or_next_unlock() {
+    let suffix = |banked| {
+        let mut row = Line::default();
+        append_banked_resets(&mut row, banked);
+        row.to_string()
+    };
     let ready = crate::usage::AccountBankedResets {
         available: 2,
         next_available_at: None,
         expires_at: None,
     };
-    assert_eq!(banked_resets_span(&ready).unwrap().content, "↻ 2 resets");
+    assert_eq!(suffix(&ready), " · ↻ 2 resets");
     let expiring = crate::usage::AccountBankedResets {
         available: 1,
         next_available_at: None,
         expires_at: Some("2099-01-01T00:00:00Z".into()),
     };
-    assert!(
-        banked_resets_span(&expiring)
-            .unwrap()
-            .content
-            .starts_with("↻ 1 reset · exp ")
-    );
+    assert!(suffix(&expiring).starts_with(" · ↻ 1 reset · exp "));
     let spent = crate::usage::AccountBankedResets {
         available: 0,
         next_available_at: Some("2099-01-01T00:00:00Z".into()),
         expires_at: None,
     };
-    assert!(
-        banked_resets_span(&spent)
-            .unwrap()
-            .content
-            .starts_with("↻ in ")
-    );
+    assert!(suffix(&spent).starts_with(" · ↻ in "));
     let none = crate::usage::AccountBankedResets {
         available: 0,
         next_available_at: None,
         expires_at: None,
     };
-    assert!(banked_resets_span(&none).is_none());
+    assert!(suffix(&none).is_empty());
 }
 
 #[test]
@@ -764,9 +937,9 @@ fn router_inventory_weekly_only_usage_shows_reported_window() {
         primary_label: None,
         five_hour_ratio: None,
         secondary_label: Some("7-day window".into()),
-        seven_day_ratio: Some(0.0),
         five_hour_resets_at: None,
         seven_day_resets_at: None,
+        seven_day_ratio: Some(0.0),
         resets_at: None,
         error: None,
     };
@@ -775,6 +948,13 @@ fn router_inventory_weekly_only_usage_shows_reported_window() {
     assert!(text(vec![bar]).contains("100% left"));
     usage.seven_day_ratio = Some(1.0);
     assert!(text(vec![remaining_bar(&usage, false).unwrap()]).contains("0% left"));
+    usage.resets_at = Some(reset_after(TimeDelta::minutes(135)));
+    assert!(
+        text(vec![remaining_bar(&usage, false).unwrap()]).contains("0% left · resets in 2h 15m")
+    );
+    usage.five_hour_ratio = Some(0.5);
+    assert!(!text(vec![remaining_bar(&usage, false).unwrap()]).contains("2h 15m"));
+    usage.five_hour_ratio = None;
     for ratio in [None, Some(f32::NAN), Some(-0.1), Some(1.1)] {
         usage.seven_day_ratio = ratio;
         assert!(remaining_bar(&usage, false).is_none());
@@ -797,9 +977,9 @@ fn router_inventory_remaining_bar_rejects_unknown_and_invalid_usage() {
         primary_label: Some("5h".into()),
         five_hour_ratio: Some(0.48),
         secondary_label: None,
-        seven_day_ratio: None,
         five_hour_resets_at: None,
         seven_day_resets_at: None,
+        seven_day_ratio: None,
         resets_at: None,
         error: None,
     };

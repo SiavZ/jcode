@@ -128,13 +128,19 @@ fn account_snapshot_preserves_all_model_and_future_provider_windows() {
     .map(|name| super::super::UsageLimit {
         name: name.into(),
         usage_percent: 32.0,
-        resets_at: None,
+        resets_at: match name {
+            "5-hour" => Some("2099-01-01T01:00:00Z".into()),
+            "7-day" => Some("2099-01-04T02:00:00Z".into()),
+            _ => None,
+        },
     })
     .collect::<Vec<_>>();
     let usage = classify_openai_limits(&limits);
     assert_eq!(usage.additional_windows.len(), 2);
     let snapshot = openai_snapshot_from_usage("future".into(), None, &usage);
     assert_eq!(snapshot.additional_windows.len(), 3);
+    assert_eq!(snapshot.five_hour_resets_at, limits[0].resets_at);
+    assert_eq!(snapshot.seven_day_resets_at, limits[1].resets_at);
     assert_eq!(snapshot.additional_windows[0].label, "Codex Spark");
     assert_eq!(snapshot.additional_windows[1].label, "Future monthly");
     assert_eq!(snapshot.additional_windows[2].label, "Future daily");

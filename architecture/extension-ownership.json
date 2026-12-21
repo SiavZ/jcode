@@ -140,6 +140,7 @@
       "purpose": "Select and initialize MCP transports, route channel notifications and own backend shutdown.", "invariants": "MCP children receive the effective filtered environment and process cleanup remains owned by the client backend.",
       "public_api": ["McpClient", "McpHandle", "interactive_connect", "request_timeout_for", "DEFAULT_MCP_REQUEST_TIMEOUT"], "tests": ["crates/jcode-base/src/mcp/process_isolation_tests.rs", "crates/jcode-base/src/mcp/client_unit_tests.rs", "crates/jcode-base/src/mcp/client_pagination_tests.rs", "crates/jcode-base/src/mcp/remote_tests.rs", "crates/jcode-base/src/mcp/channel_project_tests.rs"], "registrations": ["configured MCP server launch"],
       "outbound": [
+        {"target": "crates/jcode-base/src/mcp/client/shared_stdio.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod shared_stdio"},
         {"target": "crates/jcode-base/src/mcp/client/handle.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod handle"},
         {"target": "crates/jcode-base/src/mcp/client/stdio.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod stdio"},
         {"target": "external: jcode_build_meta", "kind": "static", "usage": "runtime", "evidence": "pkg_version for initialize"},

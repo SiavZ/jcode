@@ -1,4 +1,4 @@
-use super::worker::run_worker_bound;
+use super::worker::{WorkerLifecycle, run_worker_bound};
 use super::*;
 
 /// Connect outbound from a local machine (even behind NAT) to a remote
@@ -30,6 +30,28 @@ pub async fn connect_worker_to_gateway_ready(
     working_dir: Option<&std::path::Path>,
     client_env: uuid::Uuid,
     ready: Option<oneshot::Sender<()>>,
+) -> Result<()> {
+    connect_worker_to_gateway_controlled(
+        gateway_addr,
+        session_id,
+        grant,
+        working_dir,
+        client_env,
+        WorkerLifecycle {
+            ready,
+            ..Default::default()
+        },
+    )
+    .await
+}
+
+pub(crate) async fn connect_worker_to_gateway_controlled(
+    gateway_addr: &str,
+    session_id: &str,
+    grant: &str,
+    working_dir: Option<&std::path::Path>,
+    client_env: uuid::Uuid,
+    lifecycle: WorkerLifecycle,
 ) -> Result<()> {
     if session_id.is_empty()
         || !session_id
@@ -95,7 +117,7 @@ pub async fn connect_worker_to_gateway_ready(
             grant,
             working_dir,
             client_env,
-            ready,
+            lifecycle,
         )
         .await
     } else {
@@ -106,7 +128,7 @@ pub async fn connect_worker_to_gateway_ready(
             grant,
             working_dir,
             client_env,
-            ready,
+            lifecycle,
         )
         .await
     }
@@ -119,7 +141,7 @@ async fn upgrade_and_serve_ready<S>(
     grant: &str,
     working_dir: Option<&std::path::Path>,
     client_env: uuid::Uuid,
-    ready: Option<oneshot::Sender<()>>,
+    lifecycle: WorkerLifecycle,
 ) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -127,7 +149,7 @@ where
     let addr = host_header;
     // Only the on-demand application worker signals readiness. The standalone
     // CLI retries on EOF, so it must never advertise idle-close support.
-    let idle = if ready.is_some() {
+    let idle = if lifecycle.ready.is_some() {
         format!(",{}", jcode_serverless::gateway::CAP_IDLE_CLOSE_V1)
     } else {
         String::new()
@@ -169,14 +191,37 @@ where
 
     let mut reader = BufReader::new(stream);
     let mut status_line = String::new();
-    reader.read_line(&mut status_line).await?;
-    if status_line.split_whitespace().take(2).collect::<Vec<_>>() != ["HTTP/1.1", "101"] {
+    if reader.read_line(&mut status_line).await? == 0 {
+        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+    }
+    let mut status = status_line.split_whitespace();
+    let (version, code) = (status.next(), status.next());
+    if (version, code) != (Some("HTTP/1.1"), Some("101")) {
+        if version == Some("HTTP/1.1")
+            && let Some(code) = code
+            && crate::network_retry::transient_gateway_status(
+                code.parse().context("invalid worker upgrade status code")?,
+            )
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::ConnectionAborted,
+                "gateway temporarily unavailable for worker upgrade",
+            )
+            .into());
+        }
         anyhow::bail!("gateway rejected worker upgrade: {}", status_line.trim());
     }
     loop {
         let mut line = String::new();
         let n = reader.read_line(&mut line).await?;
-        if n == 0 || line == "\r\n" || line == "\n" {
+        if n == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "worker upgrade ended before headers completed",
+            )
+            .into());
+        }
+        if line == "\r\n" || line == "\n" {
             break;
         }
     }
@@ -190,7 +235,7 @@ where
             session_id.to_string(),
             working_dir.map(std::path::Path::to_path_buf),
         )),
-        ready,
+        lifecycle,
     )
     .await
 }

@@ -456,6 +456,7 @@
         "app.rs mod inline_interactive"
       ],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/inline_interactive/model_release.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "path inline_interactive/model_release.rs mod model_release"},
         {
           "target": "crates/jcode-base/src/provider/mod.rs",
           "kind": "static",
@@ -4222,6 +4223,7 @@
         "app.rs mod input"
       ],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/input/video_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) mod video_tests"},
         {
           "target": "crates/jcode-app-core/src/mission.rs",
           "kind": "static",

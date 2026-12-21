@@ -241,11 +241,12 @@ impl App {
         self.queued_messages.clear();
         self.queued_message_images.clear();
         self.queued_commands.clear();
+        self.queued_command_attachments.clear();
         self.pasted_contents.clear();
         self.pending_images.clear();
         self.clear_inline_image_state();
         self.clear_streaming_render_state();
-        self.clear_live_usage_state();
+        self.reset_session_usage();
         // Full transcript discard: diagrams and side panel pages
         // are both orphaned (same rationale as
         // reset_current_session; side panel is #605).

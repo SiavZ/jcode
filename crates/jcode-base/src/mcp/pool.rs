@@ -306,7 +306,7 @@ impl SharedMcpPool {
                     name: name.clone(),
                     notify: Some(Arc::clone(&notify)),
                 };
-                let result = match McpClient::connect_in_dir(
+                let result = match McpClient::connect_pooled(
                     name.clone(),
                     &config,
                     self.config_dir.as_deref(),

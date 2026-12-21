@@ -64,6 +64,8 @@ async fn agent_pin_changes_the_worker_identity_and_fork_keeps_its_own_pin() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let _grant = jcode_env::EnvVarGuard::set(SERVERLESS_GRANT_ENV, "test-grant");
     let _tenant = jcode_env::EnvVarGuard::set(SERVERLESS_TENANT_ENV, "test-tenant");
+    // Local inference is only accepted on a worker grant.
+    let _provider = jcode_env::EnvVarGuard::set(SERVERLESS_PROVIDER_ENV, "worker");
     let local = Arc::new(Local::default());
     let gateway: Arc<dyn Provider> =
         Arc::new(ServerlessGatewayProvider::from_env_with_inference(local.clone()).unwrap());
@@ -99,6 +101,8 @@ fn worker_receives_subscription_runtime_without_string_conversion() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let _grant = jcode_env::EnvVarGuard::set(SERVERLESS_GRANT_ENV, "test-grant");
     let _tenant = jcode_env::EnvVarGuard::set(SERVERLESS_TENANT_ENV, "test-tenant");
+    // Local inference is only accepted on a worker grant.
+    let _provider = jcode_env::EnvVarGuard::set(SERVERLESS_PROVIDER_ENV, "worker");
     let local = Arc::new(Local::default());
     let gateway = ServerlessGatewayProvider::from_env_with_inference(local.clone()).unwrap();
     let route = RouteSelection {

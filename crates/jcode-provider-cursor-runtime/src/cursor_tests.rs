@@ -225,8 +225,8 @@ async fn test_tool_result_multiplexer_concurrent_dispatch() {
     let res1 = NativeToolResult::success(format!("{}:10:call_a", stream1), "output 1".to_string());
     let res2 = NativeToolResult::success(format!("{}:11:call_b", stream2), "output 2".to_string());
 
-    mux.dispatch(res1.clone());
-    mux.dispatch(res2.clone());
+    mux.dispatch(res1.clone()).unwrap();
+    mux.dispatch(res2.clone()).unwrap();
 
     let got1 = tokio::time::timeout(std::time::Duration::from_millis(500), rx1.recv())
         .await
@@ -249,7 +249,7 @@ async fn test_tool_result_multiplexer_concurrent_dispatch() {
         format!("{}:12:call_c", stream1),
         "output 1 after drop".to_string(),
     );
-    mux.dispatch(res1_after);
+    assert!(mux.dispatch(res1_after).is_err());
     // After dropping _guard1, rx1 channel sender is dropped or removed from routes.
     // Since tx1 was moved into _guard1/routes, rx1 will see channel close (Ok(None)).
     let got1_none = tokio::time::timeout(std::time::Duration::from_millis(100), rx1.recv())

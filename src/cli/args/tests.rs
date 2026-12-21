@@ -1,12 +1,36 @@
 use super::*;
 use crate::cli::provider_init::ProviderChoice;
 
+fn on_cli_parser_stack(check: fn()) {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(check)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[path = "tests/menubar.rs"]
+mod menubar;
+
 #[test]
 fn jarvis_is_explicitly_opt_in_and_supports_resume() {
     assert!(!parse_args(["jcode"]).unwrap().jarvis);
     let args = parse_args(["jcode", "--jarvis", "--resume", "voice-session"]).unwrap();
     assert!(args.jarvis);
     assert_eq!(args.resume.as_deref(), Some("voice-session"));
+    assert!(!args.jarvis_session_only);
+    let restored = parse_args([
+        "jcode",
+        "self-dev",
+        "--resume",
+        "voice-session",
+        "--jarvis",
+        "--jarvis-session-only",
+    ])
+    .unwrap();
+    assert!(restored.jarvis_session_only && restored.jarvis);
+    assert!(parse_args(["jcode", "--jarvis-session-only"]).is_err());
 }
 
 #[test]
@@ -1013,45 +1037,8 @@ fn acp_subcommand_parses() {
     }
 }
 
-#[test]
-fn run_json_subcommand_parses() {
-    let args = parse_args(["jcode", "run", "--json", "--effort", "high", "hello"]).unwrap();
-    match args.command {
-        Some(Command::Run {
-            json,
-            ndjson,
-            message,
-            effort,
-            ..
-        }) => {
-            assert_eq!(effort.as_deref(), Some("high"));
-            assert!(json);
-            assert!(!ndjson);
-            assert_eq!(message, "hello");
-        }
-        other => panic!("unexpected command: {:?}", other),
-    }
-}
-
-#[test]
-fn run_ndjson_subcommand_parses() {
-    let args = parse_args(["jcode", "run", "--ndjson", "hello"]).unwrap();
-    match args.command {
-        Some(Command::Run {
-            json,
-            ndjson,
-            message,
-            effort,
-            ..
-        }) => {
-            assert_eq!(effort, None);
-            assert!(!json);
-            assert!(ndjson);
-            assert_eq!(message, "hello");
-        }
-        other => panic!("unexpected command: {:?}", other),
-    }
-}
+#[path = "run_tests.rs"]
+mod run_tests;
 
 #[test]
 fn version_subcommand_parses() {

@@ -103,9 +103,13 @@ impl App {
 
     pub(in crate::tui::app) fn submit_input_with_routing(&mut self, mut routing_input: String) {
         self.terminal_reply_filter.reset();
-        let command = expand_paste_placeholders(self, &self.input)
-            .trim()
-            .to_string();
+        let command = expand_paste_placeholders(self, &self.input);
+        if self.pending_login.is_none()
+            && let Some(warning) = crate::provider_catalog::chat_key_warning(&command)
+        {
+            self.reject_chat_key(warning);
+            return;
+        }
         if matches!(
             command.split_whitespace().next(),
             Some("/rewind" | "/subagent")
@@ -114,7 +118,7 @@ impl App {
             self.set_status_notice("Send or stash attached images before opening this dialog");
             return;
         }
-        if !super::super::commands_cloud::check_cloud_handoff_input(self, &command) {
+        if !super::super::commands_cloud::check_cloud_handoff_input(self, command.trim()) {
             return;
         }
         if self.cloud_handoff_blocks_work()
@@ -362,12 +366,12 @@ impl App {
         });
         // Send expanded content (with actual pasted text) to model
         let images = self.take_pending_image_payloads();
-        if !images.is_empty() {
+        if images.iter().any(|(mime, _)| mime.starts_with("image/")) {
             self.invalidate_side_pane_images_signature();
         }
         if !images.is_empty() {
             crate::logging::info(&format!(
-                "Submitting with {} image(s): {}",
+                "Submitting with {} attachment(s): {}",
                 images.len(),
                 images
                     .iter()
@@ -380,27 +384,10 @@ impl App {
             &input,
             self.provider.reasoning_effort().as_deref(),
         );
-        if images.is_empty() {
-            self.add_provider_message(Message::user(&model_input));
-            self.session.add_message(
-                Role::User,
-                vec![ContentBlock::Text {
-                    text: model_input.clone(),
-                    cache_control: None,
-                }],
-            );
-        } else {
-            self.add_provider_message(Message::user_with_images(&model_input, images.clone()));
-            let mut blocks: Vec<ContentBlock> = images
-                .into_iter()
-                .map(|(media_type, data)| ContentBlock::Image { media_type, data })
-                .collect();
-            blocks.push(ContentBlock::Text {
-                text: model_input.clone(),
-                cache_control: None,
-            });
-            self.session.add_message(Role::User, blocks);
-        }
+        let message = Message::user_with_images(&model_input, images);
+        self.session
+            .add_message(Role::User, message.content.clone());
+        self.add_provider_message(message);
         self.bind_local_rewind_checkpoint(rewind_checkpoint_id);
         let reminder = merge_turn_reminders(
             mission_turn_reminder(&self.session.id),
@@ -428,21 +415,9 @@ impl App {
         self.thinking_prefix_emitted = false;
         self.thinking_buffer.clear();
         self.streaming_tool_calls.clear();
-        self.streaming.streaming_input_tokens = 0;
-        self.streaming.streaming_output_tokens = 0;
-        self.streaming.streaming_cache_read_tokens = None;
-        self.streaming.streaming_cache_creation_tokens = None;
-        self.kv_cache.current_api_usage_recorded = false;
-        self.upstream_provider = None;
-        self.status_detail = None;
-        self.streaming.streaming_tps_start = None;
-        self.streaming.streaming_tps_elapsed = Duration::ZERO;
-        self.streaming.streaming_tps_collect_output = false;
-        self.streaming.streaming_total_output_tokens = 0;
-        self.streaming.streaming_tps_observed_output_tokens = 0;
-        self.streaming.streaming_tps_observed_elapsed = Duration::ZERO;
+        self.begin_inline_turn_usage();
         self.processing_started = Some(Instant::now());
-        self.visible_turn_started = Some(Instant::now());
+        self.start_visible_turn();
         self.pending_turn = true;
     }
 

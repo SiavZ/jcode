@@ -160,13 +160,17 @@ impl Session {
     /// Mark session as closed normally
     pub fn mark_closed(&mut self) {
         self.status = SessionStatus::Closed;
-        unregister_active_pid(&self.id);
+        if !self.externally_stored {
+            unregister_active_pid(&self.id);
+        }
     }
 
     /// Mark session as crashed
     pub fn mark_crashed(&mut self, message: Option<String>) {
         self.status = SessionStatus::Crashed { message };
-        unregister_active_pid(&self.id);
+        if !self.externally_stored {
+            unregister_active_pid(&self.id);
+        }
     }
 
     /// Mark session as having an error
@@ -177,6 +181,9 @@ impl Session {
     /// Why this in-memory copy may not run turns or persist on this machine
     /// because the session migrated (see `jcode_storage::session_lease`).
     pub fn migration_lease_block(&self) -> Option<crate::storage::SessionLeaseBlock> {
+        if self.externally_stored {
+            return None;
+        }
         crate::storage::session_lease_block(&self.id, self.migration_epoch)
     }
 
@@ -201,6 +208,9 @@ impl Session {
 
     /// Write this session's on-disk presence markers for its owning PID.
     pub fn register_presence_markers(&self) {
+        if self.externally_stored {
+            return;
+        }
         let pid = self.last_pid.unwrap_or_else(std::process::id);
         register_active_pid(&self.id, pid);
         self.sync_internal_presence_flag();
@@ -211,8 +221,7 @@ impl Session {
         self.status = SessionStatus::Active;
         self.last_pid = Some(pid);
         self.last_active_at = Some(Utc::now());
-        register_active_pid(&self.id, pid);
-        self.sync_internal_presence_flag();
+        self.register_presence_markers();
     }
 
     /// Keep the on-disk internal-session flag in sync with this session's
@@ -221,6 +230,9 @@ impl Session {
     /// are hidden from user-facing presence UIs like the menu bar (issue
     /// #508).
     fn sync_internal_presence_flag(&self) {
+        if self.externally_stored {
+            return;
+        }
         let internal = self.is_debug || self.parent_id.is_some();
         crate::storage::set_session_internal(&self.id, internal);
     }

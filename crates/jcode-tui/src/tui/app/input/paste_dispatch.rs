@@ -31,9 +31,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/issue_544_paste_enter.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
-// ├── crates/jcode-tui/src/tui/app/turn/api_wait_input.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/stream_input.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 
 pub(in crate::tui::app) fn handle_paste(app: &mut App, text: String) {
@@ -64,39 +62,8 @@ pub(in crate::tui::app) fn handle_paste(app: &mut App, text: String) {
         return;
     }
     // Bracketed paste delivers text. Clipboard images use explicit shortcuts.
-    if let Some(paths) = parse_dropped_paths(&text) {
-        let item_count = paths.len();
-        let mut image_count = 0;
-        let mut file_count = 0;
-        for (index, path) in paths.into_iter().enumerate() {
-            if index > 0 {
-                insert_input_text(app, " ");
-            }
-            if let Some((media_type, data)) = load_dropped_image(&path) {
-                attach_image(
-                    app,
-                    media_type,
-                    base64::engine::general_purpose::STANDARD.encode(data),
-                );
-                image_count += 1;
-            } else {
-                insert_input_text(app, &format_dropped_path(&path, item_count > 1));
-                file_count += 1;
-            }
-        }
-        let notice = match (image_count, file_count) {
-            (images, 0) => format!(
-                "Dropped {images} image{}",
-                if images == 1 { "" } else { "s" }
-            ),
-            (0, files) => format!("Dropped {files} file{}", if files == 1 { "" } else { "s" }),
-            (images, files) => format!(
-                "Dropped {images} image{} and {files} file{}",
-                if images == 1 { "" } else { "s" },
-                if files == 1 { "" } else { "s" }
-            ),
-        };
-        app.set_status_notice(notice);
+    if let Some(drop) = DroppedFiles::parse(&text, app.pending_images.len()) {
+        drop.insert(app);
     } else if let Some(url) = super::super::extract_image_url(&text) {
         crate::logging::info(&format!("Downloading image from pasted URL: {}", url));
         app.set_status_notice("Downloading image...");
@@ -119,6 +86,13 @@ pub(in crate::tui::app) fn handle_paste(app: &mut App, text: String) {
 }
 
 pub(in crate::tui::app) fn handle_text_paste(app: &mut App, text: String) {
+    if app.pending_login.is_none()
+        && app.input.trim().is_empty()
+        && let Some(warning) = crate::provider_catalog::chat_key_warning(&text)
+    {
+        app.reject_chat_key(warning);
+        return;
+    }
     crate::logging::info(&format!(
         "Text paste: {} chars, {} lines",
         text.len(),

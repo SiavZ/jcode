@@ -39,7 +39,7 @@ pub fn fork_session(
 ) -> anyhow::Result<(String, String)> {
     // A client surface takes over the conversation, so the copy also carries the
     // plan and todo view the user configured for it.
-    clone_split_session_with_options(parent_session_id, None, working_dir, None, true)
+    clone_split_session_with_options(parent_session_id, None, working_dir, None)
 }
 
 pub(super) fn clone_split_session_with_feedback(
@@ -47,7 +47,7 @@ pub(super) fn clone_split_session_with_feedback(
     live_parent: Option<&Session>,
     feedback_role: Option<&str>,
 ) -> anyhow::Result<(String, String)> {
-    clone_split_session_with_options(parent_session_id, live_parent, None, feedback_role, false)
+    clone_split_session_with_options(parent_session_id, live_parent, None, feedback_role)
 }
 
 fn clone_split_session_with_options(
@@ -55,7 +55,6 @@ fn clone_split_session_with_options(
     live_parent: Option<&Session>,
     working_dir: Option<&str>,
     feedback_role: Option<&str>,
-    copy_todo_state: bool,
 ) -> anyhow::Result<(String, String)> {
     let working_dir = working_dir.map(str::trim).filter(|dir| !dir.is_empty());
     if let Some(dir) = working_dir
@@ -77,6 +76,10 @@ fn clone_split_session_with_options(
         }
     })?;
 
+    anyhow::ensure!(
+        parent.id == parent_session_id,
+        "fork source identity mismatch"
+    );
     let mut child = parent.clone_for_fork();
     if let Some(dir) = working_dir {
         child.working_dir = Some(dir.to_owned());
@@ -110,37 +113,29 @@ fn clone_split_session_with_options(
             None => {}
         }
     }
-    child.save()?;
-    if copy_todo_state {
-        copy_fork_todo_state(parent_session_id, &child.id)?;
-    }
-
-    crate::session_env::inherit_session_env(parent_session_id, &child.id);
+    save_fork_child(&parent, &mut child)?;
     let name = child.display_name().to_string();
-    Ok((child.id.clone(), name))
+    Ok((child.id, name))
 }
 
-/// Move the todo view with the conversation, but not the parent's live links.
-/// Background waits and worker assignments point at process-owned tasks and
-/// session ids that the fork cannot resume.
-fn copy_fork_todo_state(parent_session_id: &str, child_session_id: &str) -> anyhow::Result<()> {
-    let mut todos = crate::todo::load_todos(parent_session_id)?;
-    for todo in &mut todos {
-        todo.waiting_on.clear();
-        todo.waiting_reason = None;
-        todo.assigned_to = None;
-    }
-    crate::todo::save_todos(child_session_id, &todos)?;
-    // Plan and goals live in separate files, so copying only the todo list
-    // would drop the title, intent and feedback-loop assessments.
-    let plan = crate::todo::load_plan(parent_session_id)?;
-    if plan != crate::todo::TodoPlan::default() {
-        crate::todo::save_plan(child_session_id, &plan)?;
-    }
-    let goals = crate::todo::load_goals(parent_session_id)?;
-    if !goals.is_empty() {
-        crate::todo::save_goals(child_session_id, &goals)?;
-    }
+/// The daemon already loaded and verified the source snapshot and local cwd.
+pub(in crate::server) fn fork_mobile_session(
+    parent: &Session,
+    cwd: &str,
+) -> anyhow::Result<Session> {
+    let mut child = parent.clone_for_fork();
+    child.created_from_phone = true;
+    child.working_dir = Some(cwd.to_owned());
+    save_fork_child(parent, &mut child)?;
+    Ok(child)
+}
+
+/// `clone_for_fork` already appended the fork notice, so this is `Session::save_fork`
+/// without a second notice: every user fork keeps its independent plan and env.
+fn save_fork_child(parent: &Session, child: &mut Session) -> anyhow::Result<()> {
+    child.save()?;
+    crate::todo::copy_fork_todo_state(&parent.id, &child.id)?;
+    crate::session_env::inherit_session_env(&parent.id, &child.id);
     Ok(())
 }
 
@@ -161,16 +156,9 @@ pub(super) fn create_transfer_child_session(
     parent: &Session,
     compaction: Option<Arc<crate::session::StoredCompactionState>>,
 ) -> anyhow::Result<(String, String)> {
-    let mut todos = crate::todo::load_todos(parent_session_id)?;
-    // Background tasks belong to the source session. A fresh session must
-    // reassess those results, not inherit foreign task IDs or their wakes.
-    for todo in &mut todos {
-        todo.waiting_on.clear();
-        todo.waiting_reason = None;
-    }
     let mut child = parent.create_handoff_child(compaction);
     child.save()?;
-    crate::todo::save_todos(&child.id, &todos)?;
+    crate::todo::copy_fork_todo_state(parent_session_id, &child.id)?;
     crate::session_env::inherit_session_env(parent_session_id, &child.id);
     Ok((child.id.clone(), child.display_name().to_string()))
 }

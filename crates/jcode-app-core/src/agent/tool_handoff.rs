@@ -8,10 +8,25 @@ pub(super) fn automatic_handoff_reason(budget: Duration) -> String {
     format!("automatically after {} seconds", budget.as_secs_f64())
 }
 
+/// A handle in the runtime is not a receipt from an SDK client or worker. Keep
+/// the waiter alive until the owner confirms the result (or reports loss).
+/// Explicit background bash is admitted by the task manager itself, and an
+/// execution worker may still acknowledge its own user-requested handoff.
+pub(super) fn requires_receipt(session: &str, name: &str) -> bool {
+    let name = Registry::resolve_tool_name_for_session(session, name);
+    matches!(name, "batch" | "codemode")
+        || (name == "env" && crate::tool::remote_exec::sandbox::managed(session))
+        || crate::tool::sdk::custom(session, name)
+        || crate::tool::remote_exec::routes(name, session)
+}
+
 pub(super) fn auto_background_allowed(name: &str, input: &serde_json::Value) -> bool {
     // Human decisions belong to the live turn that owns the response channel.
-    name != "ask_user"
-        && !(name == "bg" && input.get("action").and_then(|value| value.as_str()) == Some("wait"))
+    name != "ask_user" && !is_bg_wait(name, input)
+}
+
+pub(super) fn is_bg_wait(name: &str, input: &serde_json::Value) -> bool {
+    name == "bg" && input.get("action").and_then(|value| value.as_str()) == Some("wait")
 }
 
 /// Name a handed-off task after the call's `intent`, so wait rows read
@@ -40,14 +55,54 @@ pub(super) fn handoff_delivery(
     (notify, flag("wake").unwrap_or(notify))
 }
 
+pub(in crate::agent) fn has_user_prompt(queue: &SoftInterruptQueue) -> bool {
+    queue
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|m| {
+            matches!(
+                m.source,
+                SoftInterruptSource::User | SoftInterruptSource::JarvisUser
+            )
+        })
+}
+
+/// ASAP is a user interleave (not necessarily `urgent`). Subscribe before
+/// checking the queue so input during tool startup cannot miss the wakeup.
+/// Recheck after waking in case the sender retracted the message.
+pub(super) async fn user_prompt(session: &str, queue: &SoftInterruptQueue) {
+    loop {
+        let arrived = crate::wait_registry::user_input_arrived(session);
+        if has_user_prompt(queue) {
+            return;
+        }
+        arrived.await;
+    }
+}
+
+pub(super) const PROMPT_REASON: &str = "to respond to a new user message";
+
+/// Stop only the waiter, never the underlying task. This also covers a
+/// prompt queued before bg wait could subscribe to the session signal.
+pub(super) fn stop_wait(
+    work: &tokio_util::task::AbortOnDropHandle<Result<crate::tool::ToolOutput>>,
+) -> crate::tool::ToolOutput {
+    work.abort();
+    crate::tool::ToolOutput::new(
+        "Wait ended for a new user message. Background tasks were not cancelled. Respond to the user first, then wait again if needed.",
+    )
+}
+
 /// SDK callbacks and nonstreaming turns use the same policy as TUI turns.
 pub(in crate::agent) async fn execute_with_background(
     registry: Registry,
     name: String,
     input: serde_json::Value,
     ctx: ToolContext,
+    queue: SoftInterruptQueue,
 ) -> Result<crate::tool::ToolOutput> {
-    execute_with_background_budget(registry, name, input, ctx, foreground_budget()).await
+    execute_with_background_budget(registry, name, input, ctx, queue, foreground_budget()).await
 }
 
 async fn execute_with_background_budget(
@@ -55,43 +110,76 @@ async fn execute_with_background_budget(
     name: String,
     input: serde_json::Value,
     ctx: ToolContext,
+    queue: SoftInterruptQueue,
     budget: Duration,
 ) -> Result<crate::tool::ToolOutput> {
-    let auto_background = auto_background_allowed(&name, &input);
     let session_id = ctx.session_id.clone();
+    let foreground = requires_receipt(&session_id, &name);
+    let auto_background = !foreground && auto_background_allowed(&name, &input);
+    let waiting = !foreground && is_bg_wait(&name, &input);
     let tool_name = name.clone();
     let display_name = handoff_display_name(&input);
     let (notify, wake) = handoff_delivery(&session_id, &name, &input);
     let handoff = Arc::new(crate::background::ToolHandoff::default());
     let requested = handoff.request_signal();
     let started = tokio::time::Instant::now();
-    let mut work = crate::runtime_activity::spawn_session(
+    let work = crate::runtime_activity::spawn_session(
         &session_id,
-        handoff.scope(async move { registry.execute(&tool_name, input, ctx).await }),
+        handoff.scope(crate::tool::inline_html::for_call(
+            &session_id,
+            &name,
+            async move { registry.execute(&tool_name, input, ctx).await },
+        )),
     )
     .ok_or_else(|| anyhow::anyhow!("Session transfer in progress; tool not accepted"))?;
-    tokio::select! {
+    let mut work = tokio_util::task::AbortOnDropHandle::new(work);
+    let reason = tokio::select! {
         biased;
-        result = &mut work => result.map_err(|e| anyhow::anyhow!("Tool task panicked: {}", e))?,
-        _ = async { tokio::select! {
-            _ = requested.notified() => {},
-            _ = tokio::time::sleep(budget), if auto_background && !budget.is_zero() => {},
-        }} => {
-            // The task records the resolved name: its exit handling keys on `bash`.
-            let resolved = Registry::resolve_tool_name_for_session(&session_id, &name);
-            let info = crate::background::global()
-                .adopt_handoff(Some(handoff), resolved, display_name, &session_id, notify, wake, work)
-                .await;
-            Ok(crate::tool::ToolOutput::new(format!(
-                "Tool '{}' was moved to background {} (task_id: {}).\n\n{}\n{}",
-                name,
-                automatic_handoff_reason(if requested.is_set() { started.elapsed() } else { budget }),
-                info.task_id,
-                crate::tool::background_delivery_notice(wake),
-                crate::tool::BACKGROUND_WAIT_GUIDANCE
-            )))
+        result = &mut work => return joined_tool(result),
+        _ = user_prompt(&session_id, &queue), if auto_background || waiting => {
+            if waiting {
+                return Ok(stop_wait(&work));
+            }
+            PROMPT_REASON.to_string()
         }
-    }
+        // The call's own handoff request (an explicit shell deadline) can come before the budget.
+        // A caller-side handoff cannot acknowledge a pending external effect.
+        _ = requested.notified(), if !foreground => automatic_handoff_reason(started.elapsed()),
+        _ = tokio::time::sleep(budget), if auto_background && !budget.is_zero() => automatic_handoff_reason(budget),
+    };
+    // The task records the resolved name: its exit handling keys on `bash`.
+    let resolved = Registry::resolve_tool_name_for_session(&session_id, &name);
+    let info = crate::background::global()
+        .adopt_handoff(
+            Some(handoff),
+            resolved,
+            display_name,
+            &session_id,
+            notify,
+            wake,
+            work.detach(),
+        )
+        .await;
+    Ok(crate::tool::ToolOutput::new(format!(
+        "Tool '{}' was moved to background {} (task_id: {}).\n\n{}\n{}",
+        name,
+        reason,
+        info.task_id,
+        crate::tool::background_delivery_notice(wake),
+        crate::tool::BACKGROUND_WAIT_GUIDANCE
+    )))
+}
+
+/// A panic or abort is not proof that a tool failed before its side effect.
+pub(super) fn joined_tool(
+    result: std::result::Result<Result<crate::tool::ToolOutput>, tokio::task::JoinError>,
+) -> Result<crate::tool::ToolOutput> {
+    result.unwrap_or_else(|_| {
+        Err(crate::tool::remote_exec::UnknownToolOutcome::new(
+            "The tool task stopped before returning a result.",
+        )
+        .into())
+    })
 }
 
 /// Returns true for an automatic handoff, false for a user/reload signal.
@@ -135,7 +223,7 @@ pub(super) fn reload_interrupted_tool_result(tc: &ToolCall, elapsed_secs: f64) -
         };
         return (
             format!(
-                "[Tool '{}' wait interrupted by server reload after {:.1}s. {} Rerun the same tool call to resume the wait and see the final status. Input: {}]",
+                "[Tool '{}' wait interrupted by server reload after {:.1}s. {} Resume the wait with the same input to check the final status. Do not restart the underlying work. Input: {}]",
                 tc.name, elapsed_secs, fate, input
             ),
             false,
@@ -166,49 +254,5 @@ pub(super) fn incomplete_turn_stop(stop_reason: Option<&str>) -> Option<ServerEv
         })
     } else {
         None
-    }
-}
-
-impl Agent {
-    pub(in crate::agent) async fn execute_native_bridge_call(
-        &self,
-        request_id: String,
-        tool_name: String,
-        input: serde_json::Value,
-    ) {
-        // Execute native tool and send result back to SDK bridge
-        let ctx = ToolContext {
-            session_id: self.session.id.clone(),
-            message_id: self.session.id.clone(),
-            tool_call_id: request_id.clone(),
-            working_dir: self.working_dir().map(PathBuf::from),
-            stdin_request_tx: self.stdin_request_tx.clone(),
-            graceful_shutdown_signal: Some(self.graceful_shutdown.clone()),
-            execution_mode: ToolExecutionMode::AgentTurn,
-        };
-        crate::telemetry::record_tool_call();
-        let tool_result = execute_with_background(
-            self.registry.clone(),
-            tool_name.clone(),
-            ToolCall::normalize_input_to_object(input),
-            ctx,
-        )
-        .await;
-        if tool_result.is_err() {
-            crate::telemetry::record_tool_failure();
-        }
-        let native_result = match tool_result {
-            Ok(output) => NativeToolResult::from_tool_output(request_id, output),
-            Err(e) => NativeToolResult::error(request_id, e.to_string()),
-        };
-        if let Some(sender) = self.provider.native_result_sender() {
-            // The provider can end its stream before the tool completes.
-            // Keep the completed tool result in history, but expose the delivery failure.
-            if let Err(error) = sender.send(native_result).await {
-                logging::warn(&format!(
-                    "Could not deliver native tool result to provider: {error}"
-                ));
-            }
-        }
     }
 }

@@ -8,6 +8,8 @@
       "public_api": ["command", "services", "protocol payload and helper reexports", "TranscriptMode", "VoiceActivity", "CommDeliveryMode", "TokenUsageTotals", "ReloadRecoverySnapshot", "CLIENT_FOCUS_CAPABILITY"],
       "tests": ["crates/jcode-protocol/src/protocol_tests.rs", "crates/jcode-protocol/src/planning_mode_tests.rs"], "registrations": [],
       "outbound": [
+        {"target": "crates/jcode-protocol/src/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod usage"},
+        {"target": "crates/jcode-protocol/src/builtin_commands.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod builtin_commands"},
         {"target":"crates/jcode-protocol/src/auth_identity.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod auth_identity and explicit public reexports"},
         {"target":"crates/jcode-protocol/src/history.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod history and explicit public reexports"},
         {"target":"crates/jcode-protocol/src/plan_status.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod plan_status and PlanGraphStatus reexport"},

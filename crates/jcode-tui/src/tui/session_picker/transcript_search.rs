@@ -83,12 +83,12 @@ pub(super) use source::lowercase_field;
 #[cfg(test)]
 const IMMEDIATE_METADATA_BYTES: usize = 1024 * 1024;
 
-/// A close contiguous opening request outranks incidental transcript evidence.
-/// Otherwise literal evidence outranks typo-only evidence, then metadata and
-/// whole words break ties instead of unrelated session recency.
+/// Keep a retyped user message separate from generated summaries. A title
+/// must never satisfy or suppress the follow-up prompt search.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct SearchRank {
     opening_prompt: usize,
+    summary_phrase: usize,
     /// Sum of per-token origin weights scaled by word rarity: user prompts
     /// beat replies, which beat tool calls, tool output, and reasoning, and a
     /// rare word outweighs ones found in most sessions. Ranked above literal
@@ -134,6 +134,7 @@ pub(super) fn literal_metadata_rank(index: &str, tokens: &[String]) -> SearchRan
     }
     SearchRank {
         opening_prompt: 0,
+        summary_phrase: 0,
         source_weight: 0,
         literal: metadata_terms == tokens.len(),
         user_mentions: source::user_mentions(index, tokens),
@@ -195,18 +196,24 @@ fn prioritize_candidates(
         }
         let mut rank = literal_metadata_rank(&candidate.search_index, tokens)
             .with_exact_field(candidate.exact_field);
-        rank.opening_prompt = phrase.map_or(0, |phrase| {
-            phrase
-                .rank(&candidate.opening_prompt)
-                .max(phrase.rank(&candidate.user_intention))
-                .max(phrase.rank(&candidate.title))
-        });
+        if let Some(phrase) = phrase {
+            rank.opening_prompt = phrase.prompt_rank(&candidate.opening_prompt);
+            rank.summary_phrase = phrase
+                .rank(&candidate.user_intention)
+                .max(phrase.rank(&candidate.title));
+        }
         let intent = lowercase_field(&candidate.intent_text);
         rank.intent_terms = tokens
             .iter()
             .filter(|token| intent.contains(token.as_str()))
             .count();
-        let prior = source::metadata_sources(&[&intent], &candidate.search_index, tokens);
+        let opening = lowercase_field(&candidate.opening_prompt);
+        let mut prior = source::metadata_sources(&[&opening], &candidate.search_index, tokens);
+        for (origin, token) in prior.iter_mut().zip(tokens) {
+            if intent.contains(token.as_str()) {
+                *origin = source::stronger(*origin, Some(Source::Intent));
+            }
+        }
         drop(intent);
         let mut candidate = candidate;
         candidate.prior = prior;

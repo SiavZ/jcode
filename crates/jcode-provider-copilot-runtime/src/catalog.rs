@@ -24,6 +24,104 @@
 
 use super::*;
 
+#[derive(Clone, Default)]
+pub(super) enum ModelSelection {
+    #[default]
+    Automatic,
+    /// An onboarding suggestion applies only while the catalog offers it.
+    Onboarding(String),
+    /// Manual, config and environment selections must never silently change.
+    Pinned(String),
+}
+
+impl ModelSelection {
+    pub(super) fn from_env() -> Self {
+        match jcode_env::var("JCODE_COPILOT_MODEL") {
+            Ok(id) => {
+                let model = jcode_provider_core::strip_own_model_prefix(&id, "copilot:");
+                if !model.is_empty() {
+                    return Self::Pinned(model.to_owned());
+                }
+            }
+            Err(std::env::VarError::NotPresent) => {}
+            Err(std::env::VarError::NotUnicode(_)) => {
+                jcode_base::logging::warn("Ignoring non-Unicode JCODE_COPILOT_MODEL");
+            }
+        }
+        Self::Automatic
+    }
+
+    pub(super) fn resolve(&self, catalog: &ModelCatalog) -> String {
+        match self {
+            Self::Pinned(id) => id.clone(),
+            Self::Onboarding(id) if catalog.models.contains(id) => id.clone(),
+            _ => catalog.default.clone(),
+        }
+    }
+}
+
+/// Publish the picker rows, provenance and automatic selection together. An
+/// unpinned fork sees a newly discovered catalog without copying a stale ID.
+pub(super) struct ModelCatalog {
+    pub(super) models: Vec<String>,
+    pub(super) default: String,
+    pub(super) source: CatalogSource,
+}
+
+impl Default for ModelCatalog {
+    fn default() -> Self {
+        Self {
+            models: FALLBACK_MODELS.iter().map(|id| id.to_string()).collect(),
+            default: DEFAULT_MODEL.to_owned(),
+            source: CatalogSource::None,
+        }
+    }
+}
+
+impl ModelCatalog {
+    pub(super) fn onboarding_choice(&self, id: &str) -> ModelSelection {
+        if id != self.default && self.models.iter().any(|model| model == id) {
+            ModelSelection::Onboarding(id.to_string())
+        } else {
+            // This includes an older client's retired suggestion or an offline
+            // placeholder selected while live discovery was still pending.
+            ModelSelection::Automatic
+        }
+    }
+
+    pub(super) fn from_cache(mut models: Vec<String>) -> Option<Self> {
+        models.retain(|id| jcode_base::provider::copilot::is_selectable_model_id(id));
+        let ids: Vec<_> = models.iter().map(String::as_str).collect();
+        let default = jcode_base::auth::lifecycle::ranked_flagship_for_provider("copilot", &ids)
+            .or_else(|| models.first().cloned())?;
+        Some(Self {
+            models,
+            default,
+            source: CatalogSource::Cached,
+        })
+    }
+
+    pub(super) fn from_live(entries: &[copilot_auth::CopilotModelInfo]) -> Result<Self> {
+        let selectable: Vec<_> = entries
+            .iter()
+            .filter(|m| m.is_selectable())
+            .cloned()
+            .collect();
+        // Rank only selectable entries.
+        let default = copilot_auth::choose_default_model(&selectable);
+        let default = default.filter(|_| !selectable.is_empty()).ok_or_else(|| {
+            anyhow::anyhow!(
+                "Copilot returned no selectable models. Check access and run `/refresh-model-list`."
+            )
+        })?;
+        Ok(Self {
+            models: selectable.into_iter().map(|m| m.id).collect(),
+            default,
+            source: CatalogSource::Live,
+        })
+    }
+}
+
 #[derive(serde::Serialize)]
 struct PersistedCatalogRef<'a> {
     models: &'a [String],
@@ -57,9 +155,13 @@ impl CopilotApiProvider {
         if !path.exists() {
             return None;
         }
-        match jcode_base::storage::read_json(&path) {
-            Ok(catalog) => {
-                Some(catalog).filter(|catalog: &PersistedCatalog| !catalog.models.is_empty())
+        match jcode_base::storage::read_json::<PersistedCatalog>(&path) {
+            Ok(mut catalog) => {
+                // An older client's cache can still list retired picker IDs.
+                catalog
+                    .models
+                    .retain(|id| jcode_base::provider::copilot::is_selectable_model_id(id));
+                Some(catalog).filter(|catalog| !catalog.models.is_empty())
             }
             Err(error) => {
                 jcode_base::logging::warn(&format!(
@@ -112,21 +214,18 @@ impl CopilotApiProvider {
 
     pub(super) fn restore_cached_catalog(&self, catalog: PersistedCatalog) {
         self.install_model_metadata(catalog.model_metadata);
-        if let Ok(mut models) = self.fetched_models.try_write() {
-            *models = catalog.models;
-        }
-        if let Ok(mut source) = self.catalog_source.try_write() {
-            *source = CatalogSource::Cached;
+        if let Some(cached) = ModelCatalog::from_cache(catalog.models) {
+            *self.catalog.write().unwrap_or_else(|p| p.into_inner()) = cached;
         }
         self.reconcile_reasoning_effort(&self.selected_model());
     }
 
     pub(super) fn model_catalog_detail_impl(&self) -> String {
         match self
-            .catalog_source
-            .try_read()
-            .map(|g| *g)
-            .unwrap_or(CatalogSource::None)
+            .catalog
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .source
         {
             CatalogSource::Live => String::new(),
             CatalogSource::Cached => "cached live catalog".to_string(),

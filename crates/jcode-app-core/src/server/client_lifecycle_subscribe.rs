@@ -32,6 +32,7 @@ impl Connection<'_> {
             working_dir: subscribe_working_dir,
             selfdev,
             target_session_id,
+            require_live,
             client_instance_id,
             client_has_local_history,
             history_base,
@@ -152,7 +153,8 @@ impl Connection<'_> {
             // session or the target-aware subscribe silently creates a
             // different session and every subsequent command reports a
             // wrong-session attachment.
-            if crate::session::session_exists(&target_session_id)
+            if require_live
+                || crate::session::session_exists(&target_session_id)
                 || self
                     .control
                     .sessions
@@ -166,6 +168,7 @@ impl Connection<'_> {
                     handle_resume_session(
                         id,
                         target_session_id.clone(),
+                        require_live,
                         subscribe_working_dir.as_deref(),
                         client_instance_id.as_deref(),
                         client_has_local_history,
@@ -234,11 +237,26 @@ impl Connection<'_> {
                     .await;
             }
         } else {
-            if self.provisional_session {
-                with_client_terminal_env(self.active_terminal_env.clone(), async {
-                    self.agent.lock().await.activate_concurrency_tracking();
-                })
-                .await;
+            if self.provisional_session
+                && let Err(error) =
+                    with_client_terminal_env(self.active_terminal_env.clone(), async {
+                        let mut guard = self.agent.lock().await;
+                        guard.activate_concurrency_tracking();
+                        super::super::client_session::persist_new_execution_session(&mut guard)
+                    })
+                    .await
+            {
+                write_direct_event(
+                    &self.writer,
+                    &ServerEvent::Error {
+                        id,
+                        message: format!("Failed to persist new execution session: {error:#}"),
+                        retry_after_secs: None,
+                        server_resumes: false,
+                    },
+                )
+                .await?;
+                return Ok(Dispatch::Disconnect);
             }
             self.finish_subscribe(id, subscribe_working_dir, selfdev, true)
                 .await;

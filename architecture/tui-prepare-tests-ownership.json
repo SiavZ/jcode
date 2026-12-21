@@ -13,6 +13,7 @@
       "tests": ["crates/jcode-tui/src/tui/ui_tests/prepare.rs"],
       "registrations": ["ui_tests/mod.rs mod prepared_messages_tests"],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/ui_tests/dynamic_body.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path dynamic_body.rs mod dynamic_body"},
         {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "test", "evidence": "DisplayMessage fixtures"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ToolCall fixture arguments"},
         {"target": "crates/jcode-tui/src/tui/ui_transitions.rs", "kind": "static", "usage": "test", "evidence": "extract_line_text on rendered rows"},

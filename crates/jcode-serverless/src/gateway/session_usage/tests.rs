@@ -9,6 +9,23 @@
 // └── external: tempfile [test]
 use super::*;
 #[test]
+fn key_previews_are_masked_before_clipping_and_on_legacy_load() {
+    let key = "hf_0123456789abcdefghijklmnop";
+    let cropped = preview(&format!("hello {key}"), 12).unwrap();
+    assert_eq!(cropped, "hello hf_[re");
+    let root = tempfile::tempdir().unwrap();
+    let mut records = UsageRecords::load(root.path());
+    records.submitted("a", "s", key, None, None, Some(key));
+    let file = records.dir.join(record_name("a", "s"));
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(!saved.contains(key));
+    fs::write(&file, saved.replace("hf_[redacted]", key)).unwrap();
+    let rows = UsageRecords::load(root.path()).snapshot(true);
+    assert_eq!(rows[0].last_prompt.as_deref(), Some("hf_[redacted]"));
+    assert_eq!(rows[0].plan_title.as_deref(), Some("hf_[redacted]"));
+}
+
+#[test]
 fn previews_are_scoped_bounded_and_visible_before_completion() {
     let legacy: SessionUsageSnapshot =
         serde_json::from_str(r#"{"tenant_id":"a","session_id":"s"}"#).unwrap();
@@ -85,6 +102,7 @@ fn scoped_totals_survive_restart_and_missing_data_is_not_zero() {
         provider: "anthropic".into(),
         count,
         usage: Some(TurnUsage {
+            response_usage: None,
             execution_env: (tenant == "a" && count == 1).then(|| "station".into()),
             execution_env_local: (count == 1).then_some(true),
             model: "model".into(),

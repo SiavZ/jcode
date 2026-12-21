@@ -337,6 +337,11 @@ fn onboarding_start_choice_is_action_only_and_defaults_to_review() {
     assert_eq!(picker.visible_session_count(), 0);
     assert!(picker.onboarding_review_recent_project_highlighted());
     assert!(!picker.onboarding_start_new_highlighted());
+    drop(picker);
+    let phase = app.onboarding_phase().cloned();
+    app.handle_key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
+    assert_eq!(app.onboarding_phase(), phase.as_ref());
+    assert!(app.session_picker_overlay.is_some());
 }
 
 include!("onboarding_recent_project_tests.rs");

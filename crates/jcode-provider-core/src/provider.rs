@@ -90,9 +90,9 @@ use crate::{
     AccountPin, AccountProviderKind, CredentialMode, DEFAULT_CONTEXT_LIMIT,
     ModelCatalogRefreshSummary, ModelCatalogSnapshot, ModelMetadata, ModelRoute,
     NativeCompactionResult, NativeToolResultSender, PremiumMode, ProviderTask, ResolvedCredential,
-    RouteSelection, SessionLaunchContext, SimpleCompletionError, SimpleCompletionUsage,
-    ToolApprovalBinding, context_limit_for_model_with_provider, is_listable_model_name,
-    nonempty_response_model, summarize_model_catalog_refresh,
+    RouteSelection, ServingAuth, SessionLaunchContext, SimpleCompletionError,
+    SimpleCompletionUsage, ToolApprovalBinding, context_limit_for_model_with_provider,
+    is_listable_model_name, nonempty_response_model, summarize_model_catalog_refresh,
 };
 use anyhow::Result;
 use async_trait::async_trait;
@@ -131,10 +131,19 @@ pub trait Provider: Send + Sync {
     }
 
     /// Whether streamed reasoning and tool events only mirror a remote agent
-    /// loop for display. The remote side keeps the authoritative transcript,
-    /// so Jcode must render them but persist only the final assistant text.
+    /// loop. The remote side executes the calls, the client mirrors receipts.
     fn relays_remote_agent_activity(&self) -> bool {
         false
+    }
+
+    /// Consume images already returned by the submitting device for this
+    /// completed remote call. A text receipt alone never authorizes a file read.
+    fn take_relayed_tool_images(
+        &self,
+        _call: &jcode_message_types::ToolCall,
+        _receipt: &str,
+    ) -> Vec<jcode_tool_types::ToolImage> {
+        Vec::new()
     }
 
     /// Hand the agent's soft interrupt queue to a provider that owns the
@@ -147,6 +156,13 @@ pub trait Provider: Send + Sync {
     /// The default is intentionally a no-op. Implementations must not send user
     /// input through this hook or wait for a network warmup to finish.
     async fn prewarm(&self, _tools: &[ToolDefinition], _system_static: &str) {}
+
+    /// Reject a known missing inference runtime before a relay submits a turn.
+    /// Do not probe the model or change routes. A concrete runtime can be
+    /// usable without a key or a populated model catalog.
+    fn ensure_inference_ready(&self) -> Result<()> {
+        Ok(())
+    }
 
     /// Discard continuation state after the caller replaces conversation history.
     ///
@@ -334,12 +350,24 @@ pub async fn collect_simple_completion<P: Provider + ?Sized>(
     let response = provider.complete(&messages, &[], system, None).await?;
     let mut result = String::new();
     let mut usage = SimpleCompletionUsage {
+        request_provider: Some(provider_name.clone()),
         requested_model: Some(model.clone()),
         ..Default::default()
     };
     tokio::pin!(response);
 
-    while let Some(event) = response.next().await {
+    let mut refusal = None;
+    let failure = loop {
+        let Some(event) = response.next().await else {
+            match refusal {
+                Some(reason) => {
+                    break anyhow::anyhow!(
+                        "simple completion stopped by provider guardrail (stop_reason={reason})"
+                    );
+                }
+                None => return Ok((result, usage)),
+            }
+        };
         match event {
             Ok(StreamEvent::TextDelta(text)) => result.push_str(&text),
             Ok(StreamEvent::TextSuffixReplace { old_text, new_text }) => {
@@ -351,7 +379,7 @@ pub async fn collect_simple_completion<P: Provider + ?Sized>(
                 cache_read_input_tokens,
                 cache_creation_input_tokens,
             }) => {
-                usage.observe(
+                usage.observe_cumulative(
                     input_tokens,
                     output_tokens,
                     cache_read_input_tokens,
@@ -365,50 +393,23 @@ pub async fn collect_simple_completion<P: Provider + ?Sized>(
             }
             Ok(StreamEvent::RetryRollback { .. }) => {
                 result.clear();
-                usage = SimpleCompletionUsage {
-                    requested_model: Some(model.clone()),
-                    ..Default::default()
-                };
+                refusal = None;
+                usage.rollback_attempt();
             }
-            Ok(StreamEvent::UpstreamProvider { .. }) => {}
+            Ok(StreamEvent::InputIncludesCache(inclusive)) => {
+                usage.input_includes_cache.get_or_insert(inclusive);
+            }
             Ok(StreamEvent::MessageEnd { stop_reason })
                 if super::is_guardrail_stop_reason(stop_reason.as_deref()) =>
             {
-                // A refusal or content-filter stop is not a usable answer. Callers
-                // such as compaction would otherwise persist the refusal text as
-                // if it were real output (issue #2089).
-                return Err(SimpleCompletionError {
-                    usage,
-                    provider: provider_name,
-                    model,
-                    source: anyhow::anyhow!(
-                        "simple completion stopped by provider guardrail (stop_reason={})",
-                        stop_reason.as_deref().unwrap_or("")
-                    ),
-                }
-                .into());
+                // Anthropic can report usage *after* MessageEnd. Drain the
+                // trailer without accepting refusal text as a summary (#2089).
+                refusal = stop_reason;
             }
-            Ok(StreamEvent::Error { message, .. }) => {
-                return Err(SimpleCompletionError {
-                    usage,
-                    provider: provider_name,
-                    model,
-                    source: anyhow::anyhow!(message),
-                }
-                .into());
-            }
+            Ok(StreamEvent::Error { message, .. }) => break anyhow::anyhow!(message),
             Ok(_) => {}
-            Err(source) => {
-                return Err(SimpleCompletionError {
-                    usage,
-                    provider: provider_name,
-                    model,
-                    source,
-                }
-                .into());
-            }
+            Err(source) => break source,
         }
-    }
-
-    Ok((result, usage))
+    };
+    Err(SimpleCompletionError::new(failure, usage, provider_name, model).into())
 }

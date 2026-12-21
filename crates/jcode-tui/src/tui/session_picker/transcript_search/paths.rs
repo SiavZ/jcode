@@ -27,7 +27,7 @@ use super::*;
 // words without requiring every short function word to match literally.
 #[cfg(test)]
 pub(super) fn opening_prompt_rank(prompt: &str, query: &str) -> usize {
-    PhraseQuery::new(query).map_or(0, |phrase| phrase.rank(prompt))
+    PhraseQuery::new(query).map_or(0, |phrase| phrase.prompt_rank(prompt))
 }
 
 fn phrase_words(text: &str, limit: usize) -> Vec<String> {
@@ -62,14 +62,22 @@ impl PhraseQuery {
     }
 
     pub(super) fn rank(&self, prompt: &str) -> usize {
+        self.rank_text(prompt, false)
+    }
+
+    pub(super) fn prompt_rank(&self, prompt: &str) -> usize {
+        self.rank_text(prompt, true)
+    }
+
+    fn rank_text(&self, prompt: &str, user: bool) -> usize {
         let prompt = phrase_words(prompt, 2048);
         let last_idx = self.words.len() - 1;
-        if self.words.len() < 4 {
+        let contains_keywords = |prompt: &[String]| {
             // Short keyword queries need all words in one user message, not
             // necessarily adjacent or in the order the user remembers them.
             // Allow prefix matching on the last token so mid-word typing keeps
             // the phrase rank stable.
-            return if self.words.iter().enumerate().all(|(i, word)| {
+            self.words.iter().enumerate().all(|(i, word)| {
                 let needed = self.words[..=i].iter().filter(|w| *w == word).count();
                 let is_last = i == last_idx;
                 prompt
@@ -80,7 +88,10 @@ impl PhraseQuery {
                     .take(needed)
                     .count()
                     == needed
-            }) {
+            })
+        };
+        if self.words.len() < 4 {
+            return if contains_keywords(&prompt) {
                 self.words.len()
             } else {
                 0
@@ -93,7 +104,7 @@ impl PhraseQuery {
         if self.compact.chars().count() >= 16 && prompt.concat().contains(&self.compact) {
             return self.words.len();
         }
-        prompt
+        let contiguous = prompt
             .windows(self.words.len())
             .filter_map(|window| {
                 let matched = self
@@ -115,7 +126,20 @@ impl PhraseQuery {
                 (matched * 5 >= self.words.len() * 4).then_some(matched)
             })
             .max()
-            .unwrap_or(0)
+            .unwrap_or(0);
+        // A remembered cluster of keywords in one real message is still
+        // stronger than a generated title, but weaker than a retyped phrase.
+        if contiguous == 0
+            && user
+            && self.words.len() <= 8
+            && contains_keywords(&prompt)
+            && prompt
+                .windows(prompt.len().min(self.words.len() + 2))
+                .any(contains_keywords)
+        {
+            return 1;
+        }
+        contiguous
     }
 }
 
@@ -142,7 +166,7 @@ pub(super) fn user_prompt_phrase_rank(
                     return 0;
                 }
                 if source == Source::User {
-                    sink.best = sink.best.max(phrase.rank(text));
+                    sink.best = sink.best.max(phrase.prompt_rank(text));
                     if sink.best == phrase.words.len() {
                         return sink.best;
                     }
@@ -167,7 +191,7 @@ impl source::Sink for PhraseSink<'_> {
             return Err("search cancelled");
         }
         if source == Source::User {
-            self.best = self.best.max(self.phrase.rank(text));
+            self.best = self.best.max(self.phrase.prompt_rank(text));
             if self.best == self.phrase.words.len() {
                 return Err("search complete");
             }

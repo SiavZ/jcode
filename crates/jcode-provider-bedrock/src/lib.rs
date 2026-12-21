@@ -10,6 +10,7 @@
 // ├── crates/jcode-provider-bedrock/src/provider.rs
 // ├── crates/jcode-provider-bedrock/src/request.rs
 // ├── crates/jcode-provider-bedrock/src/tests.rs
+// ├── crates/jcode-provider-bedrock/src/usage.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-env/src/lib.rs
 // ├── external: anyhow [runtime]
@@ -79,7 +80,6 @@ use jcode_provider_core::{
     DEFAULT_CONTEXT_LIMIT, EventStream, ModelCatalogRefreshSummary, ModelRoute, Provider,
     RouteCheapnessEstimate, RouteCostConfidence, RouteCostSource,
 };
-use serde::{Deserialize, Serialize};
 #[cfg(feature = "aws-sdk")]
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -94,21 +94,10 @@ use tokio_stream::wrappers::ReceiverStream;
 const DEFAULT_MODEL: &str = "anthropic.claude-opus-5-5";
 const DEFAULT_MAX_OUTPUT_TOKENS: usize = 4096;
 
+mod usage;
+pub use usage::UsageRecorder;
 #[cfg(feature = "aws-sdk")]
-fn bedrock_token_usage(usage: &aws_sdk_bedrockruntime::types::TokenUsage) -> StreamEvent {
-    // Bedrock input is disjoint from the cache counters. Leave normalization
-    // to the usage-report boundary, rather than folding cache tokens in here.
-    StreamEvent::TokenUsage {
-        input_tokens: u64::try_from(usage.input_tokens()).ok(),
-        output_tokens: u64::try_from(usage.output_tokens()).ok(),
-        cache_read_input_tokens: usage
-            .cache_read_input_tokens()
-            .and_then(|v| u64::try_from(v).ok()),
-        cache_creation_input_tokens: usage
-            .cache_write_input_tokens()
-            .and_then(|v| u64::try_from(v).ok()),
-    }
-}
+use usage::{bedrock_token_usage, finish_response};
 pub const ENV_FILE: &str = "bedrock.env";
 pub const API_KEY_ENV: &str = "AWS_BEARER_TOKEN_BEDROCK";
 pub const REGION_ENV: &str = "JCODE_BEDROCK_REGION";
@@ -126,21 +115,8 @@ struct BedrockModelInfo {
     pricing: Option<(u64, u64)>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct PersistedCatalog {
-    models: Vec<String>,
-    inference_profiles: Vec<String>,
-    #[serde(default)]
-    profile_required_models: Vec<String>,
-    #[serde(default)]
-    inference_profile_routes: HashMap<String, String>,
-    #[serde(default)]
-    legacy_models: Vec<String>,
-    region: Option<String>,
-    fetched_at_rfc3339: String,
-}
-
 pub struct BedrockProvider {
+    usage_recorder: Option<UsageRecorder>,
     model: Arc<RwLock<String>>,
     effort: Arc<RwLock<Option<String>>>,
     fetched_models: Arc<RwLock<Vec<String>>>,
@@ -201,16 +177,21 @@ impl BedrockProvider {
     }
 
     #[cfg(feature = "aws-sdk")]
-    async fn runtime_client() -> BedrockRuntimeClient {
+    async fn runtime_client() -> (BedrockRuntimeClient, jcode_provider_core::ServingAuth) {
+        use jcode_provider_core::ServingAuth;
         let sdk_config = Self::sdk_config().await;
         let mut config = aws_sdk_bedrockruntime::config::Builder::from(&sdk_config);
-        if let Some(token) = Self::configured_bearer_token_for_runtime() {
+        let method = if let Some(token) = Self::configured_bearer_token_for_runtime() {
             // Configure bearer authentication on this client only. Mutating the
             // process environment races with concurrent provider construction
             // and can leak one account's credential choice into another route.
             config = config.bearer_token(Token::new(token, None));
-        }
-        BedrockRuntimeClient::from_conf(config.build())
+            ServingAuth::ApiKey
+        } else {
+            // The SDK owns the chain (profile, SSO, role, etc.). Don't guess a key.
+            ServingAuth::AwsSdk
+        };
+        (BedrockRuntimeClient::from_conf(config.build()), method)
     }
 
     #[cfg(feature = "aws-sdk")]

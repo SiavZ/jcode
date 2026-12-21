@@ -53,7 +53,7 @@ pub(super) fn include_old_saved_sessions_on_initial_load() -> bool {
         .is_some_and(|raw| matches!(raw.trim(), "1" | "true" | "TRUE" | "yes" | "YES"))
 }
 
-pub(super) const SESSION_LIST_DISK_CACHE_VERSION: u32 = 5;
+pub(super) const SESSION_LIST_DISK_CACHE_VERSION: u32 = 6;
 const SESSION_LIST_DISK_CACHE_MAX_AGE_SECONDS: i64 = 7 * 24 * 60 * 60;
 
 #[derive(Serialize, Deserialize)]

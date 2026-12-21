@@ -36,8 +36,9 @@ fn authentic_content<'a>(
 ) -> bool {
     if has_tool_results
         || texts.clone().next().is_some_and(|text| {
+            // Swarm deliveries, reports and auto-pokes share the provider's user role.
             text.trim_start().starts_with("<system-reminder>")
-                || crate::todo::is_auto_poke_message(text)
+                || crate::message::legacy_display_role(text).is_some()
                 || is_legacy_peer_notification(text)
         })
         || texts
@@ -68,15 +69,36 @@ pub fn is_authentic_user_prompt(message: &StoredMessage) -> bool {
                 ContentBlock::Text { text, .. } => Some(text.as_str()),
                 _ => None,
             }),
-            message
-                .content
-                .iter()
-                .any(|block| matches!(block, ContentBlock::Image { .. })),
+            message.content.iter().any(|block| {
+                matches!(
+                    block,
+                    ContentBlock::Image { .. } | ContentBlock::Video { .. }
+                )
+            }),
             message
                 .content
                 .iter()
                 .any(|block| matches!(block, ContentBlock::ToolResult { .. })),
         )
+}
+
+/// Last human input actually delivered to the model. Background notifications,
+/// automatic continuations and tool results also use the provider's user role.
+pub fn last_user_prompt(messages: &[StoredMessage]) -> Option<&str> {
+    let message = messages
+        .iter()
+        .rev()
+        .find(|msg| is_authentic_user_prompt(msg))?;
+    // An attachment-only prompt must not fall back to the previous question.
+    message.content.iter().find_map(|block| match block {
+        ContentBlock::Text { text, .. } if !super::is_attached_image_label_text(text) => {
+            let text = text
+                .trim_end_matches(crate::prompt::SWARM_USER_MESSAGE_REMINDER)
+                .trim();
+            (!text.is_empty()).then_some(text)
+        }
+        _ => None,
+    })
 }
 
 #[cfg(test)]

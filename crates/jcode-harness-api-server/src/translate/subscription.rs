@@ -100,6 +100,9 @@ impl BridgeState {
             // be older than the live Agent. Never override either with
             // the bridge's process cwd just to bootstrap attachment.
             subscribe["target_session_id"] = json!(target);
+            if self.require_live {
+                subscribe["require_live"] = json!(true);
+            }
         }
         // The daemon assigns the session during subscribe but reports
         // the id via `state`, so chase the subscribe with get_state.

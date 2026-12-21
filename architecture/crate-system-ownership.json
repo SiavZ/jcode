@@ -74,6 +74,7 @@
       "tests": ["crates/jcode-build-support/src/overlay_tests.rs", "crates/jcode-build-support/src/publication/tests/processes.rs", "crates/jcode-build-support/src/publication/tests.rs", "crates/jcode-build-support/src/tests/activation.rs", "crates/jcode-build-support/src/tests/reload.rs", "crates/jcode-build-support/src/tests.rs"],
       "registrations": ["jcode-build-support library root"],
       "outbound": [
+        {"target": "crates/jcode-build-support/src/selfdev_release.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod selfdev_release"},
         {"target": "crates/jcode-build-support/src/channels.rs", "kind": "static", "usage": "runtime", "evidence": "mod channels and update_current_symlink, update_stable_symlink and update_shared_server_symlink"},
         {"target": "crates/jcode-build-support/src/launcher.rs", "kind": "static", "usage": "runtime", "evidence": "mod launcher and update_launcher_symlink_to_current after local installation"},
         {"target": "crates/jcode-build-support/src/linux_prerelease.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod linux_prerelease", "relation": "module-declaration"},

@@ -130,6 +130,8 @@
       "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
       "registrations": ["lib.rs mod agent_transport"],
       "outbound": [
+        {"target": "crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) mod turn_tests"},
+        {"target": "crates/jcode-provider-cursor-runtime/src/agent_transport/turn.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod turn"},
         {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "redact_secrets on outbound tool output"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent delivery and ToolDefinition inputs"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "NativeToolResult routed by request ID"},
@@ -415,6 +417,7 @@
       "tests": ["crates/jcode-provider-doctor/src/lifecycle_driver/tests.rs", "crates/jcode-provider-doctor/src/live_provider_probes/tests.rs", "crates/jcode-provider-doctor/src/provider_e2e/tests.rs"],
       "registrations": ["src/cli/provider_doctor.rs imports diagnostic entry points"],
       "outbound": [
+        {"target": "crates/jcode-provider-doctor/src/doctor_spend.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod doctor_spend"},
         {"target": "crates/jcode-provider-doctor/src/lifecycle_driver.rs", "kind": "declaration", "usage": "test", "evidence": "mod lifecycle_driver", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-doctor/src/live_provider_probes.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod live_provider_probes", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-doctor/src/provider_e2e.rs", "kind": "static", "usage": "runtime", "evidence": "mod provider_e2e and re-export doctor reports, tiers and provider runners"}
@@ -783,6 +786,8 @@
       "tests": ["crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_cerebras.rs", "crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_opencode.rs", "crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_target.rs", "crates/jcode-provider-doctor/src/live_provider_probes/tests.rs", "crates/jcode-provider-doctor/src/live_provider_probes.rs"],
       "registrations": ["lib.rs mod live_provider_probes"],
       "outbound": [
+        {"target": "crates/jcode-provider-doctor/src/live_provider_probes/standalone.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod standalone"},
+        {"target": "crates/jcode-provider-doctor/src/live_provider_probes/direct_usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod direct_usage"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "test", "evidence": "Provider::set_model on the Gemini test runtime"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "model overrides for ignored thought probes"},
         {"target": "crates/jcode-provider-doctor/src/live_provider_probes/antigravity.rs", "kind": "static", "usage": "runtime", "evidence": "mod antigravity and export Antigravity probes for the native driver"},

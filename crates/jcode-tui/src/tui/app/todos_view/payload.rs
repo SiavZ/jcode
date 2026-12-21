@@ -191,6 +191,7 @@ pub(super) fn hash_todos_payload(
     }
     plan.user_intention.hash(&mut hasher);
     plan.understands_user_intent.hash(&mut hasher);
+    plan.future_work.hash(&mut hasher);
     for goal in goals {
         goal.group.hash(&mut hasher);
         goal.closed_feedback_loop.hash(&mut hasher);

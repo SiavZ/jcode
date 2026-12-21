@@ -133,14 +133,13 @@ pub fn format_comm_members(current_session_id: &str, members: &[AgentInfo]) -> S
             let mut work_meta = Vec::new();
             if let (Some(recent), Some(window)) =
                 (member.recent_total_tokens, member.recent_window_secs)
-                && recent > 0
             {
                 work_meta.push(format!("{} tok/{}s", format_count(recent), window));
             }
             if let Some(turns) = member.turn_count.filter(|turns| *turns > 0) {
                 work_meta.push(format!("{} turns", turns));
             }
-            if let Some(total) = member.cumulative_total_tokens.filter(|total| *total > 0) {
+            if let Some(total) = member.cumulative_total_tokens {
                 work_meta.push(format!("{} tok total", format_count(total)));
             }
             let work_suffix = if work_meta.is_empty() {

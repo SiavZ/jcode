@@ -19,6 +19,9 @@
 use super::*;
 
 fn record_live_cache_request(app: &mut App, input: u64, read: u64) {
+    // Stands in for this call's usage report arriving.
+    app.streaming.streaming_usage_call_reset_pending = false;
+    app.streaming.streaming_context_stale = false;
     app.kv_cache.current_api_usage_recorded = false;
     app.streaming.streaming_input_tokens = input;
     app.streaming.streaming_cache_read_tokens = Some(read);
@@ -108,6 +111,7 @@ fn cache_yield_follows_later_usage_snapshots_for_same_request() {
     // First request primes a 10k baseline.
     cache_usage_event(&mut app, &mut remote, 10_000, 0);
     // Second request reports 4k reads, then 6k for the same request.
+    app.mark_stream_usage_call_boundary();
     app.kv_cache.current_api_usage_recorded = false;
     app.streaming.streaming_cache_read_tokens = None;
     app.streaming.streaming_cache_creation_tokens = None;
@@ -129,7 +133,7 @@ fn history_refresh_same_session_clears_optimal_baseline() {
     let _guard = rt.enter();
     let mut remote = crate::tui::backend::RemoteConnection::dummy();
     let mut app = cache_accounting_openai_app();
-    let history = || crate::protocol::ServerEvent::History {
+    let history = |input: u64| crate::protocol::ServerEvent::History {
         available_service_tiers: None,
         images_unchanged: false,
         messages_base_count: None,
@@ -153,9 +157,9 @@ fn history_refresh_same_session_clears_optimal_baseline() {
         token_usage_totals: Some(crate::protocol::TokenUsageTotals {
             // Real servers always send a prompt total (Session::token_usage_totals
             // starts at Some(0)); without it the KV line is not rendered at all.
-            cache_prompt_tokens: Some(10_000),
-            input_tokens: 10_000,
-            cache_reported_input_tokens: 10_000,
+            cache_prompt_tokens: Some(input),
+            input_tokens: input,
+            cache_reported_input_tokens: input,
             ..Default::default()
         }),
         all_sessions: vec![],
@@ -179,15 +183,16 @@ fn history_refresh_same_session_clears_optimal_baseline() {
         side_panel: crate::side_panel::SidePanelSnapshot::default(),
         applets: Default::default(),
     };
-    app.handle_server_event(history(), &mut remote);
+    app.handle_server_event(history(10_000), &mut remote);
     record_live_cache_request(&mut app, 10_000, 0);
     assert!(
         app.token_accounting
             .cache_next_optimal_input_tokens
             .is_some()
     );
-    // Reconnect: History for the same session refreshes usage.
-    app.handle_server_event(history(), &mut remote);
+    // Reconnect: History for the same session refreshes usage, now including
+    // the live request (an identical re-delivery is ignored).
+    app.handle_server_event(history(20_000), &mut remote);
     assert_eq!(app.token_accounting.cache_next_optimal_input_tokens, None);
     // First request after refresh has no baseline: no yield yet.
     record_live_cache_request(&mut app, 10_000, 8_000);

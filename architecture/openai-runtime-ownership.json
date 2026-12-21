@@ -6546,6 +6546,8 @@
         "crates/jcode-provider-openai-runtime/src/tenant.rs"
       ],
       "outbound": [
+        {"target": "crates/jcode-provider-openai-runtime/src/tenant_video_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path tenant_video_tests.rs mod video_tests"},
+        {"target": "crates/jcode-provider-openai-runtime/src/tenant_persistent_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path tenant_persistent_tests.rs mod persistent"},
         {
           "target": "crates/jcode-base/src/provider/external.rs",
           "kind": "static",

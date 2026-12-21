@@ -3,6 +3,8 @@
 mod agent_profile_commands;
 #[path = "tests/completion_contract_boundaries.rs"]
 mod completion_contract_boundaries;
+#[cfg(unix)]
+mod jarvis_command;
 #[path = "tests/plugin_commands.rs"]
 mod plugin_commands;
 #[path = "tests/rewind_boundaries.rs"]
@@ -28,6 +30,7 @@ include!("tests/state_model_poke_02/part_02.rs");
 include!("tests/state_model_poke_03.rs");
 #[path = "tests/daemon_poke.rs"]
 mod daemon_poke;
+mod poke_timing;
 include!("tests/remote_startup_input_01/part_01.rs");
 include!("tests/remote_startup_input_01/part_02.rs");
 include!("tests/remote_startup_input_02/part_01.rs");
@@ -46,6 +49,7 @@ include!("tests/service_tier_dedup.rs");
 include!("tests/remote_events_reload_03/part_01.rs");
 include!("tests/remote_events_reload_03/part_02.rs");
 include!("tests/remote_events_reload_04.rs");
+include!("tests/live_api_cost.rs");
 include!("tests/idle_soft_interrupt_cancel.rs");
 include!("tests/native_citations.rs");
 include!("tests/remote_events_reload_05.rs");
@@ -70,6 +74,8 @@ include!("tests/input_copy_selection.rs");
 include!("tests/input_text_selection.rs");
 include!("tests/input_image_selection.rs");
 include!("tests/onboarding_flow.rs");
+include!("tests/guided_choice_events.rs");
+mod client_observation;
 include!("tests/onboarding_golden.rs");
 include!("tests/onboarding_eval.rs");
 include!("tests/onboarding_sim.rs");
@@ -111,6 +117,7 @@ include!("tests/prompt_history_cross_session.rs");
 include!("tests/prompt_history_lifecycle.rs");
 include!("tests/ssh_remote.rs");
 include!("tests/skill_startup.rs");
+include!("tests/serverless_local_resume.rs");
 #[path = "tests/remote_feedback_roles.rs"]
 mod remote_feedback_roles;
 

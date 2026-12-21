@@ -89,7 +89,7 @@ pub(super) async fn run_native_text_command(
 
     match first_result {
         Ok(()) => Ok(()),
-        Err(err) if cursor_auth::error_indicates_not_logged_in(&err) => {
+        Err(err) if !tx.is_closed() && err.is::<crate::agent_transport::PreAcceptanceAuth>() => {
             let refreshed = cursor_auth::refresh_resolved_tokens(&client, &tokens)
                 .await
                 .with_context(|| {

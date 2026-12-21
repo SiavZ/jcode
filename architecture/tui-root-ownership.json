@@ -1299,6 +1299,13 @@
         "src/tui/mod.rs mod app"
       ],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/app/turn_timing.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod turn_timing"},
+        {"target": "crates/jcode-tui/src/tui/app/session_usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod session_usage"},
+        {"target": "crates/jcode-tui/src/tui/app/serverless_serving.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod serverless_serving"},
+        {"target": "crates/jcode-tui/src/tui/app/serverless_recovery.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod serverless_recovery"},
+        {"target": "crates/jcode-tui/src/tui/app/inert_provider.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod inert_provider"},
+        {"target": "crates/jcode-tui/src/tui/app/experience.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod experience"},
+        {"target": "crates/jcode-tui/src/tui/app/client_observation.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod client_observation"},
         {
           "target": "crates/jcode-app-core/src/tool/mod.rs",
           "kind": "static",
@@ -5441,6 +5448,8 @@
         "src/lib.rs mod tui"
       ],
       "outbound": [
+        {"target": "crates/jcode-tui/src/tui/reload_notice.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod reload_notice"},
+        {"target": "crates/jcode-tui/src/tui/attachment.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod attachment"},
         {
           "target": "crates/jcode-base/src/generated_image.rs",
           "kind": "static",

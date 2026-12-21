@@ -49,6 +49,7 @@ pub(super) fn ssh_presentation_command(input: &str) -> bool {
             | "/observe"
             | "/splitview"
             | "/split-view"
+            | "/jarvis"
             | "/voice"
             | "/dictate"
             | "/dictation"
@@ -272,6 +273,14 @@ fn dispatch_command_sequence(
 }
 
 fn dispatch_single_local_command(app: &mut App, trimmed: &str) -> bool {
+    let handled = try_local_command(app, trimmed);
+    if handled && let Some(action) = App::builtin_action(trimmed) {
+        app.note_client_action(action);
+    }
+    handled
+}
+
+fn try_local_command(app: &mut App, trimmed: &str) -> bool {
     if super::agent_profiles::agent_profile_args(trimmed).is_some() {
         app.push_display_message(super::DisplayMessage::error(
             "/agent requires a connected jcode server. Reconnect and retry; no profile was changed.",

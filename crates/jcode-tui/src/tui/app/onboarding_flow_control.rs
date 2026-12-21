@@ -14,7 +14,8 @@
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/validation.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow_control_helpers_01.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_graph.rs
-// └── crates/jcode-tui/src/tui/app/onboarding_graph/transitions.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_graph/transitions.rs
+// └── crates/jcode-tui/src/tui/app/onboarding_validation.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/onboarding_flow_control.rs
 // ├── crates/jcode-tui/src/tui/app.rs
@@ -59,6 +60,8 @@ mod startup;
 #[path = "onboarding_flow_control_helpers_01.rs"]
 mod tick;
 mod validation;
+#[path = "onboarding_validation.rs"]
+mod validation_rules;
 use super::App;
 use super::onboarding_flow::{OnboardingFlow, OnboardingPhase};
 

@@ -7,6 +7,7 @@
 // └── telemetry-worker/test/token-value-fixture.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { UPSERT_PRICE_SQL, buildPriceIndex, resolvePriceRows, upsertParams } from "../src/model-pricing.js";
 import {
   MODEL_SQL, makeDb, insertPrice, insertSession, runDashboard, modelRows, summary, runDaily,
 } from "./token-value-fixture.mjs";
@@ -68,16 +69,46 @@ test("legacy inclusive reads and writes agree with disjoint v2 usage", () => {
     cacheRead: 900_000, cacheWrite: 50_000 });
   insertUsage(db, { model: "m", input: 50_000, output: 10_000,
     cacheRead: 900_000, cacheWrite: 50_000 });
-  const [panel] = modelRows(runDashboard(db));
-  const [daily] = runDaily(db);
-  const [v2] = db.prepare(MODEL_SQL).all();
-  assert.equal(panel.input_tokens, 50_000);
-  assert.equal(panel.tokens, 1_010_000);
-  assert.equal(panel.usd_value, 1.31);
-  assert.equal(daily.tokens, v2.tokens);
-  assert.equal(daily.usd, v2.list_usd);
-  assert.equal(panel.tokens, daily.tokens);
-  assert.equal(panel.usd_value, daily.usd);
+  const rows = runDashboard(db);
+  const [model] = modelRows(rows);
+  assert.equal(model.input_tokens, 50_000);
+  assert.equal(model.cache_write_tokens, 50_000);
+  for (const row of [model, summary(rows, "last_24h"), runDaily(db)[0], db.prepare(MODEL_SQL).get()]) {
+    assert.equal(row.tokens, 1_010_000);
+    assert.equal(row.usd_value ?? row.usd ?? row.list_usd, 1.31);
+    assert.equal(row.unpriced_tokens, 0);
+  }
+});
+
+test("native price sync replaces guessed rates and all dashboards use only covered tokens", () => {
+  const db = makeDb();
+  const index = buildPriceIndex({ openai: { models: {
+    "missing-write": { cost: { input: 8, output: 40, cache_read: 0.4 } },
+    "explicit-zero": { cost: { cache_read: 0, cache_write: 0 } },
+    "future-model-1": { cost: { input: 4, output: 20, cache_read: 0.2, cache_write: 5 } },
+  } } });
+  const models = ["gpt-6.3-astra", "missing-write", "explicit-zero", "future-model-2"];
+  const rows = resolvePriceRows(models.map(model => ({ model, provider: "OpenAI" })), index);
+  // A previous sync invented this write rate. A real upsert must clear it.
+  insertPrice(db, { model: "missing-write", input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 });
+  for (const [model, price] of rows) {
+    db.prepare(UPSERT_PRICE_SQL).run(...upsertParams(price));
+    const cacheRead = model === "explicit-zero" ? 900_000 : 800_000;
+    insertSession(db, { model, provider: "OpenAI", input: 1_000_000, cacheRead, cacheWrite: 100_000 });
+    insertUsage(db, { model, input: 900_000 - cacheRead, cacheRead, cacheWrite: 100_000 });
+  }
+  const panels = runDashboard(db);
+  const modelUsd = name => modelRows(panels).find(row => row.bucket.startsWith(name)).usd_value;
+  assert.equal(modelUsd("gpt-6.3-astra"), 2.12); // 0.1 * 8 + 0.8 * 0.4 + 0.1 * 10
+  assert.equal(modelUsd("explicit-zero"), 0);
+  assert.equal(modelUsd("missing-write"), null);
+  assert.equal(modelUsd("future-model-2"), null, "family estimates are not exact prices");
+  for (const row of [summary(panels, "last_24h"), runDaily(db)[0], db.prepare(MODEL_SQL).get()]) {
+    assert.equal(row.tokens, 4_000_000);
+    assert.equal(row.unpriced_tokens, 2_000_000);
+    assert.equal(row.usd_value ?? row.usd ?? row.list_usd, 2.12);
+  }
+  db.close();
 });
 
 for (const [bucket, counts] of [
@@ -95,9 +126,9 @@ for (const [bucket, counts] of [
     const panel = summary(runDashboard(db), "last_24h");
     const daily = runDaily(db)[0];
     const usage = db.prepare(MODEL_SQL).get();
-    assert.equal(panel.usd_value, 0);
-    assert.equal(daily.usd, 0);
-    assert.equal(usage.list_usd, 0);
+    assert.equal(panel.usd_value, null);
+    assert.equal(daily.usd, null);
+    assert.equal(usage.list_usd, null);
     for (const row of [panel, daily, usage]) assert.equal(row.unpriced_tokens, 1_000_000);
     assert.equal(panel.priced_token_pct, 0);
     assert.equal(daily.priced_pct, 0);
@@ -128,28 +159,32 @@ test("catalog labels without rates and unpriced labels with stale rates remain u
     insertUsage(db, { model, input: 1_000_000 });
   }
   assert.equal(runDaily(db)[0].unpriced_tokens, 3_000_000);
-  assert.equal(summary(runDashboard(db), "last_24h").usd_value, 0);
+  assert.equal(summary(runDashboard(db), "last_24h").usd_value, null);
   assert.equal(db.prepare(MODEL_SQL).get().unpriced_tokens, 3_000_000);
 });
 
-test("fully cached legacy usage does not require an unused fresh input rate", () => {
+test("fully cached reads and writes do not require an unused fresh input rate", () => {
   const db = makeDb();
-  insertPrice(db, { model: "m", cacheRead: 0.5, inputIncludesCacheRead: 1 });
-  insertSession(db, { model: "m", provider: "OpenAI", input: 1_000_000, cacheRead: 1_000_000 });
-  assert.equal(runDaily(db)[0].usd, 0.5);
-  assert.equal(summary(runDashboard(db), "last_24h").usd_value, 0.5);
+  insertPrice(db, { model: "m", cacheRead: 0.5, cacheWrite: 2.5, inputIncludesCacheRead: 1 });
+  insertSession(db, { model: "m", provider: "OpenAI", input: 1_000_000, cacheRead: 750_000, cacheWrite: 250_000 });
+  insertUsage(db, { model: "m", cacheRead: 750_000, cacheWrite: 250_000 });
+  assert.equal(runDaily(db)[0].usd, 1);
+  assert.equal(summary(runDashboard(db), "last_24h").usd_value, 1);
+  assert.equal(db.prepare(MODEL_SQL).get().list_usd, 1);
 });
 
-test("legacy cache subtraction clamps to zero, includes writes and ignores turn duplicates", () => {
+test("contradictory inclusive subsets are unknown, and turn duplicates are ignored", () => {
   const db = makeDb();
   insertPrice(db, { model: "m", input: 5, cacheRead: 0.5,
     cacheWrite: 6.25, inputIncludesCacheRead: 1 });
   insertSession(db, { model: "m", provider: "OpenAI", input: 1, cacheRead: 1_000_000, cacheWrite: 1_000_000 });
   db.exec(`INSERT INTO events (event, created_at, model_end, input_tokens)
     VALUES ('turn_end', datetime('now'), 'm', 99000000)`);
-  assert.equal(runDaily(db)[0].tokens, 2_000_000);
-  assert.equal(summary(runDashboard(db), "last_24h").tokens, 2_000_000);
-  assert.equal(runDaily(db)[0].usd, 6.75);
+  for (const row of [runDaily(db)[0], ...runDashboard(db)]) {
+    assert.equal(row.tokens, null);
+    assert.equal(row.incomplete_sessions, 1);
+    assert.equal(row.usd ?? row.usd_value ?? null, null);
+  }
 });
 
 test("token run rates preserve fractions instead of truncating before projection", () => {
@@ -165,9 +200,9 @@ test("ISO timestamps respect rolling 24h, 7d, 30d and 60d cutoffs", () => {
   const db = makeDb();
   insertPrice(db, { model: "m", input: 7 });
   for (const hours of [1, 25, 169, 721, 1441]) {
-    db.prepare(`INSERT INTO events (event, created_at, model_end, input_tokens)
+    db.prepare(`INSERT INTO events (event, created_at, model_end, input_tokens, total_tokens)
       VALUES ('session_end', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' hours'),
-        'm', 1000000)`).run(hours);
+        'm', 1000000, 1000000)`).run(hours);
   }
   const rows = runDashboard(db);
   assert.equal(summary(rows, "last_24h").usd_value, 7);
@@ -178,12 +213,16 @@ test("ISO timestamps respect rolling 24h, 7d, 30d and 60d cutoffs", () => {
 
 test("a missing used rate excludes the whole row rather than publishing partial dollars", () => {
   const db = makeDb();
+  // A priced label with no usage must not turn wholly unknown usage into $0.
+  insertPrice(db, { model: "idle", input: 1 });
+  insertSession(db, { model: "idle" });
+  insertUsage(db, { model: "idle" });
   insertPrice(db, { model: "partial", input: 5 });
   insertSession(db, { model: "partial", input: 1_000_000, output: 1_000_000 });
   insertUsage(db, { model: "partial", input: 1_000_000, output: 1_000_000 });
-  assert.equal(runDaily(db)[0].usd, 0);
-  assert.equal(summary(runDashboard(db), "last_24h").usd_value, 0);
-  assert.equal(db.prepare(MODEL_SQL).get().list_usd, 0);
+  assert.equal(runDaily(db)[0].usd, null);
+  assert.equal(summary(runDashboard(db), "last_24h").usd_value, null);
+  assert.equal(db.prepare(MODEL_SQL).get().list_usd, null);
   for (const row of [runDaily(db)[0], summary(runDashboard(db), "last_24h"),
     db.prepare(MODEL_SQL).get()]) assert.equal(row.unpriced_tokens, 2_000_000);
 });

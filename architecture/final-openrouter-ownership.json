@@ -760,6 +760,7 @@
       "tests": ["crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs", "crates/jcode-provider-openrouter-runtime/src/openrouter_retry_tests.rs", "crates/jcode-provider-openrouter-runtime/src/azure_retry_tests.rs", "crates/jcode-provider-openrouter-runtime/src/openrouter_tests/stream_recovery.rs"],
       "registrations": ["crates/jcode-provider-openrouter-runtime/src/lib.rs mod openrouter_sse_stream"],
       "outbound": [
+        {"target": "crates/jcode-provider-openrouter-runtime/src/quota_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "cfg(test) path quota_tests.rs mod quota_tests"},
         {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::config::config"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::logging::info, jcode_base::logging::warn"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::provider::stream_idle_timeout"},
@@ -860,6 +861,7 @@
       "tests": ["crates/jcode-provider-openrouter-runtime/src/openrouter_tests/profile_detection.rs", "crates/jcode-provider-openrouter-runtime/src/openrouter_tests/effort_requests.rs", "crates/jcode-provider-openrouter-runtime/src/openrouter_wire_tests.rs"],
       "registrations": ["crates/jcode-provider-openrouter-runtime/src/lib.rs mod tests"],
       "outbound": [
+        {"target": "crates/jcode-provider-openrouter-runtime/src/compatible_usage_tests.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path compatible_usage_tests.rs mod compatible_usage_tests"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "jcode_base::env::set_var, jcode_base::env::remove_var"},
         {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "test", "evidence": "jcode_base::provider_catalog::openai_compatible_profiles, openai_compatible_profiles"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "jcode_base::storage::lock_test_env"},

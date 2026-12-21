@@ -64,18 +64,6 @@ pub(super) fn session_has_meaningful_activity(
         || has_any_errors(errors)
 }
 
-fn emit_turn_end_event(event: TurnEndEvent, mode: DeliveryMode) -> bool {
-    logging::debug(&format!(
-        "emitting telemetry turn_end turn_index={} reason={}",
-        event.turn_index, event.turn_end_reason
-    ));
-    match serde_json::to_value(&event) {
-        Ok(payload) => return send_payload(payload, mode),
-        Err(err) => logging::error(&format!("failed to serialize telemetry turn_end: {err}")),
-    }
-    false
-}
-
 pub(super) fn finalize_current_turn(
     id: &str,
     state: &mut SessionTelemetry,
@@ -170,7 +158,7 @@ pub(super) fn finalize_current_turn(
         output_tokens: turn.output_tokens,
         cache_read_input_tokens: turn.cache_read_input_tokens,
         cache_creation_input_tokens: turn.cache_creation_input_tokens,
-        total_tokens: turn.total_tokens,
+        total_tokens: turn.total_tokens.unwrap_or(0),
         feature_memory_used: turn.feature_memory_used,
         feature_swarm_used: turn.feature_swarm_used,
         feature_web_used: turn.feature_web_used,
@@ -218,7 +206,7 @@ pub(super) fn finalize_current_turn(
         is_ci: ci,
         ran_from_cargo: from_cargo,
     };
-    if !emit_turn_end_event(event, mode) {
+    if !lifecycle::emit_turn_end_event(event, turn.total_tokens.is_some(), mode) {
         logging::debug("telemetry turn_end was not accepted for delivery");
     }
 }

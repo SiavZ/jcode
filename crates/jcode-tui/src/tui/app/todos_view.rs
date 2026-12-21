@@ -21,13 +21,7 @@ pub(crate) use payload::*;
 mod markdown;
 use markdown::*;
 impl App {
-    fn current_todo_state(
-        &self,
-    ) -> std::sync::Arc<(
-        Vec<TodoItem>,
-        crate::todo::TodoPlan,
-        Vec<crate::todo::TodoGoal>,
-    )> {
+    fn current_todo_state(&self) -> std::sync::Arc<remote_cache::TodoState> {
         // A session-bound remote snapshot can arrive before History. SSH still
         // never reads local todo files, including for the requested resume id.
         let session_id = self
@@ -45,6 +39,7 @@ impl App {
             load_current_session_todos(session_id),
             load_current_session_plan(session_id),
             load_current_session_goals(session_id),
+            Vec::new(),
         ))
     }
 
@@ -101,7 +96,7 @@ impl App {
         self.todos_view_enabled
     }
 
-    fn latest_todo_card_index(&self) -> Option<usize> {
+    pub(super) fn latest_todo_card_index(&self) -> Option<usize> {
         self.display_messages
             .iter()
             .rposition(|message| message.role == TODO_CARD_ROLE)
@@ -126,11 +121,15 @@ impl App {
     pub(super) fn show_todo_card(&mut self) {
         let session_id = self.active_client_session_id().map(str::to_string);
         let state = self.current_todo_state();
-        let (todos, plan, goals) = &*state;
+        let (todos, plan, goals, agents) = &*state;
         let tasks = self.todo_card_background_tasks(todos);
-        let content = with_background_tasks(todo_card_payload_json(todos, plan, goals), &tasks);
+        let content = with_background_tasks(
+            todo_card_payload_json_with_agents(todos, plan, goals, agents),
+            &tasks,
+        );
         self.todo_card_rendered_hash =
             hash_todos_payload(session_id.as_deref(), todos, plan, goals)
+                ^ hash_todo_card_agents(agents)
                 ^ hash_background_tasks(&tasks);
 
         if let Some(idx) = self.latest_todo_card_index() {
@@ -152,15 +151,19 @@ impl App {
         };
         let session_id = self.active_client_session_id().map(str::to_string);
         let state = self.current_todo_state();
-        let (todos, plan, goals) = &*state;
+        let (todos, plan, goals, agents) = &*state;
         let tasks = self.todo_card_background_tasks(todos);
         let next_hash = hash_todos_payload(session_id.as_deref(), todos, plan, goals)
+            ^ hash_todo_card_agents(agents)
             ^ hash_background_tasks(&tasks);
         if next_hash == self.todo_card_rendered_hash {
             return false;
         }
         self.todo_card_rendered_hash = next_hash;
-        let content = with_background_tasks(todo_card_payload_json(todos, plan, goals), &tasks);
+        let content = with_background_tasks(
+            todo_card_payload_json_with_agents(todos, plan, goals, agents),
+            &tasks,
+        );
         self.replace_display_message_content(idx, content)
     }
 
@@ -190,7 +193,7 @@ impl App {
         self.pinned_todos_checked_at = Some(Instant::now());
         let session_id = self.active_client_session_id().map(str::to_string);
         let state = self.current_todo_state();
-        let (todos, plan, goals) = &*state;
+        let (todos, plan, goals, hosted) = &*state;
         if todos.is_empty() {
             if self.pinned_todos_payload.is_some() {
                 self.pinned_todos_payload = None;
@@ -199,7 +202,13 @@ impl App {
             }
             return false;
         }
-        let agents = self.todo_card_agents(todos);
+        let mut agents = self.todo_card_agents(todos);
+        agents.retain(|agent| {
+            !hosted
+                .iter()
+                .any(|worker| worker.session_id == agent.session_id)
+        });
+        agents.extend_from_slice(hosted);
         let tasks = self.todo_card_background_tasks(todos);
         let next_hash = hash_todos_payload(session_id.as_deref(), todos, plan, goals)
             ^ hash_todo_card_agents(&agents)

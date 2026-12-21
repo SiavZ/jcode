@@ -27,56 +27,6 @@
 //! └── crates/jcode-serverless/src/gateway/turns_tests.rs
 use super::*;
 
-/// Scan `storage_root` for any `sessions/*.checkpoint.json` files left `in_flight`
-/// from an interrupted reload or crash.
-#[cfg(unix)]
-pub fn scan_inflight_checkpoints(storage_root: &std::path::Path) -> Vec<TurnCheckpoint> {
-    inventory::stored_sessions(storage_root)
-        .into_iter()
-        .filter_map(|(tenant, id)| {
-            let bytes = inventory::checkpoint_bytes(storage_root, &tenant, &id)?;
-            let cp: TurnCheckpoint = serde_json::from_slice(&bytes).map_or_else(
-                |error| {
-                    oplog::log(format!(
-                        "Saved transcript/checkpoint encoding invalid: {error}"
-                    ));
-                    None
-                },
-                Some,
-            )?;
-            (cp.tenant_id == tenant && cp.session_id == id && cp.in_flight).then_some(cp)
-        })
-        .collect()
-}
-
-#[cfg(not(unix))]
-pub fn scan_inflight_checkpoints(storage_root: &std::path::Path) -> Vec<TurnCheckpoint> {
-    let mut found = Vec::new();
-    let tenants_dir = storage_root.join("tenants");
-    let Ok(tenants) = std::fs::read_dir(&tenants_dir) else {
-        return found;
-    };
-    for entry in tenants.flatten() {
-        let sessions_dir = entry.path().join("sessions");
-        let Ok(files) = std::fs::read_dir(&sessions_dir) else {
-            continue;
-        };
-        for file in files.flatten() {
-            let name = file.file_name();
-            if !name.to_string_lossy().ends_with(".checkpoint.json") {
-                continue;
-            }
-            if let Ok(raw) = std::fs::read(file.path())
-                && let Ok(cp) = serde_json::from_slice::<TurnCheckpoint>(&raw)
-                && cp.in_flight
-            {
-                found.push(cp);
-            }
-        }
-    }
-    found
-}
-
 fn operator_setting(name: &str) -> Result<Option<String>> {
     match jcode_env::var(name) {
         Ok(value) => Ok(Some(value)),
@@ -150,11 +100,10 @@ impl ServerlessGateway {
             .take()
             .map(|executor| initial_metrics.hardware.wrap(executor));
         initial_metrics.idle = idle.clone();
-        initial_metrics.resumed_on_boot = recovered.len();
         let metrics = Arc::new(StdMutex::new(initial_metrics));
 
-        // Like local Jcode reload, automatically resume any in-flight turns left
-        // behind by the previous binary generation.
+        // Only unclaimed queue records can be recovered. An interrupted agent
+        // may already have sent a tool request before reporting any progress.
         if !recovered.is_empty()
             && let Some(executor) = handlers.turn_executor.clone()
         {
@@ -162,6 +111,7 @@ impl ServerlessGateway {
             let proxy_endpoint_bg = proxy_endpoint.clone();
             let signer_bg = signer.clone();
             let recovery_metrics = metrics.clone();
+            let admission = handlers.turn_admission.clone();
             tokio::spawn(async move {
                 for cp in recovered {
                     let tid = match TenantId::remote(&cp.tenant_id) {
@@ -173,12 +123,13 @@ impl ServerlessGateway {
                             continue;
                         }
                     };
-                    let grant = signer_bg.issue(&tid, &cp.provider, INTERNAL_TURN_GRANT_TTL_SECS);
-                    let ctx = match TenantContext::remote(
+                    let ctx = match TenantContext::hosted(
                         tid,
                         &storage_root_bg,
                         proxy_endpoint_bg.clone(),
-                        grant,
+                        &signer_bg,
+                        &cp.provider,
+                        INTERNAL_TURN_GRANT_TTL_SECS,
                     ) {
                         Ok(ctx) => ctx,
                         Err(error) => {
@@ -188,8 +139,16 @@ impl ServerlessGateway {
                             continue;
                         }
                     };
-                    let _turn = idle.track(ctx.tenant_id.as_key(), &cp.session_id, true);
-                    match turns::resume_checkpoint(ctx, cp, &executor).await {
+                    let _turn = idle.track(ctx.tenant_id().as_key(), &cp.session_id, true);
+                    match turns::resume_checkpoint(
+                        ctx,
+                        cp,
+                        &executor,
+                        admission.as_ref(),
+                        &recovery_metrics,
+                    )
+                    .await
+                    {
                         Ok(turn) => recovery_metrics
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())

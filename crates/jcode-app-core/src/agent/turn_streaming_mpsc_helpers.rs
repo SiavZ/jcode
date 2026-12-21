@@ -2,10 +2,11 @@ use super::*;
 /// Split off the remote tool round that has finished: the assistant text and
 /// tool_use blocks whose results arrived, plus the matching tool_result
 /// message. Tools still running stay in `tool_calls`.
-pub(in crate::agent) fn take_relayed_round(
+pub fn take_relayed_round(
     text: &mut String,
     tool_calls: &mut Vec<ToolCall>,
     results: &mut std::collections::HashMap<String, (String, bool)>,
+    mut attach: impl FnMut(&ToolCall, &mut crate::tool::ToolOutput),
 ) -> Option<(Vec<ContentBlock>, Vec<ContentBlock>)> {
     if results.is_empty() || !tool_calls.iter().any(|tc| results.contains_key(&tc.id)) {
         return None;
@@ -26,11 +27,18 @@ pub(in crate::agent) fn take_relayed_round(
     for tc in &done {
         assistant.push(tc.to_tool_use_block());
         let (content, is_error) = results.remove(&tc.id)?;
-        user.push(ContentBlock::ToolResult {
-            tool_use_id: tc.id.clone(),
-            content,
-            is_error: is_error.then_some(true),
-        });
+        let content = cap_sdk_tool_content_for_history(&tc.name, content);
+        if is_error {
+            user.push(ContentBlock::ToolResult {
+                tool_use_id: tc.id.clone(),
+                content,
+                is_error: Some(true),
+            });
+        } else {
+            let mut output = crate::tool::ToolOutput::new(content);
+            attach(tc, &mut output);
+            user.extend(tool_output_to_content_blocks(tc.id.clone(), output));
+        }
     }
     Some((assistant, user))
 }
@@ -69,24 +77,6 @@ pub(super) fn cache_system_signature<'a>(
     }
 }
 
-impl Agent {
-    pub(super) fn record_relayed_rounds(
-        &mut self,
-        text_content: &mut String,
-        tool_calls: &mut Vec<ToolCall>,
-        sdk_tool_results: &mut std::collections::HashMap<String, (String, bool)>,
-        relayed_rounds: &mut Vec<(Vec<ContentBlock>, Vec<ContentBlock>)>,
-    ) {
-        if let Some(round) = take_relayed_round(text_content, tool_calls, sdk_tool_results) {
-            relayed_rounds.push(round);
-        }
-        for (assistant, results) in relayed_rounds.drain(..) {
-            self.add_message(Role::Assistant, assistant);
-            self.add_message(Role::User, results);
-        }
-    }
-}
-
 pub(super) struct RequestRoute {
     pub(super) model_at_request_start: String,
     pub(super) provider_at_request_start: String,
@@ -109,5 +99,46 @@ impl Agent {
             &route.oauth_email_at_request_start,
             &route.oauth_account_label_at_request_start,
         );
+    }
+
+    /// Announce the serving account during a stream: a hosted turn can span
+    /// many inferences. Record what clients were told, so the end-of-stream
+    /// sync only repeats a later change.
+    pub(super) fn publish_serving_identity(
+        &self,
+        event_tx: &crate::stream_batching::BatchingSender,
+        route: &mut RequestRoute,
+        only_if_changed: bool,
+    ) {
+        let credential = self.provider.active_resolved_credential();
+        let label = self.provider.serving_oauth_account_label();
+        let email = crate::server::provider_oauth_email(self.provider.as_ref());
+        if only_if_changed
+            && credential == route.credential_at_request_start
+            && label == route.oauth_account_label_at_request_start
+            && email == route.oauth_email_at_request_start
+        {
+            return;
+        }
+        route.credential_at_request_start = credential;
+        route.oauth_account_label_at_request_start = label.clone();
+        route.oauth_email_at_request_start = email.clone();
+        if event_tx
+            .send(ServerEvent::ModelChanged {
+                route_selection: None,
+                id: 0,
+                model: self.provider.model(),
+                provider_name: Some(self.provider.display_name()),
+                context_window: Some(self.provider.context_window() as u64),
+                error: None,
+                resolved_credential: credential,
+                provider_oauth_email: email,
+                provider_oauth_account_label: label,
+                reasoning_effort: self.provider.reasoning_effort(),
+            })
+            .is_err()
+        {
+            logging::debug("Client disconnected before the serving identity update");
+        }
     }
 }

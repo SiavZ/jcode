@@ -189,6 +189,12 @@ impl SelfDevTool {
             combined.push_str(&format!(" (version `{version}`)"));
         }
         combined.push_str(", now reloading.\n\n");
+        if (request.validated || request.attached_to_request_id.is_some())
+            && let Some(progress) = request.last_progress.as_deref()
+        {
+            combined.push_str(progress);
+            combined.push_str("\n\n");
+        }
         combined.push_str(&reload_output.output);
 
         let mut reload_metadata = reload_output.metadata.unwrap_or_else(|| json!({}));

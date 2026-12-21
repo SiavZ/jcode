@@ -320,6 +320,7 @@ pub(super) async fn fetch_openai_usage_for_account(
         limits: parsed.limits,
         extra_info: parsed.extra_info,
         hard_limit_reached: parsed.hard_limit_reached,
+        openai_credits: parsed.credits,
         openai_reset_credits: parsed.available_reset_count.map(|available_count| {
             jcode_usage_types::OpenAiResetCredits {
                 available_count,
@@ -346,27 +347,27 @@ pub(super) fn active_openai_usage_report(results: &[ProviderUsage]) -> Option<&P
     if accounts.is_empty() {
         return results
             .iter()
-            .find(|report| report.provider_name.starts_with("OpenAI (ChatGPT)"));
+            .find(|report| match report.oauth_source_key.as_deref() {
+                Some(key) => key == "openai:oauth:default",
+                None => report.provider_name.starts_with("OpenAI (ChatGPT)"),
+            });
     }
 
     let active_label = auth::codex::active_account_label();
-    let active_account = active_label.as_deref().and_then(|label| {
-        accounts
-            .iter()
-            .find(|account| account.label == label)
-            .or_else(|| accounts.first())
-    });
-
-    let expected_name = active_account.map(|account| {
-        openai_provider_display_name(account.email.as_deref(), accounts.len(), accounts.len() > 1)
-    });
-
-    expected_name
+    let account = active_label
         .as_deref()
-        .and_then(|name| results.iter().find(|report| report.provider_name == name))
+        .and_then(|label| accounts.iter().find(|account| account.label == label))
+        .or_else(|| accounts.first())?;
+    let key = format!("openai:oauth:{}", account.label);
+    let expected_name =
+        openai_provider_display_name(account.email.as_deref(), accounts.len(), accounts.len() > 1);
+    results
+        .iter()
+        .find(|report| report.oauth_source_key.as_deref() == Some(&key))
+        // Direct account probes do not go through the aggregate source tagger.
         .or_else(|| {
-            results
-                .iter()
-                .find(|report| report.provider_name.starts_with("OpenAI"))
+            results.iter().find(|report| {
+                report.oauth_source_key.is_none() && report.provider_name == expected_name
+            })
         })
 }

@@ -8,6 +8,7 @@
 // ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib_http_client.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/catalog_auth_tests.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/compatible_usage_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_stream_options_tests.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_tests/catalog_refresh.rs
@@ -318,33 +319,13 @@ fn spawn_single_response_models_server(body: &'static str) -> (String, mpsc::Rec
 }
 
 pub(super) fn spawn_single_response_chat_server() -> (String, mpsc::Receiver<String>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind fake provider server");
-    let addr = listener.local_addr().expect("fake provider addr");
-    let (request_tx, request_rx) = mpsc::channel();
-
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("accept fake provider request");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .expect("set read timeout");
-        let mut request = vec![0u8; 16384];
-        let n = stream.read(&mut request).unwrap_or(0);
-        let request = String::from_utf8_lossy(&request[..n]).into_owned();
-        let _ = request_tx.send(request);
-
-        let body = "data: [DONE]\n\n";
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        );
-        stream
-            .write_all(response.as_bytes())
-            .expect("write fake provider response");
-    });
-
-    (format!("http://{addr}/v1"), request_rx)
+    spawn_chat_server_with_body("data: [DONE]\n\n")
 }
+
+use compatible_usage_tests::spawn_chat_server_with_body;
+
+#[path = "compatible_usage_tests.rs"]
+mod compatible_usage_tests;
 
 #[path = "openrouter_wire_tests.rs"]
 mod wire_tests;

@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-base/src/auth/status_cache/generation.rs
 // ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/auth/status_cache_tests.rs
 // ├── crates/jcode-base/src/auth/status_probes.rs
 // ├── crates/jcode-base/src/auth/status_types.rs
 // ├── crates/jcode-base/src/logging.rs
@@ -96,6 +97,18 @@ fn log_auth_status_snapshot(event: &str, status: &AuthStatus) {
 }
 
 impl AuthStatus {
+    /// Presence may use a recent result, but must never start or wait for an
+    /// auth probe. Both full and fast probes populate the fast cache.
+    pub(crate) fn try_cached() -> Option<Self> {
+        let home = auth_cache_home_key();
+        let Ok(cache) = AUTH_STATUS_FAST_CACHE.try_read() else {
+            return None;
+        };
+        let (status, when, cached_home) = cache.as_ref()?;
+        (*cached_home == home && when.elapsed().as_secs() < AUTH_STATUS_FAST_CACHE_TTL_SECS)
+            .then(|| status.clone())
+    }
+
     /// Check all authentication sources and return their status.
     /// Results are cached for 30 seconds to avoid expensive PATH scanning on every frame.
     pub fn check() -> Self {
@@ -280,3 +293,7 @@ impl AuthStatus {
         status
     }
 }
+
+#[cfg(test)]
+#[path = "status_cache_tests.rs"]
+mod tests;

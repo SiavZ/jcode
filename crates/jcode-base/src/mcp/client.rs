@@ -7,6 +7,7 @@
 // ├── crates/jcode-base/src/mcp/channel_project_tests.rs
 // ├── crates/jcode-base/src/mcp/child_env.rs
 // ├── crates/jcode-base/src/mcp/client/handle.rs
+// ├── crates/jcode-base/src/mcp/client/shared_stdio.rs
 // ├── crates/jcode-base/src/mcp/client/stdio.rs
 // ├── crates/jcode-base/src/mcp/client_pagination_tests.rs
 // ├── crates/jcode-base/src/mcp/client_unit_tests.rs
@@ -43,6 +44,8 @@
 // └── crates/jcode-base/src/mcp/remote_tests.rs
 
 mod handle;
+#[cfg(unix)]
+mod shared_stdio;
 mod stdio;
 pub use stdio::interactive_connect;
 #[cfg(all(test, unix))]
@@ -195,12 +198,17 @@ const REMOTE_MCP_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::f
 pub struct McpClient {
     handle: McpHandle,
     backend: Backend,
+    #[cfg(unix)]
+    relay: Option<shared_stdio::Relay>,
 }
 
 /// What actually carries the JSON-RPC messages for a client.
 enum Backend {
     /// Local child process speaking newline-delimited JSON over stdio.
     Stdio(Child),
+    /// Attached to an already initialized stdio child in a compatible daemon.
+    #[cfg(unix)]
+    Peer(tokio::task::AbortHandle),
     /// Remote server over Streamable HTTP or legacy SSE.
     Remote(super::remote::RemoteConnection),
 }
@@ -220,10 +228,32 @@ impl McpClient {
         config: &McpServerConfig,
         working_dir: Option<&std::path::Path>,
     ) -> Result<Self> {
+        Self::connect_inner(name, config, working_dir, false).await
+    }
+
+    pub(super) async fn connect_pooled(
+        name: String,
+        config: &McpServerConfig,
+        working_dir: Option<&std::path::Path>,
+    ) -> Result<Self> {
+        // The shared-stdio socket key uses the process cwd, so share only when
+        // the child would run there.
+        let in_process_cwd =
+            working_dir.is_none_or(|dir| std::env::current_dir().is_ok_and(|cwd| cwd == dir));
+        let pooled = config.shared && config.is_stdio() && in_process_cwd;
+        Self::connect_inner(name, config, working_dir, pooled).await
+    }
+
+    async fn connect_inner(
+        name: String,
+        config: &McpServerConfig,
+        working_dir: Option<&std::path::Path>,
+        pooled: bool,
+    ) -> Result<Self> {
         if let Some(transport) = config.remote_transport() {
             return Self::connect_remote(name, config, transport).await;
         }
-        Self::connect_stdio(name, config, working_dir).await
+        Self::connect_stdio(name, config, working_dir, pooled).await
     }
 
     /// Bound discovery, authentication refresh, initialization, fallback and
@@ -298,6 +328,8 @@ impl McpClient {
         let mut client = Self {
             handle,
             backend: Backend::Remote(connection),
+            #[cfg(unix)]
+            relay: None,
         };
 
         if let Err(err) = client.initialize().await {
@@ -334,6 +366,8 @@ impl McpClient {
         // only uses methods common to every revision.
         let protocol_version = match &self.backend {
             Backend::Stdio(_) => "2024-11-05",
+            #[cfg(unix)]
+            Backend::Peer(_) => anyhow::bail!("Shared MCP transport is already initialized"),
             Backend::Remote(connection) if connection.is_legacy() => "2024-11-05",
             Backend::Remote(_) => "2025-06-18",
         };
@@ -403,6 +437,8 @@ impl McpClient {
     pub fn is_running(&mut self) -> bool {
         match &mut self.backend {
             Backend::Stdio(child) => matches!(child.try_wait(), Ok(None)),
+            #[cfg(unix)]
+            Backend::Peer(_) => !self.handle.is_closed(),
             Backend::Remote(connection) => connection.is_running(),
         }
     }
@@ -414,7 +450,11 @@ impl McpClient {
 
     /// Shutdown the server
     pub async fn shutdown(&mut self) {
+        #[cfg(unix)]
+        self.relay.take();
         match &mut self.backend {
+            #[cfg(unix)]
+            Backend::Peer(writer) => writer.abort(),
             Backend::Stdio(child) => {
                 let _ = self
                     .handle
@@ -456,6 +496,10 @@ impl McpClient {
 
 impl Drop for McpClient {
     fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Backend::Peer(writer) = &self.backend {
+            writer.abort();
+        }
         if let Backend::Stdio(child) = &mut self.backend {
             kill_process_group(child);
             if let Err(error) = child.start_kill() {

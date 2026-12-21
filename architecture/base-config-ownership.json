@@ -1136,6 +1136,7 @@
       "tests": ["crates/jcode-base/src/live_tests/coverage_tests.rs", "crates/jcode-base/src/live_tests/tests.rs"],
       "registrations": ["lib.rs pub mod live_tests", "END_TO_END_CHECKPOINTS and STRICT_PROVIDER_MODEL_COVERAGE_CHECKPOINTS"],
       "outbound": [
+        {"target": "crates/jcode-base/src/live_tests/recorded_spend.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "mod recorded_spend"},
         {"target": "crates/jcode-base/src/live_tests/coverage.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod coverage", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/live_tests/coverage_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod coverage_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/live_tests/event.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod event", "relation": "module-declaration"},

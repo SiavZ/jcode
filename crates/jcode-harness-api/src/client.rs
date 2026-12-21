@@ -138,6 +138,7 @@ impl<R: BufRead, W: Write> HarnessClient<R, W> {
             max_version: API_VERSION_MAJOR,
             supports_tool_output_delta: true,
             client: client_name.to_string(),
+            supports_inline_html: false,
             supports_user_response: false,
         })?;
         self.recv()

@@ -62,21 +62,28 @@ impl AcpRuntime {
                 input,
                 cache_read_input,
                 cache_creation_input,
+                prompt_tokens,
+                effective_budget,
                 ..
             } => {
                 let (provider, limit) = {
                     let state = session.ui_state.lock().await;
                     (
                         state.provider_name.clone().unwrap_or_else(String::new),
-                        state.context_limit(),
+                        effective_budget
+                            .filter(|n| *n > 0)
+                            .map_or_else(|| state.context_limit(), |n| n as u64),
                     )
                 };
-                let used = crate::compaction::effective_context_tokens_from_usage(
-                    &provider,
-                    input,
-                    cache_read_input,
-                    cache_creation_input,
-                );
+                // The daemon's resolved prompt size wins over one derived from counters.
+                let used = prompt_tokens.unwrap_or_else(|| {
+                    crate::compaction::effective_context_tokens_from_usage(
+                        &provider,
+                        input,
+                        cache_read_input,
+                        cache_creation_input,
+                    )
+                });
                 self.write_notification("session/update",json!({"sessionId":id,"update":{"sessionUpdate":"usage_update","used":used,"size":limit}})).await
             }
             event @ (ServerEvent::ModelChanged { .. }

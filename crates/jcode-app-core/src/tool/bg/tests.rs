@@ -12,7 +12,6 @@
 // ├── external: std [test]
 // ├── external: tempfile [test]
 // └── external: tokio [test]
-use super::wait::wait_many_polling;
 use super::*;
 use anyhow::{Result, anyhow};
 
@@ -78,13 +77,13 @@ async fn multi_wait_metadata_tracks_only_blocking_lifetime() {
         })
         .await;
     let ids = vec![task.task_id.clone()];
-    let result = wait_many_polling(&manager, sid, &ids, Duration::ZERO, false, "all")
+    let result = wait_many(&manager, sid, &ids, Duration::ZERO, false, "all")
         .await
         .unwrap();
     assert_eq!(result.0, "timeout");
     assert_eq!(crate::wait_registry::current(sid), None);
 
-    let mut future = Box::pin(wait_many_polling(
+    let mut future = Box::pin(wait_many(
         &manager,
         sid,
         &ids,

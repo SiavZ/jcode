@@ -18,8 +18,8 @@ use super::providers::NativeProviderKind;
 use super::report::*;
 use super::wiring::run_wiring_checks_for_contract;
 use crate::live_provider_probes::{
-    run_live_native_provider_reasoning_smoke, run_live_native_provider_smoke,
-    run_live_native_provider_stream_smoke, run_live_native_provider_tool_smoke,
+    native_provider_reasoning_smoke, native_provider_smoke, native_provider_stream_smoke,
+    native_provider_tool_smoke,
 };
 use jcode_base::live_tests::{LiveVerificationAuth, checkpoints};
 
@@ -257,9 +257,8 @@ async fn run_generic_native_api_checks(
     spend: &mut DoctorSpend,
 ) {
     // Non-streaming completion.
-    match run_live_native_provider_smoke(provider, selected, label).await {
-        Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
+    match native_provider_smoke(spend.probe(), provider, selected, label).await {
+        Ok(_) => {
             checks.push(DoctorCheck::passed(
                 checkpoints::NON_STREAMING_CHAT_COMPLETION,
                 label_for(checkpoints::NON_STREAMING_CHAT_COMPLETION),
@@ -274,9 +273,8 @@ async fn run_generic_native_api_checks(
     }
 
     // Streaming completion.
-    match run_live_native_provider_stream_smoke(provider, selected, label).await {
-        Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
+    match native_provider_stream_smoke(spend.probe(), provider, selected, label).await {
+        Ok(_) => {
             checks.push(DoctorCheck::passed(
                 checkpoints::STREAMING_CHAT_COMPLETION,
                 label_for(checkpoints::STREAMING_CHAT_COMPLETION),
@@ -291,9 +289,8 @@ async fn run_generic_native_api_checks(
     }
 
     // Tool call + derived execution/result/smoke checkpoints (one round-trip).
-    match run_live_native_provider_tool_smoke(provider, selected, label).await {
+    match native_provider_tool_smoke(spend.probe(), provider, selected, label).await {
         Ok(stage) => {
-            spend.accumulate(stage.evidence.get("usage"), stage.evidence.get("cost"));
             let detail = tool_stage_detail(&stage);
             for checkpoint in [
                 checkpoints::TOOL_CALL_PARSE,
@@ -326,8 +323,7 @@ async fn run_generic_native_api_checks(
 
     // Reasoning capability (observe-only; never gates readiness).
     push_reasoning_check(
-        run_live_native_provider_reasoning_smoke(provider, selected, label).await,
+        native_provider_reasoning_smoke(spend.probe(), provider, selected, label).await,
         checks,
-        spend,
     );
 }

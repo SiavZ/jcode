@@ -372,3 +372,32 @@ fn summary_tracks_newest_message_timestamp_across_roles() {
         Some("2026-01-02T00:00:00+00:00".to_string())
     );
 }
+
+#[test]
+fn preview_keeps_old_user_prompts_past_long_tool_runs() {
+    let text = |t: &str| {
+        vec![crate::message::ContentBlock::Text {
+            text: t.into(),
+            cache_control: None,
+        }]
+    };
+    let mut session = Session::create_with_id("session_prompt_cap".into(), None, None);
+    session.add_message(Role::User, text("EARLY_PROMPT_MARKER"));
+    session.add_message(Role::User, text("DM from pig: not a human prompt"));
+    for i in 0..(PREVIEW_MESSAGE_LIMIT + 50) {
+        session.add_message(Role::Assistant, text(&format!("reply {i}")));
+    }
+    let (preview, hidden) = build_messages_preview_with_offset(&session);
+    assert_eq!(hidden, 0);
+    assert!(
+        preview
+            .iter()
+            .any(|m| m.role == "user" && m.content == "EARLY_PROMPT_MARKER")
+    );
+    assert!(
+        !preview
+            .iter()
+            .any(|m| m.role == "user" && m.content.starts_with("DM from"))
+    );
+    assert!(preview.iter().filter(|m| m.role == "assistant").count() <= PREVIEW_MESSAGE_LIMIT);
+}

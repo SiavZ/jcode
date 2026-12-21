@@ -33,7 +33,7 @@ pub(in crate::tui::app) fn attach_image(app: &mut App, media_type: String, base6
         app.remember_input_undo_state();
     }
     app.pending_images.push((media_type.clone(), base64_data));
-    let placeholder = format!("[image {}]", app.pending_images.len());
+    let placeholder = crate::tui::attachment::marker(&media_type, app.pending_images.len());
     let at = app.cursor_pos;
     app.input.insert_str(at, &placeholder);
     app.cursor_pos += placeholder.len();

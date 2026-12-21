@@ -143,6 +143,7 @@ pub(in crate::tui::app) fn disable_auto_poke(app: &mut App) -> usize {
     app.todo_completion_gate_attempts = 0;
     app.last_auto_poke_fingerprint = None;
     app.auto_poke_attempts = 0;
+    app.peer_poke_fingerprint = None;
     app.last_todo_ownership_fingerprint = None;
     app.todo_gate_digest_delivered = false;
     cleared
@@ -227,6 +228,7 @@ pub(in crate::tui::app) fn poke_triggered_display_message(incomplete_count: usiz
 }
 
 pub(in crate::tui::app) fn activate_auto_poke(app: &mut App) -> PokeActivation {
+    app.poke_timing.guard = Default::default();
     let incomplete = incomplete_poke_todos(app);
     app.auto_poke_incomplete_todos = true;
     // Explicitly turning poke on also restores default-on re-arming.
@@ -235,6 +237,7 @@ pub(in crate::tui::app) fn activate_auto_poke(app: &mut App) -> PokeActivation {
     app.todo_completion_gate_attempts = 0;
     app.last_auto_poke_fingerprint = None;
     app.auto_poke_attempts = 0;
+    app.peer_poke_fingerprint = None;
     app.last_todo_ownership_fingerprint = None;
     // Re-arming starts a fresh review cycle, so the deferred quality digest is
     // eligible to be delivered again for the upcoming work.
@@ -301,21 +304,9 @@ pub(in crate::tui::app) fn activate_auto_poke_local(app: &mut App) {
             app.thinking_buffer.clear();
             app.streaming_tool_calls.clear();
             app.batch_progress = None;
-            app.streaming.streaming_input_tokens = 0;
-            app.streaming.streaming_output_tokens = 0;
-            app.streaming.streaming_cache_read_tokens = None;
-            app.streaming.streaming_cache_creation_tokens = None;
-            app.kv_cache.current_api_usage_recorded = false;
-            app.upstream_provider = None;
-            app.status_detail = None;
-            app.streaming.streaming_tps_start = None;
-            app.streaming.streaming_tps_elapsed = std::time::Duration::ZERO;
-            app.streaming.streaming_tps_collect_output = false;
-            app.streaming.streaming_total_output_tokens = 0;
-            app.streaming.streaming_tps_observed_output_tokens = 0;
-            app.streaming.streaming_tps_observed_elapsed = std::time::Duration::ZERO;
+            app.begin_inline_turn_usage();
             app.processing_started = Some(Instant::now());
-            app.visible_turn_started = Some(Instant::now());
+            app.start_visible_turn();
             app.pending_turn = true;
         }
     }

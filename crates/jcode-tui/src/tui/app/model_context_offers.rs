@@ -223,7 +223,7 @@ impl App {
         match self.provider.set_route_selection(&offer.selection) {
             Ok(()) => {
                 let spec = offer.selection.routed_model_spec();
-                self.session.route_api_method = Some(offer.selection.api_method.clone());
+                self.session.pin_route(offer.selection.api_method.clone());
                 let active_model = self.finalize_model_switch(&spec);
                 self.push_display_message(DisplayMessage::system(format!(
                     "↪ Switched to {} and resending (was {}).",

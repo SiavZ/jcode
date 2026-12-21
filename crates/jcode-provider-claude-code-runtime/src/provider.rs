@@ -381,6 +381,10 @@ impl Provider for ClaudeCodeProvider {
             .filter(|model| !model.trim().is_empty())
             .cloned();
         let usage = SimpleCompletionUsage {
+            request_provider: Some(PROVIDER_NAME.to_string()),
+            // Claude Code reports Messages counters: input excludes cache.
+            input_includes_cache: Some(false),
+            rolled_back_attempts: Vec::new(),
             requested_model: Some(requested_model.clone()),
             resolved_model,
             input_tokens: counters.get("input_tokens").and_then(Value::as_u64),

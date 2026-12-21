@@ -732,7 +732,9 @@ pub(super) fn model_suggestion_lines(
     let search_rows = usize::from(search_line.is_some() && available_rows > 1);
     let available_rows = available_rows - search_rows;
     if picker.filtered.is_empty() {
-        let message = if picker.filter.is_empty() {
+        let message = if picker.is_loading_model_picker() {
+            "Loading models…".to_string()
+        } else if picker.filter.is_empty() {
             "No matching models".to_string()
         } else {
             format!("No matching models for {}", picker.filter)
@@ -753,11 +755,12 @@ pub(super) fn model_suggestion_lines(
     let hint = model_picker_top_hint(picker);
     let hint_rows = usize::from(available_rows > 1);
     let notice_rows = usize::from(notice.is_some() && available_rows > hint_rows + 1);
-    let visible_limit = if browsing {
-        MODEL_BROWSER_VISIBLE_LIMIT
-    } else {
-        crate::tui::app::COMMAND_SUGGESTION_VISIBLE_LIMIT
-    };
+    let visible_limit =
+        if browsing || matches!(selected_entry.action, crate::tui::PickerAction::Model) {
+            MODEL_BROWSER_VISIBLE_LIMIT
+        } else {
+            crate::tui::app::COMMAND_SUGGESTION_VISIBLE_LIMIT
+        };
     let visible = visible_limit
         .min(available_rows - hint_rows - notice_rows)
         .min(picker.filtered.len());
@@ -1139,7 +1142,11 @@ pub(super) fn draw_inline_interactive(frame: &mut Frame, app: &dyn TuiState, are
 
     if picker.filtered.is_empty() {
         lines.push(Line::from(Span::styled(
-            "   no matches",
+            if picker.is_loading_model_picker() {
+                "   Loading models…"
+            } else {
+                "   no matches"
+            },
             Style::default().fg(dim_color()).italic(),
         )));
         frame.render_widget(Paragraph::new(lines), inner);

@@ -202,7 +202,7 @@ fn test_info_widget_remote_opencode_shows_cost_based_usage() {
         usage.provider,
         crate::tui::info_widget::UsageProvider::CostBased
     );
-    assert!(usage.available);
+    assert!(!usage.available, "tokens alone are not a price");
     assert_eq!(usage.input_tokens, 12_000);
     assert_eq!(usage.output_tokens, 3_400);
 }

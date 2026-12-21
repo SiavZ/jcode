@@ -40,7 +40,7 @@ fn metered_usage_cost_prices_split_and_subset_accounting() {
     assert!(metered_usage_cost_usd("cursor", "whatever", 1, 1, 0, 0).is_none());
 }
 
-fn with_clean_provider_test_env<T>(f: impl FnOnce() -> T) -> T {
+pub(super) fn with_clean_provider_test_env<T>(f: impl FnOnce() -> T) -> T {
     let _guard = crate::storage::lock_test_env();
     let temp = tempfile::tempdir().expect("tempdir");
     let prev_home = jcode_env::var_os("JCODE_HOME");
@@ -165,13 +165,16 @@ fn openrouter_pinned_endpoint_pricing_strips_pin_and_uses_endpoint_price() {
 }
 
 #[test]
-fn cheapness_for_openai_route_falls_back_to_subscription_for_unpriced_api_key_models() {
+fn api_key_models_are_metered_or_unpriced_never_subscriptions() {
     with_clean_provider_test_env(|| {
         env::set_var("OPENAI_API_KEY", "test-key");
         let estimate = cheapness_for_route("gpt-4.1-mini", "OpenAI", "openai-oauth")
             .expect("cheapness estimate");
-        assert_eq!(estimate.billing_kind, RouteBillingKind::Subscription);
-        assert_eq!(estimate.source, RouteCostSource::PublicPlanPricing);
+        assert_eq!(estimate.billing_kind, RouteBillingKind::Metered);
+        assert_eq!(estimate.source, RouteCostSource::PublicApiPricing);
+        for method in ["openai-api", "openai-oauth"] {
+            assert!(cheapness_for_route("unknown-future-id", "OpenAI", method).is_none());
+        }
     });
 }
 

@@ -56,7 +56,7 @@ impl Provider for BedrockProvider {
         _resume_session_id: Option<&str>,
     ) -> Result<EventStream> {
         Self::validate_credentials_if_requested().await?;
-        let client = Self::runtime_client().await;
+        let (client, auth_method) = Self::runtime_client().await;
         let model = Self::opus_default_route(
             &self.model(),
             client.config().region().map(|region| region.as_ref()),
@@ -130,6 +130,7 @@ impl Provider for BedrockProvider {
             ],
         );
         let (tx, rx) = mpsc::channel::<Result<StreamEvent>>(64);
+        let recorder = self.usage_recorder;
         tokio::spawn(async move {
             let mut req = client
                 .converse_stream()
@@ -158,14 +159,29 @@ impl Provider for BedrockProvider {
                     return;
                 }
             };
+            if tx
+                .send(Ok(StreamEvent::ServingRoute {
+                    model: model.clone(),
+                    auth_method,
+                }))
+                .await
+                .is_err()
+            {
+                return;
+            }
             let mut in_tool = false;
+            // Converse delivers usage metadata *after* MessageStop. A caller
+            // may stop polling at MessageEnd, so defer it until metadata lands.
+            let mut stop_reason = None;
+            let mut usage = None;
             loop {
                 let event = match stream.recv().await {
                     Ok(Some(event)) => event,
                     Ok(None) => break,
                     Err(err) => {
+                        finish_response(&tx, recorder, model, usage, None).await;
                         report_error(Self::sdk_error_message(&err)).await;
-                        break;
+                        return;
                     }
                 };
                 let event = match event {
@@ -193,12 +209,15 @@ impl Provider for BedrockProvider {
                         in_tool = false;
                         StreamEvent::ToolUseEnd
                     }
-                    ConverseStreamOutput::MessageStop(stop) => StreamEvent::MessageEnd {
-                        stop_reason: Some(format!("{:?}", stop.stop_reason())),
-                    },
+                    ConverseStreamOutput::MessageStop(stop) => {
+                        stop_reason = Some(format!("{:?}", stop.stop_reason()));
+                        continue;
+                    }
                     ConverseStreamOutput::Metadata(meta) => {
-                        let Some(usage) = meta.usage() else { continue };
-                        bedrock_token_usage(usage)
+                        if let Some(report) = meta.usage() {
+                            usage = Some(bedrock_token_usage(report));
+                        }
+                        continue;
                     }
                     _ => continue,
                 };
@@ -206,6 +225,7 @@ impl Provider for BedrockProvider {
                     break;
                 }
             }
+            finish_response(&tx, recorder, model, usage, stop_reason).await;
         });
         Ok(Box::pin(ReceiverStream::new(rx))
             as Pin<
@@ -406,6 +426,7 @@ impl Provider for BedrockProvider {
 
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(Self {
+            usage_recorder: self.usage_recorder,
             model: Arc::new(RwLock::new(self.model())),
             effort: Arc::new(RwLock::new(
                 self.effort

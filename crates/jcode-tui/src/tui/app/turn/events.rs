@@ -25,7 +25,6 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
-// ├── crates/jcode-tui/src/tui/app/turn/network.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 // ├── crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
@@ -40,31 +39,37 @@ use super::*;
 
 pub(super) enum StreamStep {
     Continue,
-    Finish,
-    Retry,
+    /// Repaint before checkpointing receipts.
+    Redraw,
+    /// A stale usage snapshot: skip the receipt checkpoint too.
+    Skip,
+}
+
+impl StreamStep {
+    pub(super) fn redraw_if(redraw: bool) -> Self {
+        if redraw { Self::Redraw } else { Self::Continue }
+    }
 }
 
 impl App {
     #[expect(
         clippy::too_many_arguments,
-        reason = "Stream event handling borrows the turn loop's response, usage and redraw state explicitly"
+        reason = "Stream event handling borrows the turn loop's response, usage and serving state explicitly"
     )]
-    pub(super) async fn apply_turn_stream_event(
+    pub(super) fn apply_turn_stream_event(
         &mut self,
         event: StreamEvent,
         response: &mut TurnResponse,
-        provider: &dyn Provider,
         call_usage: &mut jcode_provider_core::SimpleCompletionUsage,
-        terminal: &mut DefaultTerminal,
-        status_spinner_renderer: &mut run_shell::StatusSpinnerRenderer,
+        request: &super::receipts::InlineRequest,
+        provider: &dyn Provider,
+        serving_account: &mut Option<super::super::serverless_serving::Account>,
         eager_stream_redraw: bool,
-    ) -> Result<StreamStep> {
-        // Track activity for status display
-        crate::logging::watchdog::beat("turn.stream");
-        self.last_stream_activity = Some(Instant::now());
-
+    ) -> StreamStep {
+        let mut redraw = false;
         match event {
             StreamEvent::TextDelta(text) => {
+                self.note_output_for_cost(&text);
                 self.streaming.response_output.text(&text);
                 if !text.is_empty() {
                     self.usage_reset.openai_quota_rejected = false;
@@ -89,9 +94,7 @@ impl App {
                             text: chunk,
                         });
                     }
-                    if eager_stream_redraw {
-                        status_spinner_renderer.draw_full(self, terminal)?;
-                    }
+                    redraw = eager_stream_redraw;
                 }
             }
             StreamEvent::TextSuffixReplace { old_text, new_text } => {
@@ -108,24 +111,22 @@ impl App {
                     {
                         self.replace_streaming_text(corrected);
                     }
-                    if eager_stream_redraw {
-                        status_spinner_renderer.draw_full(self, terminal)?;
-                    }
+                    redraw = eager_stream_redraw;
                 }
             }
             StreamEvent::ToolUseStart { id, name } => {
                 self.start_streamed_tool(response, id, name);
-                if eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
-                }
+                redraw = eager_stream_redraw;
             }
             StreamEvent::ToolInputDelta(delta) => {
+                self.note_output_for_cost(&delta);
                 self.broadcast_debug(crate::tui::backend::DebugEvent::ToolInput {
                     delta: delta.clone(),
                 });
                 response.pending_tools.input(None, &delta);
             }
             StreamEvent::ToolInputDeltaFor { id, delta } => {
+                self.note_output_for_cost(&delta);
                 self.broadcast_debug(crate::tui::backend::DebugEvent::ToolInput {
                     delta: delta.clone(),
                 });
@@ -136,9 +137,7 @@ impl App {
                     StreamEvent::ToolUseEndFor { id } => Some(id.as_str()),
                     _ => None,
                 };
-                if self.finish_streamed_tool(response, id) && eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
-                }
+                redraw = self.finish_streamed_tool(response, id) && eager_stream_redraw;
             }
             StreamEvent::ToolUseSignature(_) | StreamEvent::ToolUseSignatureFor { .. } => {
                 let (id, signature) = match event {
@@ -170,47 +169,67 @@ impl App {
                     }
                 }
             }
+            StreamEvent::InputIncludesCache(inclusive) => {
+                call_usage.input_includes_cache.get_or_insert(inclusive);
+            }
+            StreamEvent::MeteredCost(nanos) => {
+                self.cost.remote_call.response_only = request.response_only;
+                self.observe_local_receipt(nanos);
+            }
+            StreamEvent::CacheWriteTtls(ttls) => {
+                self.cost.remote_call.cache_write_ttls = Some(ttls);
+            }
             StreamEvent::TokenUsage {
                 input_tokens,
                 output_tokens,
                 cache_read_input_tokens,
                 cache_creation_input_tokens,
             } => {
-                call_usage.observe(
+                // Compaction usage is refreshed once the attempt settles
+                // (finish_inline_attempt), not on every snapshot.
+                if !super::super::misc_ui::observe_call_usage(
+                    call_usage,
                     input_tokens,
                     output_tokens,
                     cache_read_input_tokens,
                     cache_creation_input_tokens,
-                );
-                let mut usage_changed = self.apply_stream_usage_input_report(
-                    input_tokens,
-                    cache_read_input_tokens,
-                    cache_creation_input_tokens,
-                );
-                if let Some(output) = output_tokens {
+                ) {
+                    return StreamStep::Skip;
+                }
+                self.cost.remote_call.response_only = request.response_only;
+                self.preview_local_usage(call_usage);
+                if let Some(output) = output_tokens.and(call_usage.output_tokens) {
                     self.streaming.streaming_output_tokens = output;
                     self.accumulate_streaming_output_tokens(
                         output,
                         &mut response.call_output_tokens_seen,
                     );
-                    usage_changed = true;
                 }
-                if usage_changed {
-                    self.update_compaction_usage_from_stream();
-                    if let Some(context_tokens) = self.current_stream_context_tokens() {
-                        self.check_context_warning(context_tokens);
-                    }
+                if let Some(context_tokens) = self.current_stream_context_tokens() {
+                    self.check_context_warning(context_tokens);
                 }
-                self.broadcast_debug(crate::tui::backend::DebugEvent::TokenUsage {
-                    input_tokens: self.streaming.streaming_input_tokens,
-                    output_tokens: self.streaming.streaming_output_tokens,
-                    cache_read_input_tokens: self.streaming.streaming_cache_read_tokens,
-                    cache_creation_input_tokens: self.streaming.streaming_cache_creation_tokens,
-                });
+                self.broadcast_stream_usage();
+            }
+            StreamEvent::CacheObservation(observation) => {
+                if let Some(request) = &mut self.kv_cache.pending_kv_cache_request
+                    && let Some(signature) = &mut request.signature
+                {
+                    let previous = request.baseline.as_ref().and_then(|b| b.signature.as_ref());
+                    signature
+                        .wire
+                        .observe(observation, previous.map(|s| &s.wire));
+                }
             }
             StreamEvent::ConnectionType { connection } => {
+                self.note_cache_connection(&connection, None);
                 self.connection_type = Some(connection);
                 self.update_terminal_title();
+            }
+            StreamEvent::ServingAccount { .. } => {
+                // The provider records the serving identity before yielding this event.
+                self.refresh_serverless_identity(serving_account.as_ref());
+                *serving_account = self.serving_account();
+                redraw = true;
             }
             StreamEvent::SoftInterruptRelayed { .. } => {}
             StreamEvent::ConnectionPhase { phase } => {
@@ -228,17 +247,16 @@ impl App {
                     }
                     ProcessingStatus::Connecting(phase)
                 };
-                if eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
-                }
+                redraw = eager_stream_redraw;
             }
             StreamEvent::StatusDetail { detail } => {
                 self.apply_status_detail(detail);
-                if eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
-                }
+                redraw = eager_stream_redraw;
             }
             StreamEvent::ServiceTier { tier, requested } => {
+                if tier != "auto" {
+                    self.cost.remote_call.tier = Some(tier.clone());
+                }
                 self.remote_reported_service_tier = Some((requested, tier.clone()));
                 self.status_detail = Some(format!("Provider tier: {tier}"));
             }
@@ -249,82 +267,33 @@ impl App {
                     .finish(stop_reason.as_deref());
                 self.pause_streaming_tps(true);
                 self.stream_message_ended = true;
-                response.saw_message_end = true;
-                if eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
+                redraw = eager_stream_redraw;
+            }
+            StreamEvent::ServingRoute { ref model, .. }
+            | StreamEvent::ResolvedModel { ref model } => {
+                if let StreamEvent::ServingRoute { auth_method, .. } = event {
+                    response.serving_auth = Some(auth_method);
                 }
-            }
-            StreamEvent::ResolvedModel { model } => {
-                call_usage.resolved_model =
-                    jcode_provider_core::nonempty_response_model(Some(&model)).map(str::to_string);
-            }
-            StreamEvent::RetryRollback { attempt, max } => {
-                // Account for any observed failed-attempt usage, then
-                // clear its response model before the next attempt.
-                let usage = super::super::local::finish_call_usage(self, call_usage);
-                crate::telemetry::record_simple_completion_usage(
-                    Some(&self.session.id),
-                    &response.provider_name,
-                    &response.model_at_request_start,
-                    crate::telemetry::UsageSource::Agent,
-                    usage,
-                );
-                self.mark_stream_usage_call_boundary();
-                response.call_output_tokens_seen = 0;
-                // Transient transport fault mid-stream; the provider is
-                // replaying the request from the top. Discard the partial
-                // attempt (accumulators + on-screen streaming render) so
-                // the replay streams into a clean slate instead of
-                // duplicating output.
-                crate::logging::warn(&format!(
-                    "Retry rollback (attempt {}/{}): discarding partial streamed output ({} text chars, {} tool calls)",
-                    attempt,
-                    max,
-                    response.text_content.len(),
-                    response.tool_calls.len(),
-                ));
-                response.text_content.clear();
-                response.tool_calls.clear();
-                response.pending_tools.clear();
-                response.generated_image_contexts.clear();
-                response.sdk_tool_results.clear();
-                response.reasoning_content.clear();
-                response.reasoning_signature.clear();
-                response.openai_reasoning_items.clear();
-                response.provider_native_items.clear();
-                response.openai_native_compaction = None;
-                response.saw_message_end = false;
-                self.rollback_streaming_attempt();
-                self.connection_phase_started = Some(Instant::now());
-                self.status =
-                    ProcessingStatus::Connecting(crate::message::ConnectionPhase::Retrying {
-                        attempt,
-                        max,
-                    });
-                if eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
+                let family = self
+                    .provider
+                    .serving_provider()
+                    .unwrap_or_else(|| self.provider.display_name());
+                redraw = self.observe_serving_route(family, model, response.serving_auth);
+                if matches!(event, StreamEvent::ResolvedModel { .. }) {
+                    call_usage.resolved_model =
+                        jcode_provider_core::nonempty_response_model(Some(model))
+                            .map(str::to_string);
                 }
             }
             StreamEvent::SessionId(sid) => {
-                self.provider_session_id = Some(sid);
-                if response.saw_message_end {
-                    return Ok(StreamStep::Finish);
-                }
+                // Session metadata is not EOF. The SDK may still
+                // deliver a receipt or an error before closing.
+                response.response_session_id = Some(sid);
             }
-            StreamEvent::Error { message, .. } => {
-                if response.can_retry(self)
-                    && let Some(reason) = crate::network_retry::classify_message(&message)
-                {
-                    self.wait_for_turn_network(
-                        Some(reason),
-                        terminal,
-                        status_spinner_renderer,
-                        None,
-                    )
-                    .await?;
-                    return Ok(StreamStep::Retry);
-                }
-                return Err(anyhow::anyhow!("Stream error: {}", message));
+            StreamEvent::Error { .. }
+            | StreamEvent::RetryRollback { .. }
+            | StreamEvent::NativeToolCall { .. } => {
+                unreachable!("normalized by Attempt::accept or handled by the turn loop")
             }
             StreamEvent::ThinkingStart => {
                 let start = Instant::now();
@@ -335,9 +304,7 @@ impl App {
                 // Always show Thinking in status bar
                 self.status = ProcessingStatus::Thinking(start);
                 self.broadcast_debug(crate::tui::backend::DebugEvent::ThinkingStart);
-                if eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
-                }
+                redraw = eager_stream_redraw;
             }
             StreamEvent::ThinkingSignatureDelta(signature) => {
                 if response.store_reasoning_content {
@@ -345,6 +312,7 @@ impl App {
                 }
             }
             StreamEvent::ThinkingDelta(thinking_text) => {
+                self.note_output_for_cost(&thinking_text);
                 self.resume_streaming_tps();
                 // Reflect active reasoning in the status line even when the
                 // provider streams reasoning deltas without an explicit
@@ -372,9 +340,7 @@ impl App {
                 // When reasoning text is hidden, the status flip to
                 // "thinking…" is the only visible signal, so repaint
                 // promptly on the first delta.
-                if entered_thinking && eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
-                }
+                redraw = entered_thinking && eager_stream_redraw;
             }
             StreamEvent::ThinkingEnd => {
                 self.pause_streaming_tps(true);
@@ -400,14 +366,13 @@ impl App {
                 status,
             } => {
                 if response.store_reasoning_content {
-                    response
-                        .openai_reasoning_items
-                        .push(ContentBlock::OpenAIReasoning {
-                            id,
-                            summary,
-                            encrypted_content,
-                            status,
-                        });
+                    response.provider_native_items.push_openai_reasoning(
+                        response.text_content.len(),
+                        id,
+                        summary,
+                        encrypted_content,
+                        status,
+                    );
                 }
             }
             StreamEvent::Compaction {
@@ -466,19 +431,45 @@ impl App {
                     output_format,
                     revised_prompt,
                 );
-                if eager_stream_redraw {
-                    status_spinner_renderer.draw_full(self, terminal)?;
-                }
-            }
-            StreamEvent::NativeToolCall {
-                request_id,
-                tool_name,
-                input,
-            } => {
-                self.execute_native_tool_request(request_id, tool_name, input)
-                    .await;
+                redraw = eager_stream_redraw;
             }
         }
-        Ok(StreamStep::Continue)
+        StreamStep::redraw_if(redraw)
+    }
+
+    /// A transient transport fault mid-stream: the provider replays the
+    /// request from the top, so discard the partial attempt and stream the
+    /// replay into a clean slate instead of duplicating output.
+    pub(super) fn rollback_turn_attempt(
+        &mut self,
+        attempt: u32,
+        max: u32,
+        response: &mut TurnResponse,
+        inference: &mut super::recovery::Attempt,
+    ) {
+        crate::logging::warn(&format!(
+            "Retry rollback (attempt {}/{}): discarding partial streamed output ({} text chars, {} tool calls)",
+            attempt,
+            max,
+            response.text_content.len(),
+            response.tool_calls.len(),
+        ));
+        response.text_content.clear();
+        response.tool_calls.clear();
+        response.pending_tools.clear();
+        response.generated_image_contexts.clear();
+        response.reasoning_content.clear();
+        response.reasoning_signature.clear();
+        response.provider_native_items.clear();
+        response.openai_native_compaction = None;
+        response.call_output_tokens_seen = 0;
+        response.response_session_id = None;
+        response.serving_auth = None;
+        inference.rollback(self);
+        self.connection_phase_started = Some(Instant::now());
+        self.status = ProcessingStatus::Connecting(crate::message::ConnectionPhase::Retrying {
+            attempt,
+            max,
+        });
     }
 }

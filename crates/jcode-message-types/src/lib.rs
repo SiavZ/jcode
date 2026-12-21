@@ -4,6 +4,7 @@
 // crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-message-types/src/ask_user.rs
 // ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/cache.rs
 // ├── crates/jcode-message-types/src/content_capacity.rs
 // ├── crates/jcode-message-types/src/conversation.rs
 // ├── crates/jcode-message-types/src/lib_tests.rs
@@ -135,10 +136,12 @@
 // └── ./crates/jcode-tui/src/tui/ui_tests/prepare/{frame_layout.rs, swarm.rs, thinking.rs}
 #![cfg_attr(not(test), deny(unsafe_code))]
 pub mod ask_user;
+pub mod cache;
+pub use cache::{CacheControl, CacheWriteTtls};
 pub mod content_capacity;
 pub mod provider_native;
 mod shared_content;
-pub use shared_content::SharedContent;
+pub use shared_content::{SharedContent, WeakSharedContent};
 
 mod blocks;
 mod conversation;

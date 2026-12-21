@@ -47,13 +47,15 @@ pub async fn fetch_saved_account_usage(provider: &str, label: &str) -> ProviderU
         },
         "openai" => match auth::codex::load_credentials_for_account(label) {
             Ok(credentials) => {
-                let mut report = fetch_openai_usage_for_account(
+                let report = fetch_openai_usage_for_account(
                     format!("OpenAI {label}"),
                     credentials,
                     Some(label),
                 )
                 .await;
-                attach_activity(&mut report, &format!("openai:oauth:{label}"));
+                // Direct probes skip the aggregate fetch, so project activity here.
+                let mut report = sourced(report, format!("openai:oauth:{label}"));
+                local_activity::Snapshot::read().attach(&mut report);
                 return report;
             }
             Err(error) => error.to_string(),

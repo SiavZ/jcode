@@ -563,6 +563,7 @@
       "tests": ["crates/jcode-provider-anthropic-runtime/src/canonical_input_tests.rs", "crates/jcode-provider-anthropic-runtime/src/anthropic_tests_additional_tests.rs", "crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs"],
       "registrations": ["Cargo library root for jcode-provider-anthropic-runtime"],
       "outbound": [
+        {"target": "crates/jcode-provider-anthropic-runtime/src/tenant.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod tenant"},
         {"target": "crates/jcode-provider-anthropic-runtime/src/account_binding_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_binding_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-anthropic-runtime/src/account_failover_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_failover_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-anthropic-runtime/src/anthropic_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},

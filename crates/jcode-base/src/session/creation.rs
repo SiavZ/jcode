@@ -90,6 +90,8 @@ use super::*;
 pub(super) struct SessionStartupStub {
     id: String,
     #[serde(default)]
+    created_from_phone: bool,
+    #[serde(default)]
     parent_id: Option<String>,
     #[serde(default)]
     title: Option<String>,
@@ -102,6 +104,8 @@ pub(super) struct SessionStartupStub {
     #[serde(default)]
     tool_restriction: Option<crate::agent_profile::ToolNarrowing>,
     tool_allowlist: Option<Vec<String>>,
+    #[serde(default)]
+    omitted_response_after: BTreeSet<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     #[serde(default)]
@@ -114,6 +118,10 @@ pub(super) struct SessionStartupStub {
     model: Option<String>,
     #[serde(default)]
     route_api_method: Option<String>,
+    #[serde(default)]
+    allow_account_failover: bool,
+    #[serde(default)]
+    allow_model_fallback: bool,
     #[serde(default)]
     reasoning_effort: Option<String>,
     #[serde(default)]
@@ -205,11 +213,13 @@ fn current_runtime_label() -> Option<String> {
 impl Session {
     pub(super) fn session_from_startup_stub(stub: SessionStartupStub) -> Self {
         let mut session = Self::create_with_id(stub.id, stub.parent_id, stub.title);
+        session.created_from_phone = stub.created_from_phone;
         session.custom_title = stub.custom_title;
         session.system_prompt = stub.system_prompt;
         session.agent_profile = stub.agent_profile;
         session.tool_restriction = stub.tool_restriction;
         session.tool_allowlist = stub.tool_allowlist;
+        session.omitted_response_after = stub.omitted_response_after;
         session.created_at = stub.created_at;
         session.updated_at = stub.updated_at;
         session.compaction = stub.compaction;
@@ -217,6 +227,8 @@ impl Session {
         session.provider_key = stub.provider_key;
         session.model = stub.model;
         session.route_api_method = stub.route_api_method;
+        session.allow_account_failover = stub.allow_account_failover;
+        session.allow_model_fallback = stub.allow_model_fallback;
         session.reasoning_effort = stub.reasoning_effort;
         session.account_pins = stub.account_pins;
         session.account_failover = stub.account_failover;
@@ -255,11 +267,13 @@ impl Session {
         snapshot: RemoteStartupSessionSnapshot,
     ) -> Self {
         let mut session = Self::create_with_id(snapshot.id, snapshot.parent_id, snapshot.title);
+        session.created_from_phone = snapshot.created_from_phone;
         session.custom_title = snapshot.custom_title;
         session.system_prompt = snapshot.system_prompt;
         session.agent_profile = snapshot.agent_profile;
         session.tool_restriction = snapshot.tool_restriction;
         session.tool_allowlist = snapshot.tool_allowlist;
+        session.omitted_response_after = snapshot.omitted_response_after;
         session.created_at = snapshot.created_at;
         session.updated_at = snapshot.updated_at;
         session.messages = snapshot.messages;
@@ -268,6 +282,8 @@ impl Session {
         session.provider_key = snapshot.provider_key;
         session.model = snapshot.model;
         session.route_api_method = snapshot.route_api_method;
+        session.allow_account_failover = snapshot.allow_account_failover;
+        session.allow_model_fallback = snapshot.allow_model_fallback;
         session.reasoning_effort = snapshot.reasoning_effort;
         session.account_pins = snapshot.account_pins;
         session.account_failover = snapshot.account_failover;
@@ -305,12 +321,21 @@ impl Session {
         parent_id: Option<String>,
         title: Option<String>,
     ) -> Self {
+        let short_name = extract_session_name(&session_id).map(|s| s.to_string());
+        Self::create_named(session_id, parent_id, title, short_name)
+    }
+
+    fn create_named(
+        session_id: String,
+        parent_id: Option<String>,
+        title: Option<String>,
+        short_name: Option<String>,
+    ) -> Self {
         let now = Utc::now();
         let is_debug = default_is_test_session();
-        // Try to extract short name from ID if it's a memorable ID
-        let short_name = extract_session_name(&session_id).map(|s| s.to_string());
         let mut session = Self {
             id: session_id,
+            created_from_phone: false,
             parent_id,
             title,
             custom_title: None,
@@ -322,11 +347,14 @@ impl Session {
             tool_restriction: None,
             tool_allowlist: None,
             model_usage_turn_id: None,
+            omitted_response_after: BTreeSet::new(),
             compaction: None,
             provider_session_id: None,
             provider_key: None,
             model: None,
             route_api_method: None,
+            allow_account_failover: false,
+            allow_model_fallback: false,
             reasoning_effort: None,
             account_pins: BTreeMap::new(),
             account_failover: None,
@@ -355,6 +383,7 @@ impl Session {
             replay_events: Vec::new(),
             migration_epoch: 0,
             persist_state: SessionPersistState::default(),
+            externally_stored: false,
             provider_messages_cache: Vec::new(),
             provider_message_prefix_hashes_cache: Vec::new(),
             provider_messages_cache_len: 0,
@@ -367,7 +396,6 @@ impl Session {
     }
 
     pub fn create(parent_id: Option<String>, title: Option<String>) -> Self {
-        let now = Utc::now();
         // Keep memorable identities distinct across all currently active
         // sessions. This naturally covers swarm members and survives a server
         // reload because active PID markers retain their encoded short names.
@@ -376,61 +404,14 @@ impl Session {
             .filter_map(|session_id| extract_session_name(&session_id).map(str::to_string))
             .collect::<HashSet<_>>();
         let (id, short_name) = new_memorable_session_id_avoiding(&used_names);
-        let is_debug = default_is_test_session();
-        let mut session = Self {
-            id,
-            parent_id,
-            title,
-            custom_title: None,
-            created_at: now,
-            updated_at: now,
-            messages: Vec::new(),
-            system_prompt: None,
-            agent_profile: None,
-            tool_restriction: None,
-            tool_allowlist: None,
-            model_usage_turn_id: None,
-            compaction: None,
-            provider_session_id: None,
-            provider_key: None,
-            model: None,
-            route_api_method: None,
-            reasoning_effort: None,
-            account_pins: BTreeMap::new(),
-            account_failover: None,
-            account_failover_home: BTreeMap::new(),
-            context_cap: None,
-            planning_mode: false,
-            subagent_model: None,
-            agent_model_overrides: AgentModelOverrides::new(),
-            improve_mode: None,
-            autoreview_enabled: None,
-            autojudge_enabled: None,
-            is_canary: false,
-            testing_build: None,
-            runtime: current_runtime_label(),
-            working_dir: current_working_dir_string(),
-            original_working_dir: None,
-            short_name: Some(short_name),
-            status: SessionStatus::Active,
-            last_pid: Some(std::process::id()),
-            last_active_at: Some(now),
-            is_debug,
-            saved: false,
-            save_label: None,
-            env_snapshots: Vec::new(),
-            memory_injections: Vec::new(),
-            replay_events: Vec::new(),
-            migration_epoch: 0,
-            persist_state: SessionPersistState::default(),
-            provider_messages_cache: Vec::new(),
-            provider_message_prefix_hashes_cache: Vec::new(),
-            provider_messages_cache_len: 0,
-            provider_messages_cache_mode: PersistVectorMode::Full,
-            memory_profile_cache: SessionMemoryProfileCache::default(),
-            memory_profile_dirty: false,
-        };
-        session.reset_persist_state(false);
-        session
+        Self::create_named(id, parent_id, title, Some(short_name))
+    }
+
+    /// The authenticated gateway owns snapshots and lifecycle, including after
+    /// restoring a continuation. Do not write a second host-local transcript.
+    pub fn use_external_store(&mut self) {
+        self.externally_stored = true;
+        self.working_dir = None;
+        self.original_working_dir = None;
     }
 }

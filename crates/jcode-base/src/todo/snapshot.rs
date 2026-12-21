@@ -42,24 +42,6 @@ pub fn load_todos(session_id: &str) -> Result<Vec<TodoItem>> {
     storage::read_json(&path).or_else(|_| Ok(Vec::new()))
 }
 
-/// A damaged list must not replace the phone's last good copy with an empty list.
-pub(crate) fn load_for_mobile_sync(session_id: &str) -> Result<(Vec<TodoItem>, Option<String>)> {
-    let path = todo_path(session_id)?;
-    let todos: Vec<TodoItem> = if path.try_exists()? {
-        storage::read_json(&path)?
-    } else {
-        Vec::new()
-    };
-    let path = plan_path(session_id)?;
-    let plan = if path.try_exists()? {
-        storage::read_json(&path)?
-    } else {
-        TodoPlan::default()
-    };
-    let title = derive_session_title(&todos, &plan);
-    Ok((todos, title))
-}
-
 pub fn todos_exist(session_id: &str) -> Result<bool> {
     Ok(todo_path(session_id)?.exists())
 }

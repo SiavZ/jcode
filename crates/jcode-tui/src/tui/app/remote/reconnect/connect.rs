@@ -32,10 +32,15 @@ use super::*;
 use super::recovery::{
     recover_reloading_server, respawn_dead_server, wait_for_reload_handoff_before_reconnect,
 };
+#[expect(
+    clippy::too_many_arguments,
+    reason = "upstream's bus receiver joins the fork's agent profile; both are per-call reconnect state"
+)]
 pub(in crate::tui::app) async fn connect_with_retry(
     app: &mut App,
     terminal: &mut DefaultTerminal,
     event_stream: &mut EventStream,
+    bus: &mut broadcast::Receiver<BusEvent>,
     state: &mut RemoteRunState,
     session_to_resume: Option<&str>,
     remote_working_dir: Option<&str>,
@@ -43,7 +48,7 @@ pub(in crate::tui::app) async fn connect_with_retry(
 ) -> Result<ConnectOutcome> {
     crate::server_spawn::BACKGROUND_STARTUP.pending()?;
     if let Some(outcome) =
-        wait_for_reload_handoff_before_reconnect(app, terminal, event_stream, state).await?
+        wait_for_reload_handoff_before_reconnect(app, terminal, event_stream, bus, state).await?
     {
         return Ok(outcome);
     }
@@ -80,11 +85,8 @@ pub(in crate::tui::app) async fn connect_with_retry(
     match loop {
         tokio::select! {
             result = &mut connect => break result,
-            _ = redraw.tick() => {
-                terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
-            }
-            event = event_stream.next() => {
-                if handle_terminal_event_while_disconnected(app, terminal, event)? {
+            quit = disconnected_input(app, terminal, event_stream, bus, &mut redraw) => {
+                if quit? {
                     return Ok(ConnectOutcome::Quit);
                 }
             }
@@ -163,7 +165,7 @@ pub(in crate::tui::app) async fn connect_with_retry(
             };
 
             set_disconnect_status_message(app, state, msg_content);
-            terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
+            app.draw_connecting(terminal)?;
 
             if reload_handoff_active(state) {
                 let socket_path = crate::server::socket_path();
@@ -224,15 +226,8 @@ pub(in crate::tui::app) async fn connect_with_retry(
                         loop {
                             tokio::select! {
                                 _ = &mut wait => break,
-                                _ = redraw.tick() => {
-                                    terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
-                                }
-                                event = event_stream.next() => {
-                                    if handle_terminal_event_while_disconnected(
-                                        app,
-                                        terminal,
-                                        event,
-                                    )? {
+                                quit = disconnected_input(app, terminal, event_stream, bus, &mut redraw) => {
+                                    if quit? {
                                         return Ok(ConnectOutcome::Quit);
                                     }
                                 }
@@ -261,15 +256,8 @@ pub(in crate::tui::app) async fn connect_with_retry(
             loop {
                 tokio::select! {
                     _ = &mut sleep => break,
-                    _ = redraw.tick() => {
-                        terminal.draw(|frame| crate::tui::ui::draw(frame, app))?;
-                    }
-                    event = event_stream.next() => {
-                        if handle_terminal_event_while_disconnected(
-                            app,
-                            terminal,
-                            event,
-                        )? {
+                    quit = disconnected_input(app, terminal, event_stream, bus, &mut redraw) => {
+                        if quit? {
                             return Ok(ConnectOutcome::Quit);
                         }
                         // Enter must wake the retry timer, while ordinary editing,

@@ -31,6 +31,7 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/azure_responses.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs
 // └── crates/jcode-provider-openrouter-runtime/src/openrouter_canonical_input_tests.rs
+use jcode_message_types::cache::WireInput;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -292,7 +293,7 @@ pub fn log_provider_canonical_input_fields(
     tools: Option<&Value>,
     tool_count: Option<usize>,
     extra_fields: &[(&str, String)],
-) {
+) -> WireInput {
     debug_assert!(fields.windows(2).all(|pair| pair[0].0 < pair[1].0));
     let fingerprints = object_fingerprints(fields.iter().copied(), items, system, tools)
         .unwrap_or_else(|| CanonicalFingerprints {
@@ -311,7 +312,7 @@ pub fn log_provider_canonical_input_fields(
         items.len(),
         tool_count,
         extra_fields,
-    );
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -323,7 +324,7 @@ fn log_canonical_fingerprints(
     item_count: usize,
     tool_count: Option<usize>,
     extra_fields: &[(&str, String)],
-) {
+) -> WireInput {
     let (request_hash, request_json_chars) = fingerprints.request;
     let (item_hashes, input_hash) = fingerprints.items;
     let item_hashes_hash = stable_hash_json(&item_hashes);
@@ -425,6 +426,13 @@ fn log_canonical_fingerprints(
         tools_changed,
         extras,
     ));
+    // Hand the hashes we already computed to the request's own consumer. The
+    // logging baseline above can include failed requests or other sessions.
+    WireInput {
+        system: system_hash,
+        tools: tools_hash,
+        items: item_hashes,
+    }
 }
 
 #[cfg(test)]

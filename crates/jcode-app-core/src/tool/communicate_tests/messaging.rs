@@ -12,6 +12,7 @@
 // ├── external: std [test]
 // ├── external: tempfile [test]
 // └── external: tokio [test]
+use super::end_to_end::{FinishingLaneProvider, assert_lane_finished};
 use super::*;
 
 #[tokio::test]
@@ -112,9 +113,7 @@ async fn communicate_spawn_with_seeded_lane_and_summary_work_end_to_end() {
     let _socket = EnvGuard::set("JCODE_SOCKET", &socket_path);
     let _debug = EnvGuard::set("JCODE_DEBUG_CONTROL", "1");
 
-    let provider: Arc<dyn Provider> = Arc::new(DelayedTestProvider {
-        delay: Duration::from_millis(100),
-    });
+    let provider: Arc<dyn Provider> = Arc::new(FinishingLaneProvider::new("summary worker"));
     let server = Arc::new(Server::new(provider));
     let mut server_task = {
         let server = Arc::clone(&server);
@@ -204,11 +203,11 @@ async fn communicate_spawn_with_seeded_lane_and_summary_work_end_to_end() {
         }
     };
     assert!(
-        summary_output.output.contains("Tool call summary for")
-            || summary_output.output.contains("No tool calls found for"),
+        summary_output.output.contains("Tool call summary for"),
         "unexpected summary output: {}",
         summary_output.output
     );
+    assert_lane_finished(&watcher_session, &spawned_session, "summary worker");
 
     server_task.abort();
 }

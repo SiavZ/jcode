@@ -9,6 +9,22 @@
 // └── external: tempfile [test]
 use super::*;
 
+#[cfg(unix)]
+#[test]
+fn menubar_check_uses_the_packaged_companion_in_probe_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let binary = root.path().join("Jcode Desktop.app/Contents/MacOS/jcode");
+    fs::create_dir_all(binary.parent().unwrap()).unwrap();
+    fs::write(&binary, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\n").unwrap();
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(check_menubar(&binary).unwrap().success());
+    assert_eq!(
+        fs::read_to_string(binary.with_extension("args")).unwrap(),
+        "--no-selfdev\n--no-update\nmenubar\n--ensure\n"
+    );
+}
+
 #[test]
 fn selected_runtime_bridge_wins_over_stale_standalone() {
     let root = tempfile::tempdir().unwrap();

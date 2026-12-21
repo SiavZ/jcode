@@ -8,6 +8,7 @@
 // ├── crates/jcode-base/src/live_tests/issues.rs
 // ├── crates/jcode-base/src/live_tests/ledger.rs
 // ├── crates/jcode-base/src/live_tests/provider_report.rs
+// ├── crates/jcode-base/src/live_tests/recorded_spend.rs
 // ├── crates/jcode-base/src/live_tests/roster.rs
 // ├── crates/jcode-base/src/live_tests/strict.rs
 // ├── crates/jcode-base/src/live_tests/strict_report.rs
@@ -53,6 +54,7 @@ mod event;
 mod issues;
 mod ledger;
 mod provider_report;
+mod recorded_spend;
 mod roster;
 mod strict;
 mod strict_report;
@@ -62,8 +64,8 @@ mod tests;
 
 pub use coverage::{
     IssueDrivenLiveProviderTargetSummary, LiveCoverageCheckpointDefinition,
-    LiveCoverageRecordedSpend, LiveProviderCoverageSummary, LiveProviderModelCoveragePair,
-    LiveProviderModelCoverageSummary, ProviderMonitorEntry,
+    LiveProviderCoverageSummary, LiveProviderModelCoveragePair, LiveProviderModelCoverageSummary,
+    ProviderMonitorEntry,
 };
 pub use event::{
     LiveVerificationAuth, LiveVerificationBuild, LiveVerificationEvent, LiveVerificationResult,
@@ -74,6 +76,7 @@ pub use ledger::{
     load_coverage,
 };
 pub use provider_report::format_provider_test_coverage_report;
+pub use recorded_spend::LiveCoverageRecordedSpend;
 pub use strict::strict_live_provider_model_coverage_summary;
 pub use strict_report::format_strict_live_provider_model_coverage_summary;
 pub use style::{

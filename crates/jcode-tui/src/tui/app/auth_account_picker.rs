@@ -253,6 +253,7 @@ impl App {
             scoped_route_restore: Vec::new(),
             effort_step: None,
         });
+        self.refresh_serverless_account_marker(true);
         self.input.clear();
         self.cursor_pos = 0;
         self.set_status_notice(format!(

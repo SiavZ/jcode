@@ -14,7 +14,8 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-doctor/src/live_provider_probes/claude.rs
 // └── crates/jcode-provider-doctor/src/live_provider_probes.rs
-use super::native::run_live_native_provider_reasoning_smoke;
+use super::Probe;
+use super::native::native_provider_reasoning_smoke;
 use super::stream::*;
 use anyhow::{Context, ensure};
 use jcode_base::message::ToolDefinition;
@@ -49,7 +50,8 @@ fn build_native_claude_provider(model: &str) -> anyhow::Result<AnthropicProvider
 /// The native runtime always streams, so "non-streaming" here means "a single
 /// turn that produces a coherent final answer". We assert the model returned
 /// text and reached a clean end-of-message.
-pub async fn run_live_claude_native_smoke(
+pub(crate) async fn claude_native_smoke(
+    mut probe: Probe<'_>,
     model: &str,
 ) -> anyhow::Result<jcode_base::live_tests::LiveVerificationStage> {
     let started = std::time::Instant::now();
@@ -66,6 +68,7 @@ pub async fn run_live_claude_native_smoke(
     }];
     let system = "You are a live provider smoke test. Answer with the exact requested token only.";
     let outcome = consume_native_stream(
+        &mut probe,
         &provider,
         &messages,
         &[],
@@ -86,17 +89,14 @@ pub async fn run_live_claude_native_smoke(
         outcome.diagnostics()
     );
 
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::NON_STREAMING_CHAT_COMPLETION,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
     .with_evidence("model", serde_json::json!(model))
     .with_evidence("matched_expected_content", serde_json::json!(true))
     .with_evidence("stop_reason", serde_json::json!(outcome.stop_reason));
-    if let Some(usage) = outcome.usage_evidence() {
-        stage = stage.with_evidence("usage", usage);
-    }
-    Ok(stage)
+    Ok(probe.attach(stage))
 }
 
 /// Stage: streaming chat completion.
@@ -104,7 +104,8 @@ pub async fn run_live_claude_native_smoke(
 /// Asserts the runtime delivered the answer incrementally (multiple text
 /// deltas) rather than as a single blob, which is the property the streaming
 /// checkpoint exists to guard.
-pub async fn run_live_claude_native_stream_smoke(
+pub(crate) async fn claude_native_stream_smoke(
+    mut probe: Probe<'_>,
     model: &str,
 ) -> anyhow::Result<jcode_base::live_tests::LiveVerificationStage> {
     let started = std::time::Instant::now();
@@ -136,6 +137,7 @@ pub async fn run_live_claude_native_stream_smoke(
     while attempts < MAX_ATTEMPTS {
         attempts += 1;
         let candidate = consume_native_stream(
+            &mut probe,
             &provider,
             &messages,
             &[],
@@ -175,7 +177,7 @@ pub async fn run_live_claude_native_stream_smoke(
         outcome.diagnostics()
     );
 
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::STREAMING_CHAT_COMPLETION,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
@@ -189,10 +191,7 @@ pub async fn run_live_claude_native_stream_smoke(
     .with_evidence("total_events", serde_json::json!(outcome.total_events))
     .with_evidence("matched_expected_content", serde_json::json!(true))
     .with_evidence("stop_reason", serde_json::json!(outcome.stop_reason));
-    if let Some(usage) = outcome.usage_evidence() {
-        stage = stage.with_evidence("usage", usage);
-    }
-    Ok(stage)
+    Ok(probe.attach(stage))
 }
 
 /// Stage: tool-call parse + execution loop + result follow-up.
@@ -206,7 +205,8 @@ pub async fn run_live_claude_native_stream_smoke(
 /// `tool_execution_loop`, `tool_result_followup`, and `real_jcode_tool_smoke`
 /// checkpoints (mirroring how the OpenAI-compatible tool probe derives all
 /// four from one exchange).
-pub async fn run_live_claude_native_tool_smoke(
+pub(crate) async fn claude_native_tool_smoke(
+    mut probe: Probe<'_>,
     model: &str,
 ) -> anyhow::Result<jcode_base::live_tests::LiveVerificationStage> {
     let started = std::time::Instant::now();
@@ -245,6 +245,7 @@ pub async fn run_live_claude_native_tool_smoke(
     }];
 
     let first = consume_native_stream(
+        &mut probe,
         &provider,
         &first_turn,
         &tools,
@@ -308,6 +309,7 @@ pub async fn run_live_claude_native_tool_smoke(
     });
 
     let second = consume_native_stream(
+        &mut probe,
         &provider,
         &followup,
         &tools,
@@ -326,11 +328,7 @@ pub async fn run_live_claude_native_tool_smoke(
         jcode_base::util::truncate_str(second.text.trim(), 200)
     );
 
-    // Total usage spans both turns so spend accounting reflects the full
-    // round-trip.
-    let total_input = first.input_tokens + second.input_tokens;
-    let total_output = first.output_tokens + second.output_tokens;
-    let mut stage = jcode_base::live_tests::LiveVerificationStage::passed(
+    let stage = jcode_base::live_tests::LiveVerificationStage::passed(
         jcode_base::live_tests::checkpoints::TOOL_CALL_PARSE,
     )
     .with_duration_ms(started.elapsed().as_millis() as u64)
@@ -338,10 +336,7 @@ pub async fn run_live_claude_native_tool_smoke(
     .with_evidence("tool_name", serde_json::json!(tool_call.name))
     .with_evidence("tool_arguments", parsed_arguments)
     .with_evidence("followup_consumed_result", serde_json::json!(true));
-    if total_input != 0 || total_output != 0 {
-        stage = stage.with_evidence("usage", usage_evidence(total_input, total_output, 0, 0));
-    }
-    Ok(stage)
+    Ok(probe.attach(stage))
 }
 
 /// Stage: reasoning capability (observe-only).
@@ -349,9 +344,10 @@ pub async fn run_live_claude_native_tool_smoke(
 /// Delegates to the shared [`run_live_native_provider_reasoning_smoke`] so the
 /// native Claude runtime records whether the model streamed reasoning text
 /// (extended thinking) or hid it behind an opaque signal.
-pub async fn run_live_claude_native_reasoning_smoke(
+pub(crate) async fn claude_native_reasoning_smoke(
+    probe: Probe<'_>,
     model: &str,
 ) -> anyhow::Result<jcode_base::live_tests::LiveVerificationStage> {
     let provider = build_native_claude_provider(model)?;
-    run_live_native_provider_reasoning_smoke(&provider, model, "Claude").await
+    native_provider_reasoning_smoke(probe, &provider, model, "Claude").await
 }

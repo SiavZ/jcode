@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const PRIMARY_SECRET: &str = "sk-primary-regression-secret";
-const ALTERNATE_SECRET: &str = "sk-alternate-regression-secret";
+pub(super) const ALTERNATE_SECRET: &str = "sk-alternate-regression-secret";
 const TEST_GRANT: &str = "tenant-grant-regression-secret";
 
 #[tokio::test]
@@ -88,11 +88,19 @@ fn unsupported_provider_never_uses_anthropic_transport() {
     }
 }
 
+async fn byok_mock(
+    steps: Vec<(&'static str, u16, String)>,
+) -> (ByokTenantProvider, tokio::task::JoinHandle<()>) {
+    native_mock("anthropic", steps, None).await
+}
+
 // One listener serves both protocols. Every expected request is checked in
 // order, and an unexpected request receives no response, failing the bounded
 // client timeout rather than accidentally reaching an external service.
-async fn byok_mock(
+async fn native_mock(
+    provider: &str,
     steps: Vec<(&'static str, u16, String)>,
+    mut after_first_event: Option<tokio::sync::oneshot::Receiver<()>>,
 ) -> (ByokTenantProvider, tokio::task::JoinHandle<()>) {
     crate::provider::external::register_tenant_native_factory(
         crate::provider::external::ANTHROPIC_RUNTIME,
@@ -161,7 +169,9 @@ async fn byok_mock(
                             let body: serde_json::Value =
                                 serde_json::from_slice(&request[end + 4..end + 4 + length])
                                     .unwrap();
-                            if expected_effort == "persistent" {
+                            if expected_effort == "persistent-clock-history" {
+                                live_routes_tests::assert_persistent_clock_history(&body);
+                            } else if expected_effort == "persistent" {
                                 assert_eq!(
                                     body["reasoning"],
                                     serde_json::json!({"experimental":{"persistent":{"deadline":"24h"}}})
@@ -242,33 +252,56 @@ async fn byok_mock(
             } else {
                 "application/json"
             };
-            socket.write_all(format!(
-                "HTTP/1.1 {status} Mock\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()
-            ).as_bytes()).await.unwrap();
+            let headers = format!(
+                "HTTP/1.1 {status} Mock\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            if is_native_success && let Some(gate) = after_first_event.take() {
+                let (first, rest) = body.split_once("\n\n").unwrap();
+                socket
+                    .write_all(format!("{headers}{first}\n\n").as_bytes())
+                    .await
+                    .unwrap();
+                gate.await.unwrap();
+                socket.write_all(rest.as_bytes()).await.unwrap();
+            } else {
+                socket
+                    .write_all(format!("{headers}{body}").as_bytes())
+                    .await
+                    .unwrap();
+            }
         }
     });
+    let path = if provider == "openai" {
+        "responses"
+    } else {
+        "messages"
+    };
     (
         ByokTenantProvider {
             proxy_endpoint: endpoint.clone(),
             grant: TEST_GRANT.to_string(),
-            provider_name: "anthropic".to_string(),
+            provider_name: provider.to_string(),
             client: reqwest::Client::builder()
                 .no_proxy()
                 .timeout(std::time::Duration::from_secs(3))
                 .build()
                 .unwrap(),
-            native_endpoint: Some(format!("{endpoint}/v1/messages")),
+            native_endpoint: Some(format!("{endpoint}/v1/{path}")),
             routing_state: Arc::new(std::sync::Mutex::new(routing::RoutingState::default())),
+            vault_sync: Default::default(),
+            vault_routes: Default::default(),
             exact_route: std::sync::Mutex::new(None),
             served_account: Arc::default(),
             reasoning_effort: std::sync::RwLock::new(None),
             allow_account_failover: std::sync::atomic::AtomicBool::new(false),
+            retry_recoverable_rate_limits: std::sync::atomic::AtomicBool::new(false),
         },
         task,
     )
 }
 
-fn credential(secret: &str) -> String {
+pub(super) fn credential(secret: &str) -> String {
     serde_json::json!({"secret": secret, "routing_revision": 1}).to_string()
 }
 
@@ -294,18 +327,13 @@ async fn byok_vault_snapshot_preserves_oauth_type_and_account_id() {
     server.await.unwrap();
 }
 
-async fn openai_mock(
+pub(super) async fn openai_mock(
     steps: Vec<(&'static str, u16, String)>,
 ) -> (ByokTenantProvider, tokio::task::JoinHandle<()>) {
-    let (mut provider, server) = byok_mock(steps).await;
-    provider.provider_name = "openai".into();
-    provider.native_endpoint = provider
-        .native_endpoint
-        .map(|url| url.replace("/messages", "/responses"));
-    (provider, server)
+    native_mock("openai", steps, None).await
 }
 
-fn openai_routing_response() -> String {
+pub(super) fn openai_routing_response() -> String {
     let mut response: serde_json::Value = serde_json::from_str(&routing_response()).unwrap();
     for (index, route) in response["routing"]["routes"]
         .as_array_mut()
@@ -320,12 +348,126 @@ fn openai_routing_response() -> String {
     response.to_string()
 }
 
-fn responses_sse(text: &str) -> String {
+pub(super) fn responses_sse(text: &str) -> String {
     format!(
         "data: {}\n\ndata: {}\n\n",
         serde_json::json!({"type":"response.output_text.delta","delta":text}),
         serde_json::json!({"type":"response.completed","response":{"id":"response-test","usage":{"input_tokens":3,"output_tokens":2}}}),
     )
+}
+
+#[tokio::test]
+async fn hosted_search_streams_one_input_before_exec_and_replays_the_final_items() -> Result<()> {
+    use crate::message::ContentBlock;
+    use serde_json::{Value, json};
+
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new()?;
+    let search = json!({"type":"web_search_call","id":"ws_search","status":"completed",
+        "action":{"type":"search","queries":["rust", "cargo"],"intent":"Check releases",
+            "sources":[{"title":"Releases", "url":"https://example.org/releases"}]}});
+    let failed = json!({"type":"web_search_call","id":"ws_failed","status":"failed"});
+    let mut body = String::new();
+    for frame in [
+        json!({"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws_search","status":"in_progress"}}),
+        json!({"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws_failed","status":"searching"}}),
+        json!({"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws_search","status":"searching"}}),
+        json!({"type":"response.output_item.done","item":failed}),
+        json!({"type":"response.output_item.done","item":search}),
+    ] {
+        body.push_str(&format!("data: {frame}\n\n"));
+    }
+    body.push_str(&responses_sse("Found it."));
+    let (release, gate) = tokio::sync::oneshot::channel();
+    let (provider, server) = native_mock(
+        "openai",
+        vec![
+            ("get /v1/vault/routing ", 200, openai_routing_response()),
+            (
+                "x-jcode-provider: openai\r\n",
+                200,
+                credential(PRIMARY_SECRET),
+            ),
+            (PRIMARY_SECRET, 200, body),
+        ],
+        Some(gate),
+    )
+    .await;
+    provider.set_model("openai-oauth@a:gpt-6.1-sol")?;
+    let mut agent = crate::agent::Agent::new(Arc::new(provider), crate::tool::Registry::empty());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let turn = agent.run_once_streaming_mpsc("Look it up", vec![], None, tx);
+    let collect = async move {
+        let mut events = Vec::new();
+        let mut release = Some(release);
+        while let Some(event) = rx.recv().await {
+            let event = serde_json::to_value(event).unwrap();
+            if event["type"] == "tool_start" && event["id"] == "ws_search" {
+                // The provider cannot finish until the client sees this start.
+                release.take().unwrap().send(()).unwrap();
+            }
+            if event["type"].as_str().unwrap().starts_with("tool_") {
+                events.push(event);
+            }
+        }
+        events
+    };
+    let (result, events) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(turn, collect)
+    })
+    .await?;
+    result?;
+    server.await?;
+    let timeline: Vec<_> = events
+        .iter()
+        .map(|e| (e["type"].as_str().unwrap(), e["id"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        timeline,
+        [
+            ("tool_start", "ws_search"),
+            ("tool_start", "ws_failed"),
+            ("tool_exec", "ws_failed"),
+            ("tool_done", "ws_failed"),
+            ("tool_input", "ws_search"),
+            ("tool_exec", "ws_search"),
+            ("tool_done", "ws_search"),
+        ]
+    );
+    assert_eq!(events[0]["name"], "web_search");
+    assert_eq!(events[3]["output"], "Web search failed");
+    assert!(events[3]["error"].is_string());
+    assert!(events[6].get("error").is_none());
+    assert!(
+        events[6]["output"]
+            .as_str()
+            .unwrap()
+            .contains("https://example.org/releases")
+    );
+    let input: Value = serde_json::from_str(events[4]["delta"].as_str().unwrap())?;
+    assert_eq!(
+        input,
+        json!({"query":"rust, cargo", "queries":["rust", "cargo"], "intent":"Check releases"})
+    );
+    let session = agent.session_for_history();
+    let items: Vec<_> = session
+        .messages
+        .iter()
+        .flat_map(|m| &m.content)
+        .filter_map(|block| match block {
+            ContentBlock::ProviderNative { item, .. } => Some(item),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(items, [&failed, &search]);
+    let saved = agent
+        .get_history()
+        .into_iter()
+        .filter_map(|m| m.tool_data)
+        .find(|t| t.id == "ws_search")
+        .unwrap();
+    assert_eq!(saved.input, input);
+    assert_eq!(saved.intent.as_deref(), Some("Check releases"));
+    Ok(())
 }
 
 #[test]
@@ -390,7 +532,7 @@ async fn byok_astra_oauth_persistent_uses_codex_effort() {
     provider.set_model("openai-oauth@a:gpt-6.1-sol").unwrap();
     assert!(provider.set_reasoning_effort("persistent").is_err());
     provider.set_model("openai-oauth@a:gpt-6.3-astra").unwrap();
-    provider.set_reasoning_effort("persistent").unwrap();
+    // The tenant transport must select Persistent without a client override.
     let stream = provider.complete(&[], &[], "", None).await.unwrap();
     let events: Vec<_> = stream.collect().await;
     server.await.unwrap();
@@ -426,7 +568,6 @@ async fn byok_astra_api_persistent_retries_at_max_on_clock_rejection() {
     ])
     .await;
     provider.set_model("openai-api-key:gpt-6.3-astra").unwrap();
-    provider.set_reasoning_effort("persistent").unwrap();
     let events: Vec<_> = provider
         .complete(&[], &[], "", None)
         .await

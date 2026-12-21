@@ -107,12 +107,6 @@ impl AnthropicProvider {
         jcode_provider_anthropic::format_content_blocks(blocks, is_oauth)
     }
 
-    /// Convert tool definitions to Anthropic API format
-    /// Adds cache_control to the last tool for prompt caching
-    fn format_tools(&self, tools: &[ToolDefinition], is_oauth: bool) -> Vec<ApiTool> {
-        jcode_provider_anthropic::format_tools(tools, is_oauth, is_cache_ttl_1h())
-    }
-
     pub(super) async fn complete_messages(
         &self,
         messages: &[Message],
@@ -148,7 +142,8 @@ impl AnthropicProvider {
             tools,
         );
         let tools = native_web_search::without_local_websearch(tools, &server_tools);
-        let api_tools = self.format_tools(&tools, is_oauth);
+        let cache_ttl = self.request_cache_ttl_1h();
+        let api_tools = jcode_provider_anthropic::format_tools(&tools, is_oauth, cache_ttl);
         let api_messages =
             self.format_messages_native(messages, is_oauth, &api_tools, !server_tools.is_empty());
         let (thinking, output_config, temperature) =
@@ -158,10 +153,16 @@ impl AnthropicProvider {
             model: api_model,
             max_tokens: self.max_tokens_for(&model),
             system: match dynamic {
-                Some(part) => build_system_param_split(system, part, is_oauth),
-                None => build_system_param(system, is_oauth),
+                Some(part) => jcode_provider_anthropic::build_system_param_split(
+                    system, part, is_oauth, cache_ttl,
+                ),
+                None => jcode_provider_anthropic::build_system_param(system, is_oauth, cache_ttl),
             },
-            messages: format_messages_with_identity(api_messages, is_oauth),
+            messages: jcode_provider_anthropic::format_messages_with_identity(
+                api_messages,
+                is_oauth,
+                cache_ttl,
+            ),
             tools: jcode_provider_anthropic::request_tools(api_tools, server_tools),
             metadata: if is_oauth {
                 Some(self.request_metadata())
@@ -238,10 +239,7 @@ impl AnthropicProvider {
 // API Types
 // ============================================================================
 
-fn build_system_param(system: &str, is_oauth: bool) -> Option<ApiSystem> {
-    jcode_provider_anthropic::build_system_param(system, is_oauth, is_cache_ttl_1h())
-}
-
+#[cfg(test)]
 pub(super) fn build_system_param_split(
     static_part: &str,
     dynamic_part: &str,
@@ -255,6 +253,7 @@ pub(super) fn build_system_param_split(
     )
 }
 
+#[cfg(test)]
 pub(super) fn format_messages_with_identity(
     messages: Vec<ApiMessage>,
     is_oauth: bool,

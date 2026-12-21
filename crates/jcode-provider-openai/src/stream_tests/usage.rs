@@ -77,7 +77,7 @@ fn service_tier_metadata_is_provider_reported_and_precedes_completion() {
             let mut pending = VecDeque::new();
             let event = parse_openai_response_event(
                 &frame.to_string(),
-                &mut false,
+                &mut Default::default(),
                 &mut false,
                 &mut HashMap::new(),
                 &mut HashSet::new(),
@@ -109,7 +109,7 @@ fn service_tier_metadata_does_not_infer_missing_or_invalid_tiers() {
         assert!(
             parse_openai_response_event(
                 &frame.to_string(),
-                &mut false,
+                &mut Default::default(),
                 &mut false,
                 &mut HashMap::new(),
                 &mut HashSet::new(),
@@ -213,7 +213,7 @@ fn terminal_responses_emit_cache_write_only_usage_before_message_end() {
         let mut pending = VecDeque::new();
         let event = parse_openai_response_event(
             &frame.to_string(),
-            &mut false,
+            &mut Default::default(),
             &mut false,
             &mut HashMap::new(),
             &mut HashSet::new(),

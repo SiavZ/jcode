@@ -343,27 +343,7 @@ pub fn format_strict_live_provider_model_coverage_summary(
         out.push('\n');
     }
 
-    // -- Recorded spend so far. ------------------------------------------------
-    if !summary.recorded_spend.is_empty() {
-        let spend = &summary.recorded_spend;
-        out.push_str("Recorded spend (from billable full-tier runs in this ledger):\n");
-        out.push_str(&format!(
-            "  {} run(s), {} billable API call(s), {} tokens ({} in + {} out)\n",
-            spend.runs_with_spend,
-            spend.billable_calls,
-            spend.total_tokens,
-            spend.prompt_tokens,
-            spend.completion_tokens,
-        ));
-        match spend.reported_cost_usd {
-            Some(cost) => out.push_str(&format!(
-                "  provider-reported cost: ${cost:.6} (only some providers report cost)\n\n"
-            )),
-            None => out.push_str(
-                "  no provider reported a dollar cost; estimate from each provider's token pricing\n\n",
-            ),
-        }
-    }
+    summary.recorded_spend.append_report(&mut out);
 
     // -- Footer: how to act on this report. ------------------------------------
     out.push_str("Next steps:\n");

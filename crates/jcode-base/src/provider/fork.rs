@@ -119,11 +119,7 @@ impl MultiProvider {
             None
         };
         mark("openai", &mut laps);
-        let copilot_api = self
-            .copilot_api
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let copilot_api = self.copilot_provider().map(|p| p.fork());
         let antigravity_provider = self
             .antigravity
             .read()
@@ -195,8 +191,12 @@ impl MultiProvider {
         provider.spawn_openai_catalog_refresh_if_needed();
         let catalog_ms = catalog_start.elapsed().as_millis();
         let set_model_start = std::time::Instant::now();
-        let switch_request = self.fork_model_switch_request(active, &current_model);
-        let _ = provider.set_model(&switch_request);
+        // Copilot's fork already copied its pin or automatic selection. Replaying
+        // its current model would turn a temporary offline default into a pin.
+        if active != ActiveProvider::Copilot {
+            let switch_request = self.fork_model_switch_request(active, &current_model);
+            let _ = provider.set_model(&switch_request);
+        }
         // A fork continues this session, so it keeps this session's accounts.
         // `fork_for_new_session` deliberately does not: a new window starts on
         // the default account.
@@ -238,7 +238,7 @@ impl MultiProvider {
 
         // An explicit CLI initial provider/model remains the starting selection
         // for new sessions, while each session can switch freely afterward.
-        if self.initial_provider.is_some() {
+        if self.initial_provider.is_some() && !self.automatic_model_fallback() {
             let active = self.active_provider();
             let current_model = self.model();
             let switch_request = self.fork_model_switch_request(active, &current_model);

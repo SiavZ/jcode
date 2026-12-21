@@ -122,13 +122,30 @@ export interface TodoEffects {
   mark_long_session_review_delivered?: boolean;
 }
 
-/** Durable raw provider counts summed over all assistant rounds in one user turn.
+/** Provider-reported portions of cache_creation_input, not additional tokens. */
+export interface CacheWriteTtls {
+  five_minutes: number;
+  one_hour: number;
+}
+
+/** API-equivalent estimate for one provider response, not a bill. `nanos` is a
+ * decimal u64 string (billionths of a US dollar), never a JS number. */
+export type UsagePricingStatus =
+  | { status: "metered"; nanos: string }
+  | { status: "unpriced" }
+  | { status: "partial" };
+
+/** Durable usage summed over all assistant rounds in one completed user turn.
  * Missing metrics are unknown, not zero. Cache accounting differs by provider.
  * Restored duration is currently unavailable. */
 export interface ResponseStats {
   duration_secs?: number;
   input_tokens?: number;
   output_tokens?: number;
+  /** Complete sum of normalized prompts, already including cache reads and writes. */
+  prompt_tokens?: number;
+  /** Complete sum of stored API-equivalent estimates, decimal u64 in billionths of a US dollar. */
+  metered_cost_nanos?: string;
   cache_read_tokens?: number;
   cache_creation_tokens?: number;
 }
@@ -167,8 +184,11 @@ export interface RenderedImage {
   history_message_index?: number;
 }
 
-/** Base64 image attachment: [mediaType, base64Data]. */
-export type ImageAttachment = [string, string];
+/** Image or video bytes encoded with standard base64, without a data URL prefix. */
+export type MediaAttachment = [mediaType: string, base64Data: string];
+
+/** Original name retained for compatibility. */
+export type ImageAttachment = MediaAttachment;
 
 /** A tool definition exposed to the model. */
 export interface SessionToolDefinition {

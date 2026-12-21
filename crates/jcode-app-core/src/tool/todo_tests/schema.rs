@@ -38,9 +38,10 @@ fn model_facing_descriptions_stay_compact() {
         schema.to_string().len()
     );
     // Item-field guidance is written once, on add. Other routes are open.
-    assert!(bytes < 2_600, "todo descriptions grew to {bytes} bytes");
+    assert!(bytes < 2_800, "todo descriptions grew to {bytes} bytes");
     assert!(
-        schema.to_string().len() < 6_680,
+        // Upstream's future_work field adds about 550 bytes to the fork's schema.
+        schema.to_string().len() < 7_300,
         "todo schema grew to {} bytes",
         schema.to_string().len()
     );
@@ -129,7 +130,8 @@ fn schema_advertises_intent_and_todos() {
         .get("properties")
         .and_then(|v| v.as_object())
         .expect("todo schema should have properties");
-    assert_eq!(props.len(), 7);
+    assert_eq!(props.len(), 8);
+    assert!(props.contains_key("future_work"));
     assert!(props.contains_key("intent"));
     assert!(props.contains_key("phases"));
     assert!(!props.contains_key("todos"));

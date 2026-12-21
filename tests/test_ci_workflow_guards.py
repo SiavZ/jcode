@@ -126,39 +126,72 @@ class WorkflowGuardTests(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         self.assertNotRegex(workflow, r'(?m)^\s+if: .*secrets\.')
         self.assertIn("JCODE_CI_HAS_JUSTRUST: ${{ secrets.JUSTRUST_API_KEY != '' }}", workflow)
-        self.assertEqual(workflow.count("if: ${{ env.JCODE_CI_HAS_JUSTRUST == 'true' }}"), 1)
+        # One hosted client install in quality and one in linux-release.
+        self.assertEqual(workflow.count("if: ${{ env.JCODE_CI_HAS_JUSTRUST == 'true' }}"), 2)
         self.assertIn("if: ${{ runner.os == 'Linux' && env.JCODE_CI_HAS_JUSTRUST == 'true' }}", workflow)
         self.assertIn("if: ${{ runner.os == 'macOS' || env.JCODE_CI_HAS_JUSTRUST != 'true' }}", workflow)
         self.assertIn("if: runner.os == 'Linux' && env.JCODE_CI_HAS_JUSTRUST != 'true'", workflow)
+        linux = workflow.split('\n  linux-release:\n', 1)[1].split('\n  build:\n', 1)[0]
+        self.assertIn('runs-on: ubuntu-latest', linux)
+        self.assertIn("if: ${{ env.JCODE_CI_HAS_JUSTRUST == 'true' }}", linux)
+        self.assertIn("if: ${{ env.JCODE_CI_HAS_JUSTRUST != 'true' }}", linux)
+        self.assertIn('bash scripts/justrust_ci_run.sh build --locked --release --target x86_64-unknown-linux-gnu', linux)
+        self.assertNotIn('continue-on-error:', linux)
+        self.assertNotIn('needs:', linux)
+        self.assertNotIn('if:', linux.split('    steps:', 1)[0])
+        self.assertNotIn('if:', linux.split('- name: Build Linux release', 1)[1])
 
     def test_macos_tests_run_on_native_runner_even_without_hosted_credentials(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         build = workflow.split('\n  build:\n', 1)[1].split('\n  windows-build-test:', 1)[0]
         self.assertIn('runs-on: ${{ matrix.os }}', build)
+        self.assertNotIn('needs:', build)
         self.assertIn("JUSTRUST_CI_DISABLE: ${{ matrix.os == 'macos-latest' && '1' || '0' }}", build)
-        for cohort in ('Compile library and binary tests', 'Run stdin-forwarding cohort',
-                       'Run provider matrix tests', 'Run e2e tests'):
+        for cohort in ('Compile library and binary tests', 'Check shared hosted agent and reverse-worker isolation',
+                       'Run stdin-forwarding cohort', 'Run provider matrix tests', 'Run e2e tests'):
             self.assertIn(f'- name: {cohort}', build)
 
     def test_exact_source_ci_can_be_manually_retried_after_bot_push(self):
-        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        triggers = workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
+        workflows = ROOT / '.github/workflows'
+        workflow = (workflows / 'ci.yml').read_text()
+        triggers = workflow.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertIn('\n  workflow_dispatch:\n', triggers)
         self.assertIn('\n  push:\n    branches: [main, master]', triggers)
+        self.assertIn('\n  pull_request:\n    branches: [main, master]', triggers)
         self.assertNotIn('inputs:', triggers)
+        self.assertNotRegex(workflow, r'(?m)^ +ref:')
+        self.assertFalse((workflows / 'ci-nightly.yml').exists())
+        for path in workflows.glob('*.yml'):
+            with self.subTest(path=path.name):
+                self.assertNotIn('remote_release.py request-ci', path.read_text())
+
+    def test_specialized_validation_is_manual_only(self):
+        # model-routing-proof keeps the fork's pull_request and push triggers.
+        for name in ('cloud-acceptance', 'session-formal-verification',
+                     'freebsd-smoke', 'release-recovery', 'windows-companion', 'windows-onboarding',
+                     'windows-secret-acl', 'windows-transport'):
+            with self.subTest(name=name):
+                workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
+                triggers = workflow.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
+                self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['workflow_dispatch'])
+                if name == 'freebsd-smoke':
+                    self.assertIn('      release:', triggers)
 
     def test_ci_builds_and_tests_cannot_silently_refresh_the_lockfile(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        command = re.compile(r'(?:cargo|"\$(?:CARGO_BIN|cargo_bin)"|"\$\(rustup which cargo\)"|scripts/justrust_ci_run\.sh) '
+        command = re.compile(r'(?:cargo|"\$(?:CARGO_BIN|cargo_bin)"|"\$\(rustup which cargo\)"|scripts/justrust_ci_run\.sh|justrust) '
                              r'(?:build|check|test|clippy)\b')
         checked = 0
+        actions = set()
         for line in (workflow + UNIX.read_text() + WINDOWS.read_text()).splitlines():
             if line.lstrip().startswith('#') or not command.search(line):
                 continue
             with self.subTest(command=line.strip()):
                 self.assertIn('--locked', line)
                 checked += 1
+                actions.add(command.search(line).group().split()[-1])
         self.assertGreaterEqual(checked, 15)
+        self.assertEqual(actions, {'build', 'test', 'check', 'clippy'})
         self.assertIn('git diff --exit-code -- Cargo.lock', workflow)
 
     def test_arm64_release_graph_is_a_mandatory_native_windows_check(self):
@@ -196,6 +229,14 @@ class WorkflowGuardTests(unittest.TestCase):
         for script in ('check_code_size_budget.py', 'check_test_size_budget.py',
                        'check_panic_budget.py', 'check_swallowed_error_budget.py'):
             self.assertIn(f'run: python3 scripts/{script}\n', quality)
+
+    def test_windows_build_test_keeps_release_and_installer_steps(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        windows = workflow.split('  windows-build-test:\n', 1)[1].split('\n  fmt:', 1)[0]
+        for step in ('Build release binary', 'Run Windows e2e smoke tests', 'Run Windows lifecycle e2e tests',
+                     'Verify built binary launches', 'Run Windows installer lifecycle tests',
+                     'Verify installer using local artifact'):
+            self.assertIn(f'- name: {step}', windows)
 
     def test_compiler_lookup_failure_is_not_masked_by_export(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()

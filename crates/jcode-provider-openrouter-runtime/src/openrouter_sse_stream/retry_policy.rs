@@ -16,6 +16,9 @@
 /// Base delay for exponential backoff (in milliseconds)
 const RETRY_BASE_DELAY_MS: u64 = 1000;
 
+pub(super) const CREDIT_LIMIT_MESSAGE: &str =
+    "this request requires more credits, or fewer max_tokens";
+
 pub(super) fn local_endpoint_troubleshooting_hint(api_base: &str, _model: &str) -> &'static str {
     let lower = api_base.to_ascii_lowercase();
     if lower.contains("localhost:11434") || lower.contains("127.0.0.1:11434") {
@@ -42,6 +45,16 @@ pub(super) fn response_hint(status: u16, body: &str, api_base: &str, model: &str
         return "Hint: the provider blocked this request under its content policy. Review the message and conversation context before retrying.";
     }
     let lower = body.to_lowercase();
+    // Compatible endpoints disagree on the status for exhausted allowances.
+    // In particular, Qwen returns 403 even when authentication succeeded.
+    if matches!(status, 401 | 402 | 403 | 429) {
+        if is_exhausted_quota_error(&lower) {
+            return "Hint: the provider reports that your quota is exhausted. Check usage in the provider dashboard, wait for your quota to reset, or switch models or providers with /model.";
+        }
+        if status == 402 && lower.contains(CREDIT_LIMIT_MESSAGE) {
+            return "Hint: the requested output limit exceeds the available credits. Set JCODE_OPENROUTER_MAX_TOKENS to a smaller positive value, check the provider's credit balance, or switch models with /model.";
+        }
+    }
     if status == 429 && is_provider_overload_message(&lower) && !lower.contains("rate limit") {
         return PROVIDER_OUTAGE_HINT;
     }
@@ -58,7 +71,7 @@ pub(super) fn http_status_hint(status: u16, api_base: &str, model: &str) -> &'st
     let is_local = !endpoint_hint.starts_with("Hint: check network");
     match status {
         401 => {
-            "Hint: the provider rejected the API key. Check that the key is valid and allowed to use this model, or switch to another provider with /model."
+            "Hint: authentication failed. Check that the API key or sign-in for this endpoint is present and current, or switch providers with /model."
         }
         403 => {
             "Hint: the provider denied access. Check the response and your permissions for this model."
@@ -104,12 +117,16 @@ impl std::error::Error for AzureResponseFailure {
 }
 
 pub(super) fn retryable_stream_failure(error: &anyhow::Error) -> bool {
+    let lower = format!("{error:#}").to_ascii_lowercase();
+    if jcode_provider_core::recovery::turn_stop_lowercase(&lower).is_some() {
+        return false;
+    }
     if let Some(failure) = error.downcast_ref::<AzureResponseFailure>() {
         return failure.retryable;
     }
     // Preserve the existing classifier and full transport context for every
     // non-Azure failure, including HTTP errors and reqwest body errors.
-    is_retryable_error(&format!("{error:#}").to_lowercase())
+    is_retryable_error(&lower)
 }
 
 pub(super) fn azure_response_failure(
@@ -191,7 +208,7 @@ pub(super) fn retry_wait(
 
 /// Hint for a 429. Kept next to [`retry_wait`] so the promise matches it.
 pub(super) const RATE_LIMIT_HINT: &str = "Hint: the provider rate limited this request (per-minute or quota cap), not a network problem. jcode waits as long as the provider asks (up to 60s per retry) and backs off within its retry budget; if it keeps failing, wait a minute, lower request frequency, or switch to another provider with /model.";
-/// Whether a (lowercased) 429 body says the account's allowance is used up,
+/// Whether a lowercased response says the account's allowance is used up,
 /// as opposed to asking the client to slow down.
 fn is_exhausted_quota_error(error_str: &str) -> bool {
     [
@@ -199,8 +216,10 @@ fn is_exhausted_quota_error(error_str: &str) -> bool {
         "free usage limit",
         "insufficient_quota",
         "insufficient quota",
+        "quota exhausted",
+        "quota has been exhausted",
         "exceeded your current quota",
-        "billing",
+        "billing_hard_limit_reached",
     ]
     .iter()
     .any(|marker| error_str.contains(marker))
@@ -220,11 +239,18 @@ pub(super) fn is_retryable_error(error_str: &str) -> bool {
         // A 429 that reports an exhausted allowance is not a rate limit: the
         // same request fails identically until the plan changes. Retrying it
         // left `jcode run` silent for minutes on a free-tier limit.
-        Some(429) if is_exhausted_quota_error(error_str) => return false,
+        Some(429) if is_exhausted_quota_error(error_str) || error_str.contains("billing") => {
+            return false;
+        }
         Some(429 | 500..=599) => return true,
         _ => {}
     }
 
+    // A quota error embedded in a 200 SSE stream is never a cue to replay
+    // output, even though the surrounding context says "stream error".
+    if is_exhausted_quota_error(error_str) || error_str.contains(CREDIT_LIMIT_MESSAGE) {
+        return false;
+    }
     jcode_provider_core::is_transient_transport_error(error_str)
         || error_str.contains("stream error")
         || error_str.contains("eof")

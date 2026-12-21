@@ -291,6 +291,39 @@ fn save_account(label: &str, token: &str, refresh: &str, identity: &str) -> Stri
 }
 
 #[tokio::test]
+async fn rejected_refresh_preserves_access_only_until_actual_expiry() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let _sandbox = AccountSandbox::new();
+    let label = save_account("short-lived", "live", "used", "account");
+    jcode_base::auth::refresh_state::record_permanent_rejection(
+        "openai",
+        "used",
+        "refresh_token_reused",
+    )
+    .unwrap();
+    let provider =
+        OpenAIProvider::new(jcode_base::auth::codex::load_credentials_for_account(&label).unwrap());
+    let near_expiry = chrono::Utc::now().timestamp_millis() + 60_000;
+    for expiry in [near_expiry, 1] {
+        jcode_base::auth::codex::update_account_tokens(
+            &label,
+            "live",
+            "used",
+            None,
+            None,
+            Some(expiry),
+        )
+        .unwrap();
+        let result = openai_access_token(&provider.credentials, &provider.account_pin).await;
+        if expiry == near_expiry {
+            assert_eq!(result.unwrap(), "live");
+        } else {
+            assert!(result.unwrap_err().to_string().contains("/login openai"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn cloud_import_replaces_live_daemon_cached_bearer() {
     let _lock = jcode_base::storage::lock_test_env();
     let _sandbox = AccountSandbox::new();

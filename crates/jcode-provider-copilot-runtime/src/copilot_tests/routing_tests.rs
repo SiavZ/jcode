@@ -122,11 +122,12 @@ fn should_preserve_public_legacy_default_selection() {
     provider.set_model("gpt-6.1-sol").unwrap();
     let models: Vec<copilot_auth::CopilotModelInfo> = serde_json::from_value(json!([
         {"id": "gpt-6.1-sol", "model_picker_enabled": true},
-        {"id": "claude-opus-4.6", "model_picker_enabled": true}
+        {"id": "claude-opus-5.5", "model_picker_enabled": true}
     ]))
     .unwrap();
 
-    assert_eq!(provider.choose_catalog_default(&models), "claude-opus-4.6");
+    // Upstream retired claude-opus-4.6, so the ranked flagship is a selectable ID.
+    assert_eq!(provider.choose_catalog_default(&models), "claude-opus-5.5");
 }
 
 #[test]

@@ -103,6 +103,13 @@ pub(in crate::tui::app) async fn handle_tick(app: &mut App, remote: &mut RemoteC
     needs_redraw |= app.poll_jarvis_speech_error();
     needs_redraw |= app.poll_jarvis_listening(remote).await;
     needs_redraw |= app.poll_pending_startup_transcript();
+    if app.is_remote_client()
+        && !app.is_replay
+        && crate::tui::ui::header::poll_openai_key_budget(app)
+    {
+        crate::tui::ui::prepare::invalidate_header_prep_cache();
+        needs_redraw = true;
+    }
     app.expire_remote_usage_hold();
     if app
         .usage_reset
@@ -120,14 +127,6 @@ pub(in crate::tui::app) async fn handle_tick(app: &mut App, remote: &mut RemoteC
             .await
     {
         crate::logging::warn(&format!("Failed to request daemon account usage: {error}"));
-    }
-    if app.model_catalog_after_history && remote.has_loaded_history() {
-        app.model_catalog_after_history = false;
-        if let Err(error) = remote.request_model_catalog().await {
-            crate::logging::warn(&format!(
-                "Failed to hydrate model routes after History: {error}"
-            ));
-        }
     }
     needs_redraw |= app.retire_expired_status_notice();
     needs_redraw |= app.refresh_tasks_dialog();
@@ -176,6 +175,7 @@ pub(in crate::tui::app) async fn handle_tick(app: &mut App, remote: &mut RemoteC
         needs_redraw = true;
     }
     needs_redraw |= app.poll_ssh_login(remote).await;
+    needs_redraw |= app.poll_experience_feedback();
     needs_redraw |= app.poll_oauth_account_telemetry();
     needs_redraw |= app.poll_account_picker_usage();
     needs_redraw |= app.poll_ssh_login_onboarding();
@@ -184,14 +184,28 @@ pub(in crate::tui::app) async fn handle_tick(app: &mut App, remote: &mut RemoteC
     app.maybe_release_idle_heap();
     needs_redraw |= app.poll_idle_hibernation();
     if std::mem::take(&mut app.idle_hibernation.history_reload_needed) {
-        // Transcript-mode hibernation released the transcript; refetch it.
-        match remote.request_history().await {
-            Ok(_) => app.set_status_notice("Reloading transcript after hibernation…"),
-            Err(err) => {
-                crate::logging::warn(&format!("hibernation wake: history request failed: {err}"))
+        // A discarded transcript or unusable delta needs a full replay. The
+        // ordinary request leaves history loaded, so the reply gets discarded.
+        match remote.refresh_ssh_history().await {
+            Ok(_) => {
+                app.begin_remote_history_wait();
+                app.set_status_notice("Reloading transcript…");
             }
+            Err(err) => crate::logging::warn(&format!("Transcript reload failed: {err}")),
         }
         needs_redraw = true;
+    } else {
+        // Run before any queue/turn gate can return on missing history.
+        needs_redraw |= recover_stuck_remote_history(app, remote).await;
+    }
+    // Catalog replies also use History. Never queue one ahead of a replay.
+    if app.model_catalog_after_history && remote.has_loaded_history() {
+        app.model_catalog_after_history = false;
+        if let Err(error) = remote.request_model_catalog().await {
+            crate::logging::warn(&format!(
+                "Failed to hydrate model routes after History: {error}"
+            ));
+        }
     }
     // Surface the cold-cache transcript warning the moment the TTL expires
     // while idle, not only when the next request starts.
@@ -232,7 +246,8 @@ pub(in crate::tui::app) async fn handle_tick(app: &mut App, remote: &mut RemoteC
         needs_redraw |= app.handle_server_event(event, remote);
     }
 
-    if app.remote_todos_refresh_due()
+    if remote.has_loaded_history()
+        && app.remote_todos_refresh_due()
         && let Err(error) = remote.request_todos().await
     {
         crate::logging::warn(&format!("Remote todo refresh failed: {error}"));

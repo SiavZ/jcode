@@ -402,6 +402,8 @@
       "tests": ["crates/jcode-provider-core/src/lib_tests.rs", "crates/jcode-provider-core/src/route_tests.rs", "crates/jcode-provider-core/src/saved_account_route_tests.rs", "crates/jcode-provider-core/src/catalog_snapshot_tests.rs"],
       "registrations": [],
       "outbound": [
+        {"target": "crates/jcode-provider-core/src/recovery.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod recovery"},
+        {"target": "crates/jcode-provider-core/src/completion_usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod completion_usage"},
         {"target": "crates/jcode-provider-core/src/account_pin.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod account_pin and pub use account_pin"},
         {"target": "crates/jcode-provider-core/src/account_routing.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod account_routing and pub use account_routing"},
         {"target": "crates/jcode-provider-core/src/anthropic.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "pub mod anthropic and pub use anthropic"},

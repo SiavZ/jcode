@@ -254,6 +254,7 @@
       "public_api": [],
       "tests": ["crates/jcode-sdk/tests/client_behavior.rs"], "registrations": ["Cargo integration test client_behavior on Unix"],
       "outbound": [
+        {"target": "crates/jcode-sdk/tests/client_behavior/usage.rs", "kind": "declaration", "relation": "module-declaration", "usage": "test", "evidence": "path client_behavior/usage.rs mod usage"},
         {"target": "crates/jcode-harness-api/src/lib.rs", "kind": "static", "usage": "test", "evidence": "read_frame, write_frame and typed wire fixtures"},
         {"target": "crates/jcode-sdk/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ConnectOptions, JcodeClient, Transport and SearchTextOptions"},
         {"target": "crates/jcode-sdk/tests/client_behavior/additional_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod additional_the_handshake_reports_the_server_and_its_capabilities via additional_tests.rs", "relation": "module-declaration"},

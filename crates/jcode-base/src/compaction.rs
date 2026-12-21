@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/compaction/accounting.rs
 // ├── crates/jcode-base/src/compaction/active_char_estimate.rs
 // ├── crates/jcode-base/src/compaction/background.rs
+// ├── crates/jcode-base/src/compaction/image_history.rs
 // ├── crates/jcode-base/src/compaction/recovery.rs
 // ├── crates/jcode-base/src/compaction/strategy.rs
 // ├── crates/jcode-base/src/compaction/summary_generation.rs
@@ -82,14 +83,15 @@ use tokio::task::JoinHandle;
 pub use jcode_compaction_core::{
     CHARS_PER_TOKEN, COMPACTION_THRESHOLD, CRITICAL_THRESHOLD, CompactionAction, CompactionEvent,
     CompactionStats, DEFAULT_TOKEN_BUDGET, EMBED_MAX_CHARS_PER_MSG, EMBEDDING_HISTORY_WINDOW,
-    EMERGENCY_IMAGE_MAX_CHARS, EMERGENCY_TOOL_RESULT_MAX_CHARS, MANUAL_COMPACT_MIN_THRESHOLD,
-    MIN_TURNS_TO_KEEP, PAYLOAD_IMAGE_CHAR_BUDGET, RECENT_TURNS_TO_KEEP,
-    SEMANTIC_EMBED_CACHE_CAPACITY, SUMMARY_PROMPT, SYSTEM_OVERHEAD_TOKENS, Summary,
-    TOKEN_HISTORY_WINDOW, build_compaction_prompt, build_emergency_summary_text,
-    compacted_summary_text_block, content_char_count, effective_context_tokens_from_usage,
-    emergency_strip_large_images, emergency_truncate_large_payloads, estimate_compaction_tokens,
-    is_context_limit_error, is_image_rejection_error, is_request_payload_too_large_error,
-    mean_embedding, message_char_count, reusable_cache_tokens_from_usage, safe_compaction_cutoff,
+    EMERGENCY_IMAGE_MAX_CHARS, EMERGENCY_TOOL_RESULT_MAX_CHARS, LocalCompactionReason,
+    MANUAL_COMPACT_MIN_THRESHOLD, MIN_TURNS_TO_KEEP, PAYLOAD_IMAGE_CHAR_BUDGET,
+    RECENT_TURNS_TO_KEEP, SEMANTIC_EMBED_CACHE_CAPACITY, SUMMARY_PROMPT, SYSTEM_OVERHEAD_TOKENS,
+    Summary, TOKEN_HISTORY_WINDOW, build_compaction_prompt, build_emergency_summary_text,
+    checked_prompt_tokens, compacted_summary_text_block, content_char_count,
+    effective_context_tokens_from_usage, emergency_strip_large_images,
+    emergency_truncate_large_payloads, estimate_compaction_tokens, is_context_limit_error,
+    is_image_rejection_error, is_request_payload_too_large_error, mean_embedding,
+    message_char_count, reusable_cache_tokens_from_usage, safe_compaction_cutoff,
     semantic_cache_key, semantic_goal_text, semantic_message_text, strip_large_images_in_contents,
     summary_payload_char_count, uncached_input_tokens_from_usage,
 };
@@ -131,6 +133,8 @@ struct HardThresholdWait {
 #[path = "compaction/active_char_estimate.rs"]
 mod active_char_estimate;
 use active_char_estimate::ActiveCharEstimate;
+mod image_history;
+pub use image_history::compact_request_images;
 
 /// Manages background compaction of conversation context.
 ///

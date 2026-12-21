@@ -81,7 +81,7 @@ pub(super) async fn handle(
         )
         .await;
     };
-    let Ok(tenant_id) = verifier(req.account_token.clone()).await else {
+    let Ok(tenant_id @ TenantId::Remote(_)) = verifier(req.account_token.clone()).await else {
         metrics
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -94,6 +94,19 @@ pub(super) async fn handle(
         )
         .await;
     };
+    // A grant exchange is not an explicit logout. Older relays can submit
+    // an empty manifest at startup. Forwarding that to AuthProxy would
+    // revoke every credential, including those in use by other sessions.
+    // Credential-free renewals and worker grants omit routing entirely.
+    if req.routing.is_some() && req.credentials.is_empty() {
+        return respond(
+            &mut stream,
+            "400 Bad Request",
+            "text/plain",
+            b"Cannot replace the vault with an empty account snapshot during sign-in.",
+        )
+        .await;
+    }
     if let Err(error) = validate_byok_snapshot(&req.credentials) {
         return respond(
             &mut stream,
@@ -103,6 +116,22 @@ pub(super) async fn handle(
         )
         .await;
     }
+    if crate::auth_proxy::validate_upload(
+        &req.credentials,
+        req.routing.as_ref(),
+        &req.oauth_credentials,
+    )
+    .is_err()
+    {
+        return respond(
+            &mut stream,
+            "400 Bad Request",
+            "text/plain",
+            b"Invalid account routing or credential metadata. Sync your logins again. No credentials changed.",
+        )
+        .await;
+    }
+    let store = crate::TenantStore::for_tenant(&storage_root, tenant_id.clone())?;
     const GRANT_TTL_SECS: u64 = 3600;
     let grant = signer.issue(&tenant_id, &req.provider, GRANT_TTL_SECS);
     let mut imported_providers = 0usize;
@@ -110,63 +139,39 @@ pub(super) async fn handle(
     let proxy_addr = proxy_endpoint
         .strip_prefix("http://")
         .unwrap_or(proxy_endpoint.as_str());
-    if !req.oauth_credentials.is_empty() && req.routing.is_none() {
-        return respond(
-            &mut stream,
-            "400 Bad Request",
-            "text/plain",
-            b"OAuth metadata requires exact account routing",
-        )
-        .await;
-    }
     if !req.credentials.is_empty() || req.routing.is_some() {
-        let Ok(mut proxy_sock) = TcpStream::connect(proxy_addr).await else {
-            return respond(
+        // An exchange replaces the entire vault, even when the caller
+        // only has one login. Hold the gate through AuthProxy's reply.
+        let import = match vault_routes::begin_import(&store, &req).await {
+            Ok(Some(guard)) => guard,
+            Ok(None) => return respond(
                 &mut stream,
-                "502 Bad Gateway",
+                "409 Conflict",
                 "text/plain",
-                b"auth proxy unreachable",
-            )
-            .await;
+                b"Sign-in would remove an account in use by a hosted turn. Sync all active logins or wait for the turn to finish. No credentials changed.",
+            ).await,
+            Err(_) => return respond(
+                &mut stream,
+                "503 Service Unavailable",
+                "text/plain",
+                b"Could not verify active hosted accounts. No credentials changed.",
+            ).await,
         };
-        let cred_json = req.vault_import_payload()?;
-        let http_req = format!(
-            "POST /v1/vault/import HTTP/1.1\r\nHost: {proxy_addr}\r\n{}: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            GRANT_HEADER,
-            grant.expose(),
-            cred_json.len(),
-            cred_json
-        );
-        proxy_sock.write_all(http_req.as_bytes()).await?;
-        proxy_sock.flush().await?;
-        let mut raw = String::new();
-        proxy_sock.read_to_string(&mut raw).await?;
-        if !raw.starts_with("HTTP/1.1 200") {
-            if let TenantId::Remote(ref id) = tenant_id {
-                onboarding::record_event(
-                    &storage_root.join("tenants").join(id),
-                    "vault_import_failed",
-                    None,
-                    &format!("{} · {}", req.provider, raw.lines().next().unwrap_or("")),
-                );
+        let published = vault_exchange::publish(proxy_addr, &grant, &req, import).await;
+        stored_providers = match published {
+            Ok(providers) => providers,
+            Err(error) => {
+                let message = error.message();
+                onboarding::record_event(&store, "vault_import_failed", None, &message);
+                return respond(
+                    &mut stream,
+                    error.status(),
+                    "text/plain",
+                    message.as_bytes(),
+                )
+                .await;
             }
-            return respond(
-                &mut stream,
-                "502 Bad Gateway",
-                "text/plain",
-                b"vault import failed",
-            )
-            .await;
-        }
-        if let Some((_, body_str)) = raw.split_once("\r\n\r\n")
-            && let Ok(v) = serde_json::from_str::<serde_json::Value>(body_str)
-            && let Some(arr) = v["providers"].as_array()
-        {
-            stored_providers = arr
-                .iter()
-                .filter_map(|p| p.as_str().map(String::from))
-                .collect();
-        }
+        };
         imported_providers = req.credentials.len();
     } else if let Ok(mut proxy_sock) = TcpStream::connect(proxy_addr).await {
         let http_req = format!(
@@ -198,32 +203,25 @@ pub(super) async fn handle(
         .insert(tenant_id.as_key().to_string());
     // Persist cosmetic account metadata (email) so the operator dashboard can
     // display it instead of the opaque tenant ID key.
-    if let Some(ref email) = req.account_email
-        && let TenantId::Remote(ref id) = tenant_id
-    {
-        let dir = storage_root.join("tenants").join(id);
+    if let Some(ref email) = req.account_email {
         let meta = serde_json::json!({ "email": email });
-        if let Err(err) = std::fs::create_dir_all(&dir)
-            .and_then(|()| std::fs::write(dir.join("account.json"), meta.to_string()))
-        {
+        if let Err(err) = store.replace_scoped("account.json", meta.to_string().as_bytes()) {
             crate::gateway::oplog::log(format!(
                 "gateway could not persist account metadata: {err}"
             ));
         }
     }
-    if let TenantId::Remote(ref id) = tenant_id {
-        onboarding::record_event(
-            &storage_root.join("tenants").join(id),
-            "grant",
-            None,
-            &format!(
-                "login · {} · uploaded {} · vault has [{}]",
-                req.provider,
-                imported_providers,
-                stored_providers.join(", ")
-            ),
-        );
-    }
+    onboarding::record_event(
+        &store,
+        "grant",
+        None,
+        &format!(
+            "login · {} · uploaded {} · vault has [{}]",
+            req.provider,
+            imported_providers,
+            stored_providers.join(", ")
+        ),
+    );
     let out = serde_json::json!({
         "tenant_id": tenant_id.as_key(),
         "provider": req.provider,

@@ -43,6 +43,7 @@ use crate::tui::ui::tools_ui;
 use crate::tui::{TuiState, backend};
 use count_format::*;
 
+#[derive(Default)]
 pub(super) struct RestoredReloadInput {
     pub last_submitted_draft: Option<input::PreparedInput>,
     pub input: String,
@@ -54,6 +55,7 @@ pub(super) struct RestoredReloadInput {
     pub queued_messages: Vec<String>,
     pub queued_message_images: Vec<(String, String)>,
     pub queued_commands: Vec<String>,
+    pub queued_command_attachments: Vec<Vec<(String, String)>>,
     pub hidden_queued_system_messages: Vec<String>,
     pub startup_status_notice: Option<String>,
     pub startup_display_message: Option<(String, String)>,
@@ -61,6 +63,7 @@ pub(super) struct RestoredReloadInput {
     pub interleave_images: Vec<(String, String)>,
     pub pending_soft_interrupts: Vec<String>,
     pub pending_soft_interrupt_resend: Option<Vec<String>>,
+    pub pending_soft_interrupt_resend_images: Vec<(String, String)>,
     pub rate_limit_pending_message: Option<super::PendingRemoteMessage>,
     pub rate_limit_reset: Option<Instant>,
     pub observe_mode_enabled: bool,
@@ -73,6 +76,7 @@ pub(super) struct RestoredReloadInput {
     pub final_response_todo_fingerprint: Option<String>,
     pub last_auto_poke_fingerprint: Option<String>,
     pub auto_poke_attempts: u8,
+    pub peer_poke_fingerprint: Option<String>,
 }
 
 #[path = "state_ui_skills_report.rs"]

@@ -31,6 +31,9 @@ impl App {
             ..
         } = usage
         {
+            if self.is_remote && !self.is_replay {
+                crate::tui::ui::header::startup_limits::remember(&anthropic, &openai);
+            }
             crate::usage::set_remote_account_usage(anthropic, openai);
             self.usage_reset.remote_cli_accounts = cli_accounts;
             for recovery in recoveries {

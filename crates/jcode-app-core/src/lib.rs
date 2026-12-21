@@ -10,6 +10,7 @@
 // ├── crates/jcode-app-core/src/build.rs
 // ├── crates/jcode-app-core/src/catchup.rs
 // ├── crates/jcode-app-core/src/channel.rs
+// ├── crates/jcode-app-core/src/jarvis_voice.rs
 // ├── crates/jcode-app-core/src/mission.rs
 // ├── crates/jcode-app-core/src/mobile_push.rs
 // ├── crates/jcode-app-core/src/network_retry.rs
@@ -89,6 +90,7 @@ pub mod catchup;
 pub mod channel;
 pub use jcode_base::external_auth;
 pub mod agents_status;
+pub mod jarvis_voice;
 pub mod mission;
 pub mod mobile_push;
 pub mod network_retry;

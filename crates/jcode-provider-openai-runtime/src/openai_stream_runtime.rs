@@ -50,6 +50,7 @@ use super::openai_stream_diagnostics::{
     StreamProgress, add_cache_comparison, reqwest_header_fields, tungstenite_header_fields,
 };
 use super::*;
+use jcode_message_types::cache::{CacheObservation, WebSocketReset};
 use jcode_provider_openai::websocket_health::WebsocketEventClassification;
 use std::sync::Mutex as StdMutex;
 
@@ -174,36 +175,9 @@ fn bind_requested_service_tier(event: &mut StreamEvent, request_tier: &Option<St
     }
 }
 
-#[test]
-fn service_tier_metadata_uses_serialized_request_not_later_preference() {
-    let request = serde_json::json!({"service_tier": "priority"});
-    let requested = request
-        .get("service_tier")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    let mut event = StreamEvent::ServiceTier {
-        tier: "default".into(),
-        requested: None,
-    };
-    bind_requested_service_tier(&mut event, &requested);
-    assert!(
-        matches!(event, StreamEvent::ServiceTier { requested: Some(ref tier), .. } if tier == "priority")
-    );
-    // An omitted request field must stay omitted, even if a preference has
-    // changed to Ultrafast while the network request was in flight.
-    bind_requested_service_tier(&mut event, &None);
-    assert!(matches!(
-        event,
-        StreamEvent::ServiceTier {
-            requested: None,
-            ..
-        }
-    ));
-}
-
 #[path = "openai_usage_recording.rs"]
 mod openai_usage_recording;
-use openai_usage_recording::OAuthUsageRecorder;
+pub(crate) use openai_usage_recording::UsageRecorder;
 
 #[path = "openai_rate_limit_format.rs"]
 mod openai_rate_limit_format;
@@ -296,7 +270,9 @@ fn routing_header_log_fields(headers: &reqwest::header::HeaderMap) -> Vec<(&'sta
 mod http;
 pub(super) use http::stream_response_explicit;
 mod http_recovery;
-pub(super) use http_recovery::{recover_opaque_ws_rejection, stream_response};
+pub(super) use http_recovery::recover_opaque_ws_rejection;
+#[cfg(test)]
+pub(super) use http_recovery::stream_response;
 
 mod continuation;
 mod continuation_response;
@@ -306,13 +282,6 @@ mod replay;
 pub(super) use continuation::try_persistent_ws_continuation;
 pub(super) use fresh::stream_response_websocket_persistent;
 
-pub(super) fn is_ws_upgrade_required(err: &WsError) -> bool {
-    match err {
-        WsError::Http(response) => response.status() == WEBSOCKET_UPGRADE_REQUIRED_ERROR,
-        _ => false,
-    }
-}
-
 /// Result of trying to continue on a persistent WebSocket connection
 pub(super) enum PersistentWsResult {
     OpaqueWsRejection,
@@ -321,6 +290,29 @@ pub(super) enum PersistentWsResult {
     TerminalError,
     NotAvailable,
     Failed(String),
+}
+
+pub(super) async fn note_socket_reset(
+    tx: &mpsc::Sender<Result<StreamEvent>>,
+    reason: WebSocketReset,
+) {
+    if tx
+        .send(Ok(StreamEvent::CacheObservation(
+            CacheObservation::WebSocketReset(reason),
+        )))
+        .await
+        .is_err()
+    {
+        jcode_base::logging::debug("Stream closed before WebSocket reset observation");
+    }
+}
+
+async fn reset_socket(
+    tx: &mpsc::Sender<Result<StreamEvent>>,
+    reason: WebSocketReset,
+) -> PersistentWsResult {
+    note_socket_reset(tx, reason).await;
+    PersistentWsResult::NotAvailable
 }
 
 #[cfg(test)]
@@ -337,8 +329,8 @@ mod fresh_ws_wire_tests;
 
 #[path = "openai_stream_runtime_model_errors.rs"]
 mod model_errors;
-pub(super) use model_errors::is_retryable_error;
 use model_errors::*;
+pub(super) use model_errors::{is_retryable_error, is_retryable_error_with_hint};
 #[cfg(test)]
 #[path = "openai_stream_runtime/stream_runtime_tests.rs"]
 mod stream_runtime_tests;

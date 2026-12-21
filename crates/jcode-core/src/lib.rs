@@ -5,7 +5,9 @@
 // ├── crates/jcode-core/src/console.rs
 // ├── crates/jcode-core/src/env.rs
 // ├── crates/jcode-core/src/fs.rs
+// ├── crates/jcode-core/src/git_receipt.rs
 // ├── crates/jcode-core/src/id.rs
+// ├── crates/jcode-core/src/notification.rs
 // ├── crates/jcode-core/src/output_style.rs
 // ├── crates/jcode-core/src/panic_util.rs
 // ├── crates/jcode-core/src/stdin_detect.rs
@@ -34,7 +36,9 @@
 pub mod console;
 pub mod env;
 pub mod fs;
+pub mod git_receipt;
 pub mod id;
+pub mod notification;
 pub mod output_style;
 pub mod panic_util;
 pub mod stdin_detect;

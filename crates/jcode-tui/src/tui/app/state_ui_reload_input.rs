@@ -50,6 +50,7 @@ impl App {
             && self.last_todo_ownership_fingerprint.is_none()
             && self.final_response_todo_fingerprint.is_none()
             && self.last_auto_poke_fingerprint.is_none()
+            && self.peer_poke_fingerprint.is_none()
         {
             // Nothing to save, but a stale file from an earlier run could
             // still hold old queued messages/input. Leaving it behind would
@@ -147,11 +148,19 @@ impl App {
                     || (retained_draft.is_some() && self.rate_limit_pending_message.is_some()))
                 .then_some(0)
             });
-            let pending_soft_interrupt_resend = self
-                .pending_soft_interrupt_requests
-                .iter()
-                .map(|(_, content)| content.clone())
-                .collect::<Vec<_>>();
+            let mut pending_soft_interrupt_resend = Vec::new();
+            let mut pending_soft_interrupt_resend_images = Vec::new();
+            for (id, content) in &self.pending_soft_interrupt_requests {
+                // Keyed by request: distinct videos can have identical marker text.
+                if let Some((_, images)) = self
+                    .pending_soft_interrupt_images
+                    .iter()
+                    .find(|(request, _)| request == id)
+                {
+                    pending_soft_interrupt_resend_images.extend(images.iter().cloned());
+                }
+                pending_soft_interrupt_resend.push(content.clone());
+            }
             let data = serde_json::json!({
                 "cursor": resume_input.map(|input| input.len()).unwrap_or(cursor),
                 "input": resume_input.unwrap_or(input),
@@ -166,11 +175,13 @@ impl App {
                 "queued_messages": queued_messages,
                 "queued_message_images": queued_message_images,
                 "queued_commands": self.queued_commands,
+                "queued_command_attachments": self.queued_command_attachments,
                 "hidden_queued_system_messages": hidden_queued_system_messages,
                 "interleave_message": self.interleave_message,
                 "interleave_images": self.interleave_images,
                 "pending_soft_interrupts": self.pending_soft_interrupts,
                 "pending_soft_interrupt_resend": pending_soft_interrupt_resend,
+                "pending_soft_interrupt_resend_images": pending_soft_interrupt_resend_images,
                 "rate_limit_pending_message": rate_limit_pending_message,
                 "rate_limit_reset_in_ms": rate_limit_reset_in_ms,
                 "observe_mode_enabled": self.observe_mode_enabled,
@@ -183,6 +194,7 @@ impl App {
                 "final_response_todo_fingerprint": self.final_response_todo_fingerprint,
                 "last_auto_poke_fingerprint": self.last_auto_poke_fingerprint,
                 "auto_poke_attempts": self.auto_poke_attempts,
+                "peer_poke_fingerprint": self.peer_poke_fingerprint,
             });
             let _ = std::fs::write(&path, data.to_string());
         }

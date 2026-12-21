@@ -16,6 +16,7 @@ use super::*;
 #[test]
 fn plan_and_goal_score_histories_are_tool_maintained() {
     let stored = TodoPlan {
+        future_work: vec![],
         title: None,
         user_intention: Some("ship it".to_string()),
         understands_user_intent: Some(crate::todo::IntentUnderstanding::Partial),

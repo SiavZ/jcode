@@ -79,13 +79,6 @@ pub(super) async fn dispatch_idle_followup(app: &mut App, remote: &mut RemoteCon
                 app.push_display_message(DisplayMessage::user(msg.clone()));
             }
         }
-        if !combined.is_empty() {
-            if preserve_visible_turn {
-                app.visible_turn_started.get_or_insert_with(Instant::now);
-            } else {
-                app.visible_turn_started = Some(Instant::now());
-            }
-        }
         if begin_remote_send(
             app,
             remote,
@@ -111,6 +104,9 @@ pub(super) async fn dispatch_idle_followup(app: &mut App, remote: &mut RemoteCon
                 app.queued_messages.insert(0, combined);
                 app.queued_message_images.splice(0..0, queued_images);
             }
+        } else {
+            // Poke-only batches keep the poke timer; see turn_timing.rs.
+            app.start_queued_turn_timing(&messages);
         }
     } else if !app.hidden_queued_system_messages.is_empty() || app.has_pending_cloud_recovery() {
         let reminders = std::mem::take(&mut app.hidden_queued_system_messages);

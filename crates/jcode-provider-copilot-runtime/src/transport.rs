@@ -40,13 +40,23 @@ impl CopilotApiProvider {
         tx: mpsc::Sender<Result<StreamEvent>>,
     ) {
         use jcode_message_types::ConnectionPhase;
+        use jcode_provider_core::attempt_tracker::while_consumer_open;
 
-        self.wait_for_init().await;
-        let model = self
-            .model
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        if while_consumer_open(&tx, self.wait_for_init())
+            .await
+            .is_none()
+        {
+            return;
+        }
+        // A concurrent catalog refresh or picker change must not relabel the
+        // outgoing payload or attribute a rejection to the wrong model.
+        let Some(model) = body["model"].as_str() else {
+            drop(
+                tx.send(Err(anyhow::anyhow!("Missing Copilot request model")))
+                    .await,
+            );
+            return;
+        };
         let initiator = if is_user_initiated { "user" } else { "agent" };
 
         const MAX_RETRIES: u32 = 3;
@@ -60,6 +70,9 @@ impl CopilotApiProvider {
             }
         };
         for attempt in 0..MAX_RETRIES {
+            if tx.is_closed() {
+                return;
+            }
             if attempt > 0 {
                 let delay = jcode_provider_core::attempt_tracker::retry_backoff_delay(
                     attempt,
@@ -83,7 +96,9 @@ impl CopilotApiProvider {
                 {
                     return;
                 }
-                tokio::time::sleep(delay).await;
+                if !jcode_provider_core::attempt_tracker::wait_to_retry(&tx, delay).await {
+                    return;
+                }
             }
 
             jcode_base::logging::info(&format!(
@@ -132,7 +147,9 @@ impl CopilotApiProvider {
             if has_images {
                 request = request.header("Copilot-Vision-Request", "true");
             }
-            let resp = request.json(&body).send().await;
+            let Some(resp) = while_consumer_open(&tx, request.json(&body).send()).await else {
+                return;
+            };
 
             let resp = match resp {
                 Ok(r) => r,
@@ -156,17 +173,28 @@ impl CopilotApiProvider {
 
             let status = resp.status();
 
-            // On auth error, invalidate token and retry once
-            if Self::is_auth_error(status) && !attempted_auth_refresh {
-                attempted_auth_refresh = true;
-                *self.bearer_token.write().await = None;
-                jcode_base::logging::info("Copilot bearer token expired, refreshing...");
-                last_error = Some(anyhow::anyhow!("Copilot auth error (HTTP {})", status));
-                continue;
-            }
-
             if !status.is_success() {
-                let body_text = jcode_base::util::http_error_body(resp, "HTTP error").await;
+                let Some(body_text) =
+                    while_consumer_open(&tx, jcode_base::util::http_error_body(resp, "HTTP error"))
+                        .await
+                else {
+                    return;
+                };
+                // A nested stop is not an expired token. Inspect the body before
+                // invalidating shared credentials or dispatching another POST.
+                if let Ok(envelope) = serde_json::from_str::<Value>(&body_text)
+                    && let Some(error) = model_rejection(model, &envelope)
+                {
+                    report_error(error).await;
+                    return;
+                }
+                if !attempted_auth_refresh && Self::should_refresh_bearer(status, &body_text) {
+                    attempted_auth_refresh = true;
+                    *self.bearer_token.write().await = None;
+                    jcode_base::logging::info("Copilot bearer token expired, refreshing...");
+                    last_error = Some(anyhow::anyhow!("Copilot auth error (HTTP {})", status));
+                    continue;
+                }
                 let error_str =
                     format!("Copilot API error (HTTP {}): {}", status, body_text).to_lowercase();
                 if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
@@ -200,6 +228,16 @@ impl CopilotApiProvider {
             {
                 return;
             }
+            if tx
+                .send(Ok(StreamEvent::ServingRoute {
+                    model: model.to_owned(),
+                    auth_method: jcode_provider_core::ServingAuth::Oauth,
+                }))
+                .await
+                .is_err()
+            {
+                return;
+            }
 
             // Track whether this attempt streams replay-visible output so a
             // mid-stream transport fault can roll the partial output back on
@@ -208,10 +246,15 @@ impl CopilotApiProvider {
                 jcode_provider_core::attempt_tracker::track_attempt_output(tx.clone());
 
             // Process SSE stream - returns Err on timeout/stream errors
-            let stream_result = if uses_responses_api {
-                self.process_responses_sse_stream(resp, attempt_tx).await
-            } else {
-                self.process_sse_stream(resp, attempt_tx).await
+            let stream = async {
+                if uses_responses_api {
+                    self.process_responses_sse_stream(resp, attempt_tx).await
+                } else {
+                    self.process_sse_stream(resp, attempt_tx, model).await
+                }
+            };
+            let Some(stream_result) = while_consumer_open(&tx, stream).await else {
+                return;
             };
             match stream_result {
                 Ok(()) => {
@@ -221,7 +264,12 @@ impl CopilotApiProvider {
                     return;
                 }
                 Err(e) => {
-                    let saw_output = attempt_guard.finish().await;
+                    let Some(saw_output) = attempt_guard
+                        .finish_checked(&tx, Some(&format!("{e:#}")))
+                        .await
+                    else {
+                        return;
+                    };
                     // Full anyhow chain ({:#}) so a `.context(...)`-wrapped
                     // transport cause (e.g. TLS BadRecordMac) is visible to the
                     // retry classifier.
@@ -297,6 +345,10 @@ impl CopilotApiProvider {
                     timeout.as_secs()
                 ),
             };
+            if matches!(event, StreamEvent::Error { .. }) {
+                drop(tx.send(Ok(event)).await);
+                return Ok(());
+            }
             if let StreamEvent::TokenUsage {
                 input_tokens: input,
                 output_tokens: output,
@@ -319,6 +371,7 @@ impl CopilotApiProvider {
         &self,
         resp: reqwest::Response,
         tx: mpsc::Sender<Result<StreamEvent>>,
+        model: &str,
     ) -> Result<()> {
         use futures::StreamExt;
 
@@ -385,11 +438,17 @@ impl CopilotApiProvider {
                 }
                 let parsed: Value = serde_json::from_str(data)
                     .map_err(|e| anyhow::anyhow!("Copilot stream error: invalid JSON: {e}"))?;
-                if !parsed["error"].is_null() {
-                    anyhow::bail!("Copilot: {}", parsed["error"]);
-                }
-                if parsed["type"] == "error" {
-                    anyhow::bail!("Copilot: {}", parsed["message"]);
+                if !parsed["error"].is_null() || parsed["type"] == "error" {
+                    if let Some(error) = model_rejection(model, &parsed) {
+                        return Err(error);
+                    }
+                    let message = jcode_provider_core::recovery::error_envelope_stop(&parsed)
+                        .map(|stop| stop.marker())
+                        .or_else(|| parsed["error"]["message"].as_str())
+                        .or_else(|| parsed["error"].as_str())
+                        .or_else(|| parsed["message"].as_str())
+                        .unwrap_or("Unknown Copilot error");
+                    anyhow::bail!("Copilot API error: {message}");
                 }
                 let usage = &parsed["usage"];
                 input_tokens = usage["prompt_tokens"].as_u64().unwrap_or(input_tokens);

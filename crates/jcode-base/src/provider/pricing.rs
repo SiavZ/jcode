@@ -8,6 +8,7 @@
 // ├── crates/jcode-base/src/provider/openrouter.rs
 // ├── crates/jcode-base/src/provider/pricing/auth_memo.rs
 // ├── crates/jcode-base/src/provider/pricing/tests.rs
+// ├── crates/jcode-base/src/provider/usage_pricing.rs
 // ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // └── crates/jcode-usage-types/src/lib.rs
@@ -59,14 +60,19 @@ pub(crate) fn openrouter_pricing_from_model_pricing(
     confidence: RouteCostConfidence,
     note: Option<String>,
 ) -> Option<RouteCheapnessEstimate> {
-    core_pricing::openrouter_pricing_from_token_prices(
+    let mut estimate = core_pricing::openrouter_pricing_from_token_prices(
         pricing.prompt.as_deref(),
         pricing.completion.as_deref(),
         pricing.input_cache_read.as_deref(),
         source,
         confidence,
         note,
-    )
+    )?;
+    estimate.cache_write_price_per_mtok_micros = pricing
+        .input_cache_write
+        .as_deref()
+        .and_then(core_pricing::usd_per_token_str_to_micros_per_mtok);
+    Some(estimate)
 }
 
 pub(crate) fn openrouter_route_pricing(
@@ -153,6 +159,16 @@ pub fn metered_pricing_for_source_with_tier(
         return static_estimate;
     }
 
+    // Standard-only catalogs cannot establish a premium or discounted price.
+    if service_tier.is_some_and(|tier| {
+        !matches!(
+            tier.trim().to_ascii_lowercase().as_str(),
+            "" | "default" | "standard" | "standard_only" | "auto"
+        )
+    }) {
+        return None;
+    }
+
     // 2. OpenRouter's own caches carry per-endpoint pricing, which is more
     // precise than any catalog average for the route actually used.
     if source_key == "openrouter"
@@ -174,14 +190,16 @@ pub fn metered_pricing_for_source_with_tier(
             "models.dev pricing catalog (inferred from other providers)",
         ),
     };
-    Some(RouteCheapnessEstimate::metered(
+    let mut estimate = RouteCheapnessEstimate::metered(
         RouteCostSource::ModelsDevCatalog,
         confidence,
         usd_to_micros(cost.input_usd_per_mtok),
         usd_to_micros(cost.output_usd_per_mtok),
         cost.cache_read_usd_per_mtok.map(usd_to_micros),
         Some(note.to_string()),
-    ))
+    );
+    estimate.cache_write_price_per_mtok_micros = cost.cache_write_usd_per_mtok.map(usd_to_micros);
+    Some(estimate)
 }
 
 /// Native input counters for metered routes. Preserve the historical
@@ -202,38 +220,9 @@ pub fn cache_write_multiplier(source_key: &str) -> f64 {
     }
 }
 
-/// Estimated USD for one request's reported token usage on a per-token route.
-///
-/// `source_key` uses the activity-ledger convention (`claude:api-key`,
-/// `openai:api-key`, `openrouter`, `openai-compatible:<id>`). Returns `None`
-/// when the route cannot be priced, so callers can show "unknown" instead of
-/// a misleading `$0`.
-///
-/// Pass native counters, including any cache subsets in the transport's input.
-pub fn metered_usage_cost_usd(
-    source_key: &str,
-    model: &str,
-    input: u64,
-    output: u64,
-    cache_read: u64,
-    cache_creation: u64,
-) -> Option<f64> {
-    let estimate = metered_pricing_for_source(source_key, model)?;
-    let per_tok = |micros: u64| micros as f64 / 1_000_000.0 / 1_000_000.0;
-    let input_price = per_tok(estimate.input_price_per_mtok_micros?);
-    let output_price = per_tok(estimate.output_price_per_mtok_micros?);
-    let read_price = estimate
-        .cache_read_price_per_mtok_micros
-        .map(per_tok)
-        .unwrap_or(input_price);
-    let fresh = metered_uncached_input(source_key, input, cache_read, cache_creation);
-    let write_multiplier = cache_write_multiplier(source_key);
-    let cost = fresh as f64 * input_price
-        + output as f64 * output_price
-        + cache_read as f64 * read_price
-        + cache_creation as f64 * input_price * write_multiplier;
-    cost.is_finite().then_some(cost)
-}
+#[path = "usage_pricing.rs"]
+mod usage_pricing;
+pub use usage_pricing::{UsagePricing, metered_usage_cost_usd};
 
 pub(crate) fn cheapness_for_route(
     model: &str,
@@ -257,18 +246,14 @@ pub(crate) fn cheapness_for_route(
                     None
                 }
             }
-            (DualAuthProvider::OpenAI, AuthMode::ApiKey) => Some(
+            (DualAuthProvider::OpenAI, AuthMode::ApiKey) => {
                 metered_pricing_for_source("openai:api-key", model)
-                    .unwrap_or_else(|| openai_oauth_pricing(model)),
-            ),
+            }
             (DualAuthProvider::OpenAI, AuthMode::Oauth) => {
                 // An "OAuth" route still bills per token when only an API key is
                 // actually configured, so honor the live effective auth mode.
                 if openai_effective_auth_mode() == "api-key" {
-                    Some(
-                        metered_pricing_for_source("openai:api-key", model)
-                            .unwrap_or_else(|| openai_oauth_pricing(model)),
-                    )
+                    metered_pricing_for_source("openai:api-key", model)
                 } else {
                     Some(openai_oauth_pricing(model))
                 }

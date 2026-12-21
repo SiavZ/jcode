@@ -13,7 +13,7 @@
 // ├── crates/jcode-base/src/live_tests.rs
 // ├── crates/jcode-base/src/live_tests/strict_report.rs
 // └── crates/jcode-base/src/live_tests/tests.rs
-use super::strict::merge_checkpoint_status;
+use super::strict::{latest_coverage_entries_by_provider_model_test, merge_checkpoint_status};
 use super::*;
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
@@ -51,8 +51,8 @@ pub fn format_provider_test_coverage_report(
     let model_norm = normalize_provider_test_coverage_key(model_query);
     let mut matches = coverage
         .latest
-        .values()
-        .filter(|entry| {
+        .iter()
+        .filter(|(_, entry)| {
             let entry_provider = normalize_provider_test_coverage_key(&entry.provider_id);
             let entry_label = normalize_provider_test_coverage_key(&entry.provider_label);
             let entry_model = entry
@@ -64,9 +64,13 @@ pub fn format_provider_test_coverage_report(
                 && (entry_model == model_norm || model_norm == "*")
         })
         .collect::<Vec<_>>();
-    matches.sort_by_key(|entry| entry.recorded_at);
+    // Spend uses the same snapshot as the strict report. A newer offline run
+    // can be the latest verdict without erasing an observed paid response.
+    let spend_entries = latest_coverage_entries_by_provider_model_test(matches.iter().copied());
+    let recorded_spend = LiveCoverageRecordedSpend::from_entries(spend_entries.into_values());
+    matches.sort_by_key(|(_, entry)| entry.recorded_at);
     let mut latest_by_target = BTreeMap::new();
-    for entry in matches {
+    for (_, entry) in matches {
         let key = (
             normalize_provider_test_coverage_key(&entry.provider_id),
             entry
@@ -137,6 +141,7 @@ pub fn format_provider_test_coverage_report(
         if entry.jcode_git_dirty { ", dirty" } else { "" }
     ));
 
+    recorded_spend.append_report(&mut out);
     out.push_str("## Checkpoints\n\n");
     for checkpoint in &expected_checkpoints {
         let status = checkpoint_statuses

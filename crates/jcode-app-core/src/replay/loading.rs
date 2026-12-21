@@ -186,7 +186,10 @@ pub fn auto_edit_timeline(timeline: &[TimelineEvent], opts: &AutoEditOpts) -> Ve
         }
 
         match &event.kind {
-            TimelineEventKind::Thinking { duration } => {
+            TimelineEventKind::Thinking {
+                duration,
+                usage_unavailable,
+            } => {
                 // Clamp gap from done→thinking
                 if let Some(done_t) = last_done_t.take() {
                     let gap = orig_t.saturating_sub(done_t);
@@ -207,7 +210,10 @@ pub fn auto_edit_timeline(timeline: &[TimelineEvent], opts: &AutoEditOpts) -> Ve
                 let clamped = (*duration).min(opts.think_max_ms);
                 out.push(TimelineEvent {
                     t: new_t,
-                    kind: TimelineEventKind::Thinking { duration: clamped },
+                    kind: TimelineEventKind::Thinking {
+                        duration: clamped,
+                        usage_unavailable: *usage_unavailable,
+                    },
                 });
                 continue;
             }

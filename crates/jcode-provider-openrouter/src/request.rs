@@ -65,7 +65,8 @@ fn orphan_tool_output_to_user_message(
 ///
 /// This stays in the OpenRouter leaf crate so provider-specific message normalization,
 /// tool-call repair, and reasoning-content compatibility do not type-check inside
-/// `jcode-base` on every provider edit.
+/// `jcode-base` on every provider edit. The runtime rejects unsupported videos
+/// before dispatching to this or any alternate request builder.
 pub fn build_chat_messages(
     messages: &[Message],
     system: &str,
@@ -155,6 +156,19 @@ pub fn build_chat_messages(
                                     )
                                 }));
                             }
+                        }
+                        ContentBlock::Video { media_type, data } => {
+                            // OpenRouter Chat Completions uses a nested URL, unlike
+                            // the flat `input_video` shape on the Responses API.
+                            let media_type = match media_type.as_str() {
+                                "video/quicktime" => "video/mov",
+                                "video/mpg" => "video/mpeg",
+                                other => other,
+                            };
+                            pending_user_parts.push(serde_json::json!({
+                                "type": "video_url",
+                                "video_url": {"url": format!("data:{media_type};base64,{data}")}
+                            }));
                         }
                         ContentBlock::ToolResult {
                             tool_use_id,

@@ -31,8 +31,7 @@
 use super::*;
 
 pub(in crate::tui::app) fn handle_enter(app: &mut App) -> bool {
-    if app.pending_login.is_some() {
-        app.submit_input();
+    if app.intercept_login_or_chat_key() {
         return true;
     }
     promote_dropped_images(app);
@@ -138,18 +137,7 @@ pub(in crate::tui::app) fn handle_basic_key(app: &mut App, code: KeyCode) -> boo
                 // path) and leave auto-poke alone, since this is a redirect,
                 // not "stop everything".
                 app.cancel_requested = true;
-                let mut followups = std::mem::take(&mut app.pending_soft_interrupts);
-                app.pending_soft_interrupt_requests.clear();
-                if let Some(interleave) = app.interleave_message.take()
-                    && !interleave.trim().is_empty()
-                {
-                    followups.push(interleave);
-                    // Keep attachments with this queued turn, not a later draft.
-                    app.queued_message_images.append(&mut app.interleave_images);
-                }
-                app.interleave_images.clear();
-                followups.append(&mut app.queued_messages);
-                app.queued_messages = followups;
+                gather_pending_prompts(app);
                 app.set_status_notice("Interrupting... sending your next prompt");
             } else if app.is_processing {
                 let disabled_auto_poke = app.auto_poke_incomplete_todos

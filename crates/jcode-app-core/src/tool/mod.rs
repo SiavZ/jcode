@@ -31,6 +31,7 @@
 // ├── crates/jcode-app-core/src/tool/gmail.rs
 // ├── crates/jcode-app-core/src/tool/goal.rs
 // ├── crates/jcode-app-core/src/tool/inflight.rs
+// ├── crates/jcode-app-core/src/tool/inline_html.rs
 // ├── crates/jcode-app-core/src/tool/jcode_docs.rs
 // ├── crates/jcode-app-core/src/tool/large_output.rs
 // ├── crates/jcode-app-core/src/tool/load_tools.rs
@@ -200,6 +201,7 @@ mod manual_subagent;
 pub mod mcp;
 pub use manual_subagent::manual_subagent_input;
 pub mod env;
+pub(crate) mod inline_html;
 mod memory;
 mod name_suggestions;
 mod panel;

@@ -39,6 +39,11 @@ impl App {
         &mut self,
         payload: super::super::FallbackResendPayload,
     ) {
+        // Both a denied ModelChanged and a route request Error restore the
+        // held payload. Keep the actionable error, not a promise to retry.
+        if self.is_serverless_session() && !self.automatic_failover_targets.is_empty() {
+            self.remove_failover_switching_message();
+        }
         self.log_recovery_event(
             crate::logging::LogLevel::Info,
             "RECOVERY_DRAFT_RESTORE",

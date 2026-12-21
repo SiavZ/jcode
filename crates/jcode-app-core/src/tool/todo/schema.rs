@@ -11,6 +11,12 @@ pub(super) fn parameters_schema() -> Value {
         "type": "object",
         "properties": {
             "intent": crate::tool::intent_schema_property(),
+            "future_work": {
+                "type": "array",
+                "description": super::future::GUIDANCE,
+                "items": {"type":"object", "required":["name","relevance"], "additionalProperties":false,
+                    "properties": {"name":{"type":"string","minLength":1}, "relevance":{"type":"string","enum":["requested","necessary","related","optional"]}}}
+            },
             "update": {
                 "type": "array",
                 "description": "Patch by name with fields as in add; omitted fields stay unchanged.",

@@ -84,6 +84,10 @@ impl Provider for MultiProvider {
         self.runtime_prewarm(tools, system_static).await
     }
 
+    fn ensure_inference_ready(&self) -> Result<()> {
+        self.runtime_ensure_inference_ready()
+    }
+
     async fn complete(
         &self,
         messages: &[Message],
@@ -217,6 +221,10 @@ impl Provider for MultiProvider {
         self.runtime_active_explicit_credential()
     }
 
+    fn supports_video_input(&self) -> bool {
+        self.runtime_supports_video_input()
+    }
+
     fn supports_image_input(&self) -> bool {
         self.runtime_supports_image_input()
     }
@@ -231,6 +239,18 @@ impl Provider for MultiProvider {
 
     fn set_route_selection(&self, selection: &RouteSelection) -> Result<()> {
         self.apply_route_selection(selection)
+    }
+
+    fn set_onboarding_route(&self, selection: &RouteSelection) -> Result<()> {
+        self.apply_onboarding_route(selection)
+    }
+
+    fn automatic_model_fallback(&self) -> bool {
+        self.runtime_automatic_model_fallback()
+    }
+
+    fn set_automatic_model_fallback_for(&self, model: &str, method: Option<&str>) {
+        self.runtime_set_automatic_model_fallback_for(model, method);
     }
 
     fn available_models(&self) -> Vec<&'static str> {

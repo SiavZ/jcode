@@ -109,7 +109,7 @@ pub enum AuthMethod {
     GeminiOAuth,
 }
 
-/// Subscription usage info for the info widget
+/// Subscription limits or session token usage for the info widget.
 #[derive(Debug, Default, Clone)]
 pub struct UsageInfo {
     /// Which provider this usage is for
@@ -132,24 +132,28 @@ pub struct UsageInfo {
     pub spark_resets_at: Option<String>,
     /// Total cost in USD - for API-key providers (OpenRouter, direct API key)
     pub total_cost: f32,
+    /// Unreported output only. A display hint, never part of recorded spend.
+    pub estimated_output_cost: f32,
     /// Input tokens used - for cost calculation
     pub input_tokens: u64,
     /// Output tokens used - for cost calculation
     pub output_tokens: u64,
+    /// Only some token counts were reported. A zero may mean missing data.
+    pub tokens_partial: bool,
     /// Cache read tokens (from cache, cheaper) - for API-key providers
     pub cache_read_tokens: Option<u64>,
     /// Cache write tokens (creating cache, more expensive) - for API-key providers
     pub cache_write_tokens: Option<u64>,
     /// Output tokens per second (live streaming)
     pub output_tps: Option<f32>,
-    /// Whether data was successfully fetched / available to show
+    /// Complete API cost (independent of token visibility) or a fetched quota snapshot.
     pub available: bool,
     /// The provider's last known windows remain useful during a failed refresh.
     pub stale: bool,
     /// A request was rejected for a usage limit, even without a fresh snapshot.
     pub limit_reached: bool,
-    /// Masked email of the OAuth account these limits belong to
-    /// (e.g. `j***5@gmail.com`). Never holds an unmasked address.
+    /// Masked OAuth email (e.g. `j***5@gmail.com`), or `cached` while the
+    /// first live limits are pending. Never holds an unmasked address.
     pub account_hint: Option<String>,
 }
 
@@ -251,6 +255,26 @@ impl CacheHitInfo {
 }
 
 impl UsageInfo {
+    /// Token reports remain useful even when a call could not be priced.
+    pub(in crate::tui) fn should_render(&self) -> bool {
+        self.available
+            || self.limit_reached
+            || (self.provider == UsageProvider::CostBased
+                && (self.tokens_partial || self.input_tokens > 0 || self.output_tokens > 0))
+    }
+
+    /// Never present a subtotal (including a default zero) as a session price.
+    pub(in crate::tui) fn token_caveat(&self) -> Option<&'static str> {
+        if self.tokens_partial {
+            return Some("partial tokens");
+        }
+        let priced = self.available
+            && self.total_cost >= 0.0
+            && self.estimated_output_cost >= 0.0
+            && (self.total_cost + self.estimated_output_cost).is_finite();
+        (self.provider == UsageProvider::CostBased && !priced).then_some("price unknown")
+    }
+
     /// Return the highest usage percentage, treating a rejected request as exhausted.
     pub fn max_usage_pct(&self) -> u8 {
         if self.limit_reached {
