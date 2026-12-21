@@ -253,9 +253,10 @@ pub(super) async fn wake_after(
     }
 }
 
-/// Permission mode `claude` was launched with.
+/// Permission mode of the latest `claude` launch.
 pub(super) fn launched_permission_mode(fake: &Fake) -> String {
-    let launch = &fake.launches()[0];
+    let launches = fake.launches();
+    let launch = launches.last().unwrap();
     let argv: Vec<&str> = launch["argv"]
         .as_array()
         .unwrap()

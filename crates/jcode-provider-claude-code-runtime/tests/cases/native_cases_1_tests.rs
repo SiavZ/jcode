@@ -14,6 +14,7 @@
 // └── external: tokio [test]
 //! Purpose: Keep focused regression cases separate from their shared fixtures.
 use super::*;
+use std::sync::Arc;
 
 #[tokio::test]
 async fn idle_jcode_tool_call_says_the_turn_ended() {
@@ -168,12 +169,12 @@ async fn approving_client_answers_native_permission_requests() {
         let fake = Fake::new();
         // The configured bypass default must yield to the approving client.
         let provider = fake.provider();
-        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = asked.clone();
         provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
             planning: false,
             full_access: false,
-            approver: Some(std::sync::Arc::new(move |id, name, input: Value| {
+            approver: Some(Arc::new(move |id, name, input: Value| {
                 seen.lock()
                     .unwrap()
                     .push((id, name, input["file_path"].clone()));
@@ -200,33 +201,22 @@ async fn full_access_tracks_the_host_on_a_reused_session() {
     let fake = Fake::new();
     let provider = fake.provider();
     let mut messages = Vec::new();
-    for full_access in [false, true, false] {
+    for (mode, expected) in [
+        ("default", "permission:deny"),
+        ("bypassPermissions", "permission:allow"),
+        ("default", "permission:deny"),
+    ] {
         provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
             planning: false,
-            full_access,
-            approver: Some(std::sync::Arc::new(|_, _, _| {
-                Box::pin(async { Some(false) })
-            })),
+            full_access: mode == "bypassPermissions",
+            approver: Some(Arc::new(|_, _, _| Box::pin(async { Some(false) }))),
         });
         messages.push(Message::user("perm Bash"));
         let events = run_turn(&provider, &messages, None).await;
-        let expected = if full_access {
-            "permission:allow"
-        } else {
-            "permission:deny"
-        };
         assert_eq!(text(&events), expected);
+        assert_eq!(launched_permission_mode(&fake), mode);
         messages.push(Message::assistant_text(expected));
     }
-    let modes: Vec<_> = fake
-        .launches()
-        .iter()
-        .map(|launch| {
-            let args = launch["argv"].as_array().unwrap();
-            args[args.iter().position(|a| a == "--permission-mode").unwrap() + 1].clone()
-        })
-        .collect();
-    assert_eq!(modes, ["default", "bypassPermissions", "default"]);
     provider.shutdown().await;
 }
 
@@ -237,9 +227,7 @@ async fn planning_binding_launches_plan_mode_and_denies_edits() {
     provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
         planning: true,
         full_access: true,
-        approver: Some(std::sync::Arc::new(|_, _, _| {
-            Box::pin(async { Some(true) })
-        })),
+        approver: Some(Arc::new(|_, _, _| Box::pin(async { Some(true) }))),
     });
     let events = run_turn(&provider, &[Message::user("perm Write")], None).await;
     assert_eq!(text(&events), "permission:deny");
@@ -257,7 +245,7 @@ async fn unanswered_approval_keeps_a_restrictive_configured_mode() {
     provider.bind_tool_approval(jcode_provider_core::ToolApprovalBinding {
         planning: false,
         full_access: true,
-        approver: Some(std::sync::Arc::new(|_, _, _| Box::pin(async { None }))),
+        approver: Some(Arc::new(|_, _, _| Box::pin(async { None }))),
     });
     let events = run_turn(&provider, &[Message::user("perm Bash")], None).await;
     assert_eq!(text(&events), "permission:deny");
