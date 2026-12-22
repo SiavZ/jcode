@@ -114,6 +114,11 @@ impl AnthropicProvider {
                 errors.push(message);
             }
         }
+        jcode_base::provider::refresh_saved_anthropic_model_catalogs(
+            &self.catalog_scope_for_route(true),
+            force,
+        )
+        .await;
         if force && !errors.is_empty() {
             anyhow::bail!("{}", errors.join("; "));
         }

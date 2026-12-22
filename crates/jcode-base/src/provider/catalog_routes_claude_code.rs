@@ -14,6 +14,7 @@
 // crates/jcode-base/src/provider/catalog_routes_claude_code.rs
 // ├── crates/jcode-base/src/provider/catalog_routes.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/full.rs
+// ├── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_discovery.rs
 // └── crates/jcode-base/src/provider/tests/claude_code.rs
 

@@ -350,6 +350,8 @@ pub use model_catalog_state::{
     cached_openai_service_tiers_for_scope,
 };
 mod catalog_updates;
+#[cfg(test)]
+pub(crate) use catalog_updates::refresh_saved_anthropic_model_catalogs_with;
 pub use catalog_updates::{
     clear_model_unavailable_for_account, clear_model_unavailable_for_scope,
     persist_anthropic_model_catalog, persist_anthropic_model_catalog_for_scope,
@@ -360,7 +362,8 @@ pub use catalog_updates::{
     record_model_unavailable_for_account, record_model_unavailable_for_scope,
     refresh_openai_model_catalog_in_background,
     refresh_openai_model_catalog_in_background_at_endpoint,
-    refresh_openai_model_catalog_in_background_for_scope,
+    refresh_openai_model_catalog_in_background_for_scope, refresh_saved_anthropic_model_catalogs,
+    should_refresh_saved_anthropic_model_catalogs,
 };
 #[cfg(test)]
 use model_catalog_state::{

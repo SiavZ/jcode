@@ -50,7 +50,7 @@
 // ├── ./crates/jcode-base/src/provider/{catalog_routes_claude_code.rs, completion.rs, multi_provider.rs, routing.rs}
 // ├── ./crates/jcode-base/src/provider/{runtime_switch.rs} ./crates/jcode-base/src/provider/account_failover/{exhaustion.rs}
 // ├── ./crates/jcode-base/src/provider/catalog_routes/{full.rs, picker.rs}
-// ├── ./crates/jcode-base/src/provider/models/{availability.rs, catalog_scope.rs}
+// ├── ./crates/jcode-base/src/provider/models/{availability.rs, catalog_scope.rs, catalog_updates.rs}
 // ├── ./crates/jcode-base/src/provider/pricing/{auth_memo.rs, tests.rs}
 // ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, refresh.rs, session_pool.rs}
 // ├── ./crates/jcode-base/src/provider/tests/{account_exhaustion.rs, account_failover.rs, account_pins.rs}

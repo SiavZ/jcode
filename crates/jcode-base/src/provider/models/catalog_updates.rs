@@ -2,6 +2,8 @@
 // Invariants: Reject endpoint drift before a platform request. Empty updates retain observed models and every started refresh releases its guard.
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/models/catalog_updates.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
 // ├── crates/jcode-base/src/bus.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/logging.rs
@@ -15,6 +17,8 @@
 // ├── crates/jcode-base/src/provider/models_catalog.rs
 // ├── crates/jcode-base/src/provider/openai.rs
 // ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
 // ├── external: std [runtime]
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
@@ -23,6 +27,7 @@
 // ├── crates/jcode-base/src/provider/models.rs
 // ├── crates/jcode-base/src/provider/models/hydration_tests.rs
 // ├── crates/jcode-base/src/provider/models/ownership_tests.rs
+// ├── crates/jcode-base/src/provider/startup/refresh.rs
 // ├── crates/jcode-base/src/provider/tests/agent_failover.rs
 // ├── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
 // ├── crates/jcode-base/src/provider/tests/catalog_subscription.rs
@@ -222,6 +227,72 @@ pub fn populate_anthropic_models_for_scope(scope: &str, slugs: Vec<String>) {
     ));
     ANTHROPIC_MODEL_CATALOG_SERVICE.replace_scope_models(scope, normalized, SystemTime::now());
     crate::bus::Bus::global().publish_models_updated();
+}
+
+/// Catalog scopes of every saved Claude account, as the account routes read them.
+fn saved_anthropic_account_scopes() -> Vec<(String, String)> {
+    crate::auth::claude::list_accounts()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|account| {
+            let scope = format!("oauth::{}", account.label);
+            (account.label, scope)
+        })
+        .collect()
+}
+
+pub fn should_refresh_saved_anthropic_model_catalogs() -> bool {
+    saved_anthropic_account_scopes()
+        .iter()
+        .any(|(_, scope)| should_refresh_anthropic_model_catalog_for_scope(scope))
+}
+
+/// Refresh the catalog of every saved Claude account except `runtime_scope`,
+/// which the calling runtime refreshes itself. The picker offers all saved
+/// accounts, so each needs its own list, not only the active one. A failing
+/// account keeps its last good catalog and does not fail the others.
+pub async fn refresh_saved_anthropic_model_catalogs(runtime_scope: &str, force: bool) {
+    refresh_saved_anthropic_model_catalogs_with(runtime_scope, force, |label| async move {
+        let token = crate::auth::claude_code::fresh_access_token_for_account(&label).await?;
+        fetch_anthropic_model_catalog_oauth(&token).await
+    })
+    .await;
+}
+
+pub(crate) async fn refresh_saved_anthropic_model_catalogs_with<F>(
+    runtime_scope: &str,
+    force: bool,
+    fetch: impl Fn(String) -> F,
+) where
+    F: std::future::Future<Output = Result<AnthropicModelCatalog>>,
+{
+    let refreshes = saved_anthropic_account_scopes()
+        .into_iter()
+        .filter(|(_, scope)| {
+            scope != runtime_scope
+                && if force {
+                    begin_forced_anthropic_model_catalog_refresh_for_scope(scope)
+                } else {
+                    begin_anthropic_model_catalog_refresh_for_scope(scope)
+                }
+        })
+        .map(|(label, scope)| {
+            let request = fetch(label.clone());
+            async move {
+                match request.await {
+                    Ok(catalog) => {
+                        persist_anthropic_model_catalog_for_scope(&scope, &catalog);
+                        populate_context_limits_for_scope("claude", &scope, catalog.context_limits);
+                        populate_anthropic_models_for_scope(&scope, catalog.available_models);
+                    }
+                    Err(error) => crate::logging::warn(&format!(
+                        "Claude model catalog refresh failed for account '{label}'; keeping cached list: {error:#}"
+                    )),
+                }
+                finish_anthropic_model_catalog_refresh_for_scope(&scope);
+            }
+        });
+    futures::future::join_all(refreshes).await;
 }
 
 /// Refresh the OpenAI model catalog in the background.

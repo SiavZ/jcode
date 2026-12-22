@@ -22,6 +22,7 @@
 // ├── crates/jcode-base/src/provider/account_failover.rs
 // ├── crates/jcode-base/src/provider/auth_change.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
 // ├── crates/jcode-base/src/provider/route_switch.rs
 // ├── crates/jcode-base/src/provider/runtime_switch.rs
 // ├── crates/jcode-base/src/provider/startup/bootstrap.rs

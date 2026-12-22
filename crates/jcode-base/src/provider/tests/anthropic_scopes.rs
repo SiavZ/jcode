@@ -5,9 +5,11 @@
 // ├── crates/jcode-base/src/auth/claude.rs
 // ├── crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/env.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/native.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
+// ├── crates/jcode-base/src/provider/catalog_routes_claude_code.rs
 // ├── crates/jcode-base/src/provider/model_catalog_refresh.rs
 // ├── crates/jcode-base/src/provider/models.rs
 // ├── crates/jcode-base/src/provider/models/availability.rs
@@ -21,6 +23,7 @@
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-base/src/usage.rs
 // ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
 // └── external: serde_json [test]
 use super::*;
 
@@ -121,6 +124,72 @@ fn test_anthropic_catalog_refresh_scopes_retry_and_empty_retention() {
         assert!(begin_anthropic_model_catalog_refresh_for_scope(
             "oauth::different-account"
         ));
+    });
+}
+
+#[test]
+fn saved_claude_accounts_each_discover_future_models_without_being_active() {
+    with_clean_provider_test_env(|| {
+        for label in ["claude-otter", "claude-fox", "claude-panda"] {
+            crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+                record_id: None,
+                label: label.into(),
+                access: format!("access-{label}"),
+                refresh: format!("refresh-{label}"),
+                expires: i64::MAX,
+                email: None,
+                subscription_type: Some("max".into()),
+                scopes: Vec::new(),
+            })
+            .unwrap();
+        }
+        let runtime = enter_test_runtime();
+        let fetched = std::sync::Mutex::new(Vec::new());
+        let refresh = |force: bool, model: &'static str| {
+            runtime.block_on(models::refresh_saved_anthropic_model_catalogs_with(
+                "oauth::claude-otter",
+                force,
+                |label| {
+                    fetched.lock().unwrap().push(label.clone());
+                    async move {
+                        anyhow::ensure!(label != "claude-panda", "offline");
+                        Ok(models::parse_anthropic_model_catalog(&serde_json::json!({
+                            "data": [{"type": "model", "id": model, "display_name": "Future",
+                                "created_at": "2099-01-01T00:00:00Z", "max_input_tokens": 1000000}],
+                            "has_more": false
+                        })))
+                    }
+                },
+            ));
+            std::mem::take(&mut *fetched.lock().unwrap())
+        };
+        let settings = crate::config::ClaudeCodeConfig {
+            jcode_accounts: vec!["claude-otter".into(), "claude-fox".into(), "claude-panda".into()],
+            ..Default::default()
+        };
+        let accounts_offering = |model: &str| -> Vec<String> {
+            catalog_routes::claude_code_routes_for(&settings, |_| vec![model.to_string()])
+                .into_iter()
+                .filter(|route| {
+                    route.model == model && route.available && route.api_method != "claude-code"
+                })
+                .map(|route| route.api_method)
+                .collect()
+        };
+
+        populate_anthropic_models_for_scope("oauth::claude-panda", vec!["claude-last-good".into()]);
+        assert!(should_refresh_saved_anthropic_model_catalogs());
+        assert!(accounts_offering("claude-future-2099").is_empty());
+
+        // The runtime's own account is left to the runtime; a fresh one is skipped.
+        assert_eq!(refresh(false, "claude-future-2099"), ["claude-fox"]);
+        assert_eq!(accounts_offering("claude-future-2099"), ["claude-code:claude-fox"]);
+
+        // An explicit refresh ignores freshness. A failure keeps the last good list.
+        assert_eq!(refresh(true, "claude-future-2100"), ["claude-fox", "claude-panda"]);
+        assert_eq!(accounts_offering("claude-future-2100"), ["claude-code:claude-fox"]);
+        assert!(accounts_offering("claude-future-2099").is_empty());
+        assert_eq!(accounts_offering("claude-last-good"), ["claude-code:claude-panda"]);
     });
 }
 

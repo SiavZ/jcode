@@ -10,6 +10,7 @@
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/model_catalog_refresh.rs
 // ├── crates/jcode-base/src/provider/models/catalog_scope.rs
+// ├── crates/jcode-base/src/provider/models/catalog_updates.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── external: std [runtime]
 // └── external: tokio [runtime]
@@ -101,10 +102,11 @@ impl MultiProvider {
             && should_refresh_anthropic_model_catalog_for_scope(
                 &anthropic_catalog_scope_for_route(false),
             );
-        let oauth_stale = auth::claude::load_credentials().is_ok()
+        let oauth_stale = (auth::claude::load_credentials().is_ok()
             && should_refresh_anthropic_model_catalog_for_scope(
                 &anthropic_catalog_scope_for_route(true),
-            );
+            ))
+            || should_refresh_saved_anthropic_model_catalogs();
         if !api_stale && !oauth_stale {
             return;
         }

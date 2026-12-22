@@ -82,8 +82,8 @@
 // ├── ./crates/jcode-base/src/provider/models/{catalog_updates.rs} ./crates/jcode-base/src/provider/multi_provider/{pool.rs}
 // ├── ./crates/jcode-base/src/provider/selection/{session.rs, tests.rs}
 // ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs, session_pool.rs}
-// ├── ./crates/jcode-base/src/provider/tests/{account_failover.rs, agent_failover.rs, automatic_reset.rs, billing_failover.rs}
-// ├── ./crates/jcode-base/src/provider/tests/{billing_siblings.rs, catalog_discovery.rs, claude_code.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{account_failover.rs, agent_failover.rs, anthropic_scopes.rs, automatic_reset.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{billing_failover.rs, billing_siblings.rs, catalog_discovery.rs, claude_code.rs}
 // ├── ./crates/jcode-base/src/provider/tests/{issue_534_profile_preservation.rs, model_metadata.rs, model_resolution.rs}
 // ├── ./crates/jcode-base/src/provider/tests/{model_resolution_additional_tests.rs, named_defaults.rs, runtime_delegation.rs}
 // ├── ./crates/jcode-base/src/provider/tests/{session_binding.rs, startup_pool.rs}

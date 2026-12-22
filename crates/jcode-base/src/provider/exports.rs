@@ -60,9 +60,10 @@ pub use super::models::{
     provider_for_model, provider_for_model_with_hint, provider_unavailability_detail_for_account,
     provider_unavailability_detail_for_account_label, record_model_unavailable_for_account,
     record_provider_unavailable_for_account, record_provider_unavailable_for_account_label,
-    refresh_openai_model_catalog_in_background, resolve_model_capabilities,
-    should_refresh_anthropic_model_catalog, should_refresh_anthropic_model_catalog_for_scope,
-    should_refresh_openai_model_catalog,
+    refresh_openai_model_catalog_in_background, refresh_saved_anthropic_model_catalogs,
+    resolve_model_capabilities, should_refresh_anthropic_model_catalog,
+    should_refresh_anthropic_model_catalog_for_scope, should_refresh_openai_model_catalog,
+    should_refresh_saved_anthropic_model_catalogs,
 };
 pub use super::models::{
     begin_openai_model_catalog_refresh_for_scope, cached_openai_model_ids_for_scope,
