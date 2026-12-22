@@ -110,6 +110,10 @@ async fn serve_next_daemon(
                 "message" => {
                     send_line(&mut write, json!({"type":"text_delta","text":"continued"})).await;
                     send_line(&mut write, json!({"type":"done","id":id})).await;
+                    // This arrives between prompts, on the replacement connection.
+                    let finished = "**Background task** `bg1` · `subagent` · ✓ completed · 1.0s · exit 0\n\n_Full output:_ `bg action=\"output\" task_id=\"bg1\"`";
+                    send_line(&mut write, json!({"type":"notification","from_session":"jcode",
+                        "notification_type":{"kind":"message","scope":"background"},"message":finished})).await;
                     return request;
                 }
                 _ => json!({"type":"done","id":id}),
@@ -147,6 +151,10 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
     );
     let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     let (output, capture) = tokio::io::duplex(1 << 20);
+    runtime
+        .jcode_ext
+        .set(vec!["steer".into(), "subagents".into()])
+        .unwrap();
     runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
     runtime
         .sessions
@@ -155,6 +163,7 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
         .insert("fixture".into(), session.clone());
     session.prompt_running.store(true, Ordering::SeqCst);
     let prompt = tokio::spawn({
+        let runtime = runtime.clone();
         let session = session.clone();
         async move {
             runtime
@@ -172,6 +181,30 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
     };
     if interrupted {
         send_line(&mut write, json!({"type":"text_delta","text":"started "})).await;
+        for event in [
+            json!({"type":"tool_start","id":"call1","name":"Agent"}),
+            json!({"type":"tool_exec","id":"call1","name":"Agent"}),
+            json!({"type":"tool_done","id":"call1","name":"Agent",
+                "output":"Async agent launched successfully.\nagentId: bg1"}),
+        ] {
+            send_line(&mut write, event).await;
+        }
+        // A follow-up accepted just before shutdown never reached the model.
+        runtime
+            .handle_steer(JsonRpcMessage {
+                id: Some(json!(2)),
+                method: Some("_jcode/steer".into()),
+                params: json!({"sessionId":"fixture","clientId":"pending",
+                "prompt":[{"type":"text","text":"also this"}]}),
+            })
+            .await
+            .unwrap();
+        line.clear();
+        read.read_line(&mut line).await.unwrap();
+        assert!(matches!(
+            serde_json::from_str(&line).unwrap(),
+            Request::SoftInterrupt { .. }
+        ));
         send_line(&mut write, json!({"type":"reloading"})).await;
         send_line(&mut write, json!({"type":"done","id":id})).await;
     } else {
@@ -215,6 +248,7 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
 
     let mut output = BufReader::new(capture);
     let mut text = String::new();
+    let mut cancelled = 0;
     let result = loop {
         line.clear();
         tokio::time::timeout(Duration::from_secs(5), output.read_line(&mut line))
@@ -222,16 +256,31 @@ async fn prompt_across_a_reload(drop_first: usize, interrupted: bool) {
             .expect("the prompt never answered")
             .unwrap();
         let message: Value = serde_json::from_str(&line).unwrap();
-        if message.get("id").is_some() {
+        if message["id"] == 1 {
             break message;
+        }
+        if message["method"] == "_jcode/steer_update" {
+            assert_eq!(message["params"]["clientId"], "pending");
+            assert_eq!(message["params"]["status"], "cancelled");
+            cancelled += 1;
         }
         if let Some(chunk) = message["params"]["update"]["content"]["text"].as_str() {
             text.push_str(chunk);
         }
     };
     assert_eq!(result["result"]["stopReason"], "end_turn", "{result}");
+    assert_eq!(cancelled, 1);
     assert_eq!(text, "started continued");
     prompt.await.unwrap().unwrap();
+    line.clear();
+    tokio::time::timeout(Duration::from_secs(2), output.read_line(&mut line))
+        .await
+        .expect("the replacement connection must forward idle subagent completions")
+        .unwrap();
+    let update: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(update["method"], "_jcode/subagent");
+    assert_eq!(update["params"]["subagentId"], "call1");
+    assert_eq!(update["params"]["status"], "completed");
 }
 
 #[tokio::test]

@@ -89,7 +89,7 @@ pub(super) struct SteerState {
 #[derive(Default)]
 pub(super) struct SessionExt {
     pub(super) steer: Mutex<SteerState>,
-    observer: std::sync::Mutex<Observer>,
+    observer: Arc<std::sync::Mutex<Observer>>,
 }
 
 #[derive(Default)]
@@ -109,6 +109,14 @@ struct Observer {
 type Note = (&'static str, &'static str, Value);
 
 impl SessionExt {
+    /// Task ids belong to the ACP session. Request ids belong to the socket.
+    pub(super) fn reattached(&self) -> Self {
+        Self {
+            observer: Arc::clone(&self.observer),
+            ..Self::default()
+        }
+    }
+
     /// Whether this session reported `child` as one of its swarm workers.
     pub(super) fn reports_worker(&self, child: &str) -> bool {
         self.observer
@@ -846,13 +854,17 @@ impl AcpRuntime {
         old: &DaemonSession,
         new: &DaemonSession,
     ) -> Result<()> {
-        self.close_steering(old).await?;
-        let turns = std::mem::take(&mut old.ext.steer.lock().await.turns);
+        // The socket is gone. Sending CancelSoftInterrupts there aborts recovery.
+        let previous = std::mem::take(&mut *old.ext.steer.lock().await);
         *new.ext.steer.lock().await = SteerState {
             open: true,
-            turns,
+            turns: previous.turns,
             ..SteerState::default()
         };
+        for steer in &previous.pending {
+            self.write_steer_update(old, steer, "cancelled", None)
+                .await?;
+        }
         Ok(())
     }
 

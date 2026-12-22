@@ -208,9 +208,9 @@ impl AcpRuntime {
                     // After the swap above, a cancel reaches `next`; before it, the old session.
                     let cancelled = session.cancel_requested.load(Ordering::SeqCst);
                     *guard = control::PromptGuard(Arc::clone(&next));
+                    self.spawn_idle_events(Arc::clone(&next));
                     self.move_steering(&session, &next).await?;
                     session = next;
-                    self.spawn_idle_events(Arc::clone(&session));
                     if cancelled {
                         // Cancelled while reattaching: do not resume the turn.
                         session.end_own_turn();

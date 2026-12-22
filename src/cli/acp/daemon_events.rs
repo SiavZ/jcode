@@ -251,6 +251,7 @@ impl AcpRuntime {
             {
                 Ok(mut session) => {
                     session.activity = Arc::clone(&old.activity);
+                    session.ext = old.ext.reattached();
                     // Mid-prompt the new connection keeps answering for it.
                     let planning = permission::set_tool_approval(
                         &session,
