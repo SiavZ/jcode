@@ -202,8 +202,13 @@ reasoning_effort = "low"
     );
     assert_eq!(loaded.providers["Custom"].models[0].reasoning, Some(true));
     assert_eq!(
-        super::named_model_default_effort(&loaded, "openai-compatible:CUSTOM", "KIMI-K3")
-            .as_deref(),
+        crate::provider::saved_default_reasoning_effort(
+            &loaded,
+            "KIMI-K3",
+            "openai-compatible:CUSTOM",
+            "custom"
+        )
+        .as_deref(),
         Some("high")
     );
     crate::config::Config::set_named_provider_model_reasoning_effort("CUSTOM", "kimi-k3", None)

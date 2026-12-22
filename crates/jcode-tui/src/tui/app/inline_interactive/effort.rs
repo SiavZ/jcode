@@ -63,29 +63,6 @@ pub(crate) fn reasoning_effort_picker_label(effort: &str) -> &str {
     }
 }
 
-/// The saved default reasoning effort for the provider family of `route`
-/// (`anthropic_reasoning_effort` / `openai_reasoning_effort`), if any.
-pub(super) fn named_model_default_effort(
-    config: &crate::config::Config,
-    key: &str,
-    model: &str,
-) -> Option<String> {
-    let profile_id = key.strip_prefix("openai-compatible:").unwrap_or(key);
-    let (_, profile) = config
-        .providers
-        .iter()
-        .find(|(candidate, _)| candidate.eq_ignore_ascii_case(profile_id))?;
-    if profile.provider_type != crate::config::NamedProviderType::OpenAiCompatible {
-        return None;
-    }
-    profile
-        .models
-        .iter()
-        .find(|entry| entry.id.trim().eq_ignore_ascii_case(model.trim()))?
-        .reasoning_effort
-        .clone()
-}
-
 pub(super) fn persist_default_reasoning_effort(
     config: &crate::config::Config,
     key: Option<&str>,
@@ -119,27 +96,18 @@ pub(super) fn persist_default_reasoning_effort(
     }
 }
 
+/// The saved default reasoning effort of `route`, if any.
 pub(super) fn saved_default_reasoning_effort(model: &str, route: &PickerOption) -> Option<String> {
     // Provider defaults of an SSH-remote session are not the local config's.
     if crate::tui::is_ssh_remote() {
         return None;
     }
-    let selection = crate::provider::MultiProvider::default_model_selection_from_route(
+    crate::provider::saved_default_reasoning_effort(
+        crate::config::config(),
         model,
         &route.api_method,
         &route.provider,
-    );
-    let config = crate::config::config();
-    match selection.provider_key.as_deref() {
-        Some("claude-oauth") | Some("claude-api") => {
-            config.provider.anthropic_reasoning_effort.clone()
-        }
-        Some("openai-oauth") | Some("openai-api") => {
-            config.provider.openai_reasoning_effort.clone()
-        }
-        Some(key) => named_model_default_effort(config, key, model),
-        None => None,
-    }
+    )
 }
 
 /// Which level the step starts on: the session's effort when this is the

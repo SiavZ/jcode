@@ -172,7 +172,7 @@ pub(super) fn session_models(state: &SessionUiState) -> Option<Value> {
             let selection = crate::provider::RouteSelection::from_model_route(route);
             (
                 route_id(&selection),
-                model_effort_meta(&selection.api_method, &selection.model),
+                model_effort_meta(&selection, &route.provider),
             )
         })
         .collect();
@@ -191,14 +191,26 @@ pub(super) fn session_models(state: &SessionUiState) -> Option<Value> {
 
 /// Effort levels of a model that is not selected yet, in the `_meta` shape Grok
 /// uses. T3 Code reads it. Without it, a client must open every model in turn to
-/// learn its levels and shows none until then.
-fn model_effort_meta(api_method: &str, model: &str) -> Value {
-    let (provider, model) = (Some(api_method), Some(model));
-    let efforts = route_efforts(provider, model);
+/// learn its levels and shows none until then. The default is null when only a
+/// session can tell it, so that a client does not send back a wrong one.
+fn model_effort_meta(selection: &crate::provider::RouteSelection, provider: &str) -> Value {
+    use crate::provider::ModelRouteApiMethod;
+    let (method, model) = (selection.api_method.as_str(), selection.model.as_str());
+    let efforts = route_efforts(Some(method), Some(model));
+    let default = if matches!(
+        ModelRouteApiMethod::parse(method),
+        ModelRouteApiMethod::ClaudeCode { .. }
+    ) {
+        default_effort(Some(method), Some(model), &efforts).map(str::to_owned)
+    } else {
+        let config = crate::config::config();
+        crate::provider::saved_default_reasoning_effort(config, model, method, provider)
+            .filter(|saved| efforts.contains(&saved.as_str()))
+    };
     json!({
         "supportsReasoningEffort": !efforts.is_empty(),
         "reasoningEfforts": efforts.iter().map(|effort| json!({ "value": effort })).collect::<Vec<_>>(),
-        "reasoningEffort": default_effort(provider, model, &efforts),
+        "reasoningEffort": default,
     })
 }
 

@@ -213,7 +213,8 @@ pub use model_picker_routes::extend_model_picker_routes;
 mod model_reasoning;
 pub mod models;
 pub use model_reasoning::{
-    model_route_reasoning_efforts, named_profile_reasoning_efforts, route_supports_reasoning_effort,
+    model_route_reasoning_efforts, named_profile_reasoning_efforts,
+    route_supports_reasoning_effort, saved_default_reasoning_effort,
 };
 mod multi_provider;
 pub mod openai;

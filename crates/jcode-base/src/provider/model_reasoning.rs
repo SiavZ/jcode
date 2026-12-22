@@ -92,6 +92,38 @@ fn claude_code_reasoning_efforts(model: &str) -> Vec<&'static str> {
     levels
 }
 
+/// The saved default reasoning effort of a route: the named profile's value for
+/// the model, or `anthropic_reasoning_effort` / `openai_reasoning_effort`.
+pub fn saved_default_reasoning_effort(
+    config: &crate::config::Config,
+    model: &str,
+    api_method: &str,
+    provider: &str,
+) -> Option<String> {
+    let key = super::MultiProvider::default_model_selection_from_route(model, api_method, provider)
+        .provider_key?;
+    match key.as_str() {
+        "claude-oauth" | "claude-api" => config.provider.anthropic_reasoning_effort.clone(),
+        "openai-oauth" | "openai-api" => config.provider.openai_reasoning_effort.clone(),
+        key => {
+            let profile_id = key.strip_prefix("openai-compatible:").unwrap_or(key);
+            let (_, profile) = config
+                .providers
+                .iter()
+                .find(|(candidate, _)| candidate.eq_ignore_ascii_case(profile_id))?;
+            if profile.provider_type != crate::config::NamedProviderType::OpenAiCompatible {
+                return None;
+            }
+            profile
+                .models
+                .iter()
+                .find(|entry| entry.id.trim().eq_ignore_ascii_case(model.trim()))?
+                .reasoning_effort
+                .clone()
+        }
+    }
+}
+
 /// Return the named OpenAI-compatible profile's actual effort ladder, or None
 /// when `provider_name` is not a configured named profile. `Some(vec![])`
 /// means the profile explicitly disables effort for this model.

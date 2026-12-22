@@ -37,59 +37,85 @@ reasoning_efforts = ["low", "xhigh"]
 }
 
 #[test]
-fn model_list_carries_the_levels_each_model_reports_once_selected() {
-    let routes: Vec<crate::provider::ModelRoute> = [
-        ("claude-opus-5-6", "Claude Code (work)", "claude-code:work"),
+fn model_list_carries_each_models_levels_and_only_a_known_default() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().canonicalize().unwrap();
+    std::fs::write(
+        dir.join("config.toml"),
+        r#"[provider]
+openai_reasoning_effort = "low"
+[providers.gateway]
+base_url = "https://gateway.example.test/v1"
+[[providers.gateway.models]]
+id = "saved-default"
+reasoning_efforts = ["low", "high"]
+reasoning_effort = "high"
+[[providers.gateway.models]]
+id = "no-saved-default"
+reasoning_efforts = ["low", "high"]
+[[providers.gateway.models]]
+id = "saved-level-not-offered"
+reasoning_efforts = ["low", "high"]
+reasoning_effort = "xhigh"
+[[providers.gateway.models]]
+id = "no-levels"
+reasoning = false
+"#,
+    )
+    .unwrap();
+    let _pin = crate::storage::pin_jcode_dir_to(dir);
+    let gateway = ("gateway", "openai-compatible:gateway");
+    let cases = [
         (
-            "deepseek-v4.1-flash",
-            "gateway",
-            "openai-compatible:gateway",
+            "claude-opus-5-6",
+            ("Claude Code (work)", "claude-code:work"),
+            json!("medium"),
         ),
-        ("qwen3.6-27b", "gateway", "openai-compatible:gateway"),
-    ]
-    .into_iter()
-    .map(|(model, provider, api_method)| {
-        serde_json::from_value(json!({
-            "model": model, "provider": provider, "api_method": api_method,
-            "available": true, "detail": "",
-        }))
-        .unwrap()
-    })
-    .collect();
+        ("gpt-6.3-astra", ("OpenAI", "openai-oauth"), json!("low")),
+        ("saved-default", gateway, json!("high")),
+        ("no-saved-default", gateway, Value::Null),
+        ("saved-level-not-offered", gateway, Value::Null),
+        ("no-levels", gateway, Value::Null),
+    ];
+    let routes: Vec<crate::provider::ModelRoute> = cases
+        .iter()
+        .map(|(model, (provider, api_method), _)| {
+            serde_json::from_value(json!({
+                "model": model, "provider": provider, "api_method": api_method,
+                "available": true, "detail": "",
+            }))
+            .unwrap()
+        })
+        .collect();
     let state = SessionUiState {
         provider_name: Some("gateway".into()),
-        model: Some("qwen3.6-27b".into()),
+        model: Some("no-levels".into()),
         available_model_routes: routes.clone(),
         ..Default::default()
     };
     let models = session_models(&state).unwrap();
     let listed = models["availableModels"].as_array().unwrap();
     assert_eq!(listed.len(), routes.len());
-    for (listed, route) in listed.iter().zip(&routes) {
-        let selected = SessionUiState {
-            provider_name: Some(route.provider.clone()),
-            model: Some(route.model.clone()),
+    for ((listed, route), (model, _, default)) in listed.iter().zip(&routes).zip(&cases) {
+        let efforts = available_efforts(&SessionUiState {
             selected_route: Some(crate::provider::RouteSelection::from_model_route(route)),
             ..Default::default()
-        };
-        let efforts = available_efforts(&selected);
-        let meta = &listed["_meta"];
-        let values: Vec<_> = meta["reasoningEfforts"]
-            .as_array()
-            .unwrap()
+        });
+        assert_eq!(efforts.is_empty(), *model == "no-levels", "{model}");
+        let levels: Vec<_> = efforts
             .iter()
-            .map(|level| level["value"].as_str().unwrap())
+            .map(|level| json!({ "value": level }))
             .collect();
-        assert_eq!(values, efforts, "{}", route.model);
-        assert_eq!(meta["supportsReasoningEffort"], json!(!efforts.is_empty()));
         assert_eq!(
-            meta["reasoningEffort"],
-            json!(effective_effort(&selected, &efforts))
+            listed["_meta"],
+            json!({
+                "supportsReasoningEffort": !efforts.is_empty(),
+                "reasoningEfforts": levels,
+                "reasoningEffort": default,
+            }),
+            "{model}"
         );
     }
-    assert_eq!(listed[0]["_meta"]["reasoningEffort"], "medium");
-    assert_eq!(listed[1]["_meta"]["reasoningEffort"], "high");
-    assert_eq!(listed[2]["_meta"]["supportsReasoningEffort"], false);
 }
 
 #[test]
