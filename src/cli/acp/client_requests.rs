@@ -153,10 +153,12 @@ impl AcpRuntime {
         Ok(Some(response["result"].clone()))
     }
 
-    /// Hand the daemon the answer to its request. After a cancel the daemon's
-    /// own interrupt ends the waiting call, so nothing is sent.
+    /// Cancelling a queued prompt sends no interrupt, so the background turn
+    /// still needs its dismissal or rejection.
     pub(super) async fn answer_daemon(&self, session: &DaemonSession, answer: Request) {
-        if session.cancel_requested.load(Ordering::SeqCst) {
+        if session.cancel_requested.load(Ordering::SeqCst)
+            && !session.prompt_queued.load(Ordering::SeqCst)
+        {
             return;
         }
         if let Err(error) = session.send(&answer).await {

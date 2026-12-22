@@ -155,6 +155,23 @@ async fn session_cancel_dismisses_and_rejects_open_requests() {
 }
 
 #[tokio::test]
+async fn cancelling_a_queued_prompt_answers_the_background_turns_requests() {
+    let (runtime, session, mut read, _write, _output, _, _) = open_two_requests().await;
+    drive_turn(&session, 7);
+    session.prompt_queued.store(true, Ordering::SeqCst);
+    runtime
+        .handle_session_cancel(JsonRpcMessage {
+            id: None,
+            method: Some("session/cancel".into()),
+            params: json!({"sessionId": "fixture"}),
+        })
+        .await
+        .unwrap();
+    // The queued prompt sends no daemon interrupt, so the background turn needs both replies.
+    assert_eq!(two_answers(&mut read).await, (None, false));
+}
+
+#[tokio::test]
 async fn disconnect_dismisses_and_rejects_open_and_later_requests() {
     let (runtime, _session, mut read, mut write, mut output, _elicitation, _permission) =
         open_two_requests().await;

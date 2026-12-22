@@ -190,6 +190,8 @@ impl DaemonSession {
                 request,
                 Request::Cancel { .. }
                     | Request::CancelSoftInterrupts { .. }
+                    | Request::AskUserResponse { answers: None, .. }
+                    | Request::ToolApprovalResponse { allow: false, defer: false, .. }
                     | Request::SetToolApproval { enabled: false, .. }
                     // Restore the ordinary idle route even after a cancelled full-access prompt.
                     | Request::SetToolApproval { id: 0, full_access: false, .. }

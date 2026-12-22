@@ -17,6 +17,15 @@ fn busy(id: u64) -> ServerEvent {
     }
 }
 
+fn busy_session(id: u64) -> ServerEvent {
+    ServerEvent::Error {
+        id,
+        message: "Cannot handle message while the session is busy. Try again after the current turn finishes.".into(),
+        retry_after_secs: Some(1),
+        server_resumes: false,
+    }
+}
+
 fn text(text: &str) -> ServerEvent {
     ServerEvent::TextDelta { text: text.into() }
 }
@@ -26,7 +35,7 @@ async fn queued_prompt(daemon: &mut BufReader<ReadHalf>, write: &mut WriteHalf) 
     let Request::Message { id, content, .. } = daemon_request(daemon).await else {
         panic!("expected the prompt");
     };
-    emit(write, busy(id)).await;
+    emit(write, busy_session(id)).await;
     (id, content)
 }
 
@@ -152,7 +161,13 @@ async fn a_turn_an_earlier_prompt_left_running_is_not_queued_behind() {
     queued_prompt(&mut daemon, &mut write).await;
     task.await.unwrap().unwrap();
     let result = acp_output(&mut output, |v| v["id"] == 1).await;
-    assert_eq!(result["error"]["message"], "Already processing a message");
+    assert!(
+        result["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("session is busy")
+    );
+    assert!(result["error"].get("data").is_none());
 
     // Once its end is seen, the next prompt queues normally.
     session.observe_own_turn_end(&ServerEvent::Done { id: 5 });

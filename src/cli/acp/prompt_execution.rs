@@ -356,7 +356,7 @@ impl AcpRuntime {
                 // task, a worker's report). Queue behind it, like Claude Code.
                 ServerEvent::Error { id, message, .. }
                     if id == prompt_id
-                        && message == DAEMON_BUSY
+                        && daemon_busy(&message)
                         && !behind_own_turn
                         && !session.cancel_requested.load(Ordering::SeqCst) =>
                 {
@@ -382,8 +382,9 @@ impl AcpRuntime {
                             "result":prompt_response("cancelled", &usage)}));
                     } else {
                         let mut error = json!({"code":JSONRPC_SERVER_ERROR,"message":message});
-                        if let Some(data) =
-                            jcode_ext::rate_limit_data(retry_after_secs, server_resumes)
+                        if !daemon_busy(&message)
+                            && let Some(data) =
+                                jcode_ext::rate_limit_data(retry_after_secs, server_resumes)
                         {
                             error["data"] = data;
                         }
@@ -438,8 +439,14 @@ impl AcpRuntime {
 /// It waits at most a few seconds for other sessions before it restarts.
 const RELOAD_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// The daemon's answer to a message while its session is in another turn.
-const DAEMON_BUSY: &str = "Already processing a message";
+/// A shared agent lock timeout carries a retry hint, just like a provider limit.
+fn daemon_busy(message: &str) -> bool {
+    matches!(
+        message,
+        "Already processing a message"
+            | "Cannot handle message while the session is busy. Try again after the current turn finishes."
+    )
+}
 
 /// A prompt waiting behind a turn the daemon started itself.
 #[derive(Default)]
