@@ -161,8 +161,8 @@ pub fn anthropic_context_mode_is_verified(model: &str) -> bool {
     };
     match family {
         // Opus/Sonnet 3.x-4.8 and Sonnet 5 were probed with raw long-context
-        // requests on a live subscription. Opus 5.5 is documented as native 1M.
-        Some("opus") => version <= (4, 8) || version == (5, 5),
+        // requests on a live subscription. Opus 5.5/5.6 are documented as native 1M.
+        Some("opus") => version <= (4, 8) || matches!(version, (5, 5) | (5, 6)),
         Some("sonnet") => version <= (5, 0),
         Some("haiku") => version <= (4, 5),
         _ => false,
@@ -171,7 +171,7 @@ pub fn anthropic_context_mode_is_verified(model: &str) -> bool {
 
 /// Models whose adaptive thinking is mandatory. Match normalized versions, not
 /// prefixes, so Opus 5 and Fable 5 keep their existing optional-thinking behavior.
-/// Verified against the Opus 5.5 migration guide (2026-09-22). Fable 5.2 was
+/// Verified against the Opus 5.5, Opus 5.6 and Sonnet 5.6 migration guides. Fable 5.2 was
 /// probed live on 2026-11-11: `thinking: {type: disabled}` is a 400.
 pub fn anthropic_thinking_always_on(model: &str) -> bool {
     let base = normalized_claude_caps_key(model);
@@ -180,7 +180,9 @@ pub fn anthropic_thinking_always_on(model: &str) -> bool {
     }
     matches!(
         parse_claude_family_version(&base),
-        (Some("opus"), Some((5, 5))) | (Some("fable"), Some((5, 1) | (5, 2)))
+        (Some("opus"), Some((5, 5) | (5, 6)))
+            | (Some("sonnet"), Some((5, 6)))
+            | (Some("fable"), Some((5, 1) | (5, 2)))
     )
 }
 

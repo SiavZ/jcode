@@ -84,7 +84,7 @@ async fn spawn_argv_matches_the_sdk_protocol() {
     }
     assert!(argv.iter().any(|a| a.starts_with("--session-id=")));
     assert!(argv.windows(2).any(|w| w == ["--effort", "high"]));
-    assert!(argv.windows(2).any(|w| w == ["--model", "claude-opus-5-5"]));
+    assert!(argv.windows(2).any(|w| w == ["--model", "claude-opus-5-6"]));
     assert!(
         launch["config_dir"].is_null(),
         "default instance has no CLAUDE_CONFIG_DIR"

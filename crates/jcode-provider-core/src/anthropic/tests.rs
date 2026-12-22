@@ -8,8 +8,9 @@ use super::*;
 use crate::ALL_CLAUDE_MODELS;
 
 #[test]
-fn opus_55_documented_capabilities_and_mandatory_thinking() {
+fn opus_55_and_56_documented_capabilities_and_mandatory_thinking() {
     for model in [
+        "claude-opus-5-6",
         "claude-opus-5-5",
         "claude-opus-5.5",
         "CLAUDE-OPUS-5-5-20260922[1m]",
@@ -27,6 +28,7 @@ fn opus_55_documented_capabilities_and_mandatory_thinking() {
         );
         assert!(!caps.manual_thinking);
     }
+    assert!(anthropic_thinking_always_on("claude-sonnet-5-6"));
     assert!(anthropic_thinking_always_on("claude-fable-5-1"));
     assert!(anthropic_thinking_always_on("claude-fable-5.1-20260828"));
     assert!(anthropic_thinking_always_on("claude-fable-5-2"));

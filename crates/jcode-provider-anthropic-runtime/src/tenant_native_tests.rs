@@ -322,7 +322,7 @@ async fn tenant_implicit_model_replacement_reshapes_split_request_on_same_creden
             true,
             "429 Too Many Requests",
             FABLE_LIMIT,
-            "claude-opus-5-5",
+            jcode_provider_core::DEFAULT_CLAUDE_MODEL,
         ),
     ] {
         let (endpoint, server) = mock([(status, body), ("200 OK", DONE)]);

@@ -33,9 +33,9 @@ const PROBE_USAGE_TIMEOUT: Duration = Duration::from_secs(8);
 /// Model ids offered before the CLI reported its own list (an offline
 /// fallback, not an allowlist: discovery replaces it per instance).
 pub(super) const FALLBACK_MODELS: &[&str] = &[
-    "claude-opus-5-5",
+    "claude-opus-5-6",
     "claude-fable-5-2",
-    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
     "claude-haiku-5-5",
 ];
 

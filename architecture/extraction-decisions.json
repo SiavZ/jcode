@@ -488,7 +488,7 @@
       "expires": "2027-01-11",
       "disposition": "bounded-exception",
       "max_lines": 510,
-      "sha256": "872e12e27123a51cbc4830607ecfd67e5078616fc8ef64e05a0636320cc48400",
+      "sha256": "6110e45b866cb6287148e56cbb2e518efb3c813d4c16798db578a76f0eab4a31",
       "responsibilities": "Async and sync tests for tenant-owned Anthropic native Messages requests against a local mock TCP server: credential isolation from host accounts, image and tool preservation, rejection without host credential refresh, forked tenants, invalid snapshots, pinned-model repair and replacement, and one-correction validation retries. The merge turned mock into a multi-response mock plus a serve helper and added the model-pin and fallback tests. Lines 22-110 are the mock and helpers; the rest are tests.",
       "caller_effect_paths": "Nothing calls it. lib.rs declares it as `mod tenant_native_tests` at line 132 under cfg(test). It exercises the crate's tenant, instance and provider modules, so a change affects only the test build of jcode-provider-anthropic-runtime.",
       "state_authority": "It holds no state. It binds local listeners per test, and at least one test holds a lock while awaiting.",

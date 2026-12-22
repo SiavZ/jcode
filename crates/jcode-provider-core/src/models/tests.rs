@@ -10,13 +10,13 @@ use super::*;
 
 #[test]
 fn newest_claude_is_listed_first_and_is_the_default() {
-    assert_eq!(ALL_CLAUDE_MODELS.first().copied(), Some("claude-opus-5-5"));
-    assert_eq!(DEFAULT_CLAUDE_MODEL, "claude-opus-5-5");
+    assert_eq!(ALL_CLAUDE_MODELS.first().copied(), Some("claude-opus-5-6"));
+    assert_eq!(DEFAULT_CLAUDE_MODEL, "claude-opus-5-6");
     assert!(ALL_CLAUDE_MODELS.contains(&"claude-opus-5"));
     assert!(ALL_CLAUDE_MODELS.contains(&DEFAULT_CLAUDE_MODEL));
-    assert!(!ALL_CLAUDE_MODELS.contains(&"claude-opus-5-5[1m]"));
+    assert!(!ALL_CLAUDE_MODELS.contains(&"claude-opus-5-6[1m]"));
     assert_eq!(
-        context_limit_for_model_with_provider("claude-opus-5-5", Some("claude")),
+        context_limit_for_model_with_provider("claude-opus-5-6", Some("claude")),
         Some(1_000_000)
     );
     assert_eq!(
@@ -32,7 +32,13 @@ fn newest_claude_is_listed_first_and_is_the_default() {
 /// endpoint instead of their Claude subscription).
 #[test]
 fn bundled_claude_list_covers_live_generations() {
-    for model in ["claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5"] {
+    for model in [
+        "claude-opus-5-5",
+        "claude-fable-5-2",
+        "claude-sonnet-5-6",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+    ] {
         assert!(ALL_CLAUDE_MODELS.contains(&model), "{model} missing");
         assert_eq!(provider_for_model(model), Some("claude"), "{model}");
         assert_eq!(

@@ -86,7 +86,7 @@ pub fn anthropic_api_pricing_with_tier(
     }
 
     match base {
-        "claude-opus-5-5" => exact(4.0, 20.0, 0.20, "Anthropic API pricing"),
+        "claude-opus-5-6" | "claude-opus-5-5" => exact(4.0, 20.0, 0.20, "Anthropic API pricing"),
         "claude-fable-5-2" | "claude-mythos-5-2" => exact(8.0, 40.0, 0.20, "Anthropic API pricing"),
         "claude-fable-5-1" | "claude-mythos-5-1" => {
             exact(10.0, 50.0, 0.25, "Anthropic API pricing")
@@ -99,7 +99,7 @@ pub fn anthropic_api_pricing_with_tier(
         "claude-sonnet-4-6" | "claude-sonnet-4-5" | "claude-sonnet-4" => {
             exact(3.0, 15.0, 0.3, "Anthropic API pricing")
         }
-        "claude-sonnet-5-5" => exact(2.0, 10.0, 0.1, "Anthropic API pricing"),
+        "claude-sonnet-5-6" | "claude-sonnet-5-5" => exact(2.0, 10.0, 0.1, "Anthropic API pricing"),
         "claude-haiku-5-5" => exact(0.1, 0.5, 0.01, "Anthropic API pricing"),
         "claude-haiku-4-5" => exact(1.0, 5.0, 0.1, "Anthropic API pricing"),
         _ => None,

@@ -18,7 +18,7 @@
 // ├── verification/model_routing/check.py
 // └── verification/model_routing/test_check.py
 /// Quality-first default for Claude-capable routes.
-pub const DEFAULT_CLAUDE_MODEL: &str = "claude-opus-5-5";
+pub const DEFAULT_CLAUDE_MODEL: &str = "claude-opus-5-6";
 
 /// Quality-first default for OpenAI-capable routes.
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-6.1-sol";
@@ -31,8 +31,8 @@ pub const DEFAULT_OPENAI_MODEL: &str = "gpt-6.1-sol";
 /// 2026-11-09. The list is curated best-first;
 /// position 0 is the flagship used for post-login default selection.
 pub const ALL_CLAUDE_MODELS: &[&str] = &[
-    "claude-opus-5-5",
     DEFAULT_CLAUDE_MODEL,
+    "claude-opus-5-5",
     "claude-opus-5",
     "claude-fable-5-2",
     "claude-fable-5-1",
@@ -40,6 +40,7 @@ pub const ALL_CLAUDE_MODELS: &[&str] = &[
     "claude-opus-4-8",
     "claude-opus-4-6",
     "claude-opus-4-6[1m]",
+    "claude-sonnet-5-6",
     "claude-sonnet-5-5",
     "claude-sonnet-5",
     "claude-sonnet-4-6",

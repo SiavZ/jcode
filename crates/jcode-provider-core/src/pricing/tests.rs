@@ -8,9 +8,9 @@ use super::*;
 use crate::RouteBillingKind;
 
 #[test]
-fn opus_55_published_pricing_includes_discounted_cache_reads() {
-    for model in ["claude-opus-5-5", "claude-opus-5-5[1m]"] {
-        let pricing = anthropic_api_pricing(model).expect("Opus 5.5 pricing");
+fn opus_55_and_56_published_pricing_includes_discounted_cache_reads() {
+    for model in ["claude-opus-5-6", "claude-opus-5-5", "claude-opus-5-5[1m]"] {
+        let pricing = anthropic_api_pricing(model).expect("Opus pricing");
         assert_eq!(pricing.input_price_per_mtok_micros, Some(4_000_000));
         assert_eq!(pricing.output_price_per_mtok_micros, Some(20_000_000));
         assert_eq!(pricing.cache_read_price_per_mtok_micros, Some(200_000));
@@ -54,6 +54,11 @@ fn anthropic_api_pricing_matches_published_rates() {
     assert_eq!(fable_52.input_price_per_mtok_micros, Some(8_000_000));
     assert_eq!(fable_52.output_price_per_mtok_micros, Some(40_000_000));
     assert_eq!(fable_52.cache_read_price_per_mtok_micros, Some(200_000));
+
+    let sonnet_56 = anthropic_api_pricing("claude-sonnet-5-6").expect("priced model");
+    assert_eq!(sonnet_56.input_price_per_mtok_micros, Some(2_000_000));
+    assert_eq!(sonnet_56.output_price_per_mtok_micros, Some(10_000_000));
+    assert_eq!(sonnet_56.cache_read_price_per_mtok_micros, Some(100_000));
 
     let sonnet = anthropic_api_pricing("claude-sonnet-4-6").expect("priced model");
     assert_eq!(sonnet.input_price_per_mtok_micros, Some(3_000_000));
