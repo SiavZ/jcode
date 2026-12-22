@@ -28,9 +28,10 @@ pub struct RuntimeProvenance {
 }
 
 pub fn runtime_provenance() -> RuntimeProvenance {
+    let is_git_checkout = is_git_checkout();
     RuntimeProvenance {
-        build_channel: build_channel(),
-        is_git_checkout: is_git_checkout(),
+        build_channel: build_channel(is_git_checkout),
+        is_git_checkout,
         is_ci: is_ci(),
         ran_from_cargo: ran_from_cargo(),
     }
@@ -45,4 +46,24 @@ pub(super) fn telemetry_envelope() -> (u32, String, bool, bool, bool) {
         provenance.is_ci,
         provenance.ran_from_cargo,
     )
+}
+
+#[test]
+fn installed_telemetry_ignores_the_build_checkout() {
+    // Run outside the checkout without changing the other tests' working directory.
+    if std::env::var_os("JCODE_TEST_INSTALLED_TELEMETRY").is_some() {
+        assert!(!runtime_provenance().is_git_checkout);
+        return;
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "provenance::installed_telemetry_ignores_the_build_checkout",
+        ])
+        .current_dir(std::env::temp_dir())
+        .env_remove("JCODE_REPO_DIR")
+        .env("JCODE_TEST_INSTALLED_TELEMETRY", "1")
+        .status()
+        .unwrap();
+    assert!(status.success());
 }

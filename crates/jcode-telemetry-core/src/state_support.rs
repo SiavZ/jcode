@@ -314,42 +314,15 @@ pub(super) fn is_jcode_repo_dir(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn find_jcode_repo_in_ancestors(start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .find(|dir| is_jcode_repo_dir(dir))
-        .map(Path::to_path_buf)
+pub(super) fn is_git_checkout() -> bool {
+    // Probing the build machine's source path can trigger a macOS Documents prompt.
+    jcode_env::var_os("JCODE_REPO_DIR").is_some_and(|path| is_jcode_repo_dir(Path::new(&path)))
+        || std::env::current_exe()
+            .is_ok_and(|exe| exe.ancestors().nth(3).is_some_and(is_jcode_repo_dir))
+        || std::env::current_dir().is_ok_and(|cwd| cwd.ancestors().any(is_jcode_repo_dir))
 }
 
-fn telemetry_jcode_repo_dir() -> Option<PathBuf> {
-    if let Ok(path) = jcode_env::var("JCODE_REPO_DIR") {
-        let path = PathBuf::from(path);
-        if is_jcode_repo_dir(&path) {
-            return Some(path);
-        }
-    }
-
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    if let Some(repo) = find_jcode_repo_in_ancestors(&manifest_dir) {
-        return Some(repo);
-    }
-
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(repo) = exe
-            .parent()
-            .and_then(Path::parent)
-            .and_then(Path::parent)
-            .filter(|dir| is_jcode_repo_dir(dir))
-    {
-        return Some(repo.to_path_buf());
-    }
-
-    std::env::current_dir()
-        .ok()
-        .and_then(|cwd| find_jcode_repo_in_ancestors(&cwd))
-}
-
-pub(super) fn build_channel() -> String {
+pub(super) fn build_channel(is_git_checkout: bool) -> String {
     if jcode_env::var(jcode_selfdev_types::CLIENT_SELFDEV_ENV).is_ok() {
         return "selfdev".to_string();
     }
@@ -362,7 +335,7 @@ pub(super) fn build_channel() -> String {
             return "local_build".to_string();
         }
     }
-    if telemetry_jcode_repo_dir().is_some() {
+    if is_git_checkout {
         return "git_checkout".to_string();
     }
     // Build provenance is separate from runtime automation. Official release
@@ -372,10 +345,6 @@ pub(super) fn build_channel() -> String {
         return "ci_release".to_string();
     }
     "release".to_string()
-}
-
-pub(super) fn is_git_checkout() -> bool {
-    telemetry_jcode_repo_dir().is_some()
 }
 
 pub(super) fn is_ci() -> bool {
