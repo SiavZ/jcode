@@ -145,6 +145,10 @@ impl AcpRuntime {
                 );
                 Ok(())
             }
+            ServerEvent::FullAccessCheck { request_id } => {
+                self.answer_full_access_check(Arc::clone(session), request_id);
+                Ok(())
+            }
             event => {
                 if matches!(event, ServerEvent::Compaction { .. }) {
                     let compaction = self.client.finish_compaction(id);

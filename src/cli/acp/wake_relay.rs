@@ -59,6 +59,10 @@ impl AcpRuntime {
         session: &Arc<DaemonSession>,
         event: ServerEvent,
     ) -> Option<ServerEvent> {
+        // The turn waits for this answer before it starts Claude Code.
+        if matches!(event, ServerEvent::FullAccessCheck { .. }) {
+            return Some(event);
+        }
         if let Some(wake) = session
             .wake
             .lock()
@@ -307,26 +311,32 @@ async fn post_to_t3(thread: String, message: String) -> Result<()> {
 }
 
 /// With no modelSelection this only reads the calling thread. Never infer
-/// access from the prompt, client name, or a previous turn.
+/// access from the prompt, client name, or a previous turn. T3 can refuse the
+/// MCP call while the thread has no run open; the `t3` CLI still answers then.
 pub(super) async fn t3_full_access() -> bool {
     let Ok(thread) = jcode_env::var("T3CODE_THREAD_ID") else {
         return false;
     };
-    let Some((command, stdin)) = mcp_call("t3_thread_configure", "{}") else {
-        return false;
-    };
+    let mut cli = jcode_env::tokio_command("t3");
+    cli.args(["thread", "show", &thread, "--messages", "1", "--json"]);
     let timeout = std::time::Duration::from_secs(3);
-    if let Ok(Ok(bytes)) = tokio::time::timeout(timeout, run(command, stdin)).await
-        && let Ok(result) = serde_json::from_slice::<Value>(&bytes)
+    for (command, stdin) in mcp_call("t3_thread_configure", "{}")
+        .into_iter()
+        .chain([(cli, None)])
     {
-        return grants_full_access(&thread, &result);
+        if let Ok(Ok(bytes)) = tokio::time::timeout(timeout, run(command, stdin)).await
+            && let Ok(result) = serde_json::from_slice::<Value>(&bytes)
+        {
+            return grants_full_access(&thread, &result);
+        }
     }
     crate::logging::warn("ACP: could not read T3 access mode, keeping client approvals");
     false
 }
 
 pub(super) fn grants_full_access(thread: &str, result: &Value) -> bool {
-    let config = &result["structuredContent"];
+    // The MCP result, or `t3 thread show --json`.
+    let config = result.get("structuredContent").unwrap_or(&result["thread"]);
     !thread.is_empty()
         && result.get("isError").is_none_or(|error| error == false)
         && config["threadId"] == thread

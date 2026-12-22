@@ -61,6 +61,7 @@ async fn auth_never_again_actual_cancel_unroutes_before_reply_and_next_turn() {
             .send(&Request::SetToolApproval {
                 id: 90,
                 full_access: false,
+                checks_access: false,
                 enabled: true
             })
             .await

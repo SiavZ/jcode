@@ -144,6 +144,21 @@ impl AcpRuntime {
     pub(super) fn routes_idle_approvals(&self) -> bool {
         self.wake_poster.is_some() || self.ext_enabled(jcode_ext::BACKGROUND_TASKS)
     }
+
+    /// Answer the daemon's `full_access_check` with the T3 thread's current
+    /// access mode. Runs beside the event reader, like an approval.
+    pub(super) fn answer_full_access_check(&self, session: Arc<DaemonSession>, request_id: String) {
+        let runtime = self.clone();
+        tokio::spawn(async move {
+            let answer = Request::ToolApprovalResponse {
+                id: session.next_id(),
+                request_id,
+                allow: wake_relay::t3_full_access().await,
+                defer: false,
+            };
+            runtime.answer_daemon(&session, answer).await;
+        });
+    }
 }
 
 /// `ask` for a turn no prompt drives. T3 (`wakeOnDetachedRequest`) holds such
@@ -172,6 +187,7 @@ async fn ask_shown(
 /// Route this session's tool approvals to us, or stop. Returns the daemon's
 /// planning mode; an older daemon without approvals reports normal mode.
 /// Attaching leaves the route off: only a running prompt of ours turns it on.
+/// No access is known here, so the daemon asks at each turn start.
 pub(super) async fn set_tool_approval(session: &DaemonSession, enabled: bool) -> bool {
     let id = session.next_id();
     let reply =
@@ -180,6 +196,7 @@ pub(super) async fn set_tool_approval(session: &DaemonSession, enabled: bool) ->
                 id,
                 enabled,
                 full_access: false,
+                checks_access: true,
             })
             .await
         {
@@ -245,17 +262,19 @@ pub(super) fn permission_request(
 /// the reply (the event readers ignore it). Between prompts the daemon
 /// decides by the session's own policy, as if no client were attached, and
 /// never asks a client that has nobody to show the request to, unless
-/// `routes_idle_approvals` keeps the route on.
+/// `routes_idle_approvals` keeps the route on. `full_access` is what T3 granted
+/// this prompt; `None` between prompts has the daemon ask at each turn start.
 pub(super) async fn route_approvals_for_prompt(
     session: &DaemonSession,
     enabled: bool,
-    full_access: bool,
+    full_access: Option<bool>,
 ) {
     // Id 0 takes no request id, so the reply and ack match nothing pending.
     let request = Request::SetToolApproval {
         id: 0,
         enabled,
-        full_access,
+        full_access: full_access == Some(true),
+        checks_access: full_access.is_none(),
     };
     if let Err(error) = session.send(&request).await {
         crate::logging::warn(&format!(

@@ -67,4 +67,13 @@ async fn forwarding_releases_all_prompt_kinds_after_attachment_closes() {
         response,
     )
     .await;
+    let (response_tx, response) = tokio::sync::oneshot::channel();
+    reject_after_disconnect(
+        crate::tool::ClientInputRequest::FullAccessCheck {
+            request_id: "access".into(),
+            response_tx,
+        },
+        response,
+    )
+    .await;
 }

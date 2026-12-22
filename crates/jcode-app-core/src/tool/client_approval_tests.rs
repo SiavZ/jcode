@@ -59,7 +59,7 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
     // Unrouted: nothing is asked.
     call(ctx.clone()).await.unwrap();
 
-    route(session, client.clone(), false);
+    route(session, client.clone(), Some(false));
     for allow in [false, true] {
         let gate = tokio::spawn(call(ctx.clone()));
         let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
@@ -78,17 +78,17 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
 
     // A newer connection keeps its route when the old one leaves.
     let (newer, _newer_requests) = unbounded_channel();
-    route(session, newer.clone(), true);
+    route(session, newer.clone(), Some(true));
     unroute(session, &client);
-    assert!(binding(session, false).full_access);
-    assert!(binding(session, false).approver.is_some());
+    assert!(binding(session, false, true).await.full_access);
+    assert!(binding(session, false, true).await.approver.is_some());
     unroute(session, &newer);
-    assert!(!binding(session, false).full_access);
-    assert!(binding(session, false).approver.is_none());
+    assert!(!binding(session, false, true).await.full_access);
+    assert!(binding(session, false, true).await.approver.is_none());
 
     // A client that cannot answer leaves the call to the session's own
     // policy, which for an unrouted session is to run it.
-    route(session, client.clone(), false);
+    route(session, client.clone(), Some(false));
     let gate = tokio::spawn(call(ctx.clone()));
     let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
         panic!("expected a tool approval request");
@@ -105,9 +105,9 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
 async fn provider_approver_exists_only_while_routed() {
     let session = "client-approval-approver";
     let (client, mut requests) = unbounded_channel();
-    assert!(binding(session, false).approver.is_none());
-    route(session, client.clone(), false);
-    let approve = binding(session, false).approver.unwrap();
+    assert!(binding(session, false, true).await.approver.is_none());
+    route(session, client.clone(), Some(false));
+    let approve = binding(session, false, true).await.approver.unwrap();
     let answer = tokio::spawn(async move {
         let Some(ClientInputRequest::ToolApproval(request)) = requests.recv().await else {
             panic!("expected a tool approval request");
@@ -121,5 +121,41 @@ async fn provider_approver_exists_only_while_routed() {
         Some(false)
     );
     answer.await.unwrap();
+    unroute(session, &client);
+}
+
+#[tokio::test]
+async fn a_route_without_known_access_asks_the_host_at_every_turn_start() {
+    let session = "client-approval-access-check";
+    let (client, mut requests) = unbounded_channel();
+    route(session, client.clone(), None);
+    // The host may change the mode between turns, so no answer is remembered.
+    for (answer, full_access) in [
+        (Some(Some(true)), true),
+        (Some(Some(false)), false),
+        (Some(None), false),
+        (None, false),
+        (Some(Some(true)), true),
+    ] {
+        let turn = tokio::spawn(binding(session, false, true));
+        let Some(ClientInputRequest::FullAccessCheck { response_tx, .. }) = requests.recv().await
+        else {
+            panic!("expected a full access check");
+        };
+        match answer {
+            Some(answer) => response_tx.send(answer).unwrap(),
+            None => drop(response_tx),
+        }
+        let binding = turn.await.unwrap();
+        assert_eq!(binding.full_access, full_access, "{answer:?}");
+        assert!(binding.approver.is_some());
+    }
+    // Planning wins over full access, and other providers do not use it.
+    for (planning, native_tools) in [(true, true), (false, false)] {
+        assert!(!binding(session, planning, native_tools).await.full_access);
+    }
+    assert!(requests.try_recv().is_err());
+    drop(requests);
+    assert!(!binding(session, false, true).await.full_access);
     unroute(session, &client);
 }

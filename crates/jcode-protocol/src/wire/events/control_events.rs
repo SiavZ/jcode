@@ -381,6 +381,11 @@ macro_rules! control_events {
                 input: serde_json::Value,
             },
 
+            /// A turn starts on a route with `checks_access`: does the host grant it
+            /// full access now? Answer with `tool_approval_response`.
+            #[serde(rename = "full_access_check")]
+            FullAccessCheck { request_id: String },
+
             /// Reply to `set_tool_approval`, with the session's persisted planning mode.
             #[serde(rename = "tool_approval_state")]
             ToolApprovalState { id: u64, planning_mode: bool },

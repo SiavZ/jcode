@@ -657,6 +657,7 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
         Request::SetToolApproval {
             id: 0,
             full_access: false,
+            checks_access: false,
             enabled: true
         }
     ));
@@ -673,6 +674,7 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
         Request::SetToolApproval {
             id: 0,
             full_access: false,
+            checks_access: true,
             enabled: false
         }
     ));

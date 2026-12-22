@@ -252,8 +252,12 @@ impl Agent {
             let prompt_has_recent_tool_result = Self::messages_end_with_tool_result(send_messages);
             self.last_status_detail = None;
             self.provider.set_host_tool_executor_available(true);
-            self.provider
-                .bind_tool_approval(self.tool_approval_binding());
+            let Some(binding) =
+                wait_for_provider(&self.graceful_shutdown, self.tool_approval_binding()).await
+            else {
+                break true;
+            };
+            self.provider.bind_tool_approval(binding);
             self.provider.bind_session(&self.session.id);
             self.provider
                 .bind_session_context(&crate::session_env::session_launch_context(

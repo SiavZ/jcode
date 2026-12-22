@@ -29,13 +29,21 @@ use tokio::sync::mpsc::UnboundedSender;
 
 type Client = UnboundedSender<ClientInputRequest>;
 
+/// The answering connection, and whether its host grants full access; `None`
+/// asks it at each turn start.
+type Route = (Client, Option<bool>);
+
+/// How long a turn waits for that answer. The ACP client may first spend 15 s
+/// posting the turn's wake to T3, then 3 s on each of two lookups.
+const ACCESS_WAIT: std::time::Duration = std::time::Duration::from_secs(25);
+
 /// Session id -> the connection that answers its approvals. Kept apart from
 /// the Agent, whose input channel may belong to another attached client.
-static ROUTES: LazyLock<RwLock<HashMap<String, (Client, bool)>>> = LazyLock::new(Default::default);
+static ROUTES: LazyLock<RwLock<HashMap<String, Route>>> = LazyLock::new(Default::default);
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
 /// Route this session's approvals to `client` (`set_tool_approval`).
-pub fn route(session_id: &str, client: Client, full_access: bool) {
+pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
     ROUTES
         .write()
         .unwrap_or_else(|e| e.into_inner())
@@ -53,7 +61,7 @@ pub fn unroute(session_id: &str, client: &Client) {
     }
 }
 
-fn client(session_id: &str) -> Option<(Client, bool)> {
+fn client(session_id: &str) -> Option<Route> {
     ROUTES
         .read()
         .unwrap_or_else(|e| e.into_inner())
@@ -95,6 +103,26 @@ async fn ask(
     }
 }
 
+/// Whether the host grants the starting turn full access. No answer means no.
+async fn ask_full_access(client: &Client) -> bool {
+    let (response_tx, response) = tokio::sync::oneshot::channel();
+    let request = ClientInputRequest::FullAccessCheck {
+        request_id: format!(
+            "full-access-{}",
+            NEXT_REQUEST.fetch_add(1, Ordering::Relaxed)
+        ),
+        response_tx,
+    };
+    if client.send(request).is_err() {
+        return false;
+    }
+    let answer = tokio::time::timeout(ACCESS_WAIT, response).await;
+    if !matches!(answer, Ok(Ok(Some(_)))) {
+        crate::logging::warn("The host did not answer a full access check; keeping approvals");
+    }
+    matches!(answer, Ok(Ok(Some(true))))
+}
+
 /// Registry gate, after input transforms and hooks: an agent's gated call
 /// waits for the client's answer.
 pub(super) async fn admit(
@@ -123,14 +151,22 @@ pub(super) async fn admit(
     Ok(())
 }
 
-/// Approver for tools a provider runs itself (Claude Code), while routed.
-pub fn binding(session_id: &str, planning: bool) -> jcode_provider_core::ToolApprovalBinding {
+/// Approver for tools a provider runs itself (Claude Code), while routed. Only
+/// `native_tools` providers outside planning use full access, so only they ask.
+pub async fn binding(
+    session_id: &str,
+    planning: bool,
+    native_tools: bool,
+) -> jcode_provider_core::ToolApprovalBinding {
     let mut binding = jcode_provider_core::ToolApprovalBinding {
         planning,
         ..Default::default()
     };
-    if let Some((_, full_access)) = client(session_id) {
-        binding.full_access = full_access;
+    if let Some((host, full_access)) = client(session_id) {
+        binding.full_access = match full_access {
+            Some(full_access) => full_access,
+            None => native_tools && !planning && ask_full_access(&host).await,
+        };
         let session_id = session_id.to_string();
         binding.approver = Some(Arc::new(move |tool_call_id, tool_name, input| {
             // Resolved per call: the answering connection may have changed.

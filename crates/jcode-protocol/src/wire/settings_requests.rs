@@ -317,9 +317,12 @@ macro_rules! settings_requests {
                 /// The host grants full access for this prompt.
                 #[serde(default, skip_serializing_if = "std::ops::Not::not")]
                 full_access: bool,
+                /// Without `full_access`: send `full_access_check` when a turn starts.
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                checks_access: bool,
             },
 
-            /// Answer to a `tool_approval` event.
+            /// Answer to a `tool_approval` or `full_access_check` event.
             #[serde(rename = "tool_approval_response")]
             ToolApprovalResponse {
                 id: u64,

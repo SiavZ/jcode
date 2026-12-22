@@ -743,4 +743,32 @@ fn only_the_current_full_access_thread_can_use_configured_bypass() {
         reply["structuredContent"]["runtimeMode"] = json!(mode);
         assert!(!wake_relay::grants_full_access("here", &reply));
     }
+    // `t3 thread show --json`, for a thread with no run open.
+    let mut shown = json!({"thread":{
+        "threadId":"here", "runtimeMode":"full-access", "interactionMode":"default"
+    }, "messages":[]});
+    assert!(wake_relay::grants_full_access("here", &shown));
+    assert!(!wake_relay::grants_full_access("other", &shown));
+    shown["thread"]["runtimeMode"] = json!("approval-required");
+    assert!(!wake_relay::grants_full_access("here", &shown));
+}
+
+#[tokio::test]
+async fn a_held_turn_still_gets_its_full_access_check_answered() {
+    let (_runtime, session, mut daemon, mut write, _output, mut thread) = hosted(true).await;
+    emit(&mut write, turn_started()).await;
+    posted(&mut thread).await;
+    let request_id = "full-access-1".to_string();
+    emit(&mut write, ServerEvent::FullAccessCheck { request_id }).await;
+    // The answer itself depends on the T3 thread the tests run in, if any.
+    let mut line = String::new();
+    tokio::time::timeout(Duration::from_secs(10), daemon.read_line(&mut line))
+        .await
+        .expect("the check was held with the turn")
+        .unwrap();
+    assert!(matches!(
+        serde_json::from_str(&line).unwrap(),
+        Request::ToolApprovalResponse { request_id, defer: false, .. } if request_id == "full-access-1"
+    ));
+    assert!(session.wake.lock().unwrap().is_some());
 }

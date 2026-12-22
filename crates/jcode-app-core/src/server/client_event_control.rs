@@ -156,6 +156,16 @@ pub(super) async fn forward_client_input(
                     input: req.input,
                 }
             }
+            crate::tool::ClientInputRequest::FullAccessCheck {
+                request_id,
+                response_tx,
+            } => {
+                tool_approvals
+                    .lock()
+                    .await
+                    .insert(request_id.clone(), response_tx);
+                ServerEvent::FullAccessCheck { request_id }
+            }
             crate::tool::ClientInputRequest::AskUserClosed(request_id) => {
                 if ask_user_responses
                     .lock()
@@ -181,7 +191,8 @@ pub(super) async fn forward_client_input(
                 ServerEvent::AskUser { request_id, .. } => {
                     ask_user_responses.lock().await.remove(&request_id);
                 }
-                ServerEvent::ToolApproval { request_id, .. } => {
+                ServerEvent::ToolApproval { request_id, .. }
+                | ServerEvent::FullAccessCheck { request_id } => {
                     tool_approvals.lock().await.remove(&request_id);
                 }
                 _ => {}

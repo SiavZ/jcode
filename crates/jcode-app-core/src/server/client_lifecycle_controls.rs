@@ -156,6 +156,7 @@ impl Connection<'_> {
                 id,
                 enabled,
                 full_access,
+                checks_access,
             } => {
                 if let Some(session) = self.tool_approval_session.take() {
                     tool::client_approval::unroute(&session, &self.stdin_req_tx);
@@ -165,7 +166,7 @@ impl Connection<'_> {
                     tool::client_approval::route(
                         &self.client_session_id,
                         self.stdin_req_tx.clone(),
-                        full_access,
+                        (full_access || !checks_access).then_some(full_access),
                     );
                     self.tool_approval_session = Some(self.client_session_id.clone());
                 }

@@ -142,6 +142,11 @@ pub enum ClientInputRequest {
     /// The `ask_user` call with this request id ended without an answer.
     AskUserClosed(String),
     ToolApproval(ToolApprovalInputRequest),
+    /// Does the host grant the starting turn full access? A dropped sender means no.
+    FullAccessCheck {
+        request_id: String,
+        response_tx: tokio::sync::oneshot::Sender<Option<bool>>,
+    },
 }
 
 #[derive(Clone)]
