@@ -311,6 +311,8 @@ async fn restrictive_mode_preserves_jcode_mcp_permission_policy() {
 
 #[tokio::test]
 async fn jcode_tool_is_bridged_over_sdk_mcp() {
+    use StreamEvent::{NativeToolCall, ToolResult, ToolUseStart};
+    use jcode_provider_core::native_tool_call_id;
     let fake = Fake::new();
     let provider = fake.provider();
     let answer = |name: &str, input: &Value| {
@@ -321,21 +323,20 @@ async fn jcode_tool_is_bridged_over_sdk_mcp() {
         )
     };
     let events = run_turn(&provider, &[Message::user("mcp echo")], Some(&answer)).await;
-    assert!(
-        events.iter().any(|e| matches!(
-            e,
-            // The call carries the CLI's tool_use id, not the control request id.
-            StreamEvent::NativeToolCall { request_id, tool_name, input }
-                if request_id == "toolu_m" && tool_name == "echo" && input["text"] == "MCPOK"
-        )),
-        "{events:?}"
-    );
-    // Rendered under the bare jcode tool name.
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, StreamEvent::ToolUseStart { name, .. } if name == "echo"))
-    );
+    let tools: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            ToolUseStart { id, name } if name == "echo" => Some(("start", id.as_str())),
+            NativeToolCall { request_id, .. } => {
+                assert_ne!(request_id, "toolu_m");
+                Some(("call", native_tool_call_id(request_id)))
+            }
+            ToolResult { tool_use_id, .. } => Some(("end", tool_use_id.as_str())),
+            _ => None,
+        })
+        .collect();
+    let id = "toolu_m";
+    assert_eq!(tools, [("start", id), ("call", id), ("end", id)]);
     assert!(text(&events).contains("mcp:echo:MCPOK"), "{events:?}");
     provider.shutdown().await;
 }

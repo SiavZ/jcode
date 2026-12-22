@@ -15,7 +15,7 @@
 // └── crates/jcode-provider-claude-code-runtime/src/turn.rs
 use anyhow::Result;
 use jcode_message_types::{StreamEvent, ToolDefinition};
-use jcode_provider_core::NativeToolResult;
+use jcode_provider_core::{CLAUDE_MCP_REQUEST_PREFIX, NativeToolResult};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -108,21 +108,23 @@ pub(super) async fn handle_control(
                     tool_name,
                     arguments,
                 } => {
-                    // The CLI names the tool_use in `_meta`; that id is the one clients
-                    // saw on the tool call, so approvals and questions can point at it.
-                    let call_id = message
+                    // Keep the callback distinct from the transcript, but stable across retries.
+                    let tool_id = message
                         .pointer("/params/_meta/claudecode~1toolUseId")
                         .and_then(Value::as_str)
-                        .filter(|id| !pending_tools.contains_key(*id))
-                        .unwrap_or(&request_id)
-                        .to_string();
-                    pending_tools.insert(call_id.clone(), (request_id, jsonrpc_id));
-                    events.push(StreamEvent::NativeToolCall {
-                        request_id: call_id,
-                        tool_name,
-                        input: arguments,
-                    });
-                    return events;
+                        .unwrap_or(&request_id);
+                    let call_id = format!("{CLAUDE_MCP_REQUEST_PREFIX}{tool_id}");
+                    if tool_id.trim().is_empty() || pending_tools.contains_key(&call_id) {
+                        control::control_error(&request_id, "Empty or duplicate MCP tool call ID")
+                    } else {
+                        pending_tools.insert(call_id.clone(), (request_id, jsonrpc_id));
+                        events.push(StreamEvent::NativeToolCall {
+                            request_id: call_id,
+                            tool_name,
+                            input: arguments,
+                        });
+                        return events;
+                    }
                 }
             }
         }

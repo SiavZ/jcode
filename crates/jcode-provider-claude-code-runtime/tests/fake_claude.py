@@ -390,10 +390,11 @@ def turn(msg):
         result(user_uuid)
         lifecycle("completed")
     elif cmd == "lateresult":
-        control_request({"subtype": "mcp_message", "server_name": "jcode",
-                         "message": {"method": "tools/call", "jsonrpc": "2.0", "id": 7,
-                                     "params": {"name": "echo", "arguments": {"text": "late"},
-                                                "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
+        for rpc_id in (7, 8):
+            control_request({"subtype": "mcp_message", "server_name": "jcode",
+                             "message": {"method": "tools/call", "jsonrpc": "2.0", "id": rpc_id,
+                                         "params": {"name": "echo", "arguments": {"text": "late"},
+                                                    "_meta": {"claudecode/toolUseId": "toolu_late"}}}})
         assistant_text("ended")
         result(user_uuid)
     elif cmd in ("acked", "preack"):

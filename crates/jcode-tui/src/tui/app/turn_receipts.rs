@@ -258,12 +258,13 @@ impl App {
 pub(super) async fn execute_native(
     registry: Registry,
     sender: crate::provider::NativeToolResultSender,
-    ctx: ToolContext,
+    mut ctx: ToolContext,
     tool_name: String,
     input: serde_json::Value,
 ) -> Result<()> {
     let permit = sender.try_reserve().context(INFERENCE_NO_REPLAY)?;
-    let request_id = ctx.tool_call_id.clone();
+    let request_id = ctx.tool_call_id;
+    ctx.tool_call_id = jcode_provider_core::native_tool_call_id(&request_id).to_owned();
     let result = if !input.is_object() || tool_name.trim().is_empty() {
         crate::provider::NativeToolResult::error(
             request_id,

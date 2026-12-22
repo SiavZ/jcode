@@ -203,7 +203,20 @@ async fn open_jcode_tool_call_is_answered_when_the_turn_ends() {
     let provider = fake.provider();
     let events = run_turn(&provider, &[Message::user("lateresult")], None).await;
     assert_eq!(text(&events), "ended");
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, StreamEvent::NativeToolCall { .. }))
+            .count(),
+        1,
+        "a second control request for the same pending tool must not execute"
+    );
     let reply = follow_up::pending_tool_reply(&fake).await;
+    assert!(fake.inputs().iter().any(|row| {
+        let response = &row["message"]["response"];
+        response["error"] == "Empty or duplicate MCP tool call ID"
+            && response["request_id"] != reply["message"]["response"]["request_id"]
+    }));
     let result = &reply["message"]["response"]["response"]["mcp_response"]["result"];
     assert_eq!(result["isError"], true, "{result}");
     provider.shutdown().await;

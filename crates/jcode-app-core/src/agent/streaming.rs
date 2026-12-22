@@ -130,7 +130,7 @@ impl Agent {
             let ctx = ToolContext {
                 session_id: self.session.id.clone(),
                 message_id: self.session.id.clone(),
-                tool_call_id: request_id.clone(),
+                tool_call_id: jcode_provider_core::native_tool_call_id(&request_id).to_owned(),
                 working_dir: self.working_dir().map(std::path::PathBuf::from),
                 stdin_request_tx: self.stdin_request_tx.clone(),
                 graceful_shutdown_signal: Some(self.graceful_shutdown.clone()),

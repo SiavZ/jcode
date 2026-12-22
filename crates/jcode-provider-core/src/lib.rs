@@ -215,7 +215,10 @@ pub mod request_compression;
 pub mod retry_after;
 pub mod selection;
 pub mod service_tier;
-pub use native_tool::{NativeToolResult, NativeToolResultPayload, NativeToolResultSender};
+pub use native_tool::{
+    CLAUDE_MCP_REQUEST_PREFIX, NativeToolResult, NativeToolResultPayload, NativeToolResultSender,
+    native_tool_call_id,
+};
 mod session_launch;
 pub use session_launch::{SessionLaunchContext, ToolApprovalBinding, ToolApprover};
 mod completion_usage;

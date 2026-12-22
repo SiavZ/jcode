@@ -17,6 +17,16 @@ use serde::Serialize;
 /// Channel for sending provider-native tool results back to a provider bridge.
 pub type NativeToolResultSender = tokio::sync::mpsc::Sender<NativeToolResult>;
 
+/// Claude streams the visible tool use and its receipt separately from the MCP callback.
+pub const CLAUDE_MCP_REQUEST_PREFIX: &str = "claude-mcp:";
+
+/// Approvals and questions refer to the visible tool, replies to the callback.
+pub fn native_tool_call_id(request_id: &str) -> &str {
+    request_id
+        .strip_prefix(CLAUDE_MCP_REQUEST_PREFIX)
+        .unwrap_or(request_id)
+}
+
 /// Native tool result to send back to provider bridges that delegate tool execution to jcode.
 #[derive(Debug, Clone, Serialize)]
 pub struct NativeToolResult {
