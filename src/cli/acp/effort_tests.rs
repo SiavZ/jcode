@@ -37,6 +37,62 @@ reasoning_efforts = ["low", "xhigh"]
 }
 
 #[test]
+fn model_list_carries_the_levels_each_model_reports_once_selected() {
+    let routes: Vec<crate::provider::ModelRoute> = [
+        ("claude-opus-5-6", "Claude Code (work)", "claude-code:work"),
+        (
+            "deepseek-v4.1-flash",
+            "gateway",
+            "openai-compatible:gateway",
+        ),
+        ("qwen3.6-27b", "gateway", "openai-compatible:gateway"),
+    ]
+    .into_iter()
+    .map(|(model, provider, api_method)| {
+        serde_json::from_value(json!({
+            "model": model, "provider": provider, "api_method": api_method,
+            "available": true, "detail": "",
+        }))
+        .unwrap()
+    })
+    .collect();
+    let state = SessionUiState {
+        provider_name: Some("gateway".into()),
+        model: Some("qwen3.6-27b".into()),
+        available_model_routes: routes.clone(),
+        ..Default::default()
+    };
+    let models = session_models(&state).unwrap();
+    let listed = models["availableModels"].as_array().unwrap();
+    assert_eq!(listed.len(), routes.len());
+    for (listed, route) in listed.iter().zip(&routes) {
+        let selected = SessionUiState {
+            provider_name: Some(route.provider.clone()),
+            model: Some(route.model.clone()),
+            selected_route: Some(crate::provider::RouteSelection::from_model_route(route)),
+            ..Default::default()
+        };
+        let efforts = available_efforts(&selected);
+        let meta = &listed["_meta"];
+        let values: Vec<_> = meta["reasoningEfforts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|level| level["value"].as_str().unwrap())
+            .collect();
+        assert_eq!(values, efforts, "{}", route.model);
+        assert_eq!(meta["supportsReasoningEffort"], json!(!efforts.is_empty()));
+        assert_eq!(
+            meta["reasoningEffort"],
+            json!(effective_effort(&selected, &efforts))
+        );
+    }
+    assert_eq!(listed[0]["_meta"]["reasoningEffort"], "medium");
+    assert_eq!(listed[1]["_meta"]["reasoningEffort"], "high");
+    assert_eq!(listed[2]["_meta"]["supportsReasoningEffort"], false);
+}
+
+#[test]
 fn unset_deepseek_effort_reports_provider_default_not_medium() {
     let state = SessionUiState {
         provider_name: Some("OpenCode Go".to_string()),

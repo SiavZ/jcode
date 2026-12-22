@@ -164,14 +164,42 @@ pub(super) fn insert_session_configuration(result: &mut Value, state: &SessionUi
 
 pub(super) fn session_models(state: &SessionUiState) -> Option<Value> {
     let current = state.current_model_id()?;
+    let mut effort_meta: std::collections::HashMap<String, Value> = state
+        .available_model_routes
+        .iter()
+        .filter(|route| route.available)
+        .map(|route| {
+            let selection = crate::provider::RouteSelection::from_model_route(route);
+            (
+                route_id(&selection),
+                model_effort_meta(&selection.api_method, &selection.model),
+            )
+        })
+        .collect();
     let models = state.model_choices();
     Some(json!({
         "availableModels": models
             .into_iter()
-            .map(|(id, name)| json!({ "modelId": id, "name": name }))
+            .map(|(id, name)| match effort_meta.remove(&id) {
+                Some(meta) => json!({ "modelId": id, "name": name, "_meta": meta }),
+                None => json!({ "modelId": id, "name": name }),
+            })
             .collect::<Vec<_>>(),
         "currentModelId": current,
     }))
+}
+
+/// Effort levels of a model that is not selected yet, in the `_meta` shape Grok
+/// uses. T3 Code reads it. Without it, a client must open every model in turn to
+/// learn its levels and shows none until then.
+fn model_effort_meta(api_method: &str, model: &str) -> Value {
+    let (provider, model) = (Some(api_method), Some(model));
+    let efforts = route_efforts(provider, model);
+    json!({
+        "supportsReasoningEffort": !efforts.is_empty(),
+        "reasoningEfforts": efforts.iter().map(|effort| json!({ "value": effort })).collect::<Vec<_>>(),
+        "reasoningEffort": default_effort(provider, model, &efforts),
+    })
 }
 
 pub(super) fn available_efforts(state: &SessionUiState) -> Vec<&'static str> {
@@ -179,6 +207,10 @@ pub(super) fn available_efforts(state: &SessionUiState) -> Vec<&'static str> {
         Some(route) => (Some(route.api_method.as_str()), Some(route.model.as_str())),
         None => (state.provider_name.as_deref(), state.model.as_deref()),
     };
+    route_efforts(provider, model)
+}
+
+fn route_efforts(provider: Option<&str>, model: Option<&str>) -> Vec<&'static str> {
     crate::provider::named_profile_reasoning_efforts(crate::config::config(), provider, model)
         .unwrap_or_else(|| crate::provider::inferred_reasoning_efforts(provider, model))
         .into_iter()
@@ -197,27 +229,29 @@ pub(super) fn effective_effort<'a>(
     state: &'a SessionUiState,
     efforts: &[&'a str],
 ) -> Option<&'a str> {
-    if efforts.is_empty() {
-        return None;
-    }
-    let recorded = state
+    state
         .reasoning_effort
         .as_deref()
-        .filter(|effort| efforts.contains(effort));
-    let provider_default = || {
-        crate::provider::default_reasoning_effort(
-            state.provider_name.as_deref(),
-            state.model.as_deref(),
-        )
         .filter(|effort| efforts.contains(effort))
-    };
-    Some(recorded.or_else(provider_default).unwrap_or_else(|| {
-        if efforts.contains(&"medium") {
-            "medium"
-        } else {
-            efforts[0]
-        }
-    }))
+        .or_else(|| {
+            default_effort(
+                state.provider_name.as_deref(),
+                state.model.as_deref(),
+                efforts,
+            )
+        })
+}
+
+fn default_effort<'a>(
+    provider: Option<&str>,
+    model: Option<&str>,
+    efforts: &[&'a str],
+) -> Option<&'a str> {
+    let find = |wanted: &str| efforts.iter().copied().find(|effort| *effort == wanted);
+    crate::provider::default_reasoning_effort(provider, model)
+        .and_then(find)
+        .or_else(|| find("medium"))
+        .or_else(|| efforts.first().copied())
 }
 
 /// Build the ACP `configOptions` array (model selector plus reasoning effort)
