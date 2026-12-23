@@ -310,6 +310,69 @@ pub fn set_socket_path(path: &str) {
     crate::env::set_var("JCODE_SOCKET", path);
 }
 
+/// The server this process started last, kept while it has not come up.
+///
+/// A start that fails or is cancelled leaves its child running: it may be a
+/// slow but healthy daemon, so it is never killed. Without this record every
+/// retry added one more child stuck in startup.
+// shortcut: one slot, so a start for another socket drops the older record.
+// Key it by socket if one process ever retries two sockets in turn.
+#[cfg(unix)]
+static UNFINISHED_START: std::sync::Mutex<Option<(PathBuf, std::process::Child)>> =
+    std::sync::Mutex::new(None);
+
+/// Records its child in [`UNFINISHED_START`] when dropped before the server is
+/// ready, which covers a failed wait and a cancelled future alike.
+#[cfg(unix)]
+struct ServerStart {
+    socket: PathBuf,
+    child: Option<std::process::Child>,
+}
+
+#[cfg(unix)]
+impl Drop for ServerStart {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            drain_server_stderr(&mut child);
+            *UNFINISHED_START
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                Some((std::mem::take(&mut self.socket), child));
+        }
+    }
+}
+
+/// Pid of the unfinished start for `socket`, if it is still running. An exited
+/// one is reaped and forgotten.
+#[cfg(unix)]
+fn unfinished_start_pid(socket: &std::path::Path) -> Option<u32> {
+    let mut slot = UNFINISHED_START
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (path, child) = slot.as_mut()?;
+    if path != socket {
+        return None;
+    }
+    if matches!(child.try_wait(), Ok(None)) {
+        return Some(child.id());
+    }
+    *slot = None;
+    None
+}
+
+#[cfg(unix)]
+fn drain_server_stderr(child: &mut std::process::Child) {
+    if let Some(mut stderr) = child.stderr.take() {
+        // The shared daemon outlives the spawning client. Keep draining the
+        // stderr pipe after startup so later reloads cannot die on SIGPIPE
+        // when they emit provider/model selection notices during boot.
+        std::thread::spawn(move || {
+            let mut sink = std::io::sink();
+            let _ = std::io::copy(&mut stderr, &mut sink);
+        });
+    }
+}
+
 /// Spawn a server child process and wait until it signals readiness.
 ///
 /// Creates an anonymous pipe, passes the write-end fd to the child via
@@ -319,10 +382,27 @@ pub fn set_socket_path(path: &str) {
 ///
 /// Falls back to a short poll loop if the pipe read times out (e.g. server
 /// built without ready-fd support, or crash before bind).
+///
+/// While a server this process started earlier for the same socket is still
+/// starting, waits for that one and spawns nothing.
 #[cfg(unix)]
-pub async fn spawn_server_notify(cmd: &mut std::process::Command) -> Result<std::process::Child> {
+pub async fn spawn_server_notify(cmd: &mut std::process::Command) -> Result<()> {
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
+
+    let socket = socket_path();
+    if let Some(pid) = unfinished_start_pid(&socket) {
+        if wait_for_server_ready(&socket, Duration::from_secs(5))
+            .await
+            .is_ok()
+        {
+            return Ok(());
+        }
+        anyhow::bail!(
+            "The jcode server started earlier (pid {pid}) has not finished starting on {}. Not starting another.",
+            socket.display()
+        );
+    }
 
     // Create a pipe: fds[0] = read end, fds[1] = write end.
     // Use pipe2 with O_CLOEXEC on the read end (parent keeps it).
@@ -346,7 +426,10 @@ pub async fn spawn_server_notify(cmd: &mut std::process::Command) -> Result<std:
     }
     cmd.env("JCODE_READY_FD", write_fd.to_string());
 
-    let mut child = cmd.spawn()?;
+    let mut start = ServerStart {
+        socket,
+        child: Some(cmd.spawn()?),
+    };
 
     // Close our copy of the write end so we get EOF if the child dies.
     drop(write_end);
@@ -365,8 +448,10 @@ pub async fn spawn_server_notify(cmd: &mut std::process::Command) -> Result<std:
             crate::logging::info("Server signalled ready via pipe");
         }
         Ok(Ok(_)) => {
-            if let Some(status) = child.try_wait()? {
-                handle_server_start_exit(&mut child, status).await?;
+            if let Some(child) = start.child.as_mut()
+                && let Some(status) = child.try_wait()?
+            {
+                handle_server_start_exit(child, status).await?;
             }
             crate::logging::info(
                 "Server closed ready pipe without signalling; falling back to poll",
@@ -386,17 +471,11 @@ pub async fn spawn_server_notify(cmd: &mut std::process::Command) -> Result<std:
         }
     }
 
-    if let Some(mut stderr) = child.stderr.take() {
-        // The shared daemon outlives the spawning client. Keep draining the
-        // stderr pipe after startup so later reloads cannot die on SIGPIPE
-        // when they emit provider/model selection notices during boot.
-        std::thread::spawn(move || {
-            let mut sink = std::io::sink();
-            let _ = std::io::copy(&mut stderr, &mut sink);
-        });
+    if let Some(mut child) = start.child.take() {
+        drain_server_stderr(&mut child);
     }
 
-    Ok(child)
+    Ok(())
 }
 
 #[path = "socket_readiness.rs"]

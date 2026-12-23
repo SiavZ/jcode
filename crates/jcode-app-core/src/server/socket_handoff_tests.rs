@@ -423,3 +423,54 @@ async fn await_reload_handoff_returns_failed_after_marker_transition() {
         crate::env::remove_var("JCODE_RUNTIME_DIR");
     }
 }
+
+/// A start that stalls before it takes the daemon lock was forgotten when the
+/// caller gave up, so every retry left one more child stuck in startup.
+#[cfg(unix)]
+#[tokio::test]
+async fn unfinished_server_start_is_not_duplicated() {
+    let _guard = crate::storage::lock_test_env();
+    let _socket = jcode_env::EnvVarGuard::capture("JCODE_SOCKET");
+    let temp = tempfile::tempdir().expect("tempdir");
+    let started = temp.path().join("started");
+    let release = temp.path().join("release");
+    // Stands in for a `jcode serve` stuck in startup: it records its pid, then
+    // waits for `release` (20s at most, so a failed run leaves nothing behind).
+    let stalled = r#"echo $$ >> "$0"; i=0; while [ ! -e "$1" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done"#;
+    let attempt = async |socket: &str| {
+        super::super::set_socket_path(temp.path().join(socket).to_str().expect("utf8 path"));
+        let mut cmd = std::process::Command::new("/bin/sh");
+        cmd.args(["-c", stalled]).arg(&started).arg(&release);
+        cmd.stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        // The caller gives up first, as `api --stdio` does on its start timeout.
+        let _ = tokio::time::timeout(
+            Duration::from_millis(500),
+            super::super::socket::spawn_server_notify(&mut cmd),
+        )
+        .await;
+        std::fs::read_to_string(&started)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+
+    assert_eq!(attempt("a.sock").await, 1);
+    assert_eq!(
+        attempt("a.sock").await,
+        1,
+        "a retry started a second server while the first was still starting"
+    );
+    assert_eq!(
+        attempt("b.sock").await,
+        2,
+        "a start on another socket must not be held back"
+    );
+    std::fs::write(&release, b"").expect("release the stalled starts");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        attempt("b.sock").await,
+        3,
+        "a start that exited must not block the next one"
+    );
+}

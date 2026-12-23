@@ -283,7 +283,7 @@ async fn spawn_server_with_lifetime(
 
     #[cfg(unix)]
     {
-        let _child = server::spawn_server_notify(&mut cmd).await?;
+        server::spawn_server_notify(&mut cmd).await?;
         startup_profile::mark("server_ready");
     }
     #[cfg(not(unix))]
