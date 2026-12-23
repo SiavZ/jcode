@@ -177,6 +177,32 @@ async fn a_client_that_did_not_opt_in_sees_nothing_new() {
     assert!(session.open_turn().is_none());
 }
 
+/// T3 drops a report whose `retryAfterSecs` is null and reads a 1 to 20 digit id.
+#[tokio::test]
+async fn a_wait_without_a_known_reset_leaves_the_key_out() {
+    let (runtime, _session, _daemon, mut write, mut output, _thread) = hosted(true).await;
+    opt_in(&runtime);
+    let wait = ServerEvent::Error {
+        id: 0,
+        message: "usage limit".into(),
+        retry_after_secs: None,
+        server_resumes: true,
+    };
+    emit(&mut write, scoped(u64::MAX, wait)).await;
+    let frame = acp_output(&mut output, |frame| frame["method"] == "_jcode/turn").await;
+    assert_eq!(
+        frame["params"],
+        json!({
+            "sessionId": "fixture",
+            "turn": {
+                "generation": turn(1).runtime_generation,
+                "id": "18446744073709551615",
+            },
+            "state": "waiting",
+        })
+    );
+}
+
 #[tokio::test]
 async fn a_prompts_turn_ends_before_its_response() {
     let (runtime, session, mut daemon, mut write, mut output, _thread) = hosted(true).await;
