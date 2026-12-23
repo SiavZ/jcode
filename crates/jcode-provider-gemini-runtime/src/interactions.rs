@@ -56,7 +56,11 @@ pub(super) async fn stream_interaction(
     {
         Ok(response) => response,
         Err(err) => {
-            let _ = tx.send(Err(visible_error(err))).await;
+            if tx.send(Err(visible_error(err))).await.is_err() {
+                jcode_base::logging::debug(
+                    "Gemini interaction receiver closed before error delivery",
+                );
+            }
             return;
         }
     };
