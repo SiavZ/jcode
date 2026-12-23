@@ -318,7 +318,8 @@ impl Translator {
     fn handle_assistant(&mut self, line: &Value, parent: bool, out: &mut Vec<StreamEvent>) {
         match line.get("error").and_then(Value::as_str) {
             Some("authentication_failed") => self.auth_failed = true,
-            Some("rate_limit") => self.rate_limited = true,
+            // A subagent's limit does not explain how the main turn ends.
+            Some("rate_limit") if !parent => self.rate_limited = true,
             _ => {}
         }
         let Some(message) = line.get("message") else {

@@ -55,10 +55,9 @@ impl ClaudeCodeRateLimits {
             && self.resets_at.is_some_and(|at| at > now)
             && match self.rate_limit_type.as_deref() {
                 Some("five_hour" | "seven_day") => true,
-                Some(kind) => kind
-                    .strip_prefix("seven_day_")
-                    .is_some_and(|family| !family.is_empty() && model.contains(family)),
-                None => false,
+                Some("seven_day_opus") => runs_family(model, "opus"),
+                Some("seven_day_sonnet") => runs_family(model, "sonnet"),
+                _ => false,
             }
     }
 
@@ -153,6 +152,13 @@ impl ClaudeCodeRateLimits {
             windows,
         })
     }
+}
+
+/// Whether `model` (`claude-opus-5-6`, `opus[1m]`) names `family` as a whole word.
+fn runs_family(model: &str, family: &str) -> bool {
+    model
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|part| part == family)
 }
 
 /// Seconds until `resets_at`, at least 1.

@@ -429,6 +429,7 @@ fn repeated_rejection_keeps_the_known_reset() {
         ("five_hour", sonnet),
         ("seven_day", OPUS),
         ("seven_day_opus", OPUS),
+        ("seven_day_sonnet", sonnet),
     ] {
         let (message, retry) = repeated_rejection(Some(rejected(kind, 7200)), model, json!({}));
         assert_eq!(retry, Some(7200), "{message}");
@@ -439,7 +440,7 @@ fn repeated_rejection_keeps_the_known_reset() {
 
 #[test]
 fn repeated_rejection_never_borrows_a_reset_that_does_not_apply() {
-    let changes: [fn(&mut ClaudeCodeRateLimits); 6] = [
+    let changes: [fn(&mut ClaudeCodeRateLimits); 8] = [
         |l| l.resets_at = Some(clock()),
         |l| l.status = "allowed".into(),
         |l| l.is_using_overage = true,
@@ -447,6 +448,9 @@ fn repeated_rejection_never_borrows_a_reset_that_does_not_apply() {
         // Windows of unknown reach, and another model's.
         |l| l.rate_limit_type = Some("overage".into()),
         |l| l.rate_limit_type = Some("seven_day_sonnet".into()),
+        // Not model families, though the model id contains them.
+        |l| l.rate_limit_type = Some("seven_day_a".into()),
+        |l| l.rate_limit_type = Some("seven_day_claude".into()),
     ];
     let mut cases = vec![None];
     cases.extend(changes.map(|change| {
@@ -471,4 +475,22 @@ fn a_known_limit_leaves_other_errors_alone() {
         "errors":["boom"]});
     let error = turn_error(Some(rejected("five_hour", 7200)), OPUS, &[failed]);
     assert_eq!(error, ("Claude Code error: boom".to_string(), None));
+}
+
+/// A subagent's limit is not the main turn's: a later top-level failure keeps
+/// its own cause. The main turn's own repeat still counts, with or without a
+/// status.
+#[test]
+fn only_a_top_level_rejection_marks_the_turn_limited() {
+    let failed = json!({"type":"result","subtype":"error_during_execution","is_error":true,
+        "errors":["boom"]});
+    let known = Some(rejected("five_hour", 7200));
+    let boom = ("Claude Code error: boom".to_string(), None);
+    for (parent, limited) in [(json!("toolu_1"), false), (Value::Null, true)] {
+        let limit = json!({"type":"assistant","parent_tool_use_id":parent,"error":"rate_limit",
+            "message":{"id":"m","content":[]}});
+        let error = turn_error(known.clone(), OPUS, &[limit, failed.clone()]);
+        assert_eq!(error.1, limited.then_some(7200), "{error:?}");
+        assert_eq!(error == boom, !limited, "{error:?}");
+    }
 }
