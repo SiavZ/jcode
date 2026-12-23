@@ -1,3 +1,40 @@
+// Purpose: Validate and probe a packaged binary, reserve an idle runtime and checkpoint sessions before replacement.
+// Invariants: Reject stale identities and downgrades, retain accepted input and report failed exec without interrupting busy work.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_writer.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/prewarm.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: operating system [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_state.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
+// └── crates/jcode-app-core/src/server/runtime_upgrade_tests.rs
 //! Packaged local upgrades deliberately do not use the interrupting reload path.
 use crate::protocol::ServerEvent;
 use crate::runtime_activity::ActivityGate;

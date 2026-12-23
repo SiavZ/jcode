@@ -1,3 +1,19 @@
+// Purpose: Decide whether a reported working directory should replace the current one and rebind MCP tools.
+// Invariants: Reject accidental replacement of a project root by the home directory and keep the live registry authoritative.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/subscribe_working_dir.rs
+// ├── crates/jcode-app-core/src/server/subscription_mcp_rebind.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/subscribe_working_dir.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session_mcp.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// └── crates/jcode-app-core/src/server/client_session_tests/working_dir.rs
 use std::path::Path;
 
 /// Resolve the working directory a subscribe should actually bind to.
@@ -58,25 +74,9 @@ pub(super) fn subscribe_working_dir_replacement(
     Some(reported_trimmed.to_string())
 }
 
-/// Reconcile the current client snapshot on the authoritative live registry.
-pub(super) async fn rebind_mcp_dir(
-    registry: &crate::tool::Registry,
-    agent: &std::sync::Arc<tokio::sync::Mutex<crate::agent::Agent>>,
-    reported: Option<&str>,
-    event_tx: &tokio::sync::mpsc::UnboundedSender<crate::protocol::ServerEvent>,
-    pool: &std::sync::Arc<crate::mcp::SharedMcpPool>,
-    session_id: &str,
-) {
-    super::client_session::session_mcp::register(
-        agent,
-        registry,
-        event_tx,
-        pool,
-        session_id,
-        reported.map(std::path::PathBuf::from),
-    )
-    .await;
-}
+#[path = "subscription_mcp_rebind.rs"]
+mod subscription_mcp_rebind;
+pub(super) use subscription_mcp_rebind::rebind_mcp_dir;
 
 pub(super) fn log_ignored_subscribe_working_dir(session_id: &str, current: &str, reported: &str) {
     crate::logging::warn(&format!(

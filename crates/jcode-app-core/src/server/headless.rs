@@ -1,3 +1,40 @@
+// Purpose: Create and register a worker with inherited account, model, tools, environment and swarm identity.
+// Invariants: Resolve the route before publication, undo rejected hook identity and drain headless events without requiring a client.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// ├── crates/jcode-app-core/src/server/state/interrupts.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-app-core/src/session_effort.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// └── crates/jcode-app-core/src/server/debug_session_admin.rs
 use crate::agent::Agent;
 use crate::protocol::ServerEvent;
 use crate::provider::Provider;

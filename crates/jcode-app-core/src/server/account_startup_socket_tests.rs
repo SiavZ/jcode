@@ -1,4 +1,20 @@
-//! Purpose: Verify receipt bootstrap, responsiveness and persistence over a real daemon socket.
+// Purpose: Drive startup capture, subscribe and account application through a local daemon socket.
+// Invariants: Correlate replies by request ID and verify the saved account survives a rename without inference.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/account_startup_socket_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/account_startup_tests.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+//! Verify receipt bootstrap, responsiveness and persistence over a real daemon socket.
 use super::*;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 

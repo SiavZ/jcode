@@ -1,3 +1,13 @@
+// Purpose: Check compaction totals, live spawned counts and the connected-session lock order.
+// Invariants: Bound retained rankings and prove a blocked registry read leaves the connection map writable.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_server_state_tests.rs
+// ├── crates/jcode-app-core/src/server/debug_server_compaction.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Server session population and compaction accounting regression tests.
 use super::*;
 use std::time::Duration;

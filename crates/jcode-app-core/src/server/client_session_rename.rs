@@ -1,3 +1,20 @@
+// Purpose: Rekey provisional swarm members and reclaim eligible coordinator slots after reconnect.
+// Invariants: Honor persisted worker ownership, heal foreign root membership and release member guards before updating the swarm map.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_rename.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_session_rename.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// └── crates/jcode-app-core/src/server/client_session_tests/swarm_attribution.rs
 use super::*;
 
 /// Outcome of moving a temporary connection member onto a resumed session id.

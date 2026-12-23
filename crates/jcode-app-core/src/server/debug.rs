@@ -1,3 +1,54 @@
+// Purpose: Expose the debug client API and classify authorized transfer commands and passive subscriptions.
+// Invariants: Disallow client-prefixed subscriptions and require the server namespace when general control is disabled.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// ├── crates/jcode-app-core/src/server/debug_client_forward.rs
+// ├── crates/jcode-app-core/src/server/debug_help.rs
+// ├── crates/jcode-app-core/src/server/debug_model_choice.rs
+// ├── crates/jcode-app-core/src/server/debug_tests.rs
+// └── crates/jcode-app-core/src/server/group_transfer.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_03_tests.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
+// ├── crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/client_comm_tests.rs
+// ├── crates/jcode-app-core/src/server/client_completion.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_controls.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_notify.rs
+// ├── crates/jcode-app-core/src/server/client_reconnect_tests.rs
+// ├── crates/jcode-app-core/src/server/client_response_capability.rs
+// ├── crates/jcode-app-core/src/server/client_response_capability_tests.rs
+// ├── crates/jcode-app-core/src/server/client_response_registry_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control/handoff.rs
+// ├── crates/jcode-app-core/src/server/comm_control/task_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// ├── crates/jcode-app-core/src/server/debug_tests.rs
+// ├── crates/jcode-app-core/src/server/debug_tests/transcript_routing_tests.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests/admission.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/instance.rs
+// ├── crates/jcode-app-core/src/server/lightweight_member.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-app-core/src/server/session_metadata.rs
+// └── crates/jcode-app-core/src/server/window_closure_tests.rs
 #![cfg_attr(
     test,
     allow(clippy::await_holding_lock, clippy::items_after_test_module)
@@ -8,40 +59,10 @@ mod client_forward;
 #[path = "debug_model_choice.rs"]
 mod model_choice;
 
-use super::debug_ambient::maybe_handle_ambient_command;
-use super::debug_command_exec::{
-    DebugInterruptContext, execute_debug_command, resolve_debug_session,
-};
-use super::debug_events::{
-    maybe_handle_event_query_command, maybe_handle_event_subscription_command,
-};
-use super::debug_help::{debug_help_text, parse_namespaced_command, swarm_debug_help_text};
-use super::debug_jobs::{DebugJob, maybe_handle_job_command};
-use super::debug_server_state::maybe_handle_server_state_command;
-use super::debug_session_admin::maybe_handle_session_admin_command;
-use super::debug_swarm_read::maybe_handle_swarm_read_command;
-use super::debug_swarm_write::{DebugSwarmWriteContext, maybe_handle_swarm_write_command};
-use super::debug_testers::execute_tester_command;
-use super::{
-    FileTouchService, ServerIdentity, SharedContext, SwarmEvent, SwarmMember, VersionedPlan,
-    debug_control_allowed,
-};
-use crate::ambient_runner::AmbientRunnerHandle;
-use crate::protocol::{Request, ServerEvent, decode_request, encode_event};
-use crate::provider::Provider;
-use crate::transport::Stream;
-use anyhow::Result;
-use jcode_agent_runtime::InterruptSignal;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-#[cfg(test)]
-use std::time::Instant;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-#[cfg(test)]
-use tokio::sync::mpsc;
-use tokio::sync::{RwLock, broadcast};
+use super::debug_help::parse_namespaced_command;
 
-type ChannelSubscriptions = Arc<RwLock<HashMap<String, HashMap<String, HashSet<String>>>>>;
+mod connection;
+pub(super) use connection::handle_debug_client;
 
 fn debug_command_authorized(command: &str, general_debug_control: bool) -> bool {
     let (namespace, command) = parse_namespaced_command(command);
@@ -83,385 +104,6 @@ mod event_subscription_tests {
         assert!(!is_event_subscription_command("sessions"));
         assert!(!is_event_subscription_command("group_transfer:inspect:{}"));
     }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "debug client wiring fans out across sessions, swarms, files, channels, jobs, and transport state"
-)]
-pub(super) async fn handle_debug_client(
-    stream: Stream,
-    sessions: crate::server::SessionAgents,
-    is_processing: Arc<RwLock<bool>>,
-    session_id: Arc<RwLock<String>>,
-    provider: Arc<dyn Provider>,
-    client_connections: Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
-    swarm_members: Arc<RwLock<HashMap<String, SwarmMember>>>,
-    swarms_by_id: Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    shared_context: Arc<RwLock<HashMap<String, HashMap<String, SharedContext>>>>,
-    swarm_plans: Arc<RwLock<HashMap<String, VersionedPlan>>>,
-    swarm_coordinators: Arc<RwLock<HashMap<String, String>>>,
-    file_touch: FileTouchService,
-    channel_subscriptions: ChannelSubscriptions,
-    channel_subscriptions_by_session: ChannelSubscriptions,
-    client_debug_state: Arc<RwLock<ClientDebugState>>,
-    client_debug_response_tx: broadcast::Sender<(u64, String)>,
-    debug_jobs: Arc<RwLock<HashMap<String, DebugJob>>>,
-    event_history: Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-    event_counter: Arc<std::sync::atomic::AtomicU64>,
-    swarm_event_tx: broadcast::Sender<SwarmEvent>,
-    server_identity: ServerIdentity,
-    server_start_time: std::time::Instant,
-    ambient_runner: Option<AmbientRunnerHandle>,
-    mcp_pool: Option<Arc<crate::mcp::SharedMcpPool>>,
-    shutdown_signals: Arc<RwLock<HashMap<String, InterruptSignal>>>,
-    soft_interrupt_queues: super::SessionInterruptQueues,
-) -> Result<()> {
-    let (reader, mut writer) = stream.into_split();
-    let mut reader = BufReader::new(reader);
-    let mut line = String::new();
-
-    loop {
-        line.clear();
-        let n = reader.read_line(&mut line).await?;
-        if n == 0 {
-            break;
-        }
-
-        let request = match decode_request(&line) {
-            Ok(r) => r,
-            Err(e) => {
-                let event = ServerEvent::Error {
-                    id: 0,
-                    message: format!("Invalid request: {}", e),
-                    retry_after_secs: None,
-                    server_resumes: false,
-                };
-                let json = encode_event(&event);
-                writer.write_all(json.as_bytes()).await?;
-                continue;
-            }
-        };
-
-        // Transfer control acquires the exclusive idle gate itself. Keeping a
-        // shared request reservation here would make it reject its own request.
-        let transfer_control = matches!(&request, Request::DebugCommand { command, .. }
-            if command.trim().starts_with("group_transfer:") || command.trim().starts_with("server:group_transfer:"));
-        // An event subscription is a passive stream that stays open for the
-        // life of the observer (status bars, dashboards). Reserving activity
-        // for it would block every group transfer until the observer exits.
-        let read_only_probe = matches!(&request, Request::Ping { .. })
-            || matches!(&request, Request::DebugCommand { command, .. }
-                if is_event_subscription_command(command));
-        let _request_activity = match if transfer_control || read_only_probe {
-            Ok(None)
-        } else {
-            // Debug commands that name a session only affect that session.
-            match &request {
-                Request::DebugCommand {
-                    session_id: Some(session),
-                    ..
-                } if !session.trim().is_empty() => crate::runtime_activity::global()
-                    .try_enter_session(session)
-                    .map(Some),
-                _ => crate::runtime_activity::global().try_enter().map(Some),
-            }
-        } {
-            Ok(activity) => activity,
-            Err(error) => {
-                writer
-                    .write_all(
-                        encode_event(&ServerEvent::Error {
-                            server_resumes: false,
-                            id: request.id(),
-                            message: error.to_string(),
-                            retry_after_secs: None,
-                        })
-                        .as_bytes(),
-                    )
-                    .await?;
-                continue;
-            }
-        };
-        match request {
-            Request::Ping { id } => {
-                let event = super::session_connections::connection_presence_pong(
-                    id,
-                    &client_connections,
-                    &swarm_members,
-                )
-                .await;
-                let json = encode_event(&event);
-                writer.write_all(json.as_bytes()).await?;
-            }
-
-            Request::GetState { id } => {
-                let current_session_id = session_id.read().await.clone();
-                let sessions = sessions.read().await;
-                let message_count = sessions.len();
-
-                let event = ServerEvent::State {
-                    id,
-                    session_id: current_session_id,
-                    message_count,
-                    is_processing: *is_processing.read().await,
-                    pending_soft_interrupts: None,
-                };
-                let json = encode_event(&event);
-                writer.write_all(json.as_bytes()).await?;
-            }
-
-            Request::Transcript {
-                id,
-                text,
-                mode,
-                session_id: requested_session,
-            } => {
-                let event = match inject_transcript(
-                    id,
-                    text,
-                    mode,
-                    requested_session,
-                    &client_connections,
-                    &client_debug_state,
-                    &swarm_members,
-                )
-                .await
-                {
-                    Ok(event) => event,
-                    Err(err) => ServerEvent::Error {
-                        id,
-                        message: err.to_string(),
-                        retry_after_secs: None,
-                        server_resumes: false,
-                    },
-                };
-                let json = encode_event(&event);
-                writer.write_all(json.as_bytes()).await?;
-            }
-
-            Request::VoiceActivity {
-                id,
-                session_id,
-                activity,
-            } => {
-                let event = forward_voice_activity(id, &session_id, activity, &swarm_members).await;
-                writer.write_all(encode_event(&event).as_bytes()).await?;
-            }
-
-            Request::DebugCommand {
-                id,
-                command,
-                session_id: requested_session,
-            } => {
-                if !debug_command_authorized(&command, debug_control_allowed()) {
-                    let event = ServerEvent::Error {
-                        id,
-                        message: "Debug control is disabled. Set JCODE_DEBUG_CONTROL=1, enable display.debug_socket, or start the shared server from a self-dev session.".to_string(),
-                        retry_after_secs: None,
-                        server_resumes: false,
-                    };
-                    let json = encode_event(&event);
-                    writer.write_all(json.as_bytes()).await?;
-                    continue;
-                }
-
-                // Parse namespaced command
-                let (namespace, cmd) = parse_namespaced_command(&command);
-
-                let result = match namespace {
-                    "client" => {
-                        client_forward::forward(
-                            requested_session.as_deref(),
-                            cmd,
-                            &client_connections,
-                            &client_debug_state,
-                            &client_debug_response_tx,
-                        )
-                        .await
-                    }
-                    "tester" => {
-                        // Handle tester commands
-                        execute_tester_command(cmd).await
-                    }
-                    _ => {
-                        // Server commands (default)
-                        match super::group_transfer::handle(
-                            cmd,
-                            &sessions,
-                            &super::SwarmState {
-                                members: Arc::clone(&swarm_members),
-                                swarms_by_id: Arc::clone(&swarms_by_id),
-                                plans: Arc::clone(&swarm_plans),
-                                coordinators: Arc::clone(&swarm_coordinators),
-                            },
-                        )
-                        .await
-                        {
-                            Err(error) => Err(error),
-                            Ok(Some(output)) => Ok(output),
-                            Ok(None) => {
-                                if let Some(output) =
-                                    maybe_handle_job_command(cmd, &debug_jobs).await?
-                                {
-                                    Ok(output)
-                                } else if let Some(output) = maybe_handle_session_admin_command(
-                                    cmd,
-                                    &sessions,
-                                    &session_id,
-                                    &provider,
-                                    &swarm_members,
-                                    &swarms_by_id,
-                                    &swarm_coordinators,
-                                    &swarm_plans,
-                                    &event_history,
-                                    &event_counter,
-                                    &swarm_event_tx,
-                                    &soft_interrupt_queues,
-                                    mcp_pool.clone(),
-                                )
-                                .await?
-                                {
-                                    Ok(output)
-                                } else if let Some(output) = maybe_handle_server_state_command(
-                                    cmd,
-                                    &sessions,
-                                    &client_connections,
-                                    &swarm_members,
-                                    &client_debug_state,
-                                    &server_identity,
-                                    server_start_time,
-                                    &swarms_by_id,
-                                    &shared_context,
-                                    &swarm_plans,
-                                    &swarm_coordinators,
-                                    &file_touch,
-                                    &channel_subscriptions,
-                                    &channel_subscriptions_by_session,
-                                    &debug_jobs,
-                                    &event_history,
-                                    &shutdown_signals,
-                                    &soft_interrupt_queues,
-                                )
-                                .await?
-                                {
-                                    Ok(output)
-                                } else if let Some(output) = maybe_handle_swarm_read_command(
-                                    cmd,
-                                    &sessions,
-                                    &swarm_members,
-                                    &swarms_by_id,
-                                    &shared_context,
-                                    &swarm_plans,
-                                    &swarm_coordinators,
-                                    &file_touch,
-                                    &channel_subscriptions,
-                                    &server_identity,
-                                )
-                                .await?
-                                {
-                                    Ok(output)
-                                } else if let Some(output) = maybe_handle_swarm_write_command(
-                                    cmd,
-                                    &DebugSwarmWriteContext {
-                                        session_id: &session_id,
-                                        swarm_members: &swarm_members,
-                                        swarms_by_id: &swarms_by_id,
-                                        shared_context: &shared_context,
-                                        swarm_plans: &swarm_plans,
-                                        swarm_coordinators: &swarm_coordinators,
-                                    },
-                                )
-                                .await?
-                                {
-                                    Ok(output)
-                                } else if let Some(output) =
-                                    maybe_handle_ambient_command(cmd, &ambient_runner, &provider)
-                                        .await?
-                                {
-                                    Ok(output)
-                                } else if maybe_handle_event_subscription_command(
-                                    id,
-                                    cmd,
-                                    &swarm_event_tx,
-                                    &mut writer,
-                                )
-                                .await?
-                                {
-                                    return Ok(());
-                                } else if let Some(output) =
-                                    maybe_handle_event_query_command(cmd, &event_history).await
-                                {
-                                    Ok(output)
-                                } else if cmd == "swarm:help" {
-                                    Ok(swarm_debug_help_text())
-                                } else if cmd == "help" {
-                                    Ok(debug_help_text())
-                                } else if let Some(choice) = cmd.strip_prefix("set_model_choice:") {
-                                    model_choice::handle(
-                                        choice,
-                                        requested_session.as_deref(),
-                                        &sessions,
-                                        &client_connections,
-                                        &swarm_members,
-                                    )
-                                    .await
-                                } else {
-                                    match resolve_debug_session(
-                                        &sessions,
-                                        &session_id,
-                                        requested_session,
-                                    )
-                                    .await
-                                    {
-                                        Ok((_session, agent)) => {
-                                            execute_debug_command(
-                                                agent,
-                                                cmd,
-                                                Arc::clone(&debug_jobs),
-                                                Some(&server_identity),
-                                                Some(DebugInterruptContext {
-                                                    session_id: _session,
-                                                    shutdown_signals: Arc::clone(&shutdown_signals),
-                                                    soft_interrupt_queues: Arc::clone(
-                                                        &soft_interrupt_queues,
-                                                    ),
-                                                }),
-                                            )
-                                            .await
-                                        }
-                                        Err(e) => Err(e),
-                                    }
-                                }
-                            }
-                        }
-                    }
-                };
-
-                let (ok, output) = match result {
-                    Ok(output) => (true, output),
-                    Err(e) => (false, e.to_string()),
-                };
-                let event = ServerEvent::DebugResponse { id, ok, output };
-                let json = encode_event(&event);
-                writer.write_all(json.as_bytes()).await?;
-            }
-
-            _ => {
-                // Debug socket only allows ping, state, and debug_command
-                let event = ServerEvent::Error {
-                    id: request.id(),
-                    message: "Debug socket only allows ping, state, and debug_command".to_string(),
-                    retry_after_secs: None,
-                    server_resumes: false,
-                };
-                let json = encode_event(&event);
-                writer.write_all(json.as_bytes()).await?;
-            }
-        }
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]

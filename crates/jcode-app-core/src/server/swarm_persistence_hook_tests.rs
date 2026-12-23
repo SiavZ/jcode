@@ -1,4 +1,16 @@
-//! Purpose: verify durable and changing worker hook identities.
+// Purpose: Round-trip hook identity through serialized member records and legacy JSON.
+// Invariants: Restore the captured identity independently of the live registry and accept records without the field.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_persistence_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_tests.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

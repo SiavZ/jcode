@@ -1,4 +1,24 @@
-//! Purpose: Execute client turns under their existing reservation and retain cancel-safe request framing.
+// Purpose: Read cancellation-safe request lines and execute streaming turns under a server lease.
+// Invariants: Retain partial frame bytes across cancellation and validate the lease before entering the agent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_turn_execution.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_turn_execution.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_events.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs
+// ├── crates/jcode-app-core/src/server/jade_relay/delivery.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops/followups.rs
+// └── crates/jcode-app-core/src/server/turn_failover_helpers_01.rs
+//! Execute client turns under their existing reservation and retain cancel-safe request framing.
 use super::*;
 /// One request line. Unlike `read_line`, this survives losing a `select!`:
 /// the bytes of a long line read so far stay in `frame` for the next call.

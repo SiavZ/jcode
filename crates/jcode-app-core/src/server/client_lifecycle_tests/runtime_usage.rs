@@ -1,4 +1,17 @@
-//! Purpose: Keep usage probes off the socket reader and validate status arguments.
+// Purpose: Block a usage snapshot and send ping, cancel and malformed status requests over the same connection.
+// Invariants: Return lightweight responses while usage waits, then deliver the original result after release.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_tests/runtime_usage.rs
+// ├── crates/jcode-app-core/src/server/account_usage.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::super::{session_metadata::SocketClient, system_prompt::SystemPromptSocketFixture};
 use super::*;
 use serde_json::json;

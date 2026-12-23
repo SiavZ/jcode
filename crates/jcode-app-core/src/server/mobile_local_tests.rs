@@ -1,3 +1,25 @@
+// Purpose: Exercise phone delivery with images, inline HTML, detached windows and busy session contexts.
+// Invariants: Preserve queued images and one-turn HTML permission and refuse stranded idle messages.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/mobile_local_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/mobile_actions_tests.rs
+// ├── crates/jcode-app-core/src/server/mobile_local.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Phone messages entering sessions held by this daemon.
 
 use super::super::live_turn::LiveTurnSwarmContext;

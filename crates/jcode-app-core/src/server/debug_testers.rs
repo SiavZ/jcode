@@ -1,3 +1,26 @@
+// Purpose: Launch isolated tester clients, record their command paths and route tester subcommands.
+// Invariants: Validate the selected binary, request private command files and return manifest or process errors to the caller.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/server/debug_testers_tests.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: kill [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// └── crates/jcode-app-core/src/server/debug_testers_tests.rs
 use anyhow::Result;
 use std::path::PathBuf;
 

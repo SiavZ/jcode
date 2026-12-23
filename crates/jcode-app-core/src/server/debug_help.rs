@@ -1,3 +1,14 @@
+// Purpose: Parse supported debug namespaces and describe server and swarm commands.
+// Invariants: Preserve unrecognized prefixes in the server command and split recognized namespaces at the first colon.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_help.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug_help.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// └── crates/jcode-app-core/src/server/debug_tests.rs
 pub(super) fn parse_namespaced_command(command: &str) -> (&str, &str) {
     let trimmed = command.trim();
     if let Some(idx) = trimmed.find(':') {

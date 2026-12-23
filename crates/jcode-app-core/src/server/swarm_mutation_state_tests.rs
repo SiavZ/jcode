@@ -1,3 +1,15 @@
+// Purpose: Check persisted spawn replay and concurrent control-driven duplicates.
+// Invariants: Waiters share a final response with their own request IDs and explicit controls can dispatch again.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_mutation_state_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::{
     PersistedSwarmMutationResponse, SwarmMutationRuntime, begin_or_join_in_flight, begin_or_replay,
     finish_request, request_key,

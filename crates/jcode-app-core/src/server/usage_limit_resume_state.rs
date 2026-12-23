@@ -1,3 +1,28 @@
+// Purpose: Persist per-session provider deadlines, retry charges and terminal markers with generation checks.
+// Invariants: Serialize disk mutations, distinguish unreadable records from missing ones and prevent failed deletion from reviving a completed wait.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_state.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_state.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/turn.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_part_01_tests.rs
+// └── crates/jcode-app-core/src/server/usage_limit_resume_restore_tests.rs
 //! Durable provider waits. Dropping an in-memory task must not consume a record.
 use super::ResumeKind;
 use anyhow::{Context, Result};

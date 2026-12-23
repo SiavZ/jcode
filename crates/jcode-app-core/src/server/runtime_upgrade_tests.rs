@@ -1,3 +1,31 @@
+// Purpose: Exercise version, permission, file identity, idle gate and checkpoint failure paths.
+// Invariants: Never execute an unverified candidate or lose queued input and release reservations after failure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime_upgrade_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: async_trait [test]
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 

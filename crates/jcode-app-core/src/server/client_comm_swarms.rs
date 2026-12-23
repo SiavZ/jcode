@@ -1,3 +1,20 @@
+// Purpose: List active swarms and assign a display label to a swarm.
+// Invariants: Use the shared label registry and report failed assignments to the requesting client.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_comm_swarms.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/swarm_labels.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_comm_swarms.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_swarm.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// └── crates/jcode-app-core/src/server/lightweight_messaging.rs
 //! `comm_list_swarms` / `comm_set_swarm_label` request handlers.
 
 use super::{SwarmEvent, SwarmEventType, SwarmMember, record_swarm_event};

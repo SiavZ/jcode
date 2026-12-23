@@ -1,3 +1,12 @@
+// Purpose: Expose ambient status, queue, permissions and runner controls over the debug socket.
+// Invariants: Validate permission arguments, report unavailable runners and pass unrelated commands through.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_ambient.rs
+// ├── crates/jcode-app-core/src/ambient_runner.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 use crate::ambient_runner::AmbientRunnerHandle;
 use crate::provider::Provider;
 use anyhow::Result;

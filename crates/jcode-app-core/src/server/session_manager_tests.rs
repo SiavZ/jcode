@@ -1,3 +1,22 @@
+// Purpose: Race runtime creation, cancellation, rekey, restore and observer lookup against session reservations.
+// Invariants: Allow one factory per target, reject wrong identities and preserve original owners after failed restore.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/session_manager_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::message::{Message, ToolDefinition};
 use crate::provider::{EventStream, Provider};

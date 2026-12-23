@@ -1,4 +1,14 @@
-// Purpose: Coalesce model catalog refreshes with bounded backoff while a turn holds the agent.
+// Purpose: Coalesce catalog updates while an active turn owns the agent lock.
+// Invariants: Keep the earliest queued deadline, cap exponential delays at 1600 ms and reset on completion.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/model_catalog_retry.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/model_catalog_retry.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_events.rs
 use super::*;
 
 /// A single coalesced refresh, with bounded polling while a turn holds the agent.

@@ -1,5 +1,26 @@
-//! Purpose: Resolve the agent profile a swarm spawn names and apply it to the new worker.
-//! Invariants: An unknown, empty or oversized profile fails the spawn before any worker exists.
+// Purpose: Resolve a captured definition or legacy profile and apply inherited tool restrictions before launch.
+// Invariants: Reject invalid personas before creating workers and intersect parent restrictions with the requested policy.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/agent_profile/worker.rs
+// ├── crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-config-types/src/lib_agents_defaults.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// └── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
 
 use crate::agent_profile::{AgentProfile, MAX_WORKER_PERSONA_BYTES, ToolNarrowing};
 use anyhow::Context;

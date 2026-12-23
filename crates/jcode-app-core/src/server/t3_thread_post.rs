@@ -1,4 +1,18 @@
-//! Purpose: post a background-task completion to a detached session's T3 Code thread.
+// Purpose: Post a completion to the recorded T3 thread through a bounded child process.
+// Invariants: Pass content on stdin, restrict inherited environment and distinguish a timeout from confirmed failure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/t3_thread_post.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [runtime]
+// ├── external: t3 [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/t3_thread_post.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/background_tasks.rs
+//! post a background-task completion to a detached session's T3 Code thread.
 //!
 //! Post a background-task completion to the T3 Code thread of a session that
 //! no client is attached to. T3 shuts down the `jcode acp` process, and its

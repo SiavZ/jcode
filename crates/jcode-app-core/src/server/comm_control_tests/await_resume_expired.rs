@@ -1,3 +1,15 @@
+// Purpose: Restart background monitoring after a deadline elapsed during downtime.
+// Invariants: Persist a timeout and deliver the promised completion even though the deadline has passed.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_resume_expired.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-todo-policy/src/await_dependency.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn resume_background_awaits_finalizes_states_expired_while_down() {
     let (_env, _runtime_dir) = RuntimeEnvGuard::new();

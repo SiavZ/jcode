@@ -1,3 +1,26 @@
+// Purpose: Exercise permitted replacement of a live connection with local history.
+// Invariants: Signal the superseded client and leave only the replacement registration for that owner.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests/resume/reconnect_takeover_with_history.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn handle_resume_session_allows_reconnect_takeover_with_local_history() -> Result<()> {
     let _guard = crate::storage::lock_test_env();

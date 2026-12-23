@@ -1,3 +1,13 @@
+// Purpose: Retry a pending wait after recreating its in-memory runtime.
+// Invariants: Keep the persisted deadline even when the new request offers a longer timeout.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_reload_deadline.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_reuses_persisted_deadline_after_reload_retry() {
     let (_env, _runtime_dir) = RuntimeEnvGuard::new();

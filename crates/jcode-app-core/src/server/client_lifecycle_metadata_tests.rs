@@ -1,3 +1,11 @@
+// Purpose: Check event buffer reuse and processing metadata across tool events, attachments and runtime replacement.
+// Invariants: Release capacity above 64 KiB, preserve wire bytes and ignore stale runtimes and mismatched tool completions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_metadata_tests.rs
+// ├── crates/jcode-app-core/src/server/connection_metadata.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::{ConnectionMetadata, ServerEvent};
 use serde_json::json;
 

@@ -1,3 +1,17 @@
+// Purpose: Dispatch the next task with matching subsystem history on one candidate.
+// Invariants: Select the worker whose completed work matches the new subsystem.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/assign_next_metadata.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn assign_next_prefers_worker_with_matching_subsystem_metadata() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

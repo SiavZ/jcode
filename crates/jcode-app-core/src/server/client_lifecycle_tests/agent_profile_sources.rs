@@ -1,3 +1,17 @@
+// Purpose: Exercise atomic source options and stale drafts across two profile clients.
+// Invariants: Preserve accepted sources on reload and refuse edits from a stale same-session draft.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_tests/agent_profile_sources.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_profile.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

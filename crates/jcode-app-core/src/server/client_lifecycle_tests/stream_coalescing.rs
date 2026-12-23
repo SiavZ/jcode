@@ -1,3 +1,21 @@
+// Purpose: Compare text delivery for focused and unfocused clients using a paused clock and a steady provider.
+// Invariants: Preserve all text in order before termination and batch only when all targets report loss of focus.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_tests/stream_coalescing.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/stream_batching.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 /// Thirty text deltas 20ms apart, the shape of a provider stream.

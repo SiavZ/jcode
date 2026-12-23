@@ -1,4 +1,39 @@
-//! Purpose: Stop owned swarm workers after atomically claiming their final hook transition.
+// Purpose: Validate ownership, cancel the target and remove its runtime membership while recording an explicit stop.
+// Invariants: Claim the terminal hook transition once and preserve final session state through cleanup.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/agent/lifecycle.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server/swarm_stop_target.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_explicit_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// └── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+//! Stop owned swarm workers after atomically claiming their final hook transition.
 use super::*;
 
 #[allow(clippy::too_many_arguments)]

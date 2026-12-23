@@ -1,4 +1,26 @@
-//! Purpose: register worker hook identities and publish scoped swarm lifecycle observers.
+// Purpose: Build spawn context, register worker identity and dispatch scoped start and stop hooks.
+// Invariants: Publish end events only for eligible status changes with a known identity and configured observer.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/dispatch.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/hooks/payload.rs
+// ├── crates/jcode-base/src/hooks/types.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
+// ├── external: serde_json [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// └── crates/jcode-app-core/src/server/swarm_status.rs
 //! Swarm identity registration and the `swarm_member_start` /
 //! `swarm_member_end` observer hooks.
 //!

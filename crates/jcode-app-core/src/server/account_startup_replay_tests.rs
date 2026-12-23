@@ -1,4 +1,22 @@
-//! Purpose: Regress lost acknowledgements and stale account or window authority.
+// Purpose: Exercise lost acknowledgements, stale homes, replacement logins and concurrent startup attachment.
+// Invariants: Keep the original record through renames and reject recapture after a disconnect or a later window choice.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/account_startup_replay_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup/capture.rs
+// ├── crates/jcode-app-core/src/server/account_startup_control.rs
+// ├── crates/jcode-app-core/src/server/account_startup_tests.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: std [test]
+// └── external: tokio [test]
+//! Regress lost acknowledgements and stale account or window authority.
 use super::*;
 
 #[tokio::test]

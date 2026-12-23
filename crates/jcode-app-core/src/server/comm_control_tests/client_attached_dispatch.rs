@@ -1,3 +1,20 @@
+// Purpose: Assign work to a client-driven worker and close it through a terminal report.
+// Invariants: Avoid duplicate server execution and preserve unrelated assignments when processing reports.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control/plan_changes.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-plan/src/graph.rs
+// ├── crates/jcode-plan/src/lib.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 // Regression pins for the client-attached (visible, live-client) assignee path.
 //
 // `handle_comm_assign_task` deliberately skips `spawn_assigned_task_run` when the

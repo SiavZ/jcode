@@ -1,11 +1,61 @@
-use super::{has_live_listener, is_server_ready};
+// Purpose: Publish reload marker phases and correlate daemon requests and acknowledgements.
+// Invariants: Apply socket ownership policy to foreign markers and match acknowledgement by request ID.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/reload_handoff.rs
+// ├── crates/jcode-app-core/src/server/reload_state_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_trace.rs
+// ├── crates/jcode-app-core/src/server/socket_endpoint.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/client_event_control.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_02_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/reload_request.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload_signals.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests/recovery.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_handoff.rs
+// ├── crates/jcode-app-core/src/server/reload_marker_scope_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_state_tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade_tests.rs
+// ├── crates/jcode-app-core/src/server/session_reload_signals.rs
+// ├── crates/jcode-app-core/src/server/socket_handoff_tests.rs
+// ├── crates/jcode-app-core/src/server/socket_tests.rs
+// ├── crates/jcode-app-core/src/server/window_closure_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/builds.rs
+// └── crates/jcode-app-core/src/tool/selfdev/tests/session_actions.rs
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;
 
-#[cfg(target_os = "linux")]
-const RELOAD_HANDOFF_EVENT_POLL_MS: i32 = 100;
-
+#[path = "reload_handoff.rs"]
+mod handoff;
+pub use handoff::{
+    ReloadWaitStatus, await_reload_handoff, inspect_reload_wait_status, reload_process_alive,
+    wait_for_reload_handoff_event,
+};
 pub fn reload_marker_path() -> PathBuf {
     crate::storage::runtime_dir().join("jcode.reload")
 }
@@ -192,267 +242,6 @@ pub(super) fn publish_reload_socket_ready(policy: ForeignMarkerPolicy) {
             state.pid, current_pid
         ));
         clear_reload_marker();
-    }
-}
-
-pub fn reload_process_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-
-    #[cfg(unix)]
-    {
-        match jcode_sys::kill(pid as i32, 0) {
-            Ok(()) => true,
-            Err(err) => err.raw_os_error() == Some(libc::EPERM),
-        }
-    }
-
-    #[cfg(not(unix))]
-    {
-        let _ = pid;
-        true
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ReloadWaitStatus {
-    Ready,
-    Waiting { pid: Option<u32> },
-    Failed(Option<String>),
-    Idle,
-}
-
-pub async fn inspect_reload_wait_status(
-    socket_path: &std::path::Path,
-    max_age: Duration,
-    last_known_pid: Option<u32>,
-) -> ReloadWaitStatus {
-    if let Some(state) = recent_reload_state(max_age) {
-        let status = match state.phase {
-            ReloadPhase::SocketReady => ReloadWaitStatus::Ready,
-            ReloadPhase::Failed => ReloadWaitStatus::Failed(state.detail),
-            ReloadPhase::Starting => {
-                if reload_process_alive(state.pid) {
-                    ReloadWaitStatus::Waiting {
-                        pid: Some(state.pid),
-                    }
-                } else {
-                    ReloadWaitStatus::Failed(Some(format!(
-                        "reload process {} exited before becoming ready",
-                        state.pid
-                    )))
-                }
-            }
-        };
-        crate::logging::info(&format!(
-            "inspect_reload_wait_status: socket {} marker-driven status={:?} (last_known_pid={:?}, state={})",
-            socket_path.display(),
-            status,
-            last_known_pid,
-            reload_state_summary(max_age)
-        ));
-        return status;
-    }
-
-    if is_server_ready(socket_path).await || has_live_listener(socket_path).await {
-        if last_known_pid.is_some() {
-            crate::logging::info(&format!(
-                "inspect_reload_wait_status: socket {} is ready/live without active marker (last_known_pid={:?}, state={})",
-                socket_path.display(),
-                last_known_pid,
-                reload_state_summary(max_age)
-            ));
-        }
-        return ReloadWaitStatus::Ready;
-    }
-
-    if let Some(pid) = last_known_pid {
-        if reload_process_alive(pid) {
-            crate::logging::info(&format!(
-                "inspect_reload_wait_status: socket {} waiting on last known pid {} without marker",
-                socket_path.display(),
-                pid
-            ));
-            return ReloadWaitStatus::Waiting { pid: Some(pid) };
-        }
-        crate::logging::warn(&format!(
-            "inspect_reload_wait_status: socket {} last known pid {} is no longer alive and no reload marker remains",
-            socket_path.display(),
-            pid
-        ));
-    }
-
-    if last_known_pid.is_some() {
-        crate::logging::info(&format!(
-            "inspect_reload_wait_status: socket {} is idle after previous reload wait state",
-            socket_path.display()
-        ));
-    }
-    ReloadWaitStatus::Idle
-}
-
-pub async fn await_reload_handoff(
-    socket_path: &std::path::Path,
-    max_age: Duration,
-) -> ReloadWaitStatus {
-    let mut last_known_pid = None;
-    crate::logging::info(&format!(
-        "await_reload_handoff: begin socket={} max_age_ms={} state={}",
-        socket_path.display(),
-        max_age.as_millis(),
-        reload_state_summary(max_age)
-    ));
-
-    loop {
-        match inspect_reload_wait_status(socket_path, max_age, last_known_pid).await {
-            ReloadWaitStatus::Waiting { pid } => {
-                last_known_pid = pid;
-                crate::logging::info(&format!(
-                    "await_reload_handoff: waiting for reload event socket={} pid={:?}",
-                    socket_path.display(),
-                    pid
-                ));
-                wait_for_reload_handoff_event(pid, socket_path).await;
-            }
-            other => {
-                crate::logging::info(&format!(
-                    "await_reload_handoff: completed socket={} result={:?} state={}",
-                    socket_path.display(),
-                    other,
-                    reload_state_summary(max_age)
-                ));
-                return other;
-            }
-        }
-    }
-}
-
-pub async fn wait_for_reload_handoff_event(
-    reloading_pid: Option<u32>,
-    socket_path: &std::path::Path,
-) {
-    crate::logging::info(&format!(
-        "wait_for_reload_handoff_event: start socket={} pid={:?}",
-        socket_path.display(),
-        reloading_pid
-    ));
-    #[cfg(target_os = "linux")]
-    {
-        let marker_path = reload_marker_path();
-        let socket_path = socket_path.to_path_buf();
-        let _ = tokio::task::spawn_blocking(move || {
-            wait_for_reload_handoff_event_blocking(&marker_path, &socket_path, reloading_pid)
-        })
-        .await;
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (reloading_pid, socket_path);
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    crate::logging::info(&format!(
-        "wait_for_reload_handoff_event: wake socket={} pid={:?}",
-        socket_path.display(),
-        reloading_pid
-    ));
-}
-
-#[cfg(target_os = "linux")]
-fn wait_for_reload_handoff_event_blocking(
-    marker_path: &std::path::Path,
-    socket_path: &std::path::Path,
-    reloading_pid: Option<u32>,
-) {
-    use std::collections::HashSet;
-    let mut watch_paths: HashSet<std::path::PathBuf> = HashSet::new();
-    if let Some(parent) = marker_path.parent() {
-        watch_paths.insert(parent.to_path_buf());
-    }
-    if let Some(parent) = socket_path.parent() {
-        watch_paths.insert(parent.to_path_buf());
-    }
-    if let Some(pid) = reloading_pid {
-        let proc_path = std::path::PathBuf::from(format!("/proc/{pid}"));
-        if proc_path.exists() {
-            watch_paths.insert(proc_path);
-        }
-    }
-
-    if watch_paths.is_empty() {
-        crate::logging::warn("wait_for_reload_handoff_event_blocking: no watch paths available");
-        return;
-    }
-
-    crate::logging::info(&format!(
-        "wait_for_reload_handoff_event_blocking: marker={} socket={} pid={:?} watch_paths={:?}",
-        marker_path.display(),
-        socket_path.display(),
-        reloading_pid,
-        watch_paths
-    ));
-
-    let inotify = match jcode_sys::Inotify::new() {
-        Ok(inotify) => inotify,
-        Err(err) => {
-            crate::logging::warn(&format!(
-                "wait_for_reload_handoff_event_blocking: inotify_init1 failed: {} ({})",
-                err,
-                crate::util::process_fd_diagnostic_snapshot()
-            ));
-            return;
-        }
-    };
-
-    let mask = libc::IN_CREATE
-        | libc::IN_MOVED_TO
-        | libc::IN_ATTRIB
-        | libc::IN_MODIFY
-        | libc::IN_CLOSE_WRITE
-        | libc::IN_DELETE
-        | libc::IN_MOVE_SELF
-        | libc::IN_DELETE_SELF;
-
-    let mut has_watch = false;
-    for path in watch_paths {
-        if inotify.add_watch(&path, mask).is_ok() {
-            has_watch = true;
-        }
-    }
-
-    if !has_watch {
-        crate::logging::warn(
-            "wait_for_reload_handoff_event_blocking: failed to register any inotify watches",
-        );
-        return;
-    }
-
-    loop {
-        match jcode_sys::poll_pollin(&inotify, RELOAD_HANDOFF_EVENT_POLL_MS) {
-            Ok(true) => {
-                let mut buf = [0u8; 512];
-                let _ = inotify.read_events(&mut buf);
-                crate::logging::info(
-                    "wait_for_reload_handoff_event_blocking: observed filesystem/process event",
-                );
-                break;
-            }
-            Ok(false) => {
-                crate::logging::info(
-                    "wait_for_reload_handoff_event_blocking: timed poll elapsed; rechecking reload state",
-                );
-                break;
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(err) => {
-                crate::logging::warn(&format!(
-                    "wait_for_reload_handoff_event_blocking: poll failed: {}",
-                    err
-                ));
-                break;
-            }
-        }
     }
 }
 
@@ -644,338 +433,5 @@ pub async fn wait_for_reload_ack(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct EnvGuard {
-        key: &'static str,
-        old: Option<std::ffi::OsString>,
-    }
-
-    impl EnvGuard {
-        fn set_runtime_dir(path: &std::path::Path) -> Self {
-            let key = "JCODE_RUNTIME_DIR";
-            let old = jcode_env::var_os(key);
-            crate::env::set_var(key, path);
-            Self { key, old }
-        }
-    }
-
-    impl Drop for EnvGuard {
-        fn drop(&mut self) {
-            if let Some(old) = &self.old {
-                crate::env::set_var(self.key, old);
-            } else {
-                crate::env::remove_var(self.key);
-            }
-        }
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn inspect_reload_wait_status_returns_failed_with_marker_detail() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-
-        write_reload_state(
-            "req-test",
-            "hash-test",
-            ReloadPhase::Failed,
-            Some("reload failed for test".to_string()),
-        );
-
-        let status = inspect_reload_wait_status(
-            &temp.path().join("jcode.sock"),
-            Duration::from_secs(5),
-            None,
-        )
-        .await;
-
-        assert_eq!(
-            status,
-            ReloadWaitStatus::Failed(Some("reload failed for test".to_string()))
-        );
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn inspect_reload_wait_status_returns_ready_for_socket_ready_marker() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-
-        write_reload_state(
-            "req-ready",
-            "hash-ready",
-            ReloadPhase::SocketReady,
-            Some("ready for handoff".to_string()),
-        );
-
-        let status = inspect_reload_wait_status(
-            &temp.path().join("jcode.sock"),
-            Duration::from_secs(5),
-            None,
-        )
-        .await;
-
-        assert_eq!(status, ReloadWaitStatus::Ready);
-    }
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn wait_for_reload_ack_returns_matching_ack() {
-        let _lock = crate::storage::lock_test_env();
-        let request_id = crate::id::new_id("reload-test");
-        let ack = ReloadAck {
-            hash: "hash-test".to_string(),
-            request_id: request_id.clone(),
-        };
-        let (tx, _) = reload_ack();
-        let _ = tx.send(Some(ack.clone()));
-
-        let received = wait_for_reload_ack(&request_id, Duration::from_millis(50))
-            .await
-            .expect("ack should be received");
-
-        assert_eq!(received.request_id, ack.request_id);
-        assert_eq!(received.hash, ack.hash);
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn wait_for_reload_ack_handles_repeated_unique_requests() {
-        let _lock = crate::storage::lock_test_env();
-        let (tx, _) = reload_ack();
-
-        for _ in 0..5 {
-            let request_id = crate::id::new_id("reload-repeat");
-            let ack = ReloadAck {
-                hash: format!("hash-{}", request_id),
-                request_id: request_id.clone(),
-            };
-            let _ = tx.send(Some(ack.clone()));
-
-            let received = wait_for_reload_ack(&request_id, Duration::from_millis(50))
-                .await
-                .expect("ack should be received for repeated request");
-
-            assert_eq!(received.request_id, ack.request_id);
-            assert_eq!(received.hash, ack.hash);
-        }
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn inspect_reload_wait_status_handles_repeated_ready_markers() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-        let socket_path = temp.path().join("jcode.sock");
-
-        for idx in 0..5 {
-            write_reload_state(
-                &format!("req-{idx}"),
-                &format!("hash-{idx}"),
-                ReloadPhase::SocketReady,
-                Some(format!("ready-{idx}")),
-            );
-
-            let status =
-                inspect_reload_wait_status(&socket_path, Duration::from_secs(5), None).await;
-            assert_eq!(status, ReloadWaitStatus::Ready);
-        }
-    }
-
-    /// Spawn a short-lived child and reap it so we hold a pid that is reliably
-    /// dead at the moment of selection. Retries guard against the (extremely
-    /// rare) case where the kernel immediately recycles the pid for another
-    /// test thread's process.
-    #[cfg(unix)]
-    fn spawn_and_reap_dead_pid() -> u32 {
-        for _ in 0..16 {
-            let mut child = jcode_env::command("/bin/sh")
-                .arg("-c")
-                .arg("exit 0")
-                .spawn()
-                .expect("spawn short-lived child");
-            let pid = child.id();
-            let _ = child.wait();
-            if !reload_process_alive(pid) {
-                return pid;
-            }
-        }
-        panic!("could not obtain a reliably-dead pid");
-    }
-
-    // Note: the marker-driven Ready/Idle/Failed/Waiting verdicts and the
-    // foreign-pid socket-ready clearing are already covered in
-    // `server::socket_tests`. The tests below intentionally cover only the
-    // gaps not exercised there: stale-marker cleanup, Failed-marker
-    // preservation, corrupt-marker tolerance, and the dead last-known-pid
-    // fallback.
-
-    #[cfg(unix)]
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn inspect_reload_wait_status_idle_when_last_known_pid_is_dead_without_marker() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-        clear_reload_marker();
-
-        let dead_pid = spawn_and_reap_dead_pid();
-        let status = inspect_reload_wait_status(
-            &temp.path().join("missing.sock"),
-            Duration::from_secs(5),
-            Some(dead_pid),
-        )
-        .await;
-        assert_eq!(status, ReloadWaitStatus::Idle);
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn clear_reload_marker_if_stale_for_pid_keeps_own_starting_marker() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-
-        let current = std::process::id();
-        ReloadState {
-            request_id: "req-keep".to_string(),
-            hash: "hash-keep".to_string(),
-            phase: ReloadPhase::Starting,
-            pid: current,
-            timestamp: chrono::Utc::now().to_rfc3339(),
-            detail: None,
-        }
-        .write();
-
-        clear_reload_marker_if_stale_for_pid(current, ForeignMarkerPolicy::MayClear);
-        assert!(
-            reload_marker_exists(),
-            "an in-flight Starting marker owned by this pid must survive cleanup"
-        );
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn clear_reload_marker_if_stale_for_pid_clears_foreign_or_completed_markers() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-
-        let current = std::process::id();
-
-        // Foreign pid still in Starting -> stale, must be cleared.
-        ReloadState {
-            request_id: "req-foreign".to_string(),
-            hash: "hash-foreign".to_string(),
-            phase: ReloadPhase::Starting,
-            pid: current.wrapping_add(1),
-            timestamp: chrono::Utc::now().to_rfc3339(),
-            detail: None,
-        }
-        .write();
-        clear_reload_marker_if_stale_for_pid(current, ForeignMarkerPolicy::MayClear);
-        assert!(
-            !reload_marker_exists(),
-            "a foreign Starting marker must be cleared"
-        );
-
-        // Own pid but already completed (SocketReady) -> not an in-flight boot.
-        ReloadState {
-            request_id: "req-ready".to_string(),
-            hash: "hash-ready".to_string(),
-            phase: ReloadPhase::SocketReady,
-            pid: current,
-            timestamp: chrono::Utc::now().to_rfc3339(),
-            detail: None,
-        }
-        .write();
-        clear_reload_marker_if_stale_for_pid(current, ForeignMarkerPolicy::MayClear);
-        assert!(
-            !reload_marker_exists(),
-            "a completed marker must be cleared on stale check"
-        );
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn publish_reload_socket_ready_leaves_failed_marker_untouched() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-
-        write_reload_state(
-            "req-failed",
-            "hash-failed",
-            ReloadPhase::Failed,
-            Some("boom".to_string()),
-        );
-        publish_reload_socket_ready(ForeignMarkerPolicy::MayClear);
-
-        let state = ReloadState::load().expect("marker should still exist");
-        assert_eq!(
-            state.phase,
-            ReloadPhase::Failed,
-            "publish must not overwrite a Failed marker"
-        );
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn recent_reload_state_ignores_corrupt_marker() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-
-        let path = reload_marker_path();
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).expect("create runtime dir");
-        }
-        std::fs::write(&path, b"{ this is not valid json").expect("write corrupt marker");
-
-        assert!(
-            ReloadState::load().is_none(),
-            "corrupt marker should not deserialize"
-        );
-        assert!(
-            recent_reload_state(Duration::from_secs(5)).is_none(),
-            "corrupt marker should be treated as no recent state"
-        );
-        assert!(
-            !reload_marker_active(Duration::from_secs(5)),
-            "corrupt marker must not be reported as active"
-        );
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn reload_marker_active_treats_failed_phase_as_inactive() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::tempdir().expect("tempdir");
-        let _guard = EnvGuard::set_runtime_dir(temp.path());
-
-        write_reload_state("req", "hash", ReloadPhase::Failed, Some("x".to_string()));
-        assert!(
-            !reload_marker_active(Duration::from_secs(5)),
-            "a Failed reload must not look active"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn reload_process_alive_handles_zero_and_dead_pids() {
-        assert!(!reload_process_alive(0), "pid 0 is never a live reload pid");
-        let dead = spawn_and_reap_dead_pid();
-        assert!(
-            !reload_process_alive(dead),
-            "a reaped child pid must be reported dead"
-        );
-        assert!(
-            reload_process_alive(std::process::id()),
-            "the current process must be reported alive"
-        );
-    }
-}
+#[path = "reload_state_tests.rs"]
+mod tests;

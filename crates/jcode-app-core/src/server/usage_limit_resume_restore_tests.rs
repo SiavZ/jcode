@@ -1,3 +1,33 @@
+// Purpose: Exercise disk-only recovery, explicit stop and generation changes during provider waits.
+// Invariants: Restore the original transcript and deadline and prevent a stale owner from clearing a successor record.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_restore_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/turn.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-swarm-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
 // Driver-level recovery regressions. Included in usage_limit_resume::tests.
 
 struct ResumeTestHome {

@@ -1,4 +1,24 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Check quota and overload schedules, persisted budgets and ticket cancellation.
+// Invariants: Never resume a missing or past reset immediately and keep quota and overload charges independent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_part_01_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_restore_tests.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_state.rs
+// ├── crates/jcode-provider-core/src/usage_limit_resume.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_restore_tests.rs
+// └── crates/jcode-app-core/src/server/usage_limit_resume_unit_tests.rs
 
 use super::*;
 include!("usage_limit_resume_restore_tests.rs");

@@ -1,26 +1,46 @@
-use super::{
-    ClientConnectionInfo, FileTouchService, SwarmEvent, SwarmEventType, SwarmMember, SwarmState,
-    VersionedPlan, broadcast_swarm_plan, persist_swarm_state_for, record_swarm_event,
-};
-use crate::protocol::{
-    AgentStatusSnapshot, NotificationType, PlanGraphStatus, ServerEvent, SessionActivitySnapshot,
-};
-use std::collections::{HashMap, HashSet};
+// Purpose: Serve summaries, member status, context history and plan synchronization to swarm clients.
+// Invariants: Check access before reading session data and release registry locks before durable I/O or client lookups.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_history.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/comm_sync/plan.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/session/render/tools.rs
+// ├── crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-base/src/todo/snapshot.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_swarm.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_swarm_work.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/concurrency.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// └── crates/jcode-app-core/src/server/lightweight_work.rs
+use super::{ClientConnectionInfo, FileTouchService, SessionAgents, SwarmMember};
+use crate::protocol::{AgentStatusSnapshot, ServerEvent, SessionActivitySnapshot};
+use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::{RwLock, broadcast, mpsc};
+use tokio::sync::{RwLock, mpsc};
 
-use super::SessionAgents;
-
-pub(super) struct CommResyncPlanContext<'a> {
-    pub(super) client_event_tx: &'a mpsc::UnboundedSender<ServerEvent>,
-    pub(super) swarm_members: &'a Arc<RwLock<HashMap<String, SwarmMember>>>,
-    pub(super) swarms_by_id: &'a Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    pub(super) swarm_plans: &'a Arc<RwLock<HashMap<String, VersionedPlan>>>,
-    pub(super) swarm_coordinators: &'a Arc<RwLock<HashMap<String, String>>>,
-    pub(super) event_history: &'a Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-    pub(super) event_counter: &'a Arc<std::sync::atomic::AtomicU64>,
-    pub(super) swarm_event_tx: &'a broadcast::Sender<SwarmEvent>,
-}
+mod plan;
+pub(super) use plan::{CommResyncPlanContext, handle_comm_plan_status, handle_comm_resync_plan};
 
 fn live_activity_snapshot(
     connections: &HashMap<String, ClientConnectionInfo>,
@@ -457,126 +477,6 @@ pub(super) async fn handle_comm_read_context(
         let _ = client_event_tx.send(ServerEvent::Error {
             id,
             message: format!("Unknown session '{target_session}'"),
-            retry_after_secs: None,
-            server_resumes: false,
-        });
-    }
-}
-
-pub(super) async fn handle_comm_plan_status(
-    id: u64,
-    req_session_id: String,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    let swarm_id = {
-        let members = swarm_members.read().await;
-        members
-            .get(&req_session_id)
-            .and_then(|member| member.swarm_id.clone())
-    };
-
-    let Some(swarm_id) = swarm_id else {
-        let _ = client_event_tx.send(ServerEvent::Error {
-            id,
-            message: "Not in a swarm.".to_string(),
-            retry_after_secs: None,
-            server_resumes: false,
-        });
-        return;
-    };
-
-    let summary = {
-        let plans = swarm_plans.read().await;
-        let plan = plans.get(&swarm_id);
-        if let Some(plan) = plan {
-            PlanGraphStatus::from_versioned_plan(swarm_id.clone(), plan, Some(8), Vec::new())
-        } else {
-            PlanGraphStatus::empty_for_swarm(swarm_id.clone())
-        }
-    };
-
-    let _ = client_event_tx.send(ServerEvent::CommPlanStatusResponse { id, summary });
-}
-
-pub(super) async fn handle_comm_resync_plan(
-    id: u64,
-    req_session_id: String,
-    ctx: &CommResyncPlanContext<'_>,
-) {
-    let swarm_id = {
-        let members = ctx.swarm_members.read().await;
-        members
-            .get(&req_session_id)
-            .and_then(|member| member.swarm_id.clone())
-    };
-
-    if let Some(swarm_id) = swarm_id {
-        let plan_state = {
-            let mut plans = ctx.swarm_plans.write().await;
-            plans.get_mut(&swarm_id).map(|plan| {
-                plan.participants.insert(req_session_id.clone());
-                (plan.version, plan.items.len())
-            })
-        };
-        if let Some((version, item_count)) = plan_state {
-            let swarm_state = SwarmState {
-                members: Arc::clone(ctx.swarm_members),
-                swarms_by_id: Arc::clone(ctx.swarms_by_id),
-                plans: Arc::clone(ctx.swarm_plans),
-                coordinators: Arc::clone(ctx.swarm_coordinators),
-            };
-            persist_swarm_state_for(&swarm_id, &swarm_state).await;
-            if let Some(member) = ctx.swarm_members.read().await.get(&req_session_id) {
-                let _ = member.event_tx.send(ServerEvent::Notification {
-                    from_session: req_session_id.clone(),
-                    from_name: member.friendly_name.clone(),
-                    notification_type: NotificationType::Message {
-                        scope: Some("plan".to_string()),
-                        channel: None,
-                        tldr: None,
-                    },
-                    message: format!(
-                        "Plan attached to this session (v{}, {} items).",
-                        version, item_count
-                    ),
-                });
-            }
-            broadcast_swarm_plan(
-                &swarm_id,
-                Some("resync".to_string()),
-                ctx.swarm_plans,
-                ctx.swarm_members,
-                ctx.swarms_by_id,
-            )
-            .await;
-            record_swarm_event(
-                ctx.event_history,
-                ctx.event_counter,
-                ctx.swarm_event_tx,
-                req_session_id.clone(),
-                None,
-                Some(swarm_id.clone()),
-                SwarmEventType::PlanUpdate {
-                    swarm_id: swarm_id.clone(),
-                    item_count,
-                },
-            )
-            .await;
-            let _ = ctx.client_event_tx.send(ServerEvent::Done { id });
-        } else {
-            let _ = ctx.client_event_tx.send(ServerEvent::Error {
-                id,
-                message: "No swarm plan exists for this swarm.".to_string(),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-        }
-    } else {
-        let _ = ctx.client_event_tx.send(ServerEvent::Error {
-            id,
-            message: "Not in a swarm.".to_string(),
             retry_after_secs: None,
             server_resumes: false,
         });

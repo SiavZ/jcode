@@ -1,3 +1,15 @@
+// Purpose: Move matching session pins and failover home to a verified replacement OAuth record.
+// Invariants: Recheck the stored replacement when the operation runs and leave unrelated or superseded identities unchanged.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control_replacement.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control/accounts.rs
+// ├── crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 use super::{
     Agent, Arc, Mutex, ServerEvent, mpsc, parse_account_kind, spawn_deferred_agent_mutation,
 };

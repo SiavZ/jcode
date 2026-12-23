@@ -1,4 +1,48 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise isolated communication and authentication requests and transport of provider retry delays.
+// Invariants: Avoid forking the provider for lightweight requests, apply standalone auth changes and preserve retry seconds.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_profile.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_task.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_services.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/soft_interrupt_dispatch.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/stream_coalescing.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_wake_tests.rs
 
 #[tokio::test]
 async fn lightweight_comm_request_skips_full_session_initialization() {

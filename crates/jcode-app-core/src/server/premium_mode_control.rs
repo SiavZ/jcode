@@ -1,3 +1,14 @@
+// Purpose: Translate wire mode codes into Copilot premium request policy and acknowledge the applied setting.
+// Invariants: Defer a busy agent mutation and send the acknowledgement only after the setting is applied.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/premium_mode_control.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/copilot.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 //! Premium mode mutation and deferred client acknowledgements.
 
 use super::*;

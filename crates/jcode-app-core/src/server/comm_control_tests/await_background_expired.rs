@@ -1,3 +1,13 @@
+// Purpose: Submit a background await against a pending generation whose deadline has expired.
+// Invariants: Answer the original tool call without leaving a stranded waiter.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_background_expired.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_background_already_expired_answers_tool_call() {
     let (_env, _runtime_dir) = RuntimeEnvGuard::new();

@@ -1,3 +1,195 @@
+// Purpose: Assemble daemon services, shared session types and socket controls.
+// Invariants: Preserve the server API and run blocking work inline on a current-thread runtime.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/ambient_runner.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_usage.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/server/available_models_dedup.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/background_tasks.rs
+// ├── crates/jcode-app-core/src/server/bus_monitor.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server/client_api.rs
+// ├── crates/jcode-app-core/src/server/client_comm.rs
+// ├── crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/client_comm_swarms.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_logging.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/client_writer.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_plan.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/configured_name.rs
+// ├── crates/jcode-app-core/src/server/credential_watch.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/debug_ambient.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec.rs
+// ├── crates/jcode-app-core/src/server/debug_events.rs
+// ├── crates/jcode-app-core/src/server/debug_help.rs
+// ├── crates/jcode-app-core/src/server/debug_jobs.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state.rs
+// ├── crates/jcode-app-core/src/server/debug_session_admin.rs
+// ├── crates/jcode-app-core/src/server/debug_swarm_read.rs
+// ├── crates/jcode-app-core/src/server/debug_swarm_write.rs
+// ├── crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/server/durable_state.rs
+// ├── crates/jcode-app-core/src/server/file_activity.rs
+// ├── crates/jcode-app-core/src/server/file_activity_tests.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/group_transfer.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/server/idle_monitor_tests.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/instance.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/live_status.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// ├── crates/jcode-app-core/src/server/memory_monitor.rs
+// ├── crates/jcode-app-core/src/server/mobile_local.rs
+// ├── crates/jcode-app-core/src/server/model_refresh.rs
+// ├── crates/jcode-app-core/src/server/power_activity.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/queue_tests.rs
+// ├── crates/jcode-app-core/src/server/recovered_assignment.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_marker_scope_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/reload_trace.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands.rs
+// ├── crates/jcode-app-core/src/server/runtime_mcp.rs
+// ├── crates/jcode-app-core/src/server/runtime_memory_sampling.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_accounts.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_host.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_sessions.rs
+// ├── crates/jcode-app-core/src/server/runtime_support.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/server_name_config.rs
+// ├── crates/jcode-app-core/src/server/session_connections.rs
+// ├── crates/jcode-app-core/src/server/session_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── crates/jcode-app-core/src/server/socket_tests.rs
+// ├── crates/jcode-app-core/src/server/startup_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/subscribe_working_dir.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-app-core/src/server/swarm_labels.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-app-core/src/server/t3_thread_post.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-app-core/src/server/turn_failover.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_tests.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-app-core/src/server/worker_reaper.rs
+// ├── crates/jcode-app-core/src/server/worker_revive.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-swarm-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server.rs
+// ├── ./crates/jcode-app-core/src/agent/provider/{selection.rs}
+// ├── ./crates/jcode-app-core/src/agent/{serverless_route_safety_tests.rs, session_restore.rs, turn_streaming_mpsc_helpers.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_execution/{entry.rs} ./crates/jcode-app-core/src/agent/turn_loops/{driver.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_ownership/{swarm_nudge.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{driver.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/network_disconnect_recovery/{usage_history.rs}
+// ├── ./crates/jcode-app-core/src/ambient/{runner_delivery.rs, runner_live_delivery_tests.rs}
+// ├── ./crates/jcode-app-core/src/{lib.rs, server_spawn.rs, session_launch.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup.rs, account_startup_socket_tests.rs, bus_monitor.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle.rs, client_lifecycle_daemon_continuation_socket_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_02_tests.rs, client_lifecycle_part_03_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_04_tests.rs, client_lifecycle_part_05_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_runtime.rs, client_lifecycle_session.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_socket_tests.rs, client_lifecycle_startup.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_state.rs, client_lifecycle_swarm_work.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_tests.rs, client_lifecycle_wake_tests.rs, client_session.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_settings.rs, client_state.rs, comm_control.rs, comm_control_assigned.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_plan.rs, comm_plan_tests.rs, comm_report_durability_tests.rs, comm_session.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_session_agent_def_tests.rs, comm_session_stop.rs, comm_spawn_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_sync.rs, comm_sync_summary_tests.rs, debug_command_exec.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_model_choice.rs, debug_server_state.rs, debug_session_admin.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_swarm_read.rs, debug_swarm_write.rs, debug_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{headless_durable_recovery_tests.rs, headless_live_turn_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{headless_recovery.rs, headless_recovery_tests.rs, idle_monitor_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{instance.rs, lane_dispatch.rs, lifecycle.rs, lightweight_member.rs, live_turn.rs}
+// ├── ./crates/jcode-app-core/src/server/{maintenance.rs, power_activity.rs, provider_control.rs, recovered_assignment.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime.rs, session_lifecycle.rs, session_manager.rs, startup_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{startup_tests.rs, tests.rs, usage_limit_resume_tests.rs, worker_reaper.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs, sdk_callbacks.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{socket_turns.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, restore.rs, resume.rs, subscribe.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/{concurrency.rs}
+// ├── ./crates/jcode-app-core/src/server/client_state/{history.rs, live_history.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control/{assign.rs, dispatch.rs, handoff.rs, plan_changes.rs, task_control.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control/{wake.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{assign_double.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_plan/{proposal.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session/{coordination.rs, spawn.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_sync/{plan.rs} ./crates/jcode-app-core/src/server/debug/{clients.rs}
+// ├── ./crates/jcode-app-core/src/server/debug/{connection.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_command_exec/{diagnostics.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_tests/{transcript_routing_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/group_transfer_tests/{admission.rs}
+// ├── ./crates/jcode-app-core/src/server/headless_durable_recovery_tests/{resume_and_cancel.rs}
+// ├── ./crates/jcode-app-core/src/server/headless_recovery_tests/{reconnect.rs}
+// ├── ./crates/jcode-app-core/src/server/lifecycle/{shutdown.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{deferred_operations.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm/{departure.rs, progress.rs, restart_notice.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_persistence_tests/{backups.rs, migration.rs}
+// ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{driver.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{cancellation.rs, handoff_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/exact_route/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{swarm.rs, swarm_part_01.rs}
+// ├── ./crates/jcode-app-core/src/tool/{communicate_tests.rs, registry_mcp.rs}
+// ├── ./crates/jcode-app-core/src/tool/communicate_tests/{assign_next.rs, assignment.rs, background_wait.rs, end_to_end.rs}
+// ├── ./crates/jcode-app-core/src/tool/communicate_tests/{messaging.rs}
+// ├── ./crates/jcode-app-core/src/tool/remote_exec/{tests.rs} ./crates/jcode-app-core/src/tool/remote_exec/worker/{local.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/{launch.rs, mod.rs, reload.rs, reload_manifest_tests.rs, setup.rs, status.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_desktop.rs, remote_header_hint.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{remote_catalog.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{connect.rs, recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{session_persistence.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{ssh_remote.rs} ./crates/jcode-tui/src/tui/backend/{startup_connection.rs}
+// ├── ./crates/jcode-tui/src/tui/{backend_tests.rs} ./src/cli/dispatch/{server_lifecycle.rs}
+// └── ./src/cli/dispatch/server_lifecycle/{spawn.rs}
 mod account_startup;
 mod account_usage;
 mod available_models_cache;
@@ -130,11 +322,11 @@ use crate::runtime_memory_log::{
     ServerRuntimeMemorySample, ServerRuntimeMemoryServer, ServerRuntimeMemorySessions,
     ServerRuntimeMemoryTopSession,
 };
-use crate::tool::selfdev::ReloadContext;
 use crate::transport::Listener;
 use anyhow::Result;
 use jcode_agent_runtime::{InterruptSignal, SoftInterruptSource};
 use jcode_swarm_core::{format_structured_completion_report, summarize_plan_items};
+use session_lifecycle::ReloadContext;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -149,161 +341,22 @@ pub(super) type SessionAgents = Arc<SessionManager>;
 pub(super) type ChannelSubscriptions =
     Arc<RwLock<HashMap<String, HashMap<String, HashSet<String>>>>>;
 
-fn idle_monitor_should_start(client_count: usize, has_live_headless_worker: bool) -> bool {
-    client_count == 0 && !has_live_headless_worker
-}
-
-async fn has_live_headless_worker(sessions: &SessionAgents, swarm_state: &SwarmState) -> bool {
-    let live_sessions: HashSet<String> = sessions.read().await.keys().cloned().collect();
-    swarm_state
-        .members
-        .read()
-        .await
-        .values()
-        .any(|member| member.is_headless && live_sessions.contains(&member.session_id))
-}
-
-/// Keep session presence locked until the synchronous registry update finishes.
-/// Otherwise a stale attached client could recreate credentials after teardown.
-pub(super) async fn set_live_session_env(
-    sessions: &SessionAgents,
-    session_id: &str,
-    env: HashMap<String, String>,
-) -> anyhow::Result<()> {
-    let sessions = sessions.read().await;
-    if !sessions.contains_key(session_id) {
-        anyhow::bail!("Session is no longer active");
-    }
-    crate::session_env::set_session_env(session_id, env.clone())?;
-    crate::session_env::record_t3_host_env(session_id, &env);
-    Ok(())
-}
-
-const SERVER_NAME_ENV: &str = "JCODE_SERVER_NAME";
-const SERVER_DISPLAY_NAME_ENV: &str = "JCODE_SERVER_DISPLAY_NAME";
-const MAX_CONFIGURED_SERVER_NAME_LEN: usize = 64;
-const SWARM_TERMINAL_MEMBER_GC_BATCH_SIZE: usize = 64;
-
-async fn prune_expired_terminal_swarm_members(
-    sessions: &SessionAgents,
-    swarm_state: &SwarmState,
-    channel_subscriptions: &ChannelSubscriptions,
-    channel_subscriptions_by_session: &ChannelSubscriptions,
-) -> usize {
-    let retention = swarm::swarm_terminal_member_retention();
-    let mut candidates = {
-        let members = swarm_state.members.read().await;
-        expired_terminal_member_ids(&members, retention)
-    };
-    candidates.truncate(SWARM_TERMINAL_MEMBER_GC_BATCH_SIZE);
-    if candidates.is_empty() {
-        return 0;
-    }
-
-    let live_sessions: HashSet<String> = sessions.read().await.keys().cloned().collect();
-    let mut pruned = 0usize;
-    for session_id in candidates {
-        // A session can be resumed between candidate collection and removal.
-        // Never collect a member that currently has a live agent runtime.
-        if live_sessions.contains(&session_id) || sessions.read().await.contains_key(&session_id) {
-            continue;
-        }
-        let removed_swarm_id = {
-            let mut members = swarm_state.members.write().await;
-            let still_expired = members.get(&session_id).is_some_and(|member| {
-                swarm::member_status_is_terminal(&member.status)
-                    && member.last_status_change.elapsed() >= retention
-            });
-            if still_expired {
-                members
-                    .remove(&session_id)
-                    .and_then(|member| member.swarm_id)
-            } else {
-                None
-            }
-        };
-        let Some(swarm_id) = removed_swarm_id else {
-            continue;
-        };
-        crate::hooks::forget_swarm_identity(&session_id);
-
-        remove_session_from_swarm(
-            &session_id,
-            &swarm_id,
-            &swarm_state.members,
-            &swarm_state.swarms_by_id,
-            &swarm_state.coordinators,
-            &swarm_state.plans,
-        )
-        .await;
-        remove_session_channel_subscriptions(
-            &session_id,
-            channel_subscriptions,
-            channel_subscriptions_by_session,
-        )
-        .await;
-        pruned += 1;
-    }
-
-    if pruned > 0 {
-        crate::logging::info(&format!(
-            "Garbage-collected {pruned} expired terminal swarm member(s)"
-        ));
-    }
-    pruned
-}
-
-pub(super) async fn persist_swarm_state_for(swarm_id: &str, swarm_state: &SwarmState) {
-    // Never call this while holding any SwarmState map guard. The operation
-    // lock deliberately spans the independent map reads and atomic file write.
-    let operation_lock = swarm_operation_lock(swarm_id);
-    let _operation_guard = operation_lock.lock().await;
-    let runtime = swarm_state.load_runtime(swarm_id).await;
-    persist_swarm_state_snapshot(
-        swarm_id,
-        runtime.plan.as_ref(),
-        runtime.coordinator_session_id.as_deref(),
-        &runtime.members,
-    );
-}
-
+mod bus_monitor;
+mod daemon;
+mod initialization;
+mod maintenance;
+mod memory_monitor;
+mod session_lifecycle;
 #[cfg(test)]
-pub(super) async fn remove_persisted_swarm_state_for(swarm_id: &str, swarm_state: &SwarmState) {
-    // Persist and remove share one per-swarm ordering domain. The file version
-    // is an extra CAS guard against direct/recovery writers outside this path.
-    let operation_lock = swarm_operation_lock(swarm_id);
-    let _operation_guard = operation_lock.lock().await;
-    let file_version = capture_swarm_state_version(swarm_id);
-    let runtime = swarm_state.load_runtime(swarm_id).await;
-    if runtime.has_any_state() {
-        return;
-    }
-    let _ = remove_swarm_state_if_version(swarm_id, &file_version);
-}
-
-fn headless_member_should_restore(status: &str, is_headless: bool) -> bool {
-    is_headless
-        && !matches!(
-            status,
-            "ready" | "completed" | "done" | "failed" | "stopped" | "suspended" | "paused"
-        )
-}
-
-fn headless_reload_continuation_message(reload_ctx: Option<ReloadContext>) -> Option<String> {
-    ReloadContext::recovery_directive(reload_ctx.as_ref(), true, "", None)
-        .map(|directive| directive.continuation_message)
-}
+pub(super) use session_lifecycle::remove_persisted_swarm_state_for;
+use session_lifecycle::{
+    has_live_headless_worker, headless_member_should_restore, headless_reload_continuation_message,
+    idle_monitor_should_start, prune_expired_terminal_swarm_members,
+};
+pub(super) use session_lifecycle::{persist_swarm_state_for, set_live_session_env};
 
 #[path = "server/server_name_config.rs"]
 mod server_name_config;
-
-#[derive(Default)]
-struct HeadlessRecoveryStats {
-    candidates: usize,
-    resumed: usize,
-    skipped: usize,
-    failed_to_load: usize,
-}
 
 #[path = "server/runtime_memory_sampling.rs"]
 mod runtime_memory_sampling;
@@ -365,12 +418,7 @@ pub use self::socket::{
 };
 use self::socket::{signal_ready_fd, socket_has_live_listener};
 
-/// Pin this process's executable before asynchronous provider initialization.
-/// Repeated calls return the same launch target, even after an install moves
-/// the channel link. Binary entry points should call this before startup work.
-pub fn pin_running_binary() -> Option<std::path::PathBuf> {
-    self::util::running_server_binary()
-}
+mod runtime_support;
 pub(crate) use self::util::server_has_newer_binary;
 pub use self::util::{MANAGED_CLOUD_LIVE_RELOAD_MARKER, ServerIdentity};
 use self::util::{
@@ -378,6 +426,8 @@ use self::util::{
     startup_headless_recovery_test_delay, swarm_id_for_dir, swarm_id_for_session,
 };
 pub(crate) use self::worker_revive::owned_session_agent;
+pub use runtime_support::pin_running_binary;
+pub(crate) use runtime_support::{run_blocking_io, thread_cpu_ms};
 
 mod file_activity;
 use self::file_activity::{
@@ -410,14 +460,6 @@ mod headless_recovery_tests;
 mod power_activity;
 mod recovered_assignment;
 
-/// Idle timeout for the shared server when no clients are connected (5 minutes)
-const IDLE_TIMEOUT_SECS: u64 = 300;
-
-/// How often to check whether the embedding model can be unloaded. Keep this
-/// comfortably below the default idle threshold so reclamation is prompt and
-/// predictable rather than delayed by another full sampling interval.
-const EMBEDDING_IDLE_CHECK_SECS: u64 = 10;
-
 #[cfg(test)]
 #[path = "server/reload_marker_scope_tests.rs"]
 mod reload_marker_scope_tests;
@@ -426,1652 +468,14 @@ mod reload_marker_scope_tests;
 #[path = "server/idle_monitor_tests.rs"]
 mod idle_monitor_tests;
 
-struct HeapRetentionPolicy {
-    threshold_bytes: u64,
-    check_interval: Duration,
-    debounce: Duration,
-}
-
-fn heap_retention_policy(temporary: bool) -> Option<HeapRetentionPolicy> {
-    // A shared daemon amortizes its retention across sessions. Private daemons
-    // each pay that cost, so give them a smaller default, not a cap on overrides.
-    let threshold_bytes =
-        if temporary && jcode_env::var_os("JCODE_HEAP_RETENTION_TRIM_MB").is_none() {
-            8 * 1024 * 1024
-        } else {
-            crate::process_memory::retention_trim_threshold_bytes()
-        };
-    (threshold_bytes != u64::MAX).then_some(HeapRetentionPolicy {
-        threshold_bytes,
-        check_interval: Duration::from_secs(if temporary { 20 } else { 120 }),
-        debounce: Duration::from_secs(if temporary { 15 } else { 60 }),
-    })
-}
+use memory_monitor::heap_retention_policy;
 
 /// Exit code when server shuts down due to idle timeout
 pub const EXIT_IDLE_TIMEOUT: i32 = 44;
 
-/// Server state
-pub struct Server {
-    provider: Arc<dyn Provider>,
-    socket_path: PathBuf,
-    debug_socket_path: PathBuf,
-    gateway_config_override: Option<crate::gateway::GatewayConfig>,
-    /// Server identity for multi-server support
-    identity: ServerIdentity,
-    /// Broadcast channel for streaming events to all subscribers
-    event_tx: broadcast::Sender<ServerEvent>,
-    /// Active sessions (session_id -> Agent)
-    sessions: SessionAgents,
-    /// Current processing state
-    is_processing: Arc<RwLock<bool>>,
-    /// Session ID for the default session
-    session_id: Arc<RwLock<String>>,
-    /// Number of connected clients
-    client_count: Arc<RwLock<usize>>,
-    /// Connected client mapping (client_id -> session_id)
-    client_connections: Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
-    /// File-touch tracking service (forward path index + reverse session index)
-    file_touch: FileTouchService,
-    /// Shared ownership of core swarm coordination state.
-    swarm_state: SwarmState,
-    /// Shared context by swarm (swarm_id -> key -> SharedContext)
-    shared_context: Arc<RwLock<HashMap<String, HashMap<String, SharedContext>>>>,
-    /// Active and available TUI debug channels (request_id, command)
-    client_debug_state: Arc<RwLock<ClientDebugState>>,
-    /// Channel to receive client debug responses from TUI (request_id, response)
-    client_debug_response_tx: broadcast::Sender<(u64, String)>,
-    /// Background debug jobs (async debug commands)
-    debug_jobs: Arc<RwLock<HashMap<String, DebugJob>>>,
-    /// Channel subscriptions (swarm_id -> channel -> session_ids)
-    channel_subscriptions: ChannelSubscriptions,
-    /// Reverse index for channel subscriptions: session_id -> swarm_id -> channels
-    channel_subscriptions_by_session: ChannelSubscriptions,
-    /// Event history for real-time event subscription (ring buffer)
-    event_history: Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-    /// Counter for event IDs
-    event_counter: Arc<std::sync::atomic::AtomicU64>,
-    /// Broadcast channel for swarm event subscriptions (debug socket subscribers)
-    swarm_event_tx: broadcast::Sender<SwarmEvent>,
-    /// Shared delivery loop, including direct tasks while ambient is disabled.
-    ambient_runner: Option<AmbientRunnerHandle>,
-    /// Shared MCP server pool (processes shared across sessions), initialized lazily.
-    mcp_pool: Arc<OnceCell<Arc<crate::mcp::SharedMcpPool>>>,
-    /// Graceful shutdown signals by session_id (stored outside agent mutex so they
-    /// can be signaled without locking the agent during active tool execution)
-    shutdown_signals: Arc<RwLock<HashMap<String, InterruptSignal>>>,
-    /// Soft interrupt queues by session_id (stored outside agent mutex so swarm/debug
-    /// notifications can be enqueued while an agent is actively processing)
-    soft_interrupt_queues: SessionInterruptQueues,
-    /// Persisted communicate await_members wait registry.
-    await_members_runtime: AwaitMembersRuntime,
-    /// Persisted dedupe registry for mutating swarm coordinator operations.
-    swarm_mutation_runtime: SwarmMutationRuntime,
-}
-
-impl Server {
-    pub fn new(provider: Arc<dyn Provider>) -> Self {
-        Self::new_with_name(provider, None)
-    }
-
-    pub fn new_with_name(provider: Arc<dyn Provider>, server_name: Option<String>) -> Self {
-        Self::new_with_name_and_paths(provider, server_name, socket_path(), debug_socket_path())
-    }
-
-    fn new_with_name_and_paths(
-        provider: Arc<dyn Provider>,
-        server_name: Option<String>,
-        socket_path: PathBuf,
-        debug_socket_path: PathBuf,
-    ) -> Self {
-        // Register the live provider so background helpers (the memory sidecar)
-        // can make cheap model calls on whatever provider the user is running.
-        // Without this, the sidecar only works on OpenAI/Claude OAuth and
-        // silently degrades (rerank -> hybrid order, no relevance/extraction) on
-        // Copilot, Antigravity, Gemini, Cursor, Bedrock, and OpenRouter.
-        crate::provider::set_active_provider(Arc::clone(&provider));
-
-        let (event_tx, _) = broadcast::channel(1024);
-        let (client_debug_response_tx, _) = broadcast::channel(64);
-
-        let identity = server_name_config::server_identity(&socket_path, server_name);
-        crate::process_title::set_server_title(&identity.name);
-
-        // Initialize the background runner even when ambient mode is disabled so
-        // session-targeted scheduled tasks still have a live delivery loop.
-        let client_count = Arc::new(RwLock::new(0));
-        let ambient_runner = {
-            let safety = Arc::new(crate::safety::SafetySystem::new());
-            let handle = AmbientRunnerHandle::with_client_count(safety, Arc::clone(&client_count));
-            crate::tool::ambient::init_schedule_runner(handle.clone());
-            Some(handle)
-        };
-
-        let LoadedSwarmRuntimeState {
-            plans: restored_swarm_plans,
-            coordinators: restored_swarm_coordinators,
-            members: restored_swarm_members,
-            swarms_by_id: restored_swarms_by_id,
-        } = load_persisted_swarm_runtime_state();
-
-        Self {
-            provider,
-            socket_path,
-            debug_socket_path,
-            gateway_config_override: None,
-            identity,
-            event_tx,
-            sessions: Arc::new(SessionManager::new()),
-            is_processing: Arc::new(RwLock::new(false)),
-            session_id: Arc::new(RwLock::new(String::new())),
-            client_count,
-            client_connections: Arc::new(RwLock::new(HashMap::new())),
-            file_touch: FileTouchService::new(),
-            swarm_state: SwarmState::new(
-                restored_swarm_members,
-                restored_swarms_by_id,
-                restored_swarm_plans,
-                restored_swarm_coordinators,
-            ),
-            shared_context: Arc::new(RwLock::new(HashMap::new())),
-            client_debug_state: Arc::new(RwLock::new(ClientDebugState::default())),
-            client_debug_response_tx,
-            debug_jobs: Arc::new(RwLock::new(HashMap::new())),
-            channel_subscriptions: Arc::new(RwLock::new(HashMap::new())),
-            channel_subscriptions_by_session: Arc::new(RwLock::new(HashMap::new())),
-            event_history: Arc::new(RwLock::new(std::collections::VecDeque::new())),
-            event_counter: Arc::new(std::sync::atomic::AtomicU64::new(1)),
-            swarm_event_tx: broadcast::channel(256).0,
-            ambient_runner,
-            mcp_pool: Arc::new(OnceCell::new()),
-            shutdown_signals: Arc::new(RwLock::new(HashMap::new())),
-            soft_interrupt_queues: Arc::new(RwLock::new(HashMap::new())),
-            await_members_runtime: AwaitMembersRuntime::default(),
-            swarm_mutation_runtime: SwarmMutationRuntime::default(),
-        }
-    }
-
-    pub fn new_with_paths(
-        provider: Arc<dyn Provider>,
-        socket_path: PathBuf,
-        debug_socket_path: PathBuf,
-    ) -> Self {
-        Self::new_with_name_and_paths(provider, None, socket_path, debug_socket_path)
-    }
-
-    pub fn with_gateway_config(mut self, gateway_config: crate::gateway::GatewayConfig) -> Self {
-        self.gateway_config_override = Some(gateway_config);
-        self
-    }
-
-    /// Get the server identity
-    pub fn identity(&self) -> &ServerIdentity {
-        &self.identity
-    }
-
-    fn runtime(&self) -> ServerRuntime {
-        ServerRuntime::from_server(self)
-    }
-
-    fn build_registry_info(&self) -> crate::registry::ServerInfo {
-        let previous = crate::registry::find_server_by_socket_sync(&self.socket_path)
-            .filter(|info| info.id == self.identity.id && info.pid == std::process::id());
-        crate::registry::ServerInfo {
-            id: self.identity.id.clone(),
-            name: self.identity.name.clone(),
-            icon: self.identity.icon.clone(),
-            socket: self.socket_path.clone(),
-            debug_socket: self.debug_socket_path.clone(),
-            git_hash: self.identity.git_hash.clone(),
-            version: self.identity.version.clone(),
-            pid: std::process::id(),
-            started_at: previous
-                .as_ref()
-                .map(|info| info.started_at.clone())
-                .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
-            sessions: previous.map(|info| info.sessions).unwrap_or_default(),
-        }
-    }
-
-    fn spawn_registry_prewarm(&self) {
-        let registry_warm_provider = Arc::clone(&self.provider);
-        tokio::spawn(async move {
-            let start = Instant::now();
-            let provider = registry_warm_provider.fork();
-            let _ = crate::tool::Registry::new(provider).await;
-            crate::logging::info(&format!(
-                "Registry prewarm completed in {}ms",
-                start.elapsed().as_millis()
-            ));
-        });
-    }
-
-    async fn recover_headless_sessions_on_startup(&self) {
-        headless_recovery::recover(self).await;
-    }
-
-    async fn finish_startup_after_bind(
-        &self,
-        main_listener: Listener,
-        debug_listener: Listener,
-        server_start_time: Instant,
-    ) -> (
-        ServerRuntime,
-        tokio::task::JoinHandle<()>,
-        tokio::task::JoinHandle<()>,
-    ) {
-        self.spawn_registry_prewarm();
-        worker_revive::register_context(worker_revive::WorkerReviveContext {
-            provider: Arc::clone(&self.provider),
-            sessions: Arc::clone(&self.sessions),
-            mcp_pool: Arc::clone(&self.mcp_pool),
-            shutdown_signals: Arc::clone(&self.shutdown_signals),
-            soft_interrupt_queues: Arc::clone(&self.soft_interrupt_queues),
-        });
-        lane_dispatch::register_context(lane_dispatch::LaneDispatchContext {
-            provider: Arc::clone(&self.provider),
-            sessions: Arc::clone(&self.sessions),
-            global_session_id: Arc::clone(&self.session_id),
-            swarm_state: self.swarm_state.clone(),
-            channel_subscriptions: Arc::clone(&self.channel_subscriptions),
-            channel_subscriptions_by_session: Arc::clone(&self.channel_subscriptions_by_session),
-            event_history: Arc::clone(&self.event_history),
-            event_counter: Arc::clone(&self.event_counter),
-            swarm_event_tx: self.swarm_event_tx.clone(),
-            mcp_pool: Arc::clone(&self.mcp_pool),
-            soft_interrupt_queues: Arc::clone(&self.soft_interrupt_queues),
-            swarm_mutation_runtime: self.swarm_mutation_runtime.clone(),
-            client_connections: Arc::clone(&self.client_connections),
-        });
-        lane_dispatch::spawn_startup_scan(Duration::from_secs(5));
-        let temporary_server = lifecycle::temporary_server_enabled();
-        // Every resume History asks whether the session has persisted
-        // background tasks. The first ask after a reload scans the whole task
-        // directory (~250ms) while clients are reconnecting; build the index
-        // now, off the async workers, so the storm only sees cache hits.
-        if !temporary_server {
-            std::thread::spawn(|| {
-                let _ =
-                    crate::background::global().persisted_detached_running_tasks_for_session("");
-            });
-        }
-        let registry_info = self.build_registry_info();
-
-        let runtime = self.runtime();
-        let main_handle = runtime.spawn_main_accept_loop(main_listener);
-        let debug_handle = runtime.spawn_debug_accept_loop(debug_listener, server_start_time);
-
-        crate::logging::info("Accept loop tasks spawned");
-
-        // Signal readiness to the spawning client only after the accept loops
-        // are live, so a "ready" server can immediately handle requests.
-        //
-        // A custom-socket server publishes its own reload normally; the policy
-        // only stops it from clearing a marker another process owns.
-        publish_reload_socket_ready(reload_marker_policy(&self.socket_path));
-        signal_ready_fd();
-
-        // Older snapshots predate the resume index. Backfill off the first-frame
-        // path. Lookups retain an authoritative fallback until it completes.
-        if !temporary_server {
-            crate::recent_session_index::backfill_resume_metadata_in_background();
-        }
-
-        // Persist auxiliary discovery metadata after the server is already live.
-        self.spawn_registry_metadata_publisher(registry_info);
-
-        // Spawn WebSocket gateway for iOS/web clients (if enabled)
-        self.spawn_gateway(runtime.clone()).await;
-
-        // Startup recovery can be expensive in multi-session reloads. Run it
-        // only after the replacement daemon is already accepting reconnects.
-        self.recover_headless_sessions_on_startup().await;
-
-        (runtime, main_handle, debug_handle)
-    }
-
-    fn spawn_background_tasks(
-        &self,
-        server_start_time: Instant,
-        temporary_server_policy: Option<lifecycle::TemporaryServerPolicy>,
-    ) {
-        // Register before any producer is spawned, not on the monitor's first
-        // poll. Startup reconciliation and resumed awaits may publish at once.
-        let monitor_receiver = Bus::global().subscribe_runtime();
-        // Jev memory recall does not need a local embedding model. Optional
-        // embedding consumers (such as semantic compaction) load it on demand.
-
-        // Warm the lightweight session-search index after daemon startup. This
-        // keeps the first agent `session_search` call from paying the cold
-        // indexing cost while leaving exhaustive searches available on demand.
-        if temporary_server_policy.is_none() {
-            crate::tool::spawn_recent_index_warmup();
-        }
-
-        // Announce account swaps made outside this server (CLI switch, another
-        // process, manual auth-file edit) so held turns resend promptly.
-        credential_watch::spawn();
-
-        // Reconcile background-task status files orphaned by a previous
-        // process image (crash or exec-based reload). Non-detached tasks die
-        // with their owning process but their status files still say Running,
-        // which leaves phantom entries in `bg list` and blocks `bg wait`
-        // until timeout. Detached tasks are untouched (they survive reloads
-        // and reconcile via their real pid).
-        tokio::spawn(async move {
-            let reconciled = crate::background::global()
-                .reconcile_orphaned_tasks_once()
-                .await;
-            if reconciled > 0 {
-                crate::logging::info(&format!(
-                    "Marked {} orphaned background task(s) from a previous server process as failed",
-                    reconciled
-                ));
-            }
-        });
-
-        // Spawn reload monitor (event-driven via in-process channel).
-        // In the unified server design, self-dev sessions share the main server,
-        // so the shared server must always listen for reload signals.
-        let signal_sessions = Arc::clone(&self.sessions);
-        let signal_swarm_members = Arc::clone(&self.swarm_state.members);
-        let signal_shutdown_signals = Arc::clone(&self.shutdown_signals);
-        let signal_swarm_event_tx = self.swarm_event_tx.clone();
-        tokio::spawn(async move {
-            await_reload_signal(
-                signal_sessions,
-                signal_swarm_members,
-                signal_shutdown_signals,
-                signal_swarm_event_tx,
-            )
-            .await;
-        });
-
-        // On SIGTERM: log, unregister, let in-flight session saves finish, exit.
-        #[cfg(unix)]
-        {
-            let sigterm_server_id = self.identity.id.clone();
-            tokio::spawn(async move {
-                use tokio::signal::unix::{SignalKind, signal};
-                if let Ok(mut sigterm) = signal(SignalKind::terminate()) {
-                    sigterm.recv().await;
-                    let _ = crate::registry::unregister_server(&sigterm_server_id).await;
-                    lifecycle::drain_session_saves_before_exit().await;
-                    std::process::exit(0);
-                }
-            });
-        }
-
-        // Spawn the bus monitor for swarm coordination
-        let monitor_file_touch = self.file_touch.clone();
-        let monitor_swarm_members = Arc::clone(&self.swarm_state.members);
-        let monitor_swarms_by_id = Arc::clone(&self.swarm_state.swarms_by_id);
-        let monitor_swarm_plans = Arc::clone(&self.swarm_state.plans);
-        let monitor_swarm_coordinators = Arc::clone(&self.swarm_state.coordinators);
-        let monitor_shared_context = Arc::clone(&self.shared_context);
-        let monitor_sessions = Arc::clone(&self.sessions);
-        let monitor_soft_interrupt_queues = Arc::clone(&self.soft_interrupt_queues);
-        let monitor_event_history = Arc::clone(&self.event_history);
-        let monitor_event_counter = Arc::clone(&self.event_counter);
-        let monitor_swarm_event_tx = self.swarm_event_tx.clone();
-        tokio::spawn(async move {
-            Self::monitor_bus(
-                monitor_receiver,
-                monitor_file_touch,
-                monitor_swarm_members,
-                monitor_swarms_by_id,
-                monitor_swarm_plans,
-                monitor_swarm_coordinators,
-                monitor_shared_context,
-                monitor_sessions,
-                monitor_soft_interrupt_queues,
-                monitor_event_history,
-                monitor_event_counter,
-                monitor_swarm_event_tx,
-            )
-            .await;
-        });
-
-        // Resume any background `swarm await_members` watchers that were active
-        // before this (re)start. Their results are delivered via notify/wake, so
-        // they can pick up transparently without the agent rerunning the wait.
-        {
-            let resume_swarm_members = Arc::clone(&self.swarm_state.members);
-            let resume_swarms_by_id = Arc::clone(&self.swarm_state.swarms_by_id);
-            let resume_swarm_event_tx = self.swarm_event_tx.clone();
-            let resume_await_runtime = self.await_members_runtime.clone();
-            tokio::spawn(async move {
-                comm_await::resume_background_awaits(
-                    &resume_swarm_members,
-                    &resume_swarms_by_id,
-                    &resume_swarm_event_tx,
-                    &resume_await_runtime,
-                )
-                .await;
-            });
-        }
-
-        let stale_swarm_members = Arc::clone(&self.swarm_state.members);
-        let stale_swarms_by_id = Arc::clone(&self.swarm_state.swarms_by_id);
-        let stale_swarm_plans = Arc::clone(&self.swarm_state.plans);
-        let stale_swarm_coordinators = Arc::clone(&self.swarm_state.coordinators);
-        tokio::spawn(async move {
-            let mut interval =
-                tokio::time::interval(crate::server::swarm::swarm_task_sweep_interval());
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                interval.tick().await;
-                refresh_swarm_task_staleness(
-                    &stale_swarm_members,
-                    &stale_swarms_by_id,
-                    &stale_swarm_plans,
-                    &stale_swarm_coordinators,
-                )
-                .await;
-            }
-        });
-
-        tokio::spawn(swarm::monitor_wait_status(
-            Arc::clone(&self.swarm_state.members),
-            Arc::clone(&self.swarm_state.swarms_by_id),
-        ));
-
-        // Stalled-worker watchdog (#1703): flag running workers that went
-        // silent with no tool in flight and notify their owner once.
-        if let Some(stall_after) = swarm_watchdog::stall_after() {
-            let wd_swarm_members = Arc::clone(&self.swarm_state.members);
-            let wd_swarm_coordinators = Arc::clone(&self.swarm_state.coordinators);
-            let wd_sessions = Arc::clone(&self.sessions);
-            let wd_soft_interrupt_queues = Arc::clone(&self.soft_interrupt_queues);
-            tokio::spawn(async move {
-                let mut interval =
-                    tokio::time::interval(swarm_watchdog::sweep_interval(stall_after));
-                interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                loop {
-                    interval.tick().await;
-                    swarm_watchdog::sweep_stalled_workers(
-                        &wd_swarm_members,
-                        &wd_swarm_coordinators,
-                        &wd_sessions,
-                        &wd_soft_interrupt_queues,
-                    )
-                    .await;
-                }
-            });
-        }
-
-        let gc_sessions = Arc::clone(&self.sessions);
-        let gc_swarm_state = self.swarm_state.clone();
-        let gc_channel_subscriptions = Arc::clone(&self.channel_subscriptions);
-        let gc_channel_subscriptions_by_session =
-            Arc::clone(&self.channel_subscriptions_by_session);
-        let gc_soft_interrupt_queues = Arc::clone(&self.soft_interrupt_queues);
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(swarm::swarm_terminal_member_gc_interval());
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                interval.tick().await;
-                prune_expired_terminal_swarm_members(
-                    &gc_sessions,
-                    &gc_swarm_state,
-                    &gc_channel_subscriptions,
-                    &gc_channel_subscriptions_by_session,
-                )
-                .await;
-                // Backstop for coordinator cleanup: close finished spawned
-                // workers that have been idle past the reap window so they do
-                // not accumulate one leaked client process each.
-                reap_idle_spawned_workers(
-                    &gc_sessions,
-                    &gc_swarm_state,
-                    &gc_channel_subscriptions,
-                    &gc_channel_subscriptions_by_session,
-                    &gc_soft_interrupt_queues,
-                )
-                .await;
-            }
-        });
-
-        // Keep the machine awake while any session is actively streaming/processing.
-        // This watches the same "running" member signal Waybar surfaces as
-        // "N streaming" and toggles a best-effort OS power inhibitor accordingly.
-        Self::spawn_power_inhibitor(Arc::clone(&self.swarm_state.members));
-
-        // Unlike the no-client shutdown timer this also reclaims derived
-        // transcript allocations while a connected TUI is idle. It never
-        // suspends the scheduler or replaces the live Agent/session.
-        idle_hibernation::spawn(
-            Arc::clone(&self.sessions),
-            Arc::clone(&self.swarm_state.members),
-        );
-
-        // Upload transcripts for the iOS app when the user enabled mobile sync.
-        crate::mobile_sync::spawn_background_sync();
-        // On Jcode Cloud machines, run sessions the phone starts or continues.
-        crate::mobile_runner::spawn_cloud_runner();
-        // On the user's own computer, take messages the phone sends to
-        // sessions running here (only while mobile sync is enabled).
-        mobile_local::spawn(mobile_local::DaemonSessions {
-            provider: Arc::clone(&self.provider),
-            mcp_pool: Arc::clone(&self.mcp_pool),
-            sessions: Arc::clone(&self.sessions),
-            soft_interrupt_queues: Arc::clone(&self.soft_interrupt_queues),
-            swarm: live_turn::LiveTurnSwarmContext::new(
-                &self.swarm_state.members,
-                &self.swarm_state.swarms_by_id,
-                &self.event_history,
-                &self.event_counter,
-                &self.swarm_event_tx,
-            ),
-        });
-        Self::spawn_cloud_activity_keepalive(Arc::clone(&self.swarm_state.members));
-
-        // Initialize the memory agent early so it's ready for all sessions
-        if crate::config::config().features.memory {
-            tokio::spawn(async {
-                let _ = crate::memory_agent::init().await;
-            });
-        }
-
-        // Spawn the background ambient/schedule loop.
-        if let Some(ref runner) = self.ambient_runner {
-            let ambient_handle = runner.clone();
-            let ambient_provider = Arc::clone(&self.provider);
-            crate::logging::info("Starting ambient/schedule background loop");
-            tokio::spawn(async move {
-                ambient_handle.run_loop(ambient_provider).await;
-            });
-        }
-
-        // Spawn the Jade cloud relay listener independently of ambient mode. The
-        // worker is strictly opt-in and requires an explicit API base, token,
-        // session id, and reply-enabled flag before it makes any outbound calls.
-        jade_relay::spawn_if_configured(
-            &crate::config::config().safety,
-            Arc::clone(&self.sessions),
-            Arc::clone(&self.soft_interrupt_queues),
-            Arc::clone(&self.shutdown_signals),
-            Arc::clone(&self.swarm_state.members),
-        );
-
-        // Spawn embedding idle monitor so the model can be unloaded when this
-        // server has been quiet for a while.
-        let embedding_idle_secs = embedding_idle_unload_secs();
-        tokio::spawn(async move {
-            let idle_for = std::time::Duration::from_secs(embedding_idle_secs);
-            let mut interval =
-                tokio::time::interval(std::time::Duration::from_secs(EMBEDDING_IDLE_CHECK_SECS));
-            loop {
-                interval.tick().await;
-                let unloaded = crate::embedding::maybe_unload_if_idle(idle_for);
-                if unloaded {
-                    let stats = crate::embedding::stats();
-                    crate::logging::info(&format!(
-                        "Embedding idle monitor: model unloaded (loads={}, unloads={}, calls={}, avg_ms={})",
-                        stats.load_count,
-                        stats.unload_count,
-                        stats.embed_calls,
-                        stats
-                            .avg_embed_ms
-                            .map(|v| format!("{:.1}", v))
-                            .unwrap_or_else(|| "n/a".to_string())
-                    ));
-                }
-            }
-        });
-
-        // Spawn the retained-heap watchdog: glibc/jemalloc keep freed pages
-        // inside arenas, and the event-driven trim hooks (turn completion,
-        // history load) rarely fire on a server hosting mostly-idle sessions.
-        // Periodically check the allocator's freed-but-retained byte count and
-        // trim when it crosses the threshold, returning the pages to the OS.
-        let temporary = temporary_server_policy.is_some();
-        if let Some(policy) = heap_retention_policy(temporary) {
-            tokio::spawn(async move {
-                let mut interval = tokio::time::interval(policy.check_interval);
-                if temporary {
-                    // The immediate first tick sees startup overhead, not freed
-                    // heap. Don't spend the debounce before cold sync finishes.
-                    interval.reset();
-                    // Don't burst through missed checks on a busy, smaller pool.
-                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-                }
-                loop {
-                    interval.tick().await;
-                    crate::process_memory::release_retained_heap_if_excessive(
-                        "server_retention_watchdog",
-                        policy.threshold_bytes,
-                        policy.debounce,
-                    );
-                }
-            });
-        }
-
-        if crate::runtime_memory_log::server_logging_enabled() {
-            let log_identity = self.identity.clone();
-            let log_sessions = Arc::clone(&self.sessions);
-            let log_client_count = Arc::clone(&self.client_count);
-            let (memory_event_tx, mut memory_event_rx) = mpsc::unbounded_channel();
-            crate::runtime_memory_log::install_event_sink(memory_event_tx);
-            tokio::spawn(async move {
-                match crate::runtime_memory_log::prune_old_server_logs() {
-                    Ok(removed) if removed > 0 => {
-                        crate::logging::info(&format!(
-                            "Runtime memory logging pruned {} old log files",
-                            removed
-                        ));
-                    }
-                    Ok(_) => {}
-                    Err(err) => {
-                        crate::logging::info(&format!(
-                            "Runtime memory logging could not prune old logs: {}",
-                            err
-                        ));
-                    }
-                }
-
-                let log_config = crate::runtime_memory_log::server_logging_config();
-                match crate::runtime_memory_log::current_server_log_path() {
-                    Ok(path) => crate::logging::info(&format!(
-                        "Runtime memory logging enabled: process={}s attribution={}s -> {}",
-                        log_config.process_interval.as_secs(),
-                        log_config.attribution_interval.as_secs(),
-                        path.display()
-                    )),
-                    Err(err) => crate::logging::info(&format!(
-                        "Runtime memory logging enabled: process={}s attribution={}s (path unavailable: {})",
-                        log_config.process_interval.as_secs(),
-                        log_config.attribution_interval.as_secs(),
-                        err
-                    )),
-                }
-
-                let mut controller = RuntimeMemoryLogController::new(log_config);
-                let startup_now = Instant::now();
-                let mut startup_sample = capture_runtime_memory_attribution_sample(
-                    &log_identity,
-                    &log_sessions,
-                    &log_client_count,
-                    server_start_time,
-                    "attribution:startup",
-                    RuntimeMemoryLogTrigger {
-                        category: "startup".to_string(),
-                        reason: "server_start".to_string(),
-                        session_id: None,
-                        detail: None,
-                    },
-                    RuntimeMemoryLogSampling {
-                        forced: true,
-                        threshold_reasons: vec!["initial_attribution".to_string()],
-                        pending_event_count: 0,
-                        pending_categories: Vec::new(),
-                    },
-                )
-                .await;
-                controller.record_process_sample(startup_now);
-                controller.finalize_attribution_sample(startup_now, &mut startup_sample);
-                if let Err(err) = crate::runtime_memory_log::append_server_sample(&startup_sample) {
-                    crate::logging::info(&format!(
-                        "Runtime memory logging startup sample failed: {}",
-                        err
-                    ));
-                }
-
-                let mut process_interval =
-                    tokio::time::interval(controller.config().process_interval);
-                let mut attribution_interval =
-                    tokio::time::interval(controller.config().attribution_interval);
-                process_interval.tick().await;
-                attribution_interval.tick().await;
-                loop {
-                    tokio::select! {
-                        _ = process_interval.tick() => {
-                            let now = Instant::now();
-                            let process_sample = capture_runtime_memory_process_sample(
-                                &log_identity,
-                                &log_client_count,
-                                server_start_time,
-                                "process:heartbeat",
-                                RuntimeMemoryLogTrigger {
-                                    category: "process_heartbeat".to_string(),
-                                    reason: "periodic".to_string(),
-                                    session_id: None,
-                                    detail: None,
-                                },
-                                controller.build_sampling_for_process(None),
-                            )
-                            .await;
-                            controller.record_process_sample(now);
-                            if let Err(err) = crate::runtime_memory_log::append_server_sample(&process_sample) {
-                                crate::logging::info(&format!(
-                                    "Runtime memory logging process heartbeat sample failed: {}",
-                                    err
-                                ));
-                            }
-
-                            if let Some(sampling) = controller.build_sampling_for_attribution(
-                                now,
-                                &process_sample.process,
-                                None,
-                                None,
-                            ) {
-                                let mut attribution_sample = capture_runtime_memory_attribution_sample(
-                                    &log_identity,
-                                    &log_sessions,
-                                    &log_client_count,
-                                    server_start_time,
-                                    "attribution:process-heartbeat",
-                                    RuntimeMemoryLogTrigger {
-                                        category: "process_heartbeat".to_string(),
-                                        reason: "threshold_flush".to_string(),
-                                        session_id: None,
-                                        detail: None,
-                                    },
-                                    sampling,
-                                )
-                                .await;
-                                controller.finalize_attribution_sample(now, &mut attribution_sample);
-                                if let Err(err) = crate::runtime_memory_log::append_server_sample(&attribution_sample) {
-                                    crate::logging::info(&format!(
-                                        "Runtime memory logging attribution flush failed: {}",
-                                        err
-                                    ));
-                                }
-                            }
-                        }
-                        _ = attribution_interval.tick() => {
-                            let now = Instant::now();
-                            let preflight = capture_runtime_memory_process_sample(
-                                &log_identity,
-                                &log_client_count,
-                                server_start_time,
-                                "process:attribution-preflight",
-                                RuntimeMemoryLogTrigger {
-                                    category: "attribution_heartbeat".to_string(),
-                                    reason: "preflight".to_string(),
-                                    session_id: None,
-                                    detail: None,
-                                },
-                                RuntimeMemoryLogSampling::default(),
-                            )
-                            .await;
-                            if let Some(sampling) = controller.build_sampling_for_attribution(
-                                now,
-                                &preflight.process,
-                                None,
-                                Some("attribution_heartbeat"),
-                            ) {
-                                let mut attribution_sample = capture_runtime_memory_attribution_sample(
-                                    &log_identity,
-                                    &log_sessions,
-                                    &log_client_count,
-                                    server_start_time,
-                                    "attribution:heartbeat",
-                                    RuntimeMemoryLogTrigger {
-                                        category: "attribution_heartbeat".to_string(),
-                                        reason: "periodic".to_string(),
-                                        session_id: None,
-                                        detail: None,
-                                    },
-                                    sampling,
-                                )
-                                .await;
-                                controller.finalize_attribution_sample(now, &mut attribution_sample);
-                                if let Err(err) = crate::runtime_memory_log::append_server_sample(&attribution_sample) {
-                                    crate::logging::info(&format!(
-                                        "Runtime memory logging attribution heartbeat failed: {}",
-                                        err
-                                    ));
-                                }
-                            } else {
-                                controller.mark_attribution_heartbeat_pending();
-                            }
-                        }
-                        maybe_event = memory_event_rx.recv() => {
-                            let Some(event) = maybe_event else {
-                                break;
-                            };
-                            let now = Instant::now();
-                            let should_write_process = controller.should_write_process_for_event(now, &event);
-                            let process_sample = if should_write_process {
-                                Some(
-                                    capture_runtime_memory_process_sample(
-                                        &log_identity,
-                                        &log_client_count,
-                                        server_start_time,
-                                        &format!("process:event:{}", event.category),
-                                        RuntimeMemoryLogTrigger {
-                                            category: event.category.clone(),
-                                            reason: event.reason.clone(),
-                                            session_id: event.session_id.clone(),
-                                            detail: event.detail.clone(),
-                                        },
-                                        controller.build_sampling_for_process(Some(&event)),
-                                    )
-                                    .await,
-                                )
-                            } else {
-                                None
-                            };
-
-                            if let Some(process_sample) = process_sample.as_ref() {
-                                controller.record_process_sample(now);
-                                if let Err(err) = crate::runtime_memory_log::append_server_sample(process_sample) {
-                                    crate::logging::info(&format!(
-                                        "Runtime memory logging event process sample failed: {}",
-                                        err
-                                    ));
-                                }
-                            }
-
-                            let mut wrote_attribution = false;
-                            let preflight_sample = if process_sample.is_none() && controller.can_write_attribution(now) {
-                                Some(
-                                    capture_runtime_memory_process_sample(
-                                        &log_identity,
-                                        &log_client_count,
-                                        server_start_time,
-                                        &format!("process:event-preflight:{}", event.category),
-                                        RuntimeMemoryLogTrigger {
-                                            category: event.category.clone(),
-                                            reason: "preflight".to_string(),
-                                            session_id: event.session_id.clone(),
-                                            detail: event.detail.clone(),
-                                        },
-                                        RuntimeMemoryLogSampling::default(),
-                                    )
-                                    .await,
-                                )
-                            } else {
-                                None
-                            };
-                            let preflight = process_sample.as_ref().or(preflight_sample.as_ref());
-                            if let Some(preflight) = preflight
-                                && let Some(sampling) = controller.build_sampling_for_attribution(
-                                    now,
-                                    &preflight.process,
-                                    Some(&event),
-                                    None,
-                                )
-                            {
-                                    let mut attribution_sample = capture_runtime_memory_attribution_sample(
-                                        &log_identity,
-                                        &log_sessions,
-                                        &log_client_count,
-                                        server_start_time,
-                                        &format!("attribution:event:{}", event.category),
-                                        RuntimeMemoryLogTrigger {
-                                            category: event.category.clone(),
-                                            reason: event.reason.clone(),
-                                            session_id: event.session_id.clone(),
-                                            detail: event.detail.clone(),
-                                        },
-                                        sampling,
-                                    )
-                                    .await;
-                                    controller.finalize_attribution_sample(now, &mut attribution_sample);
-                                    wrote_attribution = true;
-                                    if let Err(err) = crate::runtime_memory_log::append_server_sample(&attribution_sample) {
-                                        crate::logging::info(&format!(
-                                            "Runtime memory logging event attribution sample failed: {}",
-                                            err
-                                        ));
-                                    }
-                                }
-
-                            if !wrote_attribution {
-                                controller.defer_event(event);
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        if let Some(policy) = temporary_server_policy {
-            lifecycle::spawn_temporary_lifecycle_monitor(
-                Arc::clone(&self.client_count),
-                Arc::clone(&self.sessions),
-                self.swarm_state.clone(),
-                self.socket_path.clone(),
-                self.debug_socket_path.clone(),
-                self.identity.id.clone(),
-                policy,
-            );
-        } else if debug_control_allowed() {
-            crate::logging::info("Debug control enabled; idle timeout monitor disabled.");
-        } else {
-            let idle_client_count = Arc::clone(&self.client_count);
-            let idle_sessions = Arc::clone(&self.sessions);
-            let idle_swarm_state = self.swarm_state.clone();
-            let idle_server_id = self.identity.id.clone();
-            tokio::spawn(async move {
-                let mut idle_since: Option<std::time::Instant> = None;
-                let mut check_interval = tokio::time::interval(std::time::Duration::from_secs(10));
-
-                loop {
-                    check_interval.tick().await;
-
-                    let count = *idle_client_count.read().await;
-                    let has_live_headless_worker =
-                        has_live_headless_worker(&idle_sessions, &idle_swarm_state).await;
-
-                    if idle_monitor_should_start(count, has_live_headless_worker) {
-                        // No clients connected
-                        if idle_since.is_none() {
-                            idle_since = Some(std::time::Instant::now());
-                            crate::logging::info(&format!(
-                                "No clients connected. Server will exit after {} minutes of idle.",
-                                IDLE_TIMEOUT_SECS / 60
-                            ));
-                        }
-
-                        if let Some(since) = idle_since {
-                            let idle_duration = since.elapsed().as_secs();
-                            if idle_duration >= IDLE_TIMEOUT_SECS {
-                                crate::logging::info(&format!(
-                                    "Server idle for {} minutes with no clients. Shutting down.",
-                                    idle_duration / 60
-                                ));
-                                let _ = crate::registry::unregister_server(&idle_server_id).await;
-                                std::process::exit(EXIT_IDLE_TIMEOUT);
-                            }
-                        }
-                    } else {
-                        // Clients connected - reset idle timer
-                        if idle_since.is_some() {
-                            crate::logging::info("Client connected. Idle timer cancelled.");
-                        }
-                        idle_since = None;
-                    }
-                }
-            });
-        }
-    }
-
-    fn spawn_registry_metadata_publisher(&self, registry_info: crate::registry::ServerInfo) {
-        let registry_identity = self.identity.display_name();
-        tokio::spawn(async move {
-            let hash_path = format!("{}.hash", registry_info.socket.display());
-            if let Err(error) = std::fs::write(&hash_path, jcode_build_meta::git_hash()) {
-                crate::logging::warn(&format!(
-                    "Failed to publish server hash at {hash_path}: {error}"
-                ));
-            }
-
-            match crate::registry::register_server(registry_info).await {
-                Ok(()) => crate::logging::info(&format!(
-                    "Registered as {} in server registry",
-                    registry_identity,
-                )),
-                Err(error) => crate::logging::warn(&format!(
-                    "Failed to register {}: {}",
-                    registry_identity, error,
-                )),
-            }
-        });
-    }
-
-    /// Whether at least one session is currently in the "running" state, i.e.
-    /// actively streaming/processing a turn. This is the same signal that drives
-    /// the Waybar "N streaming" indicator.
-    async fn any_session_streaming(
-        swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    ) -> bool {
-        let members = swarm_members.read().await;
-        members.values().any(|member| member.status == "running")
-    }
-
-    /// Monitor the global Bus for FileTouch events and detect conflicts
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "bus monitor needs file state, swarm state, sessions, queues, and event history sinks"
-    )]
-    async fn monitor_bus(
-        mut receiver: tokio::sync::mpsc::UnboundedReceiver<crate::bus::RuntimeBusDelivery>,
-        file_touch: FileTouchService,
-        swarm_members: Arc<RwLock<HashMap<String, SwarmMember>>>,
-        swarms_by_id: Arc<RwLock<HashMap<String, HashSet<String>>>>,
-        swarm_plans: Arc<RwLock<HashMap<String, VersionedPlan>>>,
-        swarm_coordinators: Arc<RwLock<HashMap<String, String>>>,
-        _shared_context: Arc<RwLock<HashMap<String, HashMap<String, SharedContext>>>>,
-        sessions: SessionAgents,
-        soft_interrupt_queues: SessionInterruptQueues,
-        event_history: Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-        event_counter: Arc<std::sync::atomic::AtomicU64>,
-        swarm_event_tx: broadcast::Sender<SwarmEvent>,
-    ) {
-        let mut last_cleanup = Instant::now();
-        // Per-recipient notice still waiting for injection, so bursts of peer
-        // edits fold into one model-facing message.
-        let mut pending_file_notices: HashMap<String, PendingFileActivityNotice> = HashMap::new();
-        const TOUCH_EXPIRY: Duration = Duration::from_secs(30 * 60); // 30 min
-        const CLEANUP_INTERVAL: Duration = Duration::from_secs(5 * 60); // 5 min
-
-        loop {
-            // Periodic cleanup of expired file touches
-            if last_cleanup.elapsed() > CLEANUP_INTERVAL {
-                file_touch.expire_older_than(TOUCH_EXPIRY).await;
-                last_cleanup = Instant::now();
-            }
-
-            let Some(delivery) = receiver.recv().await else {
-                break;
-            };
-            // Keep the envelope alive through asynchronous queue delivery, not
-            // just receipt. A queued selected-session callback must exclude
-            // transfer even after its original turn/background task exits.
-            let Some(_activity) =
-                self::background_tasks::admit_runtime_delivery(&delivery.event).await
-            else {
-                continue;
-            };
-            match delivery.event.clone() {
-                BusEvent::FileTouch(touch) => {
-                    let path = touch.path.clone();
-                    let session_id = touch.session_id.clone();
-
-                    // Record this touch
-                    file_touch
-                        .record_touch(
-                            path.clone(),
-                            FileAccess {
-                                session_id: session_id.clone(),
-                                op: touch.op.clone(),
-                                timestamp: Instant::now(),
-                                absolute_time: std::time::SystemTime::now(),
-                                intent: touch.intent.clone(),
-                                summary: touch.summary.clone(),
-                                detail: touch.detail.clone(),
-                                added: touch.added,
-                                removed: touch.removed,
-                            },
-                        )
-                        .await;
-
-                    // Record event for subscription
-                    {
-                        let members = swarm_members.read().await;
-                        let member = members.get(&session_id);
-                        let session_name = member.and_then(|m| m.friendly_name.clone());
-                        let swarm_id = member.and_then(|m| m.swarm_id.clone());
-
-                        drop(members);
-                        record_swarm_event(
-                            &event_history,
-                            &event_counter,
-                            &swarm_event_tx,
-                            session_id.clone(),
-                            session_name,
-                            swarm_id,
-                            SwarmEventType::FileTouch {
-                                path: path.to_string_lossy().to_string(),
-                                op: touch.op.as_str().to_string(),
-                                intent: touch.intent.clone(),
-                                summary: touch.summary.clone(),
-                                detail: touch.detail.clone(),
-                            },
-                        )
-                        .await;
-                    }
-
-                    // Find the swarm this session belongs to
-                    let swarm_session_ids: Vec<String> = {
-                        let members = swarm_members.read().await;
-                        if let Some(member) = members.get(&session_id) {
-                            if let Some(ref swarm_id) = member.swarm_id {
-                                let swarms = swarms_by_id.read().await;
-                                if let Some(swarm) = swarms.get(swarm_id) {
-                                    swarm.iter().cloned().collect()
-                                } else {
-                                    vec![]
-                                }
-                            } else {
-                                vec![]
-                            }
-                        } else {
-                            vec![]
-                        }
-                    };
-
-                    // Only notify on modifications, and only about prior peer modifications.
-                    // Plain reads are still tracked for later context/listing but should not
-                    // proactively alert the swarm.
-                    let is_modification = touch.op.is_modification();
-                    if is_modification {
-                        crate::logging::info(&format!(
-                            "[file-activity] modification by {} on {}, swarm_peers: {:?}",
-                            &session_id[..8.min(session_id.len())],
-                            path.display(),
-                            swarm_session_ids
-                                .iter()
-                                .map(|s| &s[..8.min(s.len())])
-                                .collect::<Vec<_>>()
-                        ));
-                    }
-                    let previous_touches: Vec<FileAccess> = if is_modification {
-                        if let Some(accesses) = file_touch.accesses_for_path(&path).await {
-                            let swarm_session_ids_set: HashSet<String> =
-                                swarm_session_ids.iter().cloned().collect();
-                            let result =
-                                latest_peer_touches(&accesses, &session_id, &swarm_session_ids_set);
-                            crate::logging::info(&format!(
-                                "[file-activity] {} prior peer touches ({} total accesses)",
-                                result.len(),
-                                accesses.len()
-                            ));
-                            result
-                        } else {
-                            crate::logging::info("[file-activity] no touches for this path yet");
-                            vec![]
-                        }
-                    } else {
-                        vec![]
-                    };
-
-                    // If swarm peers previously touched this file, notify both sides so they
-                    // can coordinate before the work diverges further.
-                    if !previous_touches.is_empty() {
-                        crate::logging::info(&format!(
-                            "[file-activity] {} touched by peers before modification — sending alerts",
-                            path.display()
-                        ));
-                        let members = swarm_members.read().await;
-                        let current_member = members.get(&session_id);
-                        let current_name = current_member.and_then(|m| m.friendly_name.clone());
-                        // The editor only needs to hear about earlier peer
-                        // changes once, on its first edit of this file. Later
-                        // peer edits already reach it as "just edited" notices.
-                        let first_own_modification =
-                            file_touch.accesses_for_path(&path).await.is_none_or(|all| {
-                                all.iter()
-                                    .filter(|access| {
-                                        access.session_id == session_id
-                                            && access.op.is_modification()
-                                    })
-                                    .count()
-                                    <= 1
-                            });
-
-                        // Alert the current agent about previous peer touches (one per agent).
-                        if let Some(member) = current_member.filter(|_| first_own_modification) {
-                            for prev in &previous_touches {
-                                let prev_member = members.get(&prev.session_id);
-                                let prev_name = prev_member.and_then(|m| m.friendly_name.clone());
-                                let entry = FileActivityEntry {
-                                    agent: prev_name.clone().unwrap_or_else(|| {
-                                        prev.session_id[..8.min(prev.session_id.len())].to_string()
-                                    }),
-                                    operation: prev.op.as_str().to_string(),
-                                    previously: true,
-                                    path: file_activity_display_path(
-                                        &path,
-                                        member.working_dir.as_deref(),
-                                    ),
-                                    added: prev.added,
-                                    removed: prev.removed,
-                                    edits: 1,
-                                    lines: parse_file_activity_line_range(prev.summary.as_deref()),
-                                    overlap: file_activity_scope_label(prev, &touch)
-                                        == "overlapping lines",
-                                    intent: prev.intent.clone(),
-                                };
-                                let alert_msg =
-                                    format_file_activity_notice(std::slice::from_ref(&entry));
-                                let notification = ServerEvent::Notification {
-                                    from_session: prev.session_id.clone(),
-                                    from_name: prev_name,
-                                    notification_type: NotificationType::FileConflict {
-                                        path: path.display().to_string(),
-                                        operation: prev.op.as_str().to_string(),
-                                        intent: prev.intent.clone(),
-                                        summary: prev.summary.clone(),
-                                        detail: prev.detail.clone(),
-                                        added: Some(prev.added),
-                                        removed: Some(prev.removed),
-                                    },
-                                    message: alert_msg.clone(),
-                                };
-                                let _ = member.event_tx.send(notification);
-
-                                deliver_file_activity_notice(
-                                    &session_id,
-                                    entry,
-                                    &mut pending_file_notices,
-                                    &soft_interrupt_queues,
-                                    &sessions,
-                                )
-                                .await;
-                            }
-                        }
-
-                        // Alert previous agents about the current modification.
-                        for prev in &previous_touches {
-                            if let Some(prev_member) = members.get(&prev.session_id) {
-                                let entry = FileActivityEntry {
-                                    agent: current_name.clone().unwrap_or_else(|| {
-                                        session_id[..8.min(session_id.len())].to_string()
-                                    }),
-                                    operation: touch.op.as_str().to_string(),
-                                    previously: false,
-                                    path: file_activity_display_path(
-                                        &path,
-                                        prev_member.working_dir.as_deref(),
-                                    ),
-                                    added: touch.added,
-                                    removed: touch.removed,
-                                    edits: 1,
-                                    lines: parse_file_activity_line_range(touch.summary.as_deref()),
-                                    overlap: file_activity_scope_label(prev, &touch)
-                                        == "overlapping lines",
-                                    intent: touch.intent.clone(),
-                                };
-                                let alert_msg =
-                                    format_file_activity_notice(std::slice::from_ref(&entry));
-                                let notification = ServerEvent::Notification {
-                                    from_session: session_id.clone(),
-                                    from_name: current_name.clone(),
-                                    notification_type: NotificationType::FileConflict {
-                                        path: path.display().to_string(),
-                                        operation: touch.op.as_str().to_string(),
-                                        intent: touch.intent.clone(),
-                                        summary: touch.summary.clone(),
-                                        detail: touch.detail.clone(),
-                                        added: Some(touch.added),
-                                        removed: Some(touch.removed),
-                                    },
-                                    message: alert_msg.clone(),
-                                };
-                                let _ = prev_member.event_tx.send(notification);
-
-                                deliver_file_activity_notice(
-                                    &prev.session_id,
-                                    entry,
-                                    &mut pending_file_notices,
-                                    &soft_interrupt_queues,
-                                    &sessions,
-                                )
-                                .await;
-                            }
-                        }
-                    }
-                }
-                BusEvent::LaneEdited(edit) => {
-                    // The coordinator steers a worker by editing its lane; the
-                    // worker's todo list already matches, so just tell it.
-                    let message = format!(
-                        "[lane updated by coordinator] Your todo list (lane {}) changed: {}. Re-read it with the todo tool and continue from it.",
-                        edit.lane, edit.summary
-                    );
-                    if !queue_soft_interrupt_for_session(
-                        &edit.worker,
-                        message,
-                        false,
-                        SoftInterruptSource::System,
-                        &soft_interrupt_queues,
-                        &sessions,
-                    )
-                    .await
-                    {
-                        crate::logging::warn(&format!(
-                            "Failed to notify {} of lane edit {}",
-                            edit.worker, edit.lane
-                        ));
-                    }
-                }
-                BusEvent::BackgroundTaskCompleted(task) => {
-                    dispatch_background_task_completion(
-                        &task,
-                        &sessions,
-                        &soft_interrupt_queues,
-                        &swarm_members,
-                        &swarms_by_id,
-                        &event_history,
-                        &event_counter,
-                        &swarm_event_tx,
-                    )
-                    .await;
-                }
-                BusEvent::BackgroundTaskProgress(task) => {
-                    dispatch_background_task_progress(&task, &swarm_members).await;
-                }
-                BusEvent::BackgroundTaskStalled(task) => {
-                    dispatch_background_task_stalled(
-                        &task,
-                        &sessions,
-                        &soft_interrupt_queues,
-                        &swarm_members,
-                        &swarms_by_id,
-                        &event_history,
-                        &event_counter,
-                        &swarm_event_tx,
-                    )
-                    .await;
-                }
-                BusEvent::SwarmAwaitCompleted(event) => {
-                    dispatch_swarm_await_completion(
-                        &event,
-                        &sessions,
-                        &soft_interrupt_queues,
-                        &swarm_members,
-                        &swarms_by_id,
-                        &event_history,
-                        &event_counter,
-                        &swarm_event_tx,
-                    )
-                    .await;
-                }
-                BusEvent::SwarmWorkerReported(event) => {
-                    background_tasks::dispatch_swarm_worker_report(
-                        &event,
-                        &sessions,
-                        &soft_interrupt_queues,
-                        live_turn::LiveTurnSwarmContext::new(
-                            &swarm_members,
-                            &swarms_by_id,
-                            &event_history,
-                            &event_counter,
-                            &swarm_event_tx,
-                        ),
-                    )
-                    .await;
-                }
-                BusEvent::PeerMessageReceived(event) => {
-                    background_tasks::dispatch_peer_message(
-                        &event,
-                        &sessions,
-                        &soft_interrupt_queues,
-                        live_turn::LiveTurnSwarmContext::new(
-                            &swarm_members,
-                            &swarms_by_id,
-                            &event_history,
-                            &event_counter,
-                            &swarm_event_tx,
-                        ),
-                    )
-                    .await;
-                }
-                BusEvent::ProviderTurnStarted(event) => {
-                    background_tasks::dispatch_provider_turn_started(
-                        &event,
-                        &sessions,
-                        &soft_interrupt_queues,
-                        live_turn::LiveTurnSwarmContext::new(
-                            &swarm_members,
-                            &swarms_by_id,
-                            &event_history,
-                            &event_counter,
-                            &swarm_event_tx,
-                        ),
-                    )
-                    .await;
-                }
-                BusEvent::SessionUpdateStatus(status) => {
-                    let (session_id, event) = runtime_ssh_host::maintenance_event(status);
-                    fanout_session_event(&swarm_members, &session_id, event).await;
-                }
-                BusEvent::UiActivity(activity) => {
-                    dispatch_ui_activity(&activity, &swarm_members).await;
-                }
-                BusEvent::ToolUpdated(event) => {
-                    dispatch_swarm_tool_activity(&event, &swarm_members, &swarms_by_id).await;
-                }
-                BusEvent::SubagentStatus(event) => {
-                    dispatch_swarm_runtime_status(&event, &swarm_members, &swarms_by_id).await;
-                }
-                BusEvent::BatchProgress(progress) => {
-                    dispatch_swarm_batch_progress(&progress, &swarm_members, &swarms_by_id).await;
-                }
-                // Session todos are private to the session's transcript, but the
-                // Compact todo names and progress are surfaced on the inline
-                // swarm strip so a coordinator can see each managed agent's work.
-                BusEvent::TodoUpdated(event) => {
-                    crate::agents_status::todos_updated(&event.session_id, &event.todos);
-                    dispatch_swarm_todo_progress(&event, &swarm_members, &swarms_by_id).await;
-                    // Worker-owned lanes whose dependencies are met get a
-                    // worker automatically; no launch call is involved.
-                    self::lane_dispatch::on_todos_saved(&event.session_id, &event.todos);
-                    // A coordinator's todo list is its lane plan: keep a
-                    // running plan mirroring every save, so new or reshaped
-                    // lanes are picked up without relaunching.
-                    if let Some(swarm_id) = self::swarm_todo_link::resync_plan_after_todo_save(
-                        &event.session_id,
-                        &event.todos,
-                        &swarm_members,
-                        &swarm_plans,
-                        &swarm_coordinators,
-                    )
-                    .await
-                    {
-                        self::swarm::broadcast_swarm_plan(
-                            &swarm_id,
-                            Some("todos_changed".to_string()),
-                            &swarm_plans,
-                            &swarm_members,
-                            &swarms_by_id,
-                        )
-                        .await;
-                    }
-                }
-                BusEvent::SwarmOutputTail(tail) => {
-                    dispatch_swarm_output_tail(&tail, &swarm_members, &swarms_by_id).await;
-                }
-                _ => {
-                    // Ignore other events
-                }
-            }
-            drop(delivery);
-        }
-    }
-
-    /// Start the server (both main and debug sockets)
-    pub async fn run(&self) -> Result<()> {
-        // Pin the binary this server runs before a later install can repoint
-        // the channel link it was started through (see running_server_binary).
-        if let Some(binary) = self::util::running_server_binary() {
-            crate::logging::info(&format!("Server binary: {}", binary.display()));
-        }
-        // Ensure socket directory exists (for named sockets like /run/user/1000/jcode/)
-        if let Some(parent) = self.socket_path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-
-        #[cfg(unix)]
-        let _daemon_lock = acquire_daemon_lock_for(&self.socket_path)?;
-
-        // Reap zombies and stop orphaned MCP servers left by a previous image
-        // of this PID (exec reload). Must run before this image spawns children.
-        crate::inherited_children::start();
-
-        if socket_has_live_listener(&self.socket_path).await {
-            anyhow::bail!(
-                "Refusing to replace active server socket at {}",
-                self.socket_path.display()
-            );
-        }
-
-        // Remove existing sockets (uses transport abstraction for cross-platform cleanup)
-        crate::transport::remove_socket(&self.socket_path);
-        crate::transport::remove_socket(&self.debug_socket_path);
-
-        let main_listener = Listener::bind(&self.socket_path)?;
-        let debug_listener = Listener::bind(&self.debug_socket_path)?;
-
-        #[cfg(unix)]
-        {
-            // Server reload uses exec. Force the published listener fds to close
-            // across exec so the replacement daemon can safely rebind them.
-            mark_close_on_exec(&main_listener)?;
-            mark_close_on_exec(&debug_listener)?;
-        }
-
-        // Preserve an in-flight reload marker for exec-based reloads owned by this
-        // process, but clear stale markers from unrelated/stale processes.
-        clear_reload_marker_if_stale_for_pid(
-            std::process::id(),
-            reload_marker_policy(&self.socket_path),
-        );
-
-        // Reclaim disk from stale agent scratch work (old cargo target dirs,
-        // repo clones) and superseded binaries in builds/versions. This runs in
-        // the long-lived daemon rather than at CLI startup, because short-lived
-        // processes would claim the daily slot and exit mid-walk. Each pass is
-        // rate limited machine-wide to once per day.
-        let _ = std::thread::Builder::new()
-            .name("jcode-disk-cleanup".to_string())
-            .spawn(|| {
-                loop {
-                    crate::scratch_maintenance::prune_stale_scratch();
-                    crate::build::prune_old_versions_on_idle();
-                    std::thread::sleep(std::time::Duration::from_secs(6 * 60 * 60));
-                }
-            });
-        match reload_recovery::collect_garbage() {
-            Ok(stats) if stats.removed > 0 || stats.errors > 0 => {
-                crate::logging::info(&format!(
-                    "Reload recovery GC: removed={}, retained={}, errors={}",
-                    stats.removed, stats.retained, stats.errors
-                ));
-            }
-            Ok(_) => {}
-            Err(error) => crate::logging::warn(&format!(
-                "Reload recovery GC failed during startup: {error}"
-            )),
-        }
-
-        // Sessions the previous process image owned are about to reconnect.
-        // Parse the large ones in the background before their markers are
-        // pruned, so resume skips the parse on the critical path.
-        runtime_upgrade::prewarm_owned_sessions();
-        let (pruned_active_pids, failed_active_pids) =
-            crate::storage::prune_active_pids_owned_by(std::process::id());
-        if pruned_active_pids + failed_active_pids > 0 {
-            crate::logging::info(&format!(
-                "Pruned {pruned_active_pids} stale active-pid marker(s); {failed_active_pids} could not be removed"
-            ));
-        }
-
-        // Restrict socket files to owner-only so other local users cannot connect.
-        let _ = crate::platform::set_permissions_owner_only(&self.socket_path);
-        let _ = crate::platform::set_permissions_owner_only(&self.debug_socket_path);
-        // chmod changes the socket's ctime, which is part of the startup hint
-        // generation guard. Capture only after the listener is finalized.
-        account_usage::initialize_startup_snapshot(&self.socket_path, &self.identity.id);
-
-        // Set logging context for this server
-        crate::logging::set_server(&self.identity.name);
-
-        // Log server identity
-        crate::logging::info(&format!(
-            "Server {} starting ({})",
-            self.identity.display_name(),
-            self.identity.version
-        ));
-        crate::logging::info(&format!("Server listening on {:?}", self.socket_path));
-        crate::logging::info(&format!("Debug socket on {:?}", self.debug_socket_path));
-
-        let temporary_server_policy = lifecycle::temporary_server_policy_from_env();
-        if let Some(policy) = temporary_server_policy.as_ref() {
-            crate::logging::info(&format!(
-                "Temporary server lifecycle enabled: owner_pid={:?}, idle_timeout_secs={}",
-                policy.owner_pid, policy.idle_timeout_secs
-            ));
-            let _ = lifecycle::write_temporary_metadata(
-                &self.socket_path,
-                &self.debug_socket_path,
-                policy,
-            );
-        }
-
-        let server_start_time = Instant::now();
-
-        self.spawn_background_tasks(server_start_time, temporary_server_policy);
-        let (runtime, main_handle, debug_handle) = self
-            .finish_startup_after_bind(main_listener, debug_listener, server_start_time)
-            .await;
-
-        // If either listener exits unexpectedly, stop accepting work and wait
-        // for every owned connection task before returning. The normal daemon
-        // path runs until process shutdown or exec-based reload.
-        let mut main_handle = main_handle;
-        let mut debug_handle = debug_handle;
-        tokio::select! {
-            result = &mut main_handle => {
-                if let Err(error) = result {
-                    crate::logging::error(&format!("Main accept loop failed: {error}"));
-                }
-                runtime.shutdown().await;
-                let _ = debug_handle.await;
-            }
-            result = &mut debug_handle => {
-                if let Err(error) = result {
-                    crate::logging::error(&format!("Debug accept loop failed: {error}"));
-                }
-                runtime.shutdown().await;
-                let _ = main_handle.await;
-            }
-        }
-        Ok(())
-    }
-
-    /// Spawn the WebSocket gateway if enabled in config.
-    /// The runtime task scope owns both the listener and client accept loop so
-    /// server shutdown can cancel and join them with the other connection work.
-    async fn spawn_gateway(&self, runtime: ServerRuntime) {
-        let config = if let Some(override_config) = &self.gateway_config_override {
-            override_config.clone()
-        } else {
-            let gw_config = &crate::config::config().gateway;
-            crate::gateway::GatewayConfig {
-                port: gw_config.port,
-                bind_addr: gw_config.bind_addr.clone(),
-                enabled: gw_config.enabled,
-            }
-        };
-
-        if !config.enabled {
-            return;
-        }
-
-        let (client_tx, client_rx) =
-            tokio::sync::mpsc::unbounded_channel::<crate::gateway::GatewayClient>();
-
-        let listener_runtime = runtime.clone();
-        let listener_spawned = runtime
-            .spawn_background_task(async move {
-                if let Err(e) = crate::gateway::run_gateway(config, client_tx).await {
-                    crate::logging::error(&format!("Gateway error: {}", e));
-                }
-            })
-            .await;
-        if listener_spawned {
-            let _ = listener_runtime.spawn_gateway_accept_loop(client_rx).await;
-        }
-    }
-}
+mod instance;
+pub use instance::Server;
 
 pub use self::client_api::Client;
 #[cfg(test)]
 mod tests;
-
-/// Offload filesystem work to avoid starving reconnects. A current-thread
-/// runtime runs inline because block_in_place would panic.
-pub(crate) fn run_blocking_io<R>(f: impl FnOnce() -> R) -> R {
-    match tokio::runtime::Handle::try_current() {
-        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
-            tokio::task::block_in_place(f)
-        }
-        _ => f(),
-    }
-}
-
-/// Calling-thread CPU milliseconds, excluding time spent waiting.
-pub(crate) fn thread_cpu_ms() -> f64 {
-    #[cfg(unix)]
-    {
-        if let Ok(cpu) = jcode_sys::thread_cpu_time() {
-            return cpu.as_secs_f64() * 1000.0;
-        }
-    }
-    0.0
-}

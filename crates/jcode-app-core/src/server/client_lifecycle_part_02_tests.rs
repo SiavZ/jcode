@@ -1,4 +1,24 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Check the starting marker, stream fanout to late viewers and turn publication lifetime.
+// Invariants: Keep the runtime reserved until queued terminal events drain, including after task abortion.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_part_02_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_event_control.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/reload_starting.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 
 #[test]
 fn server_reload_starting_is_true_only_for_recent_starting_marker() {

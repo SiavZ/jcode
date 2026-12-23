@@ -1,3 +1,13 @@
+// Purpose: Sum compaction text, encrypted content and retained capacities across session profiles.
+// Invariants: Saturate counters, default absent measurements to zero and limit the largest retained sessions to twelve.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_server_compaction.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug_server_compaction.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state.rs
+// └── crates/jcode-app-core/src/server/debug_server_state_tests.rs
 #[derive(Default)]
 pub(super) struct CompactionMemoryTotals {
     summary_text_bytes: u64,

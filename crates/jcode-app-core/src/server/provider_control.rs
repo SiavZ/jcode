@@ -1,3 +1,58 @@
+// Purpose: Coordinate provider requests, refresh generations, catalog snapshots and model cycling for server sessions.
+// Invariants: Only the current generation can finish an auth refresh and explicit model refresh publishes the catalog even after partial failure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/server/cycle_model.rs
+// ├── crates/jcode-app-core/src/server/gateway_consent_tests.rs
+// ├── crates/jcode-app-core/src/server/premium_mode_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control/accounts.rs
+// ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
+// ├── crates/jcode-app-core/src/server/provider_control/catalog_activity.rs
+// ├── crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
+// ├── crates/jcode-app-core/src/server/provider_control/routes.rs
+// ├── crates/jcode-app-core/src/server/provider_control/settings.rs
+// ├── crates/jcode-app-core/src/server/provider_control_busy_tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control_model_events.rs
+// ├── crates/jcode-app-core/src/server/provider_control_replacement.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/model_usage.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_events.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_provider.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests/discovery.rs
+// ├── crates/jcode-app-core/src/server/client_turn_controls.rs
+// ├── crates/jcode-app-core/src/server/client_turn_runner.rs
+// ├── crates/jcode-app-core/src/server/gateway_consent_tests.rs
+// ├── crates/jcode-app-core/src/server/lightweight_messaging.rs
+// ├── crates/jcode-app-core/src/server/provider_control/accounts.rs
+// ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
+// ├── crates/jcode-app-core/src/server/provider_control/routes.rs
+// ├── crates/jcode-app-core/src/server/provider_control/settings.rs
+// ├── crates/jcode-app-core/src/server/provider_control_busy_tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/model_catalog.rs
+// └── crates/jcode-app-core/src/server/usage_limit_resume_tests/scheduled.rs
 #![cfg_attr(test, allow(clippy::items_after_test_module))]
 
 #[path = "provider_control_model_events.rs"]
@@ -5,9 +60,9 @@ mod model_events;
 #[path = "provider_control_replacement.rs"]
 mod replacement;
 use crate::agent::Agent;
-use crate::auth::lifecycle::{AuthActivationRequest, AuthActivationResult};
+use crate::auth::lifecycle::AuthActivationRequest;
 use crate::protocol::{AuthChanged, NotificationType, ServerEvent};
-use crate::provider::{ModelCatalogRefreshSummary, ModelRoute, Provider, RouteSelection};
+use crate::provider::{ModelCatalogRefreshSummary, Provider};
 use jcode_provider_core::ModelCatalogSnapshot;
 pub(super) use model_events::{model_changed_snapshot, send_model_changed_result};
 pub(super) use replacement::handle_replace_session_account_identity;
@@ -20,11 +75,17 @@ use tokio::sync::{Mutex, mpsc};
 use super::SessionAgents;
 static AUTH_REFRESH_GENERATIONS: OnceLock<StdMutex<HashMap<String, u64>>> = OnceLock::new();
 static NEXT_AUTH_REFRESH_GENERATION: AtomicU64 = AtomicU64::new(1);
-struct AuthRefreshTargets {
-    providers: Vec<Arc<dyn Provider>>,
-    session_providers: Vec<Arc<dyn Provider>>,
-    deferred_agents: Vec<Arc<Mutex<Agent>>>,
+
+fn begin_auth_refresh(session_id: &str) -> u64 {
+    let generation = NEXT_AUTH_REFRESH_GENERATION.fetch_add(1, Ordering::Relaxed);
+    let mut generations = AUTH_REFRESH_GENERATIONS
+        .get_or_init(|| StdMutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    generations.insert(session_id.to_string(), generation);
+    generation
 }
+
 fn auth_refresh_is_current(session_id: &str, generation: u64) -> bool {
     let generations = AUTH_REFRESH_GENERATIONS
         .get_or_init(|| StdMutex::new(HashMap::new()))
@@ -90,8 +151,8 @@ use catalog_activity::format_auth_catalog_refresh_complete;
 mod deferred_operations;
 pub(super) use deferred_operations::spawn_deferred_agent_mutation;
 use deferred_operations::{
-    apply_auth_route_to_agent, apply_auth_runtime_model_to_agent, auth_refresh_targets,
-    begin_auth_refresh, log_provider_control_completed, log_provider_control_deferred,
+    AuthRefreshTargets, apply_auth_route_to_agent, apply_auth_runtime_model_to_agent,
+    auth_refresh_targets, log_provider_control_completed, log_provider_control_deferred,
     log_provider_control_lock_acquired, spawn_deferred_auth_refreshes,
     spawn_deferred_provider_operation,
 };

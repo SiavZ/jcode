@@ -1,69 +1,27 @@
+// Purpose: Resolve a coordinator from a live agent or startup stub and select a worker model and credential route.
+// Invariants: Explicit worker choices take priority. Preserve matching routes and honor inheritance sentinels without waiting on a busy agent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/spawn_model_selection.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session/agent_models.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-provider-core/src/auth_mode.rs
+// └── crates/jcode-provider-core/src/selection.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/spawn_model_selection.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// └── crates/jcode-app-core/src/server/comm_session_tests/selection.rs
 use super::*;
 
-pub(super) fn provider_key_for_spawn_model(
-    model: Option<&str>,
-    provider_key_override: Option<&str>,
-) -> Option<String> {
-    if let Some(provider_key) = provider_key_override
-        .map(str::trim)
-        .filter(|provider_key| !provider_key.is_empty())
-    {
-        return Some(provider_key.to_string());
-    }
-
-    let model = model?.trim();
-    if model.is_empty() {
-        return None;
-    }
-
-    if let Some((prefix, _rest)) = model.split_once(':') {
-        let prefix = prefix.trim();
-        if crate::provider::provider_from_model_key(prefix).is_some()
-            || crate::provider_catalog::resolve_openai_compatible_profile_selection(prefix)
-                .is_some()
-            || crate::config::config().providers.contains_key(prefix)
-        {
-            return Some(prefix.to_string());
-        }
-    }
-
-    crate::provider::provider_for_model(model).map(str::to_string)
-}
-
-/// The model/auth identity a spawned swarm agent should inherit from its
-/// coordinator. Resolved with a persisted-session fallback so it stays correct
-/// even when the coordinator agent is mid-turn (its mutex held), which is the
-/// common case because spawns are issued from inside the coordinator's turn.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct CoordinatorSpawnIdentity {
-    pub model: Option<String>,
-    pub provider_key: Option<String>,
-    pub route_api_method: Option<String>,
-    pub allow_account_failover: bool,
-    pub is_canary: bool,
-    /// Account pins and failover toggle the worker inherits.
-    pub accounts: crate::session_accounts::AccountInheritance,
-}
-
-/// The resolved model + auth route a spawned swarm agent should be created
-/// with, after reconciling `agents.swarm_model` config against the
-/// coordinator's identity.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(in crate::server) struct SwarmSpawnSelection {
-    pub model: Option<String>,
-    pub provider_key: Option<String>,
-    pub route_api_method: Option<String>,
-    pub allow_account_failover: bool,
-}
-
-impl SwarmSpawnSelection {
-    pub(in crate::server) fn apply_to(self, session: &mut Session) {
-        session.model = self.model;
-        session.provider_key = self.provider_key;
-        session.route_api_method = self.route_api_method;
-        session.allow_account_failover = self.allow_account_failover;
-    }
-}
+pub(in crate::server) use super::spawn_policy::SwarmSpawnSelection;
+pub(super) use super::spawn_policy::{CoordinatorSpawnIdentity, provider_key_for_spawn_model};
 
 /// Resolve the coordinator's model/auth identity without blocking on its agent
 /// mutex. During an active coordinator turn the agent lock is held for the

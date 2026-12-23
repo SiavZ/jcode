@@ -1,3 +1,20 @@
+// Purpose: Register default and on-demand spawners and expose cloud startup progress.
+// Invariants: Serialize lazy startup attempts and preserve failed startup causes for reconnecting callers.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server_spawn.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server_spawn.rs
+// ├── crates/jcode-app-core/src/agent/turn_ownership/swarm_nudge.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/communicate/transport.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/connect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/recovery.rs
+// └── src/cli/dispatch/server_lifecycle/spawn.rs
 //! Shared-server lifecycle hooks usable from lower layers.
 //!
 //! The actual "spawn a shared jcode server" logic lives in the CLI command

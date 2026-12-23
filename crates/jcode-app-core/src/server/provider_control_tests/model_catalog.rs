@@ -1,3 +1,19 @@
+// Purpose: Verify publication after model prefetch and after a partially failed provider refresh.
+// Invariants: Surface the refresh error while retaining successful model discoveries in the client update.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control_tests/model_catalog.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

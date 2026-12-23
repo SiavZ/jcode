@@ -1,4 +1,28 @@
-//! Purpose: Regress live MCP overlay reconciliation, connection retention, and management reload.
+// Purpose: Reconcile disk and client MCP definitions using a temporary echo server and connection start counts.
+// Invariants: Retain unchanged and manually disconnected servers and return promptly when a busy turn delays a snapshot.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_session_mcp.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: sed [test]
+// ├── external: serde_json [test]
+// ├── external: sh [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: uuid [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
+// └── crates/jcode-app-core/src/server/client_session_tests/resume.rs
 use super::*;
 use serde_json::{Value, json};
 

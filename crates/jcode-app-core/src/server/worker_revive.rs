@@ -1,3 +1,34 @@
+// Purpose: Restore missing headless or scheduled agents from persisted sessions under the server reservation.
+// Invariants: Use the canonical session manager, reject migration leases and publish interrupt handles before returning an agent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/worker_revive.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-config-types/src/lib_agents_defaults.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/worker_revive.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// └── crates/jcode-app-core/src/server/live_turn/eligibility.rs
 //! Lazily restore a headless swarm worker's agent from disk.
 //!
 //! Startup recovery only restores headless workers that were mid-turn when the

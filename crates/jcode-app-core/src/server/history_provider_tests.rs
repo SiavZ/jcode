@@ -1,3 +1,14 @@
+// Purpose: Compare saved provider keys, compatible profiles and hosted routes with live display labels.
+// Invariants: Preserve the original routing key and use the provider display name when the route has no usable label.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/history_provider_tests.rs
+// ├── crates/jcode-app-core/src/server/history_provider_label.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// └── external: std [test]
 use super::*;
 
 fn session_with_provider_key(key: Option<&str>) -> crate::session::Session {

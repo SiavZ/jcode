@@ -1,4 +1,20 @@
-//! Purpose: Verify real definition, legacy and plain children inherit parent ceilings before invocation or publication.
+// Purpose: Try a forbidden tool through definition, legacy and plain spawned workers.
+// Invariants: Every worker must inherit the parent grant before invocation or publication.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Verify real definition, legacy and plain children inherit parent ceilings before invocation or publication.
 #![allow(clippy::await_holding_lock)]
 use super::*;
 

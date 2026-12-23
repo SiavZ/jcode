@@ -1,4 +1,20 @@
-//! Purpose: deliver background completions once to their captured T3 thread.
+// Purpose: Exercise the recorded T3 command, fallback binary, environment isolation and completion outcomes with a stub.
+// Invariants: Retry failed posts through the session but avoid duplicate wakes after timeouts.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/t3_delivery_tests.rs
+// ├── crates/jcode-app-core/src/server/background_tasks.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! deliver background completions once to their captured T3 thread.
 use super::*;
 
 /// How the stub `t3` is reached.

@@ -1,3 +1,23 @@
+// Purpose: Exercise idle and headless cancellation while a usage-limit retry waits for reset.
+// Invariants: Cancel only the processing session's ticket, preserve newer turns and persist a stop only for active headless work.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_cancel_resume_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::server::usage_limit_resume::{has_pending_resume, register_pending_resume};
 

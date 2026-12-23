@@ -1,3 +1,26 @@
+// Purpose: Expose live daemon sessions and deliver phone prompts and images through their current agents.
+// Invariants: Retry transient idle locks briefly and queue only for a session still known to be busy.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/mobile_local.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/account_usage.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/mobile_context.rs
+// ├── crates/jcode-app-core/src/server/mobile_session_actions.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/mobile_local.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// └── crates/jcode-app-core/src/server/mobile_local_tests.rs
 //! Lets the iOS app message sessions that are running in this daemon.
 //!
 //! `jcode_base::mobile_runner` owns the account API side (presence report,

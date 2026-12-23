@@ -1,4 +1,16 @@
-//! Purpose: Verify trust, forced defaults, model inheritance and definition policy precedence.
+// Purpose: Check definition origin, policy digest, forced defaults, effort validation and model inheritance.
+// Invariants: Modified project policies lose trust and narrowing cannot add tools beyond the base set.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-config-types/src/lib_agents_defaults.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/overlay.rs
+// └── external: tempfile [test]
 use super::*;
 use crate::agent_def::{AgentDefinition, DefinitionOrigin, DefinitionPolicy};
 use crate::agent_def::{agents_digest, project_policy_definitions};

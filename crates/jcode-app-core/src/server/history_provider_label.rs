@@ -1,3 +1,17 @@
+// Purpose: Resolve the display label for a saved route or a confirmed hosted provider.
+// Invariants: Keep credential selection separate, preserve import codes and avoid exposing multiplexing slot names.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/history_provider_label.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/history_provider_label.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// └── crates/jcode-app-core/src/server/history_provider_tests.rs
 //! Profile-aware provider labels for history payloads.
 
 use super::*;

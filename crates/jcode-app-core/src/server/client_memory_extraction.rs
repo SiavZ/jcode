@@ -1,4 +1,16 @@
-// Purpose: Handle a client request to run memory extraction over the current session transcript.
+// Purpose: Trigger memory extraction from the current session transcript.
+// Invariants: Respect the agent memory setting and release the agent before background extraction.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_memory_extraction.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_memory_extraction.rs
+// └── crates/jcode-app-core/src/server/client_actions.rs
 use super::*;
 
 pub(in crate::server) async fn handle_trigger_memory_extraction(

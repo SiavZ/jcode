@@ -1,5 +1,29 @@
-// Purpose: Resolve, apply and refresh a provider account switch for a server session.
+// Purpose: Refresh the selected login and publish the resulting session catalog and completion.
+// Invariants: Clear the selected failure before waiting for a busy agent and confirm the account before waking a parked turn.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
+// ├── crates/jcode-app-core/src/server/provider_control_model_events.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// └── crates/jcode-app-core/src/server/provider_control_tests/account_invalidation.rs
 use super::*;
+#[cfg(test)]
+use crate::provider::RouteSelection;
 
 #[cfg(test)]
 pub(super) fn account_switch_selection(

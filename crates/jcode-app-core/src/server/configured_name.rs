@@ -1,4 +1,14 @@
-use super::*;
+// Purpose: Convert operator labels into bounded lowercase server names.
+// Invariants: Collapse separator runs, trim edge punctuation and reject labels with no remaining name.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/configured_name.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/configured_name.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/server_name_config.rs
+// └── crates/jcode-app-core/src/server/tests.rs
+const MAX_CONFIGURED_SERVER_NAME_LEN: usize = 64;
 
 pub(super) fn normalize_configured_server_name(raw: &str) -> Option<String> {
     let mut normalized = String::new();

@@ -1,4 +1,22 @@
-//! Purpose: close idle spawned workers without dropping their final hook identity early.
+// Purpose: Close idle spawned workers and clear their agent, membership and channel registrations.
+// Invariants: Recheck eligibility before removal and retain hook identity through final agent shutdown.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/worker_reaper.rs
+// ├── crates/jcode-app-core/src/agent/lifecycle.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm/departure.rs
+// ├── crates/jcode-app-core/src/server/swarm/retention.rs
+// ├── crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/worker_reaper.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/maintenance.rs
 use super::*;
 
 /// Reap spawned swarm workers that finished their work and have sat idle past

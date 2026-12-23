@@ -1,3 +1,17 @@
+// Purpose: Replay member waits while changing live reports, status, availability and deadlines.
+// Invariants: Prefer observable member state, retain unavailable-peer fallback and reject unknown-only completion.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_cache_freshness.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_await/status.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use crate::protocol::AwaitedMemberStatus;
 use crate::server::await_members_state::{

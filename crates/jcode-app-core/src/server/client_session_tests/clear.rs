@@ -1,3 +1,31 @@
+// Purpose: Check replacement runtime controls, working directory, environment, tool registrations and shared viewers after clear.
+// Invariants: Detach only the requesting connection and keep a shared source and its controls alive.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests/clear.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_session/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/session_effort.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use anyhow::{Result, anyhow};
 use std::time::Duration;

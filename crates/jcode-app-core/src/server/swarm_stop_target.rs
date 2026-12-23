@@ -1,3 +1,14 @@
+// Purpose: Resolve an exact or uniquely matching worker in one swarm and check stop ownership.
+// Invariants: Prefer exact IDs, reject ambiguous names and require the owning session unless force is set.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_stop_target.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_stop_target.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// └── crates/jcode-app-core/src/server/comm_session_tests.rs
 //! Ownership and unique target resolution for swarm stop requests.
 
 use super::*;

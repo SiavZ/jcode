@@ -1,4 +1,20 @@
-//! Purpose: Check that a spawn resolves its agent profile and shapes a headed worker's prepared session.
+// Purpose: Check unknown profiles, persona placement, constrained allowlists and headed preparation.
+// Invariants: Persist the parent and definition intersection before opening a worker window.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/overlay.rs
+// └── external: tempfile [test]
 
 use super::*;
 

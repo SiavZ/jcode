@@ -1,3 +1,17 @@
+// Purpose: Recover several waits with absent peers, an empty registry or delayed status restoration.
+// Invariants: Coalesce notifications, avoid false wakes and never treat absence as successful completion.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_recovery_spam.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await/status.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-todo-policy/src/await_dependency.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 // Reproduce the screenshot: many historical, overlapping waits recovered
 // after their workers have disappeared from the daemon's runtime registry.
 #[tokio::test]

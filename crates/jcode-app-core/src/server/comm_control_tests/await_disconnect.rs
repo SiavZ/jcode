@@ -1,3 +1,12 @@
+// Purpose: Drop the requesting client during a blocking swarm wait.
+// Invariants: Stop observing once no open waiter or background delivery remains.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_disconnect.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_stops_when_requesting_client_disconnects() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

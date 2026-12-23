@@ -1,3 +1,21 @@
+// Purpose: Connect to normal or debug sockets and send numbered session, provider and history requests.
+// Invariants: Keep line framing and monotonically allocated request IDs and match replies that require acknowledgement.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_api.rs
+// ├── crates/jcode-app-core/src/server/socket_endpoint.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_api.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
+// ├── crates/jcode-app-core/src/server/socket_readiness.rs
+// └── crates/jcode-app-core/src/server/startup_tests.rs
 use super::{connect_socket, debug_socket_path, socket_path};
 use crate::protocol::{HistoryMessage, Request, ServerEvent, TranscriptMode};
 use crate::transport::{ReadHalf, WriteHalf};

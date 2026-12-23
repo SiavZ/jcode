@@ -1,4 +1,25 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise persisted recovery delivery and simultaneous session admission during server reload.
+// Invariants: Mark intents delivered only after acceptance and reject new turns for every session while starting.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 #[test]
 fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Result<()> {

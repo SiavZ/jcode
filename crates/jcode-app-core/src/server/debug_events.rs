@@ -1,3 +1,19 @@
+// Purpose: Query recent swarm events and stream filtered updates on a subscribed socket.
+// Invariants: Acknowledge the subscription first and preserve event IDs, absolute timestamps and age in the serialized view.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_events.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug_events.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// └── scripts/probe_event_query.sh
 use super::state::MAX_EVENT_HISTORY;
 use super::{SwarmEvent, SwarmEventType};
 use anyhow::Result;

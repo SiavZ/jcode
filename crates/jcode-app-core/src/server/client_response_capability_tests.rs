@@ -1,3 +1,28 @@
+// Purpose: Exercise explicit user-response support, deferred refresh and ask-user registration with attached renderers.
+// Invariants: Check the live registry after attachment changes and use a bounded socket wait for expected events.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_response_capability_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_response_capability.rs
+// ├── crates/jcode-app-core/src/server/client_response_registry_tests.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_response_capability_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// └── crates/jcode-app-core/src/server/client_response_registry_tests.rs
 use super::socket_tests::{SdkCallbackProvider, sdk_socket_workflow};
 use super::*;
 use crate::server::client_session::response_capability::refresh_session;

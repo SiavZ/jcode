@@ -1,3 +1,44 @@
+// Purpose: Retire a detached client and release session resources after checking for successors.
+// Invariants: Preserve continued turns and recheck attachment ownership under the resume lock before destructive cleanup.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agents_status.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/live_status.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/window_closure_tests.rs
+// ├── crates/jcode-app-core/src/session_effort.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_disconnect.rs
+// ├── crates/jcode-app-core/src/server/client_reconnect_tests.rs
+// └── crates/jcode-app-core/src/server/window_closure_tests.rs
 use super::{
     ClientConnectionInfo, ClientDebugState, FileTouchService, SessionInterruptQueues, SwarmEvent,
     SwarmEventType, SwarmMember, VersionedPlan, record_swarm_event, remove_background_tool_signal,
@@ -451,80 +492,5 @@ mod window_closure_tests;
 mod grace_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::{DisconnectDisposition, disconnect_disposition, disconnected_while_processing};
-
-    #[test]
-    fn idle_disconnect_is_closed() {
-        assert_eq!(disconnect_disposition(false), DisconnectDisposition::Closed);
-    }
-
-    #[tokio::test]
-    async fn completed_task_overrides_stale_processing_flag() {
-        let task = tokio::spawn(async {});
-        while !task.is_finished() {
-            tokio::task::yield_now().await;
-        }
-        assert_eq!(
-            disconnect_disposition(disconnected_while_processing(true, Some(&task))),
-            DisconnectDisposition::Closed
-        );
-    }
-
-    #[tokio::test]
-    async fn unfinished_task_is_processing_even_without_cached_flag() {
-        let task = tokio::spawn(std::future::pending::<()>());
-        assert!(disconnected_while_processing(false, Some(&task)));
-        task.abort();
-        assert!(disconnected_while_processing(true, None));
-        assert!(!disconnected_while_processing(false, None));
-    }
-
-    #[test]
-    fn running_disconnect_without_reload_is_crash() {
-        let _guard = crate::storage::lock_test_env();
-        crate::server::clear_reload_marker();
-        assert_eq!(disconnect_disposition(true), DisconnectDisposition::Crashed);
-    }
-
-    #[test]
-    fn running_disconnect_during_reload_is_expected() {
-        let _guard = crate::storage::lock_test_env();
-        let runtime = tempfile::TempDir::new().expect("create runtime dir");
-        crate::env::set_var("JCODE_RUNTIME_DIR", runtime.path());
-        crate::server::clear_reload_marker();
-        crate::server::write_reload_state(
-            "test-request",
-            "test-hash",
-            crate::server::ReloadPhase::Starting,
-            None,
-        );
-        assert_eq!(
-            disconnect_disposition(true),
-            DisconnectDisposition::Reloading
-        );
-        assert_eq!(disconnect_disposition(false), DisconnectDisposition::Closed);
-        crate::server::clear_reload_marker();
-        crate::env::remove_var("JCODE_RUNTIME_DIR");
-    }
-
-    #[test]
-    fn running_disconnect_during_recent_socket_ready_reload_is_expected() {
-        let _guard = crate::storage::lock_test_env();
-        let runtime = tempfile::TempDir::new().expect("create runtime dir");
-        crate::env::set_var("JCODE_RUNTIME_DIR", runtime.path());
-        crate::server::clear_reload_marker();
-        crate::server::write_reload_state(
-            "test-request",
-            "test-hash",
-            crate::server::ReloadPhase::SocketReady,
-            None,
-        );
-        assert_eq!(
-            disconnect_disposition(true),
-            DisconnectDisposition::Reloading
-        );
-        crate::server::clear_reload_marker();
-        crate::env::remove_var("JCODE_RUNTIME_DIR");
-    }
-}
+#[path = "client_disconnect_policy_tests.rs"]
+mod tests;

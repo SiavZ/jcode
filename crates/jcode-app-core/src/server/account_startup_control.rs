@@ -1,4 +1,28 @@
-//! Purpose: Handle receipt commands without holding the connection loop behind a busy Agent.
+// Purpose: Bind and cancel CLI attempts and queue attached account mutations without blocking the connection reader.
+// Invariants: Validate ownership again after acquiring the agent and retire superseded bindings before reuse.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/account_startup_control.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup/capture.rs
+// ├── crates/jcode-app-core/src/server/account_startup_choice.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/account_startup_control.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup_cli_tests.rs
+// └── crates/jcode-app-core/src/server/account_startup_replay_tests.rs
+//! Handle receipt commands without holding the connection loop behind a busy Agent.
 use super::*;
 
 pub(super) fn retire(receipt: &Receipt) {

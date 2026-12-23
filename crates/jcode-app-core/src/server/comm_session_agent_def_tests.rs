@@ -1,4 +1,40 @@
-//! Purpose: Verify actual swarm spawning preserves persona identity and provides isolated source fixtures.
+// Purpose: Spawn a named worker and provide isolated definition fixtures for policy and hook checks.
+// Invariants: Preserve the persona as the first worker instruction and reject any unexpected inference.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/session_effort.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-config-types/src/lib_agents_defaults.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// └── crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+//! Verify actual swarm spawning preserves persona identity and provides isolated source fixtures.
 #![allow(clippy::await_holding_lock)]
 use crate::message::{Message, ToolDefinition};
 use crate::provider::{EventStream, Provider};

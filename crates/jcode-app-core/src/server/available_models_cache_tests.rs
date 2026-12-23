@@ -1,3 +1,25 @@
+// Purpose: Block a provider catalog build while changing the agent selection and exercising join failure and refresh churn.
+// Invariants: Release the agent lock during the build and never pair stale metadata or an empty success with a failed build.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/provider.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::message::{Message, ToolDefinition};
 use crate::provider::EventStream;

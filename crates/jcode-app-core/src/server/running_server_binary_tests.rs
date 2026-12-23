@@ -1,3 +1,11 @@
+// Purpose: Check pinning and resolution of the executable used to restart a server.
+// Invariants: Exercise filesystem aliases and preserve the selected executable when the launcher changes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/running_server_binary_tests.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn launch_target_stays_pinned_while_provider_initialization_is_pending() {
     let dir = tempfile::tempdir().expect("tempdir");

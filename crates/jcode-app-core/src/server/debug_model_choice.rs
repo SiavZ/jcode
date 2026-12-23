@@ -1,3 +1,27 @@
+// Purpose: Apply a validated picker route and reasoning effort to the requested live conversation.
+// Invariants: Check the attached client, offered route and effort before mutation and publish the actual model after a partial change.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_model_choice.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/debug_model_choice/tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control_model_events.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug_model_choice.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// └── crates/jcode-app-core/src/server/debug_model_choice/tests.rs
 //! Apply a complete native picker choice without touching the client's composer.
 
 use crate::agent::Agent;
@@ -20,7 +44,7 @@ pub(super) async fn handle(
         tokio::sync::RwLock<std::collections::HashMap<String, super::ClientConnectionInfo>>,
     >,
     members: &std::sync::Arc<
-        tokio::sync::RwLock<std::collections::HashMap<String, super::SwarmMember>>,
+        tokio::sync::RwLock<std::collections::HashMap<String, super::super::SwarmMember>>,
     >,
 ) -> Result<String> {
     let choice: Choice =

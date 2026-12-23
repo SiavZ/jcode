@@ -1,3 +1,29 @@
+// Purpose: Attach and subscribe to a live agent while its mutex is held.
+// Invariants: Finish within the timeout using persisted history without replacing the active agent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests/resume/busy_existing_attach.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn handle_resume_session_allows_live_attach_when_existing_agent_is_busy() -> Result<()> {
     let _guard = crate::storage::lock_test_env();

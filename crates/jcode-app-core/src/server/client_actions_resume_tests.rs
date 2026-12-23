@@ -1,4 +1,25 @@
-// Purpose: Test that resume-all continues interrupted idle live sessions and keeps recovery pending when launch is refused.
+// Purpose: Check resume of interrupted sessions and rejection during runtime shutdown.
+// Invariants: A refused launch must leave its recovery directive pending.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_actions_resume_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_03_tests.rs
+// ├── crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

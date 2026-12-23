@@ -1,3 +1,40 @@
+// Purpose: Run an assigned turn with progress heartbeats, provider recovery and terminal plan publication.
+// Invariants: Revalidate ownership before replacing a publication and retain the turn reservation through final bookkeeping.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
+// ├── crates/jcode-app-core/src/agent/turn_ownership.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/swarm_text.rs
+// ├── crates/jcode-app-core/src/server/turn_failover.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: futures [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control/task_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/overload.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// └── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
 use super::*;
 use futures::FutureExt;
 use std::time::Duration;

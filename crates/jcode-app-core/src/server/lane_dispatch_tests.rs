@@ -1,3 +1,11 @@
+// Purpose: Check phase ordering, dependency release, ownership and plan order in dispatch selection.
+// Invariants: Skip self-owned, completed and already assigned lanes even when a sibling task requests a worker.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/lane_dispatch_tests.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// └── crates/jcode-todo-policy/src/stages/layout.rs
 use super::dispatchable_lanes;
 use crate::todo::TodoItem;
 

@@ -1,3 +1,14 @@
+// Purpose: Exercise tester manifest persistence under a temporary home.
+// Invariants: Restore the prior home and treat absent or empty manifests as an empty tester list.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_testers_tests.rs
+// ├── crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::{load_testers, save_testers};
 use std::ffi::OsString;
 

@@ -1,3 +1,32 @@
+// Purpose: Exercise deferred context caps, model switches and reasoning changes with an occupied agent lock.
+// Invariants: Reject stale session targets and verify persisted settings and sibling model changes after the lock is released.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control_busy_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control/routes.rs
+// ├── crates/jcode-app-core/src/server/provider_control/settings.rs
+// ├── crates/jcode-app-core/src/server/provider_control_busy_tests/failover.rs
+// ├── crates/jcode-app-core/src/server/provider_control_busy_tests/service_tier.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/provider_control_busy_tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control_busy_tests/failover.rs
+// └── crates/jcode-app-core/src/server/provider_control_busy_tests/service_tier.rs
 #![allow(clippy::await_holding_lock)]
 use super::*;
 use crate::message::{Message, ToolDefinition};

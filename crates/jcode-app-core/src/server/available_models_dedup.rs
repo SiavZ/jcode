@@ -1,3 +1,17 @@
+// Purpose: Derive a stable event key that ignores relative age changes in model route details.
+// Invariants: Keep model IDs, provider identity and all other route properties significant and encode unrelated events unchanged.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/available_models_dedup.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_dedup_tests.rs
+// ├── crates/jcode-protocol/src/transport.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/available_models_dedup.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_catalog_dedup_tests.rs
 //! Dedup key for `AvailableModelsUpdated` catalog broadcasts.
 //!
 //! Split out of `client_lifecycle.rs` to keep that file off the code-size

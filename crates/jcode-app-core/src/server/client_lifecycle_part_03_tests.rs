@@ -1,4 +1,24 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Race an immediate second message against completion of the previous turn.
+// Invariants: Wait for terminal enqueue on success and error before accepting replacement work.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_part_03_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 async fn terminal_done_then_immediate_message_reconciles_finished_turn() {

@@ -1,3 +1,13 @@
+// Purpose: Distinguish headless and requester-owned workers from unrelated sessions and check turn-end completion.
+// Invariants: Exclude foreign attached sessions and auto-complete only running or stale-running tasks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/auto_worker_filter.rs
+// ├── crates/jcode-app-core/src/server/assignment_targets.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 // Auto-assignment must only target *drivable* workers. An independent,
 // client-attached human session that happens to share the swarm is NOT driven by
 // `spawn_assigned_task_run` (that only fires when the target has no live client),

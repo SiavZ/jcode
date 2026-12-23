@@ -1,3 +1,16 @@
+// Purpose: Derive request keys and persist expiring server state in the runtime directory.
+// Invariants: Sanitize session components, include action inputs in keys and discard stale records on load.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/durable_state.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/durable_state.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// └── crates/jcode-app-core/src/server/swarm_mutation_state.rs
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::hash::{Hash, Hasher};

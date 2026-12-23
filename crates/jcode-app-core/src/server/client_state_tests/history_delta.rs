@@ -1,3 +1,26 @@
+// Purpose: Check fingerprint deltas and bounded recent history through live, busy and expanded reads.
+// Invariants: Reject stale prefixes, retain whole messages and rebase image anchors with the synthetic archive marker.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_state_tests/history_delta.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// ├── crates/jcode-app-core/src/server/client_state/history_window.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests.rs
+// ├── crates/jcode-app-core/src/server/history_paging.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 fn delta_test_messages() -> Vec<crate::protocol::HistoryMessage> {
     ["one", "two", "three", "four"]
         .into_iter()

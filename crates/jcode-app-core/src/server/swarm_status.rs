@@ -1,4 +1,52 @@
-//! Purpose: apply worker lifecycle transitions, completion reports and owner notifications.
+// Purpose: Update live status, elapsed time, reports and owner notifications for a worker.
+// Invariants: Check expected state before mutation. Preserve reports on quiet turns and suppress model wakes for explicit stops.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/live_status.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/todo/snapshot.rs
+// ├── crates/jcode-protocol/src/notifications.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-swarm-core/src/lib.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/client_completion.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_interrupt.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_turn_runner.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/lightweight_work.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/live_turn/execution.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/publication.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/quiet.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests/salvage.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests/status.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests.rs
+// └── crates/jcode-app-core/src/server/swarm_turn_cancel.rs
 use super::*;
 
 #[expect(

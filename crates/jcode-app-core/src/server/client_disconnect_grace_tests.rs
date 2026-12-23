@@ -1,3 +1,31 @@
+// Purpose: Exercise continued sessions, persisted disconnects and owner task transfer on reconnect.
+// Invariants: Retain active successors and cancel an abandoned busy owner only when no successor exists.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_reconnect_tests.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// └── crates/jcode-app-core/src/server/client_reconnect_tests.rs
 #![allow(clippy::await_holding_lock)]
 
 use super::*;
@@ -316,93 +344,8 @@ async fn continued_turn_remains_live_after_owner_finishes() {
     ));
 }
 
-#[tokio::test]
-async fn unsaved_idle_session_retains_same_agent_for_reattachment() {
-    let _lock = crate::storage::lock_test_env();
-    let _home = Home::new();
-    let fixture = Fixture::new(false).await;
-    let ((), ()) = tokio::join!(fixture.cleanup(false, Duration::from_secs(2)), async {
-        fixture.wait_for_detach().await;
-        assert!(!crate::session::session_exists(&fixture.id));
-        // These locks must remain available during the reconnect grace.
-        let _agent = fixture
-            .agent
-            .try_lock()
-            .expect("grace cannot hold agent lock");
-        drop(_agent);
-        fixture.attach_successor().await;
-    });
-    assert!(Arc::ptr_eq(
-        fixture.sessions.read().await.get(&fixture.id).unwrap(),
-        &fixture.agent
-    ));
-    assert!(fixture.connections.read().await.contains_key("successor"));
-    assert!(fixture.members.read().await.contains_key(&fixture.id));
-    assert!(!crate::session::session_exists(&fixture.id));
-}
-
-#[tokio::test]
-async fn unsaved_idle_session_expires_without_persisting_or_leaking() {
-    let _lock = crate::storage::lock_test_env();
-    let _home = Home::new();
-    let fixture = Fixture::new(false).await;
-    let grace = Duration::from_millis(60);
-    let start = Instant::now();
-    timeout(Duration::from_secs(1), fixture.cleanup(false, grace))
-        .await
-        .unwrap();
-    assert!(start.elapsed() >= grace);
-    assert!(!fixture.sessions.read().await.contains_key(&fixture.id));
-    assert!(!fixture.members.read().await.contains_key(&fixture.id));
-    assert!(fixture.connections.read().await.is_empty());
-    assert!(!crate::session::session_exists(&fixture.id));
-}
-
-#[tokio::test]
-async fn unsaved_idle_session_without_swarm_member_still_expires() {
-    // A client that disconnects before subscribe registers a swarm member
-    // (window closed mid-subscribe) must not be mistaken for a replaced
-    // attachment. Previously this leaked the Agent for the server lifetime.
-    let _lock = crate::storage::lock_test_env();
-    let _home = Home::new();
-    let fixture = Fixture::new(false).await;
-    fixture.members.write().await.clear();
-    timeout(
-        Duration::from_secs(1),
-        fixture.cleanup(false, Duration::from_millis(60)),
-    )
-    .await
-    .unwrap();
-    assert!(!fixture.sessions.read().await.contains_key(&fixture.id));
-    assert!(fixture.connections.read().await.is_empty());
-}
-
-#[tokio::test]
-async fn old_grace_cannot_remove_successor_that_already_detached_again() {
-    let _lock = crate::storage::lock_test_env();
-    let _home = Home::new();
-    let fixture = Fixture::new(false).await;
-    tokio::join!(fixture.cleanup(false, Duration::from_millis(100)), async {
-        fixture.wait_for_detach().await;
-        fixture.attach_successor().await;
-        detach_client_attachment(
-            &fixture.id,
-            "successor",
-            "successor-debug",
-            &fixture.connections,
-            &Arc::new(RwLock::new(ClientDebugState::default())),
-            &fixture.members,
-        )
-        .await;
-    });
-    assert!(fixture.connections.read().await.is_empty());
-    assert!(
-        fixture.sessions.read().await.contains_key(&fixture.id),
-        "successor owns its own grace/cleanup"
-    );
-    assert!(fixture.members.read().await.contains_key(&fixture.id));
-}
-
+#[path = "client_reconnect_tests.rs"]
+mod reconnect;
 #[tokio::test]
 async fn persisted_idle_session_does_not_wait_for_reconnect_grace() {
     let _lock = crate::storage::lock_test_env();

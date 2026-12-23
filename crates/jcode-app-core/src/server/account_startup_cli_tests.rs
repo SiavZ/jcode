@@ -1,4 +1,26 @@
-//! Purpose: Regress CLI completion acknowledgement, cancellation and original route ownership.
+// Purpose: Exercise completion verification, reconnect, cancellation and revocation during Claude CLI activation.
+// Invariants: Activate only a captured Claude route eligible for CLI login and reject a changed completion source.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/account_startup_cli_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup/capture.rs
+// ├── crates/jcode-app-core/src/server/account_startup_choice.rs
+// ├── crates/jcode-app-core/src/server/account_startup_control.rs
+// ├── crates/jcode-app-core/src/server/account_startup_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+//! Regress CLI completion acknowledgement, cancellation and original route ownership.
 use super::*;
 use auth::claude_cli_completion::{self as completion, LoginFlow, LoginSource};
 

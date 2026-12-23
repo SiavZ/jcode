@@ -1,3 +1,21 @@
+// Purpose: Exercise interrupted headless continuation, durable intent and delayed recovery during bind.
+// Invariants: Keep headed reload context for reconnect and signal readiness independently of worker recovery.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/startup_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── external: libc [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

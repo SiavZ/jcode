@@ -1,4 +1,11 @@
-//! Purpose: verify durable and changing worker hook identities.
+// Purpose: Check worker hook identities after a coordinator and parent leave.
+// Invariants: Keep the registered parent and coordinator aligned with the live roster.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_hook_identity_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm/departure.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

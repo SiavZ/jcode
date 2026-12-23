@@ -1,3 +1,10 @@
+// Purpose: Compare explicit, configured and inherited effort and automatic spawn mode.
+// Invariants: Prioritize explicit effort and defer automatic mode to the configured launch policy.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_session_effort_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// └── crates/jcode-config-types/src/lib_agents_defaults.rs
 #[test]
 fn swarm_spawn_effort_prefers_explicit_then_config_pin_then_inherit() {
     use super::super::resolve_swarm_spawn_effort;

@@ -1,3 +1,22 @@
+// Purpose: List swarm channels and change per-session subscriptions.
+// Invariants: Scope membership by swarm and update both subscription indexes together.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-swarm-core/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_comm.rs
+// └── crates/jcode-app-core/src/server/lightweight_messaging.rs
 use super::{
     SwarmEvent, SwarmEventType, SwarmMember, record_swarm_event, subscribe_session_to_channel,
     unsubscribe_session_from_channel,

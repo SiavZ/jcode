@@ -1,3 +1,11 @@
+// Purpose: Check independent opt-ins, structured launch fields, legacy prompt events and text encoding.
+// Invariants: Missing credentials disable replies and the session poll must accept cancellation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/jade_relay_tests.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/jade_relay_text.rs
+// ├── crates/jcode-config-types/src/lib.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

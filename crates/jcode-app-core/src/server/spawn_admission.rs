@@ -1,4 +1,13 @@
-// Purpose: Implement spawn admission behavior for Jcode.
+// Purpose: Serialize concurrent worker admissions for the same swarm.
+// Invariants: Reuse live mutexes by swarm ID and discard expired weak references without blocking other swarms.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/spawn_admission.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/spawn_admission.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// └── crates/jcode-app-core/src/server/comm_session_tests/admission.rs
 use super::*;
 
 /// Serialize spawn admission through member registration within one swarm.

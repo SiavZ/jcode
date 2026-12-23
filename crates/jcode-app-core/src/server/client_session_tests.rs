@@ -1,3 +1,56 @@
+// Purpose: Build session agents and event collectors and race target claims against source retirement.
+// Invariants: Keep the claimed runtime reachable and release the member lock while waiting for the swarm index.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/attachment.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session_rename.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/concurrency.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/readiness.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/swarm_attribution.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/working_dir.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/session_reload_signals.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/subscribe_working_dir.rs
+// ├── crates/jcode-app-core/src/server/subscription_readiness.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/concurrency.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/readiness.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload_signals.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/attach_without_local_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/busy_existing_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/different_client_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/live_events_before_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/multiple_live_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/reconnect_takeover_with_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/same_client_takeover.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/swarm_attribution.rs
+// └── crates/jcode-app-core/src/server/client_session_tests/working_dir.rs
 use super::{
     apply_or_defer_subscribe_working_dir, claim_live_target_agent, effective_subscribe_working_dir,
     handle_clear_session, handle_reload, handle_resume_session, handle_subscribe,
@@ -29,148 +82,8 @@ mod concurrency;
 
 struct MockProvider;
 
-#[tokio::test]
-async fn user_response_capability_does_not_block_busy_attachment() {
-    let _env = crate::storage::lock_test_env();
-    let agent = Arc::new(Mutex::new(Agent::new(
-        Arc::new(MockProvider),
-        Registry::empty(),
-    )));
-    let busy = agent.lock().await;
-    let session_id = busy.session_id().to_string();
-    let sessions = Arc::new(crate::server::session_manager::SessionManager::from_agents(
-        HashMap::from([(session_id.clone(), agent.clone())]),
-    ));
-    let connections = Arc::new(RwLock::new(HashMap::from([(
-        "desktop".into(),
-        ClientConnectionInfo {
-            client_id: "desktop".into(),
-            session_id: session_id.clone(),
-            client_instance_id: None,
-            debug_client_id: None,
-            connected_at: Instant::now(),
-            last_seen: Instant::now(),
-            is_processing: false,
-            current_tool_name: None,
-            terminal_env: Vec::new(),
-            supports_user_response: true,
-            ask_user_tx: None,
-            disconnect_tx: mpsc::unbounded_channel().0,
-        },
-    )])));
-    let registry = busy.registry();
-    tokio::time::timeout(
-        std::time::Duration::from_secs(1),
-        super::response_capability::refresh_session(&sessions, &connections, &session_id),
-    )
-    .await
-    .expect("busy attachment must not wait for the running turn");
-    assert!(
-        !registry
-            .tool_names()
-            .await
-            .iter()
-            .any(|n| n == "user_response")
-    );
-    drop(busy);
-    tokio::time::timeout(std::time::Duration::from_secs(1), async {
-        loop {
-            if registry
-                .tool_names()
-                .await
-                .iter()
-                .any(|n| n == "user_response")
-            {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("capability applied after the turn releases the lock");
-    connections
-        .write()
-        .await
-        .get_mut("desktop")
-        .unwrap()
-        .supports_user_response = false;
-    super::response_capability::refresh_session(&sessions, &connections, &session_id).await;
-    assert!(
-        !registry
-            .tool_names()
-            .await
-            .iter()
-            .any(|n| n == "user_response")
-    );
-}
-
-struct IdlePrewarmProvider(Arc<tokio::sync::Notify>, bool);
-
-#[async_trait]
-impl Provider for IdlePrewarmProvider {
-    async fn prewarm(&self, _tools: &[ToolDefinition], _system: &str) {
-        self.0.notify_one();
-        if self.1 {
-            std::future::pending::<()>().await;
-        }
-    }
-
-    async fn complete(
-        &self,
-        _messages: &[Message],
-        _tools: &[ToolDefinition],
-        _system: &str,
-        _resume_session_id: Option<&str>,
-    ) -> Result<EventStream> {
-        panic!("idle prewarm must not generate a response");
-    }
-
-    fn name(&self) -> &str {
-        "idle-prewarm-test"
-    }
-
-    fn fork(&self) -> Arc<dyn Provider> {
-        Arc::new(Self(Arc::clone(&self.0), self.1))
-    }
-}
-
-#[tokio::test]
-async fn idle_prewarm_starts_before_user_input_and_skips_busy_sessions() {
-    let notification = Arc::new(tokio::sync::Notify::new());
-    let provider: Arc<dyn Provider> =
-        Arc::new(IdlePrewarmProvider(Arc::clone(&notification), false));
-    let registry = Registry::new(Arc::clone(&provider)).await;
-    let _env = crate::storage::lock_test_env();
-    let agent = Arc::new(Mutex::new(Agent::new(provider, registry)));
-    let busy = agent.lock().await;
-    assert!(
-        !prewarm_idle_agent(&agent),
-        "reconnect must not wait for an active turn"
-    );
-    drop(busy);
-    assert!(prewarm_idle_agent(&agent));
-    tokio::time::timeout(std::time::Duration::from_secs(5), notification.notified())
-        .await
-        .expect("idle subscription should prewarm before any user message");
-}
-
-#[tokio::test]
-async fn idle_prewarm_never_holds_agent_lock_across_pending_preparation() {
-    let notification = Arc::new(tokio::sync::Notify::new());
-    let provider: Arc<dyn Provider> =
-        Arc::new(IdlePrewarmProvider(Arc::clone(&notification), true));
-    let registry = Registry::new(Arc::clone(&provider)).await;
-    let _env = crate::storage::lock_test_env();
-    let agent = Arc::new(Mutex::new(Agent::new(provider, registry)));
-    assert!(!prewarm_idle_agent(&agent));
-    assert!(
-        agent.try_lock().is_ok(),
-        "foreground must not wait for warmup"
-    );
-    tokio::time::timeout(std::time::Duration::from_secs(1), notification.notified())
-        .await
-        .expect("pending provider hook was polled once and cancelled");
-}
+#[path = "client_session_tests/readiness.rs"]
+mod readiness;
 
 fn test_swarm_member(session_id: &str, status: &str) -> SwarmMember {
     let (event_tx, _event_rx) = mpsc::unbounded_channel();
@@ -196,24 +109,6 @@ fn test_swarm_member(session_id: &str, status: &str) -> SwarmMember {
         todo_items: Vec::new(),
         runtime: crate::protocol::SwarmMemberRuntime::default(),
     }
-}
-
-#[tokio::test]
-async fn subscribe_does_not_mark_running_startup_worker_ready() {
-    let swarm_members = Arc::new(RwLock::new(HashMap::from([(
-        "worker".to_string(),
-        test_swarm_member("worker", "running"),
-    )])));
-    assert!(!subscribe_should_mark_ready("worker", &swarm_members).await);
-}
-
-#[tokio::test]
-async fn subscribe_marks_non_running_member_ready() {
-    let swarm_members = Arc::new(RwLock::new(HashMap::from([(
-        "worker".to_string(),
-        test_swarm_member("worker", "spawned"),
-    )])));
-    assert!(subscribe_should_mark_ready("worker", &swarm_members).await);
 }
 
 #[tokio::test]
@@ -457,134 +352,6 @@ async fn live_target_claim_is_atomic_with_detached_source_cleanup() {
     }
 }
 
-/// Issue #481: a subscribe cwd that is merely absolute is not enough. A client
-/// reporting the *home* directory must not silently re-pin (or clobber) a
-/// session that is already bound to a real project directory, because tools then
-/// run in home while the UI still shows the project.
-#[test]
-fn subscribe_working_dir_ignores_home_when_session_has_a_project_dir() {
-    let home = std::path::Path::new("/home/tester");
-    let project = "/home/tester/work/project";
-
-    assert_eq!(
-        subscribe_working_dir_replacement(Some(project), "/home/tester", Some(home)),
-        None,
-        "home must not clobber an established project cwd"
-    );
-
-    // A session with no cwd yet, or one already in home, may legitimately use home.
-    assert_eq!(
-        subscribe_working_dir_replacement(None, "/home/tester", Some(home)),
-        Some("/home/tester".to_string())
-    );
-    assert_eq!(
-        subscribe_working_dir_replacement(Some("/home/tester"), "/home/tester", Some(home)),
-        None,
-        "an unchanged cwd needs no reassignment"
-    );
-
-    // Genuine project-to-project moves still apply.
-    assert_eq!(
-        subscribe_working_dir_replacement(Some(project), "/home/tester/work/other", Some(home)),
-        Some("/home/tester/work/other".to_string())
-    );
-
-    // A subdirectory of home that is not home itself is a real project path.
-    assert_eq!(
-        subscribe_working_dir_replacement(Some(project), "/home/tester/scratch", Some(home)),
-        Some("/home/tester/scratch".to_string())
-    );
-
-    // Blank/whitespace reports are never applied, and an unknown home disables
-    // the guard rather than rejecting valid directories.
-    assert_eq!(
-        subscribe_working_dir_replacement(Some(project), "   ", Some(home)),
-        None
-    );
-    assert_eq!(
-        subscribe_working_dir_replacement(Some(project), "/home/tester", None),
-        Some("/home/tester".to_string())
-    );
-}
-
-/// Issue #481: agent cwd, swarm grouping, and project-local MCP resolution must
-/// all bind to the *same* directory. If a rejected home-dir report still reached
-/// the swarm id or the MCP resolver, tools would run in the project while swarm
-/// membership and `.jcode/mcp.json` discovery pointed at home.
-#[test]
-fn effective_subscribe_working_dir_binds_all_consumers_to_one_directory() {
-    let home = std::path::Path::new("/home/tester");
-    let project = "/home/tester/work/project";
-
-    // Rejected home report: every consumer keeps the project dir.
-    assert_eq!(
-        effective_subscribe_working_dir(Some(project), "/home/tester", Some(home)),
-        project
-    );
-
-    // Accepted move: every consumer follows to the new dir.
-    assert_eq!(
-        effective_subscribe_working_dir(Some(project), "/home/tester/work/other", Some(home)),
-        "/home/tester/work/other"
-    );
-
-    // No prior cwd: the report is authoritative, including home.
-    assert_eq!(
-        effective_subscribe_working_dir(None, "/home/tester", Some(home)),
-        "/home/tester"
-    );
-
-    // Unchanged report resolves to the same dir rather than dropping it.
-    assert_eq!(
-        effective_subscribe_working_dir(Some(project), project, Some(home)),
-        project
-    );
-}
-
-/// Issue #481 end to end: drive the real subscribe-cwd application path against
-/// a live `Agent` and assert the agent's stored working directory, which is what
-/// bash/file tools actually run in. The pure-resolver tests above cover the
-/// decision; this covers the wiring that applies it.
-#[tokio::test]
-async fn apply_subscribe_working_dir_keeps_project_when_client_reports_home() {
-    let home = jcode_env::home_dir().expect("home directory");
-    let home_str = home.to_string_lossy().to_string();
-    let project = home.join("jcode-481-project");
-    let project_str = project.to_string_lossy().to_string();
-
-    let provider: Arc<dyn Provider> = Arc::new(MockProvider);
-    let registry = Registry::new(Arc::clone(&provider)).await;
-    let agent = Arc::new(Mutex::new(Agent::new_with_initial_working_dir(
-        provider,
-        registry,
-        Some(&project_str),
-    )));
-
-    assert_eq!(
-        agent.lock().await.working_dir(),
-        Some(project_str.as_str()),
-        "precondition: session starts bound to the project"
-    );
-
-    // A client whose inherited cwd is home must not re-pin the session.
-    apply_or_defer_subscribe_working_dir(&agent, &home_str, "session_test_481");
-    assert_eq!(
-        agent.lock().await.working_dir(),
-        Some(project_str.as_str()),
-        "a home-dir subscribe must not clobber the project cwd"
-    );
-
-    // A genuine project-to-project move still applies.
-    let other = home.join("jcode-481-other");
-    let other_str = other.to_string_lossy().to_string();
-    apply_or_defer_subscribe_working_dir(&agent, &other_str, "session_test_481");
-    assert_eq!(
-        agent.lock().await.working_dir(),
-        Some(other_str.as_str()),
-        "a real directory change must still be honored"
-    );
-}
-
 #[path = "client_session_tests/clear.rs"]
 mod clear_tests;
 #[path = "client_session_tests/reload.rs"]
@@ -593,3 +360,5 @@ mod reload_tests;
 mod resume_tests;
 #[path = "client_session_tests/swarm_attribution.rs"]
 mod swarm_attribution_tests;
+#[path = "client_session_tests/working_dir.rs"]
+mod working_dir;

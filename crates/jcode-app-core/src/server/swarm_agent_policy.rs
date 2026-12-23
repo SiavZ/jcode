@@ -1,4 +1,18 @@
-//! Purpose: Apply captured definition policy only with exact project approval while preserving operator tool limits.
+// Purpose: Resolve trusted definition overrides for model, effort and worker tools.
+// Invariants: Honor forced operator defaults. Require the exact project policy digest before applying project overrides.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy_tests.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// └── crates/jcode-config-types/src/lib_agents_defaults.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy_tests.rs
+// └── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
 //! Model, effort and tool policy from an agent definition.
 //!
 //! The agent chooses only *which* definition. `model`, `effort` and `tools` in

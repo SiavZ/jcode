@@ -1,3 +1,16 @@
+// Purpose: Upgrade an existing blocking wait to background delivery before closing the original socket.
+// Invariants: Keep the watcher alive for the upgraded delivery after the waiter disconnects.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_upgrade_background.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_blocking_to_background_upgrade_survives_waiter_disconnect() {
     let (_env, _runtime_dir) = RuntimeEnvGuard::new();

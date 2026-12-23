@@ -1,3 +1,27 @@
+// Purpose: Maintain forward and reverse channel subscriptions and list counts for a swarm.
+// Invariants: Lock both indexes in a consistent order, update them together and sort channel names for callers.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-swarm-core/src/channels.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/attachment.rs
+// ├── crates/jcode-app-core/src/server/client_session/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_settings.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/debug_swarm_read.rs
+// ├── crates/jcode-app-core/src/server/debug_swarm_read/queries.rs
+// ├── crates/jcode-app-core/src/server/session_lifecycle.rs
+// └── crates/jcode-app-core/src/server/worker_reaper.rs
 use jcode_swarm_core::ChannelIndex;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

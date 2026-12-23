@@ -1,3 +1,13 @@
+// Purpose: Classify terminal events and emit bounded turn-stop diagnostics keyed by runtime and turn.
+// Invariants: Allowlist provider reasons, forget failed attempts on retry and report missing terminal events exactly once.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/turn_stop_log.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// └── crates/jcode-message-types/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/turn_stop_log.rs
+// └── crates/jcode-app-core/src/server/state.rs
 //! One privacy-preserving outcome per real runtime turn, not per provider response.
 use crate::protocol::{ServerEvent, TurnIdentity};
 

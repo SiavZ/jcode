@@ -1,4 +1,40 @@
-//! Purpose: Exercise receipt identity capture, replay, connection ownership and cancellation without inference.
+// Purpose: Provide sandboxed account stores, a controllable provider and receipt binding helpers for startup tests.
+// Invariants: Restore home overrides and config caches and keep the provider offline throughout the fixture.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/account_startup_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup/pin_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_choice.rs
+// ├── crates/jcode-app-core/src/server/account_startup_cli_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_replay_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: uuid [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/account_startup_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup/pin_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_cli_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_replay_tests.rs
+// └── crates/jcode-app-core/src/server/account_startup_socket_tests.rs
+//! Exercise receipt identity capture, replay, connection ownership and cancellation without inference.
 #![allow(clippy::await_holding_lock)]
 use super::*;
 use crate::{

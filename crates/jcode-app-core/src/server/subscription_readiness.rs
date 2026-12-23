@@ -1,4 +1,18 @@
-// Purpose: Implement subscription readiness behavior for Jcode.
+// Purpose: Attempt provider prewarming and check whether a subscribed member can become ready.
+// Invariants: Poll once without waiting for a busy agent and never overwrite running status with ready.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/subscription_readiness.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── external: futures [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/subscription_readiness.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// └── crates/jcode-app-core/src/server/client_session_tests/readiness.rs
 use super::*;
 
 pub(super) fn prewarm_idle_agent(agent: &Arc<Mutex<Agent>>) -> bool {

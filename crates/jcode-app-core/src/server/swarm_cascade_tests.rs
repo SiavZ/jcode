@@ -1,3 +1,30 @@
+// Purpose: Exercise cancellation of spawned workers, including durable quota waits with no active signal.
+// Invariants: Exclude unrelated sessions, terminate cyclic traversal and preserve the original plan across reload.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_cascade_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_turn_cancel.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-core/src/id.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_cascade_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// └── crates/jcode-app-core/src/server/swarm_completion_tests.rs
 //! Interrupting a coordinator stops the workers it spawned.
 
 #[allow(

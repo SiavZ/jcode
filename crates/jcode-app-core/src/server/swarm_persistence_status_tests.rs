@@ -1,3 +1,20 @@
+// Purpose: Check suspended status recovery and cancellation of a worker with only a backup snapshot.
+// Invariants: Keep deliberate pauses and prevent a stopped backup worker from returning while preserving its plan.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_persistence_status_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_member.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-swarm-core/src/lib.rs
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

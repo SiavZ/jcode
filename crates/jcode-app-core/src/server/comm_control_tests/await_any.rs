@@ -1,3 +1,14 @@
+// Purpose: Wait in any mode while one peer reaches the requested state.
+// Invariants: Return on the first match without requiring the remaining peers to finish.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_any.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_any_mode_returns_after_first_match() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

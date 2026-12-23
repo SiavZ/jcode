@@ -1,3 +1,33 @@
+// Purpose: Persist workflow preferences and evaluate todo follow-ups, pause rearming and synchronous wait imbalance.
+// Invariants: Validate session paths, serialize durable mutations and preserve explicit stop and retry budgets across reloads.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime_ssh_loops.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops/commands.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops/followups.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/runtime_ssh_loops.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_subscribe.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops/commands.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops/followups.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops_tests.rs
+// └── crates/jcode-app-core/src/server/turn_failover_helpers_01.rs
 //! Daemon-owned turn-end continuation for every client. The persisted session
 //! policy owns auto-poke and workflow follow-ups, including while disconnected.
 //! Clients only control and display this state.
@@ -10,6 +40,19 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 use tokio::sync::mpsc;
+
+mod commands;
+mod followups;
+#[cfg(test)]
+use commands::control;
+#[cfg(test)]
+use commands::launch_prompt;
+pub(super) use commands::{control_for_turn, execute, handles};
+#[cfg(test)]
+use followups::reserve_policy_poke;
+#[cfg(test)]
+pub(super) use followups::run_followups;
+pub(super) use followups::run_reserved_followups;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Workflow {
@@ -210,270 +253,6 @@ fn update_state<T>(
     Ok(value)
 }
 
-pub(super) fn handles(command: &str) -> bool {
-    matches!(command, "poke" | "improve" | "refactor" | "fix")
-}
-
-fn status_data(session_id: &str, state: &LoopState) -> Result<Value> {
-    let todos = todo::load_todos(session_id)?;
-    Ok(
-        json!({"session_id": session_id, "poke_enabled": state.poke_enabled,
-        "workflow": state.workflow, "turns": state.turns, "last_notice": state.last_notice,
-        "todos": todos, "server_owned": true}),
-    )
-}
-
-fn status_result(session_id: &str, state: &LoopState) -> Result<(Value, String)> {
-    let data = status_data(session_id, state)?;
-    Ok((data.clone(), serde_json::to_string_pretty(&data)?))
-}
-
-fn is_poke_restart(args: &[String]) -> bool {
-    args.is_empty() || matches!(args, [action] if matches!(action.as_str(), "continue" | "resume"))
-}
-
-/// A busy session can arm continuation, but must not dispatch a second turn.
-pub(super) fn control_for_turn(
-    session_id: &str,
-    command: &str,
-    args: &[String],
-    busy: bool,
-) -> Result<Option<(Value, String)>> {
-    if busy && command == "poke" && is_poke_restart(args) {
-        return control(session_id, command, &["on".into()]);
-    }
-    control(session_id, command, args)
-}
-
-/// Status and stop do not need the Agent mutex. A user can disarm a loop while
-/// its current model/tool turn is running. Stopping never cancels unrelated work.
-pub(super) fn control(
-    session_id: &str,
-    command: &str,
-    args: &[String],
-) -> Result<Option<(Value, String)>> {
-    if !matches!(command, "poke" | "improve" | "refactor") {
-        return Ok(None);
-    }
-    let [action] = args else {
-        return Ok(None);
-    };
-    if action == "status" {
-        let _lock = state_lock().lock().unwrap_or_else(|p| p.into_inner());
-        return status_result(session_id, &read_state(&state_path(session_id)?)?).map(Some);
-    }
-    if command == "poke" && action == "on" {
-        return update_state(session_id, |state| {
-            state.rearm_on_user_turn = false;
-            state.user_prompt_since_pause = false;
-            state.paused_at_unix_secs = None;
-            state.paused_todo_fingerprint = None;
-            if !state.poke_enabled {
-                state.poke_enabled = true;
-                state.policy = todo::followup::FollowUpPolicy::new(true);
-            }
-            if let Some(workflow) = state.workflow.as_mut() {
-                workflow.active = true;
-            }
-            let message =
-                "Daemon auto-poke enabled. Continuation will be checked at the next turn boundary."
-                    .to_string();
-            state.last_notice = Some(message.clone());
-            let data = status_data(session_id, state)?;
-            Ok(Some((data, message)))
-        });
-    }
-    if command == "poke" && action == "pause" {
-        return update_state(session_id, |state| {
-            if state.poke_enabled {
-                state.rearm_on_user_turn = true;
-                state.user_prompt_since_pause = false;
-                state.paused_at_unix_secs = Some(now_unix_secs());
-                state.paused_todo_fingerprint = todo_fingerprint(session_id);
-            }
-            state.poke_enabled = false;
-            if let Some(workflow) = state.workflow.as_mut() {
-                workflow.active = false;
-            }
-            state.policy.disable();
-            let message =
-                "Paused /poke until your next message. The current turn is not cancelled."
-                    .to_string();
-            state.last_notice = Some(message.clone());
-            let data = status_data(session_id, state)?;
-            Ok(Some((data, message)))
-        });
-    }
-    if !matches!(action.as_str(), "off" | "stop") {
-        return Ok(None);
-    }
-    update_state(session_id, |state| {
-        if command == "poke" {
-            state.poke_enabled = false;
-            state.rearm_on_user_turn = false;
-            state.user_prompt_since_pause = false;
-            state.paused_at_unix_secs = None;
-            state.paused_todo_fingerprint = None;
-            if let Some(workflow) = state.workflow.as_mut() {
-                workflow.active = false;
-            }
-        } else if let Some(workflow) = state.workflow.as_mut().filter(|w| w.kind == command) {
-            workflow.active = false;
-        } else {
-            return status_result(session_id, state).map(Some);
-        }
-        // Workflow stop disarms its own continuation. Explicit poke mode can
-        // still continue independent todos only when no workflow owns them.
-        state.policy.disable();
-        state.last_notice = Some(format!(
-            "Stopped /{command} at the next turn boundary. The current turn is not cancelled."
-        ));
-        let data = status_data(session_id, state)?;
-        Ok(Some((
-            data,
-            state.last_notice.as_deref().unwrap_or("").to_owned(),
-        )))
-    })
-}
-
-fn launch_prompt(workflow: &Workflow, resume: bool) -> String {
-    let aim = if workflow.kind == "refactor" {
-        "behavior-preserving refactors, module boundaries, dead code and test isolation"
-    } else {
-        "high-leverage reliability, UX, tests and measurable performance improvements"
-    };
-    let focus = workflow
-        .focus
-        .as_deref()
-        .unwrap_or("the repository's highest-leverage safe opportunities");
-    let execution = if workflow.plan_only {
-        "Plan only. Do not edit files, apply patches, or change git state. Stop after a ranked plan and rationale."
-    } else {
-        "Implement the strongest safe items and validate meaningful changes. Reassess after each batch. Stop at diminishing returns, do not invent busywork or perform speculative rewrites."
-    };
-    let review = if workflow.kind == "refactor" && !workflow.plan_only {
-        " After a meaningful batch, get one independent read-only review, explicitly forbidding edits or git changes, then address valid findings."
-    } else {
-        ""
-    };
-    format!(
-        "{} server-owned {} workflow in this session. Inspect the current code and git state. Focus: {focus}. Prioritize {aim}. Read existing todos before updating them into a ranked, scoped plan of 3-7 worthwhile items. {execution}{review} Preserve unrelated work and accurately maintain the todo state.",
-        if resume {
-            "Resume the persisted"
-        } else {
-            "Start a"
-        },
-        workflow.kind
-    )
-}
-
-/// Structured execution, never arbitrary slash-prompt fallthrough. next_prompt
-/// is a server-generated work item that the runtime dispatcher launches on the
-/// remote Agent using its normal turn lifecycle after dropping the Agent lock.
-pub(super) async fn execute(
-    agent: &mut Agent,
-    command: &str,
-    args: &[String],
-) -> Result<(Value, String)> {
-    let session_id = agent.session_id().to_string();
-    if let Some(result) = control(&session_id, command, args)? {
-        return Ok(result);
-    }
-    if command == "fix" {
-        if !args.is_empty() {
-            bail!("Usage: /fix");
-        }
-        // The client connection is not threaded here; the recovery routine is the caller.
-        let data = agent.recover_runtime_context(
-            &super::client_actions::daemon_compact_context("server:runtime_recovery"),
-        )?;
-        let message = format!(
-            "Recovered remote runtime context in session `{session_id}` without clearing history. Repaired {} missing tool outputs and reset provider resume/cache state. {}",
-            data["repaired_tool_outputs"],
-            data["compaction_message"].as_str().unwrap_or("")
-        );
-        return Ok((data, message));
-    }
-    if command == "poke" {
-        if !is_poke_restart(args) {
-            bail!("Usage: /poke [on|off|status|continue]");
-        }
-        return update_state(&session_id, |state| {
-            state.poke_enabled = true;
-            // /poke is an explicit restart, not an implicit budget reset after
-            // every model turn. Circuit breakers survive ordinary turns/reload.
-            state.policy = todo::followup::FollowUpPolicy::new(true);
-            state.last_notice = None;
-            if let Some(workflow) = state.workflow.as_mut() {
-                workflow.active = true;
-            }
-            let snapshot = snapshot(&session_id)?;
-            let decision = state.policy.decide(&snapshot);
-            apply_effects(&session_id, &decision.effects)?;
-            let next_prompt = decision.follow_up.as_ref().map(|f| f.message.clone());
-            state.last_notice = decision.follow_up.map(|f| f.notice).or(decision.notice);
-            let mut data = status_data(&session_id, state)?;
-            if let Some(prompt) = next_prompt {
-                data["next_prompt"] = json!(prompt);
-            }
-            let message = state.last_notice.clone().unwrap_or_else(|| {
-                "Remote poke enabled. No actionable todo continuation is needed.".into()
-            });
-            Ok((data, message))
-        });
-    }
-    if !matches!(command, "improve" | "refactor") {
-        bail!("Unsupported remote loop command: {command}");
-    }
-    let resume = args
-        .first()
-        .is_some_and(|a| matches!(a.as_str(), "resume" | "continue"));
-    if args.len() > 1
-        && args.first().is_some_and(|a| {
-            matches!(
-                a.as_str(),
-                "status" | "stop" | "off" | "resume" | "continue"
-            )
-        })
-    {
-        bail!("Usage: /{command} [focus|plan [focus]|resume|status|stop]");
-    }
-    update_state(&session_id, |state| {
-        if resume {
-            let workflow = state
-                .workflow
-                .as_mut()
-                .filter(|w| w.kind == command)
-                .context("No persisted workflow of this kind to resume. Start one first.")?;
-            workflow.active = true;
-        } else {
-            let plan_only = args.first().is_some_and(|a| a == "plan");
-            let focus_args = if plan_only { &args[1..] } else { args };
-            let focus = (!focus_args.is_empty()).then(|| focus_args.join(" "));
-            state.workflow = Some(Workflow {
-                kind: command.into(),
-                plan_only,
-                focus,
-                active: true,
-            });
-        }
-        let workflow = state
-            .workflow
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("Workflow was not initialized"))?;
-        state.policy = todo::followup::FollowUpPolicy::new(!workflow.plan_only);
-        let prompt = launch_prompt(workflow, resume);
-        state.last_notice = Some(format!(
-            "{} remote /{command}{} workflow.",
-            if resume { "Resumed" } else { "Started" },
-            if workflow.plan_only { " planning" } else { "" }
-        ));
-        let mut data = status_data(&session_id, state)?;
-        data["next_prompt"] = json!(prompt);
-        Ok((data, state.last_notice.as_deref().unwrap_or("").to_owned()))
-    })
-}
-
 /// Only recent work counts, so an old slow stretch does not nag forever.
 const SYNC_WAIT_WINDOW_SECS: i64 = 30 * 60;
 /// Gaps longer than this between messages are idle time, not work.
@@ -648,273 +427,6 @@ fn record_followup_error(state: &mut LoopState, error: &dyn std::fmt::Display) {
         state.last_notice = Some(format!(
             "Follow-up failed: {error}. Auto-poke remains enabled for the next successful turn."
         ));
-    }
-}
-
-const POLICY_POKE: &str = "The provider flagged the previous request (cyber_policy). Keep going only with permitted work. Respect the restriction, do not repeat completed actions, and stop if nothing safe remains.";
-
-fn reserve_policy_poke(
-    agent: &Agent,
-    lease: &crate::agent::TurnLease,
-    error: &anyhow::Error,
-) -> Result<bool> {
-    let message = crate::util::format_error_chain(error);
-    if !crate::network_retry::is_cyber_policy_error(&message)
-        || crate::network_retry::hosted_turn_stop(&message).is_some()
-        || lease.was_interrupted(&agent.graceful_shutdown_signal())
-        || agent.has_soft_interrupts()
-        || agent.last_message_role() != Some(crate::message::Role::User)
-    {
-        return Ok(false);
-    }
-    // Native agent loops only receive the last *visible* user prompt. The
-    // serverless relay is the exception: it forwards the full native history.
-    let provider = agent.provider_handle();
-    if provider.owns_agent_loop() && provider.name() != "serverless" {
-        return Ok(false);
-    }
-    initialize_remote_session(
-        agent.session_id(),
-        crate::config::config().features.auto_poke,
-    )?;
-    update_state(agent.session_id(), |state| {
-        if continuation_suppression(state).is_some() {
-            return Ok(false);
-        }
-        state.turns += 1;
-        state.last_notice = Some(POLICY_POKE.into());
-        Ok(true)
-    })
-}
-
-fn provider_denied_action(agent: &Agent) -> bool {
-    // A native safety denial can precede successful reads and a normal end_turn.
-    agent
-        .messages()
-        .iter()
-        .rev()
-        .take_while(|message| !crate::session::is_authentic_user_prompt(message))
-        .flat_map(|message| message.content.iter())
-        .any(|block| {
-            matches!(block,
-                crate::message::ContentBlock::ToolResult { is_error: Some(true), content, .. }
-                    if content.starts_with("Permission for this action has been denied. Reason: [")
-            )
-        })
-}
-
-fn publish_skip(session_id: &str, event_tx: &mpsc::UnboundedSender<ServerEvent>, notice: String) {
-    crate::logging::info(&format!(
-        "Remote continuation paused for session {session_id}: {notice}"
-    ));
-    if let Err(error) = event_tx.send(ServerEvent::Notification {
-        from_session: "runtime".into(),
-        from_name: Some("cloud continuation".into()),
-        notification_type: crate::protocol::NotificationType::Message {
-            scope: Some("runtime".into()),
-            channel: None,
-            tldr: None,
-        },
-        message: notice,
-    }) {
-        crate::logging::debug(&format!(
-            "Could not broadcast remote continuation pause for {session_id}: {error}"
-        ));
-    }
-}
-
-/// Run inside the server turn task before releasing its processing guard. Never
-/// recursively invokes turn_failover, and rereads durable state each turn so
-/// stop/status work from another connection while a model/tool is busy.
-#[cfg(test)]
-pub(super) async fn run_followups(
-    agent: &mut Agent,
-    event_tx: mpsc::UnboundedSender<ServerEvent>,
-) -> Result<()> {
-    let lease = agent.claim_server_turn()?;
-    run_reserved_followups(agent, &lease, Ok(()), event_tx).await
-}
-
-pub(super) async fn run_reserved_followups(
-    agent: &mut Agent,
-    lease: &crate::agent::TurnLease,
-    mut result: Result<()>,
-    event_tx: mpsc::UnboundedSender<ServerEvent>,
-) -> Result<()> {
-    agent.validate_server_turn(lease)?;
-    // A deliberate empty reply did no work. Deciding a follow-up after it
-    // would spend a poke on a turn the policy already judged.
-    if agent.last_turn_no_reply() {
-        return Ok(());
-    }
-    let session_id = agent.session_id().to_string();
-    // Unrelated failures must not initialize (or be replaced by errors from)
-    // the continuation store. An eligible first error initializes it on demand.
-    if result.is_ok() {
-        initialize_remote_session(&session_id, crate::config::config().features.auto_poke)?;
-    }
-    // The original message and all its daemon pokes share this budget. Neither
-    // a new tool round nor a successful todo poke can reset it mid-dispatch.
-    let mut policy_poke_used = false;
-    let mut in_followup = false;
-    agent.start_auto_poke_tracking(false);
-    loop {
-        if let Err(error) = result {
-            if !policy_poke_used && reserve_policy_poke(agent, lease, &error)? {
-                policy_poke_used = true;
-                in_followup = true;
-                // A reminder-only turn is persisted and broadcast as [auto] system
-                // context. Never resubmit the original prompt, attachments or tools.
-                result = super::client_lifecycle::process_reserved_message_streaming_mpsc(
-                    agent,
-                    lease,
-                    "",
-                    Vec::new(),
-                    Some(POLICY_POKE.into()),
-                    event_tx.clone(),
-                )
-                .await;
-                continue;
-            }
-            if in_followup {
-                update_state(&session_id, |state| {
-                    record_followup_error(state, &error);
-                    Ok(())
-                })?;
-            }
-            return Err(error);
-        }
-        let mut snapshot = snapshot(&session_id)?;
-        let pause = if lease.was_interrupted(&agent.graceful_shutdown_signal()) {
-            Some("the turn was interrupted.")
-        } else if provider_denied_action(agent) {
-            Some("the provider denied an action. Review the denial before continuing.")
-        } else {
-            None
-        };
-        if let Some(reason) = pause {
-            if snapshot
-                .todos
-                .iter()
-                .any(todo::followup::is_incomplete_todo)
-            {
-                let notice = format!("Auto-poke skipped: {reason}");
-                update_state(&session_id, |state| {
-                    state.last_notice = Some(notice.clone());
-                    Ok(())
-                })?;
-                publish_skip(&session_id, &event_tx, notice);
-            }
-            return Ok(());
-        }
-        // Without jcode's todo tool the model cannot close its seeded lane
-        // tasks, so its finished turn closes them before any poke is decided.
-        if !agent.provider_handle().offers_todo_tool()
-            && let Err(error) = todo::complete_unmirrored_worker_lane(&session_id)
-        {
-            crate::logging::warn(&format!(
-                "Failed to close hidden lane tasks for {session_id}: {error}"
-            ));
-        }
-        snapshot = self::snapshot(&session_id)?;
-        // A worker can still be waiting for this turn to release the agent
-        // lock before dispatch can assign its lane.
-        snapshot.defer_worker_lanes = snapshot
-            .todos
-            .iter()
-            .any(todo::stages::lane_requests_worker)
-            && !todo::is_lane_worker(&session_id);
-        maybe_flag_sync_wait(agent, &session_id, &snapshot, &event_tx)?;
-        snapshot.running_workers = snapshot
-            .todos
-            .iter()
-            .filter_map(|todo| todo.assigned_to.as_ref())
-            .filter(|id| {
-                id.as_str() != session_id && crate::turn_cancel_registry::has_active_turn(id)
-            })
-            .cloned()
-            .collect();
-        // The process-backed task list cannot see durable await_members waits.
-        // Keep those verified by the snapshot, replacing only process facts.
-        snapshot
-            .running_background_tasks
-            .retain(|id| id.starts_with(todo::await_dependency::ID_PREFIX));
-        snapshot.running_background_tasks.extend(
-            crate::background::global()
-                .list()
-                .await
-                .into_iter()
-                .filter(|task| {
-                    task.session_id == session_id
-                        && matches!(task.status, crate::bus::BackgroundTaskStatus::Running)
-                })
-                .map(|task| task.task_id),
-        );
-        let current_todo_fp = todo_fingerprint(&session_id);
-        let now_secs = now_unix_secs();
-        let stalled = agent.auto_poke_stopped();
-        let decision = update_state(&session_id, |state| {
-            maybe_rearm_paused_state(&session_id, state, now_secs, current_todo_fp.as_deref());
-            if stalled && continuation_suppression(state).is_none() {
-                state.last_notice = Some(todo::TOOL_FREE_POKE_NOTICE.into());
-                return Ok(todo::Decision {
-                    notice: state.last_notice.clone(),
-                    ..Default::default()
-                });
-            }
-            state
-                .policy
-                .set_gate_digest_enabled(crate::config::config().features.todo_gate_digest);
-            Ok(next_followup(state, &snapshot))
-        })?;
-        apply_effects(&session_id, &decision.effects)?;
-        let Some(followup) = decision.follow_up else {
-            if let Some(notice) = decision.notice {
-                publish_skip(&session_id, &event_tx, notice);
-            }
-            return Ok(());
-        };
-        // Publish continuation as progress, never a terminal event. Every
-        // observer sees the same harness decision without dispatching a poke.
-        if event_tx
-            .send(ServerEvent::Notification {
-                from_session: "runtime".into(),
-                from_name: Some("daemon continuation".into()),
-                notification_type: crate::protocol::NotificationType::Message {
-                    scope: Some("runtime".into()),
-                    channel: None,
-                    tldr: None,
-                },
-                message: followup.notice.clone(),
-            })
-            .is_err()
-        {
-            crate::logging::debug("Continuation observer disconnected");
-        }
-        crate::logging::info(&format!(
-            "AUTO_POKE_DECISION owner=daemon session={session_id} action=continue kind={:?}",
-            followup.kind
-        ));
-        // Completion gate state is committed before dispatch so it survives reloads.
-        in_followup = true;
-        agent.start_auto_poke_tracking(true);
-        let attempt = super::client_lifecycle::process_reserved_message_streaming_mpsc(
-            agent,
-            lease,
-            &followup.message,
-            Vec::new(),
-            None,
-            event_tx.clone(),
-        )
-        .await;
-        result = super::turn_failover::retry_turn_with_server_failover(
-            agent,
-            lease,
-            attempt,
-            None,
-            event_tx.clone(),
-        )
-        .await;
     }
 }
 

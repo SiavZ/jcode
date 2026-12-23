@@ -1,3 +1,93 @@
+// Purpose: Reserve, restore, publish and retire one live agent per session identity.
+// Invariants: Serialize creation per target, reject competing owners and keep observers and weak registries aligned with publication.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/last_turn_failure.rs
+// ├── crates/jcode-app-core/src/server/session_manager_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_turn_cancel.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/session_manager.rs
+// ├── ./crates/jcode-app-core/src/{server.rs} ./crates/jcode-app-core/src/server/account_startup/{capture.rs, pin_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_cli_tests.rs, account_startup_control.rs, account_startup_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{background_notification_tests.rs, background_task_event_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{background_tasks.rs, background_wake.rs, background_wake_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions.rs, client_actions_part_03_tests.rs, client_actions_resume_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_checkpoint.rs, client_checkpoint_tests.rs, client_comm_context.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_comm_message.rs, client_comm_routing_tests.rs, client_comm_target_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_comm_tests.rs, client_disconnect_cleanup.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_disconnect_grace_tests.rs, client_interrupt.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_daemon_continuation_socket_tests.rs, client_lifecycle_events.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_02_tests.rs, client_lifecycle_part_03_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_04_tests.rs, client_lifecycle_part_05_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_socket_tests.rs, client_lifecycle_wake_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lightweight_control.rs, client_notify.rs, client_processing.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_response_capability.rs, client_response_capability_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_response_registry_tests.rs, client_resume_all.rs, client_session_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_state_tests.rs, client_subscribe_context.rs, client_target_attach_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_turn_runner.rs, comm_plan_tests.rs, comm_session.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_session_agent_def_tests.rs, comm_session_agent_hook_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_session_agent_policy_tests.rs, comm_session_stop.rs, comm_session_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_sync.rs, comm_sync_summary_tests.rs, debug_command_exec.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_model_choice.rs, debug_server_memory_efficiency_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_server_state.rs, debug_server_state_tests.rs, debug_session_admin.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_swarm_read.rs, file_activity.rs, group_transfer.rs, group_transfer_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{headless.rs, headless_durable_recovery_tests.rs, headless_live_turn_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{headless_recovery.rs, idle_hibernation.rs, initialization.rs, jade_relay.rs}
+// ├── ./crates/jcode-app-core/src/server/{lane_dispatch.rs, lifecycle.rs, lightweight_member.rs, lightweight_member_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{live_context_tests.rs, live_wake_tests.rs, mobile_local.rs, mobile_local_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{model_refresh.rs, queue_tests.rs, reload.rs, reload_shutdown.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_shutdown_tests.rs, reload_snapshots.rs, reload_tests.rs, runtime.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_mcp.rs, runtime_memory_sampling.rs, runtime_upgrade.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_upgrade_tests.rs, session_accounts_tests.rs, session_end_identity_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_lifecycle.rs, session_manager_tests.rs, session_metadata.rs}
+// ├── ./crates/jcode-app-core/src/server/{spawn_model_selection.rs, spawn_policy.rs, swarm_owner_tests.rs, swarm_watchdog.rs}
+// ├── ./crates/jcode-app-core/src/server/{t3_delivery_tests.rs, tests.rs, usage_limit_resume_tests.rs, worker_reaper.rs}
+// ├── ./crates/jcode-app-core/src/server/{worker_revive.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs, sdk_callbacks.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{session_metadata.rs, session_services.rs, socket_turns.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, restore.rs, resume.rs, subscribe.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, readiness.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{attach_without_local_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{busy_existing_attach.rs, different_client_attach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{live_events_before_history.rs, multiple_live_attach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{reconnect_takeover_with_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{same_client_takeover.rs}
+// ├── ./crates/jcode-app-core/src/server/client_state/{history.rs, live_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_state_tests/{history_delta.rs, history_snapshot.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control/{plan_changes.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{assign_blocked.rs, assign_busy_skip.rs, assign_double.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{assign_less_loaded.rs, assign_next_dependency.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{assign_next_metadata.rs, assign_ready_agent.rs, assign_task.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{await_explicit_stop.rs, client_attached_dispatch.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{retry_and_wake.rs, task_control.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session/{spawn.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session_tests/{model_updates.rs, selection.rs}
+// ├── ./crates/jcode-app-core/src/server/debug/{connection.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_model_choice/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_server_state/{commands.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_swarm_read/{queries.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_tests/{debug_execution_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/group_transfer/{commands.rs, destination.rs}
+// ├── ./crates/jcode-app-core/src/server/headless_durable_recovery_tests/{resume_and_cancel.rs}
+// ├── ./crates/jcode-app-core/src/server/jade_relay/{delivery.rs, launcher.rs, listener.rs, startup.rs}
+// ├── ./crates/jcode-app-core/src/server/lifecycle/{shutdown.rs} ./crates/jcode-app-core/src/server/live_turn/{eligibility.rs}
+// ├── ./crates/jcode-app-core/src/server/live_turn/{wake.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{deferred_operations.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_invalidation.rs, account_switch.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{auth_selection.rs, broadcast.rs, provider_hints.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{refresh_order.rs, route_selection.rs}
+// └── ./crates/jcode-app-core/src/server/state/{interrupts.rs} ./crates/jcode-app-core/src/server/swarm/{restart_notice.rs}
 //! The server's single publication authority for live session runtimes.
 //!
 //! Callers can inspect the registry, but cannot mutate its map. A reservation

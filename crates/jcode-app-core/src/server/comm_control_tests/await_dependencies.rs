@@ -1,3 +1,18 @@
+// Purpose: Exercise dependency IDs, delivery updates, completion races and watcher restoration.
+// Invariants: Keep retries on one generation and prevent stale delivery settings from reviving a completed wait.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_dependencies.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-todo-policy/src/await_dependency.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_dependency_id_survives_retry_and_releases_on_completion() {
     let (_env, runtime_dir) = RuntimeEnvGuard::new();

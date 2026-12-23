@@ -69,21 +69,37 @@
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/server/client_lifecycle.rs
+//! ├── crates/jcode-app-core/src/server.rs
+//! ├── crates/jcode-app-core/src/server/client_event_control.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_admission.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_cancel_resume_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_controls.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_disconnect.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_dispatch.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_events.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_02_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_03_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_provider.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_session.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_state.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_subscribe.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_swarm.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_swarm_work.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/soft_interrupt_dispatch.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
+//! ├── crates/jcode-app-core/src/server/client_lifecycle_wake_tests.rs
+//! ├── crates/jcode-app-core/src/server/request_watchdog.rs
 //! └── crates/jcode-app-core/src/server/session_metadata.rs
 use super::client_actions::{
     AskUserResponses, NotifySessionContext, handle_ask_user_response, handle_compact,

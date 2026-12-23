@@ -1,3 +1,12 @@
+// Purpose: Compare persisted, temporary, foreign and coordinator-owned swarm assignments on resume.
+// Invariants: Keep spawned workers in their owner's swarm and rekey only temporary or misattributed root membership.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests/swarm_attribution.rs
+// ├── crates/jcode-app-core/src/server/client_session_rename.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Issue #1650: resuming a session must not attribute it to the temporary
 //! connection's swarm, and a persisted member must keep its own swarm.
 

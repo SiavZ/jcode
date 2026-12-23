@@ -1,4 +1,19 @@
-//! Purpose: Keep accepted MCP controls responsive and owned after the requester leaves.
+// Purpose: Hold MCP management work across a disconnect or a queued subscription on Unix.
+// Invariants: Continue answering pings and let accepted registry changes finish after the requester leaves.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_tests/mcp_controls.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #![cfg(unix)]
 use super::session_metadata::{SocketClient, TestSessionEnv};
 use super::system_prompt::SystemPromptSocketFixture;

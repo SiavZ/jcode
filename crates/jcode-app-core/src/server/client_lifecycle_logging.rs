@@ -1,3 +1,17 @@
+// Purpose: Classify daemon requests and summarize their payloads, connection identifiers and processing context for logs.
+// Invariants: Report text lengths and image counts without copying prompt bodies. Use unknown for malformed request types.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_logging.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_logging.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_admission.rs
+// └── crates/jcode-app-core/src/server/request_watchdog.rs
 use crate::protocol::Request;
 
 pub(super) fn interrupt_request_log_fields(

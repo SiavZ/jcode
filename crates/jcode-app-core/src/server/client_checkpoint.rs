@@ -1,3 +1,26 @@
+// Purpose: List checkpoints and restore files or conversation state for attached clients.
+// Invariants: Reject busy sessions and recheck active turns under the agent lock before restoring.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_checkpoint.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_checkpoint.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_state.rs
 //! Checkpoint protocol operations, kept separate from the connection lifecycle.
 use super::*;
 use crate::protocol::RewindMode;

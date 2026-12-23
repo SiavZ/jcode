@@ -1,4 +1,15 @@
-//! Purpose: verify replacement publication under registry contention without stranding unpolled waiters.
+// Purpose: Race captured and simultaneous replacement publications under registry contention.
+// Invariants: An old generation cannot cancel its successor and unrelated sessions remain available.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_publication_replacement_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_turn_cancel.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: futures [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

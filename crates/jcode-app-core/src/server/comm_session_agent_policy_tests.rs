@@ -1,4 +1,33 @@
-//! Purpose: Exercise definition model, effort, persisted tool policy, trust and coordinator-directory behavior.
+// Purpose: Check worker model, effort, tool restriction, project trust and operator defaults during spawn and resume.
+// Invariants: Resolve definitions from the coordinator directory and apply restrictions before exposing a worker for assignment.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-config-types/src/lib_agents_defaults.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Exercise definition model, effort, persisted tool policy, trust and coordinator-directory behavior.
 #![allow(clippy::await_holding_lock)]
 use super::*;
 

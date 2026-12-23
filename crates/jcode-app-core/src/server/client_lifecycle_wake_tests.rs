@@ -1,5 +1,177 @@
-//! Purpose: Preserve wake arbitration and replacement queue regressions outside socket fixture helpers.
+// Purpose: Exercise forwarded wakes against busy, parked, mutating and replacement turns.
+// Invariants: Recheck ownership at turn claim and drain queued work even when a replacement is rejected.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_wake_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
+
+/// The provider can change between the dispatcher's unlocked wake check and
+/// the turn claim; the recheck under the agent lock still ends the wake.
+async fn wake_test_agent(session_id: &str) -> Arc<Mutex<Agent>> {
+    // Any model call fails, so a turn would end in an Error, not Done.
+    let provider: Arc<dyn Provider> = Arc::new(UsageLimitedStreamProvider);
+    let registry = Registry::new(Arc::clone(&provider)).await;
+    let session = crate::session::Session::create_with_id(session_id.to_string(), None, None);
+    Arc::new(Mutex::new(Agent::new_with_session(
+        provider, registry, session, None,
+    )))
+}
+
+/// Forward wake `token` as a client message; returns its terminal event and
+/// whether a turn started.
+async fn start_wake(agent: &Arc<Mutex<Agent>>, id: u64, token: &str) -> (ServerEvent, bool) {
+    start_wake_as(agent, id, token, false).await
+}
+
+/// `member`: the session is a headless swarm member, so queued work drains.
+async fn start_wake_as(
+    agent: &Arc<Mutex<Agent>>,
+    id: u64,
+    token: &str,
+    member: bool,
+) -> (ServerEvent, bool) {
+    let wake = format!(
+        "{} (wake {token})",
+        jcode_message_types::PROVIDER_WAKE_MESSAGE
+    );
+    start_message_as(agent, id, wake, None, member, None, None).await
+}
+
+/// Send `content` as a client message, optionally on a lease the caller took
+/// over from a cancelled retry.
+async fn start_message_as(
+    agent: &Arc<Mutex<Agent>>,
+    id: u64,
+    content: String,
+    active_skill: Option<String>,
+    member: bool,
+    claimed: Option<crate::agent::TurnLease>,
+    replacement: Option<crate::server::usage_limit_resume::Replacement>,
+) -> (ServerEvent, bool) {
+    let session_id = agent.lock().await.session_id().to_string();
+    start_message_in(
+        &session_id,
+        agent,
+        id,
+        content,
+        active_skill,
+        member,
+        claimed,
+        replacement,
+    )
+    .await
+}
+
+/// [`start_message_as`] for a known session, so the agent may already be held.
+#[allow(clippy::too_many_arguments)]
+async fn start_message_in(
+    session_id: &str,
+    agent: &Arc<Mutex<Agent>>,
+    id: u64,
+    content: String,
+    active_skill: Option<String>,
+    member: bool,
+    claimed: Option<crate::agent::TurnLease>,
+    replacement: Option<crate::server::usage_limit_resume::Replacement>,
+) -> (ServerEvent, bool) {
+    let session_id = session_id.to_string();
+    let (client_tx, mut client_rx) = mpsc::unbounded_channel::<ServerEvent>();
+    let swarm_members = Arc::new(RwLock::new(HashMap::new()));
+    if member {
+        swarm_members.write().await.insert(
+            session_id.clone(),
+            SwarmMember {
+                session_id: session_id.clone(),
+                event_tx: mpsc::unbounded_channel().0,
+                event_txs: HashMap::new(),
+                working_dir: None,
+                swarm_id: None,
+                swarm_enabled: false,
+                status: "ready".into(),
+                detail: None,
+                task_label: None,
+                friendly_name: None,
+                report_back_to_session_id: None,
+                latest_completion_report: None,
+                role: "agent".into(),
+                joined_at: std::time::Instant::now(),
+                last_status_change: std::time::Instant::now(),
+                is_headless: true,
+                output_tail: None,
+                todo_progress: None,
+                todo_items: Vec::new(),
+                runtime: Default::default(),
+            },
+        );
+    }
+    let swarms_by_id = Arc::new(RwLock::new(HashMap::new()));
+    let event_history = Arc::new(RwLock::new(std::collections::VecDeque::new()));
+    let event_counter = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (swarm_event_tx, _) = broadcast::channel(8);
+    let (processing_done_tx, _processing_done_rx) = mpsc::unbounded_channel();
+    let (mut processing, mut message_id, mut processing_session, mut task) =
+        (false, None, None, None);
+    start_processing_message_with_lease(
+        &SessionAgents::default(),
+        None,
+        ProcessingMessage {
+            inline_html: false,
+            id,
+            jarvis_voice: false,
+            server_failover: false,
+            content,
+            images: Vec::new(),
+            system_reminder: None,
+            active_skill,
+        },
+        &session_id,
+        &mut ProcessingState {
+            client_is_processing: &mut processing,
+            message_id: &mut message_id,
+            session_id: &mut processing_session,
+            task: &mut task,
+        },
+        agent,
+        &client_tx,
+        &processing_done_tx,
+        Vec::new(),
+        &SwarmStatusRefs {
+            members: &swarm_members,
+            swarms_by_id: &swarms_by_id,
+            event_history: &event_history,
+            event_counter: &event_counter,
+            event_tx: &swarm_event_tx,
+        },
+        claimed,
+        replacement,
+    )
+    .await;
+    let event = tokio::time::timeout(Duration::from_secs(5), client_rx.recv())
+        .await
+        .expect("terminal event")
+        .expect("channel open");
+    (event, task.is_some() || processing)
+}
+
 #[tokio::test]
 async fn wake_rechecked_at_turn_claim_never_reaches_the_model() {
     let _guard = crate::storage::lock_test_env();
@@ -195,11 +367,23 @@ async fn prompt_while_another_turn_holds_the_agent_is_refused_promptly() {
     let held = agent.lock().await;
     let (event, started) = tokio::time::timeout(
         Duration::from_secs(5),
-        start_message_in("session_prompt_busy_agent", &agent, 96, "hello".into(), None, false, None, None),
+        start_message_in(
+            "session_prompt_busy_agent",
+            &agent,
+            96,
+            "hello".into(),
+            None,
+            false,
+            None,
+            None,
+        ),
     )
     .await
     .expect("the request loop is released");
     drop(held);
-    assert!(matches!(event, ServerEvent::Error { id: 96, .. }), "{event:?}");
+    assert!(
+        matches!(event, ServerEvent::Error { id: 96, .. }),
+        "{event:?}"
+    );
     assert!(!started, "no turn was started");
 }

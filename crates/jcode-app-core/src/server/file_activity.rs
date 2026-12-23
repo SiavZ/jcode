@@ -1,3 +1,20 @@
+// Purpose: Classify overlapping file changes and merge them into compact notices for peer sessions.
+// Invariants: Reject invalid line ranges and bound both the number of entries and the displayed intent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/file_activity.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/file_activity.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/bus_monitor.rs
+// ├── crates/jcode-app-core/src/server/file_activity_tests.rs
+// ├── crates/jcode-app-core/src/server/queue_tests.rs
+// └── crates/jcode-app-core/src/server/tests.rs
 use super::FileAccess;
 
 pub(crate) fn parse_file_activity_line_range(summary: Option<&str>) -> Option<(u64, u64)> {

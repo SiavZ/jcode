@@ -1,3 +1,15 @@
+// Purpose: Request an explicit assignment for a dependency-blocked task.
+// Invariants: Report the blockage without assigning the task.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/assign_blocked.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn assign_task_rejects_explicit_blocked_task() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

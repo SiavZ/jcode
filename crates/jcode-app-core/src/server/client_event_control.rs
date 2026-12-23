@@ -1,3 +1,33 @@
+// Purpose: Refresh session control handles, translate compaction events and route interactive prompts.
+// Invariants: Check the reload marker owner and bind prompt responses to the active attachment.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_event_control.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server/client_input_forwarding_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_event_control.rs
+// ├── crates/jcode-app-core/src/server/client_input_forwarding_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_events.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_02_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_session.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_state.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// └── crates/jcode-app-core/src/server/client_turn_runner.rs
 //! Client event deduplication, compaction, and session control handles.
 
 use super::*;

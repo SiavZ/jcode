@@ -1,4 +1,19 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Verify that a daemon bookmark survives subsequent writes from the live session.
+// Invariants: Read back the saved flag from disk and keep resume regressions in the shared fixture scope.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_actions_part_04_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 #[allow(clippy::await_holding_lock)]

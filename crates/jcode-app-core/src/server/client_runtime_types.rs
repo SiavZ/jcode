@@ -1,4 +1,21 @@
-//! Purpose: Define one connection’s processing ownership and swarm publication references.
+// Purpose: Define turn inputs, completion receipts and borrowed connection and swarm state.
+// Invariants: Keep task ownership and the publication pin alongside reusable client request IDs.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_runtime_types.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_runtime_types.rs
+// ├── crates/jcode-app-core/src/server/client_completion.rs
+// ├── crates/jcode-app-core/src/server/client_interrupt.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// └── crates/jcode-app-core/src/server/client_turn_runner.rs
+//! Define one connection’s processing ownership and swarm publication references.
 use super::*;
 pub(super) struct ProcessingMessage {
     pub(super) inline_html: bool,

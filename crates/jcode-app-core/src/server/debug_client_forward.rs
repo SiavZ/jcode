@@ -1,3 +1,16 @@
+// Purpose: Route native commands to a connected TUI and correlate replies across concurrent callers.
+// Invariants: Assign independent request IDs and reject ambiguous or reconnected clients before accepting a choice catalog.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_client_forward.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug_client_forward.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// └── crates/jcode-app-core/src/server/debug/connection.rs
 //! Correlate native client control replies independently of caller-local IDs.
 
 use super::{ClientConnectionInfo, ClientDebugState, resolve_client_debug_sender};

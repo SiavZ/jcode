@@ -1,4 +1,20 @@
-//! Purpose: Verify background lifecycle/progress fanout to attached session clients.
+// Purpose: Check completion fanout, detached T3 delivery, todo truncation and correlated tool updates.
+// Invariants: Keep lifecycle-only completion silent and preserve status outside the bounded detail window.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/background_task_event_tests.rs
+// ├── crates/jcode-app-core/src/server/background_progress.rs
+// ├── crates/jcode-app-core/src/server/background_tasks.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Verify background lifecycle/progress fanout to attached session clients.
 use super::*;
 use crate::bus::{BatchProgress, ToolEvent, ToolStatus};
 

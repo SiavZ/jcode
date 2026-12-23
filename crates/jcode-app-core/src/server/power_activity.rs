@@ -1,3 +1,20 @@
+// Purpose: Reconcile sleep inhibition, companion lid requests and cloud activity with streaming sessions.
+// Invariants: Respect power settings, release inactive inhibition and limit cloud keepalives to cloud machines.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/power_activity.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/companion_client.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/power_inhibit.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/power_activity.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/maintenance.rs
 //! Keep active local and cloud sessions awake.
 use super::{Server, SwarmMember};
 use std::{collections::HashMap, sync::Arc, time::Duration};

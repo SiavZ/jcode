@@ -14,7 +14,11 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/server/session_transfer_snapshot.rs
-//! └── none
+//! ├── crates/jcode-app-core/src/server/client_actions.rs
+//! ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_actions_part_02_tests.rs
+//! ├── crates/jcode-app-core/src/server/client_transfer.rs
+//! └── crates/jcode-app-core/src/server/session_transfer_snapshot_clone_tests.rs
 
 use super::*;
 

@@ -1,3 +1,71 @@
+// Purpose: Reserve turns, track swarm context and settle success, quiet replies, crashes and failures.
+// Invariants: Respect lease and retry ownership. Publish terminal state and recovered assignment outcomes before release.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/headless_live_turn_tests.rs
+// ├── crates/jcode-app-core/src/server/live_context_tests.rs
+// ├── crates/jcode-app-core/src/server/live_turn/durable_error_tests.rs
+// ├── crates/jcode-app-core/src/server/live_turn/eligibility.rs
+// ├── crates/jcode-app-core/src/server/live_turn/execution.rs
+// ├── crates/jcode-app-core/src/server/live_turn/wake.rs
+// ├── crates/jcode-app-core/src/server/recovered_assignment.rs
+// ├── crates/jcode-app-core/src/server/reload_trace.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_member.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/swarm_text.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/background_tasks.rs
+// ├── crates/jcode-app-core/src/server/background_wake.rs
+// ├── crates/jcode-app-core/src/server/background_wake_tests.rs
+// ├── crates/jcode-app-core/src/server/bus_monitor.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/client_completion.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_state.rs
+// ├── crates/jcode-app-core/src/server/client_notify.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_turn_runner.rs
+// ├── crates/jcode-app-core/src/server/comm_control/wake.rs
+// ├── crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs
+// ├── crates/jcode-app-core/src/server/headless_live_turn_tests/release_races.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/live_context_tests.rs
+// ├── crates/jcode-app-core/src/server/live_turn/durable_error_tests.rs
+// ├── crates/jcode-app-core/src/server/live_turn/execution.rs
+// ├── crates/jcode-app-core/src/server/live_turn/wake.rs
+// ├── crates/jcode-app-core/src/server/live_wake_tests.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// ├── crates/jcode-app-core/src/server/mobile_local.rs
+// ├── crates/jcode-app-core/src/server/mobile_local_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/quiet.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/turn.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_restore_tests.rs
+// └── crates/jcode-app-core/src/server/usage_limit_resume_tests.rs
 //! Server-initiated ("wake") turns for live sessions.
 //!
 //! Several server paths start a full conversation turn in a session without
@@ -21,8 +89,6 @@ mod headless_live_turn_tests;
 #[path = "headless_durable_recovery_tests.rs"]
 mod headless_durable_recovery_tests;
 
-use super::turn_failover::process_reserved_locked_context_with_server_failover;
-use super::usage_limit_resume::ResumeOutcome;
 use super::{
     SwarmEvent, SwarmMember, truncate_detail, update_member_status,
     update_member_status_with_report,
@@ -35,9 +101,23 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 #[cfg(test)]
 use tokio::sync::Mutex;
-use tokio::sync::{OwnedMutexGuard, RwLock, broadcast, mpsc};
+use tokio::sync::{RwLock, broadcast};
 
-use super::SessionAgents;
+mod eligibility;
+pub(super) use eligibility::{
+    idle_live_agent, live_session_owes_continuation, member_accepts_automatic_turn,
+};
+mod execution;
+mod wake;
+pub(super) use execution::{
+    run_stranded_background_completions, spawn_stranded_background_completions_after_release,
+    spawn_tracked_live_turn, spawn_tracked_live_turn_with_images,
+    spawn_tracked_live_turn_with_publication,
+};
+pub(super) use wake::{
+    run_detached_system_turn_if_idle, run_live_system_turn_if_idle, run_live_turn_if_idle,
+    run_live_turn_if_idle_and,
+};
 
 /// Swarm bookkeeping handles needed to keep member status accurate around a
 /// server-initiated turn.
@@ -52,7 +132,7 @@ pub(super) struct LiveTurnSwarmContext {
     pub recovery_reload_id: Option<String>,
     pub recovery_swarm: Option<super::SwarmState>,
     /// The turn names this session explicitly (a scheduled task), so it runs
-    /// with no client attached. See [`member_accepts_explicit_turn`].
+    /// with no client attached. See [`eligibility::member_accepts_explicit_turn`].
     pub explicit_target: bool,
 }
 
@@ -92,90 +172,6 @@ impl LiveTurnSwarmContext {
     }
 }
 
-/// A restored headless Agent is live without any client event receiver. A
-/// detached TUI is not. Terminal or deliberately suspended workers must not
-/// restart merely because a notification or resume-all sweep reaches them.
-pub(super) fn member_accepts_automatic_turn(member: &SwarmMember) -> bool {
-    member_accepts_explicit_turn(member)
-        && (member.is_headless
-            || !member.event_tx.is_closed()
-            || member.event_txs.values().any(|tx| !tx.is_closed()))
-}
-
-/// A turn aimed at this session by name runs in a detached session too:
-/// nothing else drains an idle agent's queue, so queuing it would strand it.
-fn member_accepts_explicit_turn(member: &SwarmMember) -> bool {
-    !matches!(
-        member.status.as_str(),
-        "stopped" | "completed" | "done" | "suspended" | "paused"
-    ) && !super::usage_limit_resume::has_pending_resume(&member.session_id)
-        && !super::usage_limit_resume::replacement_pending(&member.session_id)
-}
-
-/// An explicit resume sweep continues unanswered work, never an empty or
-/// already answered conversation. The caller still owns the Agent reservation.
-pub(super) fn live_session_owes_continuation(agent: &Agent) -> bool {
-    if agent.visible_conversation_message_count() == 0 {
-        return false;
-    }
-    super::reload_recovery::peek_for_session(agent.session_id())
-        .ok()
-        .flatten()
-        .is_some_and(|record| {
-            record.status == super::reload_recovery::ReloadRecoveryStatus::Pending
-        })
-        || super::client_session::session_was_interrupted_by_reload(agent)
-        || matches!(
-            agent.last_visible_conversation_role(),
-            Some(crate::message::Role::User)
-        )
-}
-
-/// Reserve a live, eligible session's idle agent, including a restored headless
-/// worker whose event receivers did not survive the restart.
-///
-/// The returned guard *is* the reservation: it stays held until the tracked
-/// turn finishes, so two concurrent wakes cannot both observe the agent as
-/// idle and then serialize behind each other (#1152).
-pub(super) async fn idle_live_agent(
-    session_id: &str,
-    sessions: &SessionAgents,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-) -> Option<OwnedMutexGuard<Agent>> {
-    if !swarm_members
-        .read()
-        .await
-        .get(session_id)
-        .is_some_and(member_accepts_automatic_turn)
-    {
-        return None;
-    }
-    let agent =
-        super::worker_revive::live_or_revived_agent(session_id, sessions, swarm_members).await?;
-
-    let Ok(agent) = agent.try_lock_owned() else {
-        return None;
-    };
-    let eligible = {
-        let members = swarm_members.read().await;
-        members
-            .get(session_id)
-            .map(member_accepts_automatic_turn)
-            .unwrap_or(false)
-    };
-    if !eligible {
-        return None;
-    }
-
-    // A session that moved to another machine (or a stale copy) cannot run
-    // turns here. Starting one only produces a lease error per wake, so leave
-    // the wake queued for whichever copy is runnable.
-    if agent.session_lease_blocked() {
-        return None;
-    }
-    Some(agent)
-}
-
 /// Content and presentation metadata for a server-initiated turn.
 pub(super) struct LiveTurnInput {
     pub message: String,
@@ -185,75 +181,6 @@ pub(super) struct LiveTurnInput {
     /// None is a peer user prompt, with or without attachments.
     pub display_role: Option<crate::session::StoredDisplayRole>,
     pub status_detail: Option<String>,
-}
-
-/// Spawn `message` as a full tracked turn in a live session.
-///
-/// Mirrors the client-initiated turn lifecycle: the swarm member is marked
-/// `running` before the turn starts and `ready` (with a completion report) or
-/// `failed` when it finishes. A synthetic terminal `Done { id: 0 }` (or
-/// `Error { id: 0, .. }`) is fanned out to attached clients so their UI can
-/// finish rendering the externally started turn.
-pub(super) async fn spawn_tracked_live_turn(
-    session_id: &str,
-    agent: OwnedMutexGuard<Agent>,
-    message: String,
-    system_reminder: Option<String>,
-    display_role: Option<crate::session::StoredDisplayRole>,
-    status_detail: Option<String>,
-    swarm: LiveTurnSwarmContext,
-) -> bool {
-    spawn_tracked_live_turn_with_images(
-        session_id,
-        agent,
-        LiveTurnInput {
-            message,
-            images: Vec::new(),
-            inline_html: false,
-            system_reminder,
-            // Only server wakes default to a system notice. Mobile sends
-            // bypass this wrapper and already fan out a PeerUserMessage.
-            display_role: Some(display_role.unwrap_or(crate::session::StoredDisplayRole::System)),
-            status_detail,
-        },
-        swarm,
-    )
-    .await
-    .is_some()
-}
-
-/// Returns the started turn's identity, or `None` when no turn started.
-pub(super) async fn spawn_tracked_live_turn_with_images(
-    session_id: &str,
-    agent: OwnedMutexGuard<Agent>,
-    input: LiveTurnInput,
-    swarm: LiveTurnSwarmContext,
-) -> Option<crate::protocol::TurnIdentity> {
-    // Claim before superseding the session's publication: while another turn
-    // still owns the lease the claim fails, and that turn must keep its
-    // terminal Done/Error.
-    let reserved = reserve_live_turn(session_id, &agent)?;
-    let identity = reserved.1.identity().clone();
-    // Direct callers can explicitly replace a waiting turn. Automatic wake
-    // callers have already refused sessions whose provider wait still owns it.
-    super::usage_limit_resume::cancel_pending_resume(session_id);
-    let publication = super::swarm::begin_turn_publication(session_id).await;
-    spawn_reserved_live_turn(session_id, agent, input, swarm, publication, reserved)
-        .await
-        .then_some(identity)
-}
-
-pub(super) async fn spawn_tracked_live_turn_with_publication(
-    session_id: &str,
-    agent: OwnedMutexGuard<Agent>,
-    input: LiveTurnInput,
-    swarm: LiveTurnSwarmContext,
-    publication: Arc<super::swarm::TurnPublication>,
-) -> bool {
-    let Some(reserved) = reserve_live_turn(session_id, &agent) else {
-        return false;
-    };
-    spawn_reserved_live_turn(session_id, agent, input, swarm, publication, reserved).await
 }
 
 fn reserve_live_turn(
@@ -267,218 +194,6 @@ fn reserve_live_turn(
         .try_enter_session(session_id)
         .ok()?;
     Some((admission, agent.claim_server_turn().ok()?))
-}
-
-async fn spawn_reserved_live_turn(
-    session_id: &str,
-    mut agent: OwnedMutexGuard<Agent>,
-    input: LiveTurnInput,
-    swarm: LiveTurnSwarmContext,
-    publication: Arc<super::swarm::TurnPublication>,
-    (_admission, turn_lease): (
-        crate::runtime_activity::ActivityReservation,
-        crate::agent::TurnLease,
-    ),
-) -> bool {
-    let LiveTurnInput {
-        message,
-        images,
-        inline_html,
-        system_reminder,
-        display_role,
-        status_detail,
-    } = input;
-    if swarm
-        .members
-        .read()
-        .await
-        .get(session_id)
-        .is_some_and(|member| member.report_back_to_session_id.is_some())
-    {
-        agent.set_inline_output_tap(true);
-    }
-    let mut accepted = false;
-    publication
-        .publish_start(async {
-            if !swarm
-                .members
-                .read()
-                .await
-                .get(session_id)
-                .is_some_and(|member| {
-                    member_accepts_automatic_turn(member)
-                        || (swarm.explicit_target && member_accepts_explicit_turn(member))
-                        || swarm.recovery_reload_id.is_some()
-                            && super::reload_recovery::has_pending_for_session(session_id)
-                })
-            {
-                return;
-            }
-            update_member_status(
-                session_id,
-                "running",
-                status_detail,
-                &swarm.members,
-                &swarm.swarms_by_id,
-                Some(&swarm.event_history),
-                Some(&swarm.event_counter),
-                Some(&swarm.event_tx),
-            )
-            .await;
-            super::swarm_persistence::persist_member_lifecycle(session_id, &swarm.members).await;
-            accepted = true;
-        })
-        .await;
-    if !accepted {
-        return false;
-    }
-
-    let (fallback, _) = mpsc::unbounded_channel();
-    let events = super::state::TurnEventChannel::new(
-        session_id.to_string(),
-        Arc::clone(&swarm.members),
-        fallback,
-        &turn_lease,
-    );
-    let event_tx = events.sender();
-    let session_id = session_id.to_string();
-    let agent_arc = OwnedMutexGuard::mutex(&agent).clone();
-    let follow_up_agent = Arc::clone(&agent_arc);
-    // No client request started this turn, so run it as the session's lane.
-    let owner = session_id.clone();
-    let turn = crate::session_env::with_session_client_terminal_env(&owner, async move {
-        let start_message_index = agent.message_count();
-        let resume_reminder = system_reminder.clone();
-        let pending_queue = agent.soft_interrupt_queue();
-        let signal = agent.graceful_shutdown_signal();
-        let (result, stop_reason) = catch_live_turn_panic(async {
-            publication
-                .run(signal, async {
-                    let Some(display_role) = display_role else {
-                        return crate::tool::inline_html::ISSUER
-                            .scope(
-                                inline_html.then(|| session_id.clone()),
-                                super::turn_failover::process_reserved_locked_message_with_server_failover(
-                                    &mut agent,
-                                    &turn_lease,
-                                    &message,
-                                    images,
-                                    system_reminder,
-                                    event_tx.clone(),
-                                ),
-                            )
-                            .await;
-                    };
-                    process_reserved_locked_context_with_server_failover(
-                        &mut agent,
-                        &turn_lease,
-                        &message,
-                        system_reminder,
-                        display_role,
-                        event_tx.clone(),
-                    )
-                    .await
-                })
-                .await
-                .unwrap_or(Ok(()))
-        })
-        .await;
-        let completion_report = result
-            .is_ok()
-            .then(|| agent.latest_assistant_text_after(start_message_index))
-            .flatten();
-        // A usage limit that resets later is a pause, not a failure: wait for
-        // the reset and continue the same turn (bounded, see
-        // usage_limit_resume). Other errors and panics fail as before.
-        let (result, completion_report, mut reservation) = match result {
-            Err(error) if stop_reason == crate::protocol::TurnStopReason::Failure => {
-                match super::usage_limit_resume::resume_turn_after_usage_limit_with_publication(
-                    agent_arc,
-                    Some(agent),
-                    &session_id,
-                    error,
-                    resume_reminder,
-                    &event_tx,
-                    &swarm,
-                    &|plan| swarm.on_wait(plan),
-                    Some(&publication),
-                    Some(&turn_lease),
-                )
-                .await
-                {
-                    ResumeOutcome::NotUsageLimit { error, guard } => {
-                        (Err((error, None)), None, guard)
-                    }
-                    ResumeOutcome::Failed {
-                        error,
-                        retry_after_secs,
-                        guard,
-                    } => (Err((error, retry_after_secs)), None, guard),
-                    ResumeOutcome::Completed {
-                        guard,
-                        completion_report,
-                    } => (Ok(()), completion_report, Some(guard)),
-                    ResumeOutcome::Superseded => return,
-                }
-            }
-            Err(error) => {
-                let retry_after_secs = super::usage_limit_resume::error_retry_after_secs(&error);
-                (Err((error, retry_after_secs)), None, Some(agent))
-            }
-            Ok(()) => (Ok(()), completion_report, Some(agent)),
-        };
-        // A deliberate empty reply (a stale provider wake, also one dropped
-        // at a usage-limit resume) did no work.
-        let quiet = result.is_ok()
-            && reservation
-                .as_ref()
-                .is_some_and(|agent| agent.last_turn_no_reply());
-        // Keep the reservation until after the terminal status is published.
-        // Releasing it earlier lets a follow-up wake reserve the agent and
-        // publish `running`, which this turn's later `ready`/`failed` would
-        // then overwrite, hiding the newer turn and suppressing its
-        // coordinator completion notification.
-        let pending = pending_queue.lock().map(|queue| queue.len()).unwrap_or(0);
-        if pending > 0 {
-            let _ = event_tx.send(ServerEvent::SoftInterruptQueue { pending });
-        }
-        if let (Err((error, _)), Some(agent)) = (&result, reservation.as_mut()) {
-            let message = crate::util::format_error_chain(error);
-            publication
-                .publish_start(async {
-                    if let Err(persist_error) = agent.persist_turn_error(&message) {
-                        crate::logging::warn(&format!(
-                            "Could not persist failed turn for {session_id}: {persist_error:#}"
-                        ));
-                    }
-                })
-                .await;
-        }
-        finish_live_turn(
-            &session_id,
-            &publication,
-            result,
-            completion_report,
-            quiet,
-            stop_reason,
-            &event_tx,
-            &swarm,
-        )
-        .await;
-        drop(reservation);
-        events.finish().await;
-        drop(turn_lease);
-        let follow_up = LiveTurnSwarmContext::new(
-            &swarm.members,
-            &swarm.swarms_by_id,
-            &swarm.event_history,
-            &swarm.event_counter,
-            &swarm.event_tx,
-        );
-        run_stranded_background_completions(session_id, follow_up_agent, follow_up).await;
-    });
-    crate::runtime_activity::spawn_session(&owner, turn);
-    true
 }
 
 #[cfg(test)]
@@ -615,241 +330,6 @@ pub(super) async fn finish_live_turn(
         .await;
 }
 
-/// Run `message` immediately as a tracked turn if the session is live and
-/// idle. Returns `true` when the turn was started.
-pub(super) async fn run_live_turn_if_idle(
-    session_id: &str,
-    message: &str,
-    system_reminder: Option<String>,
-    sessions: &SessionAgents,
-    swarm: LiveTurnSwarmContext,
-) -> bool {
-    let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await else {
-        return false;
-    };
-    let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
-    spawn_tracked_live_turn(
-        session_id,
-        agent,
-        message.to_string(),
-        system_reminder,
-        None,
-        detail,
-        swarm,
-    )
-    .await
-}
-
-/// Like [`run_live_turn_if_idle`], for an agent `accepts` approves, checked
-/// under the lock that reserves the turn. `None` when it refused the agent.
-pub(super) async fn run_live_turn_if_idle_and(
-    session_id: &str,
-    message: &str,
-    sessions: &SessionAgents,
-    swarm: LiveTurnSwarmContext,
-    accepts: impl Fn(&Agent) -> bool,
-) -> Option<bool> {
-    let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await else {
-        return Some(false);
-    };
-    if !accepts(&agent) {
-        return None;
-    }
-    let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
-    Some(
-        spawn_tracked_live_turn(
-            session_id,
-            agent,
-            message.to_string(),
-            None,
-            None,
-            detail,
-            swarm,
-        )
-        .await,
-    )
-}
-
-/// A background completion or peer message arriving after the last interrupt
-/// drain, while the turn still holds the agent, is queued, and nothing drains
-/// it until the user prompts. Once the turn has released the agent, start the
-/// follow-up turn for that completion or peer message.
-///
-/// Boxed with an explicit `Send` bound: it runs from the spawned turn it can
-/// start, so the compiler cannot infer `Send` through that cycle.
-pub(super) fn run_stranded_background_completions(
-    session_id: String,
-    agent: Arc<tokio::sync::Mutex<Agent>>,
-    swarm: LiveTurnSwarmContext,
-) -> futures::future::BoxFuture<'static, ()> {
-    Box::pin(async move {
-        let Ok(agent) = agent.try_lock_owned() else {
-            return; // Its holder's turn drains the queue.
-        };
-        run_stranded_locked(session_id, agent, swarm).await;
-    })
-}
-
-/// Returns true when a queued message could not start a turn and was kept.
-fn run_stranded_locked(
-    session_id: String,
-    agent: tokio::sync::OwnedMutexGuard<Agent>,
-    swarm: LiveTurnSwarmContext,
-) -> futures::future::BoxFuture<'static, bool> {
-    use jcode_agent_runtime::SoftInterruptSource;
-    Box::pin(async move {
-        // A session refusing automatic turns (e.g. a pending usage-limit
-        // resume), or one that moved elsewhere or is a stale copy, keeps them
-        // queued for whichever copy can run them.
-        if agent.session_lease_blocked()
-            || !swarm
-                .members
-                .read()
-                .await
-                .get(&session_id)
-                .is_some_and(member_accepts_automatic_turn)
-        {
-            return false;
-        }
-        let queue = agent.soft_interrupt_queue();
-        let stranded = {
-            let Ok(mut pending) = queue.lock() else {
-                return false;
-            };
-            // A wake whose output a turn already showed has nothing to run.
-            pending.retain(|message| {
-                !(matches!(message.source, SoftInterruptSource::BackgroundTask)
-                    && agent.provider_handle().is_stale_wake(&message.content))
-            });
-            let Some(index) = pending.iter().position(|message| {
-                matches!(
-                    message.source,
-                    SoftInterruptSource::BackgroundTask | SoftInterruptSource::PeerMessage
-                )
-            }) else {
-                return false;
-            };
-            // The new turn drains the rest at its next safe point, keeping
-            // each peer's envelope and display entry separate.
-            pending.remove(index)
-        };
-        let message = stranded.content.clone();
-        let detail = Some(truncate_detail(&message, 120)).filter(|detail| !detail.is_empty());
-        let started = spawn_tracked_live_turn(
-            &session_id,
-            agent,
-            message,
-            Some(
-                "Queued context arrived as the previous turn finished. Review the message and continue if useful."
-                    .to_string(),
-            ),
-            None,
-            detail,
-            swarm,
-        )
-        .await;
-        if !started && let Ok(mut pending) = queue.lock() {
-            // Not runnable now: keep them queued, ahead of anything newer.
-            pending.insert(0, stranded);
-        }
-        !started
-    })
-}
-
-/// [`run_stranded_background_completions`] for a client turn. Its completion
-/// reconciler keeps the turn's publication pin, and so the turn gate, until
-/// it has joined the turn task, so a follow-up started from inside that task
-/// cannot claim the agent and would stay queued. Start it from its own task
-/// once the turn is `released`.
-pub(super) fn spawn_stranded_background_completions_after_release(
-    released: impl std::future::Future<Output = ()> + Send + 'static,
-    session_id: String,
-    agent: Arc<tokio::sync::Mutex<Agent>>,
-    swarm: LiveTurnSwarmContext,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        released.await;
-        loop {
-            // Waits for the mutex: its holder may be no turn at all (a client
-            // queuing a wake), so nothing else would drain what it queued.
-            let guard = Arc::clone(&agent).lock_owned().await;
-            let release = guard.server_turn_observer().active_released();
-            if !run_stranded_locked(session_id.clone(), guard, swarm.clone()).await {
-                return;
-            }
-            // A finishing turn still holds its lease and may have run its
-            // final drain already; look again once it lets go.
-            let Some(release) = release else {
-                return;
-            };
-            release.await;
-        }
-    })
-}
-
-pub(super) async fn run_live_system_turn_if_idle(
-    session_id: &str,
-    message: &str,
-    sessions: &SessionAgents,
-    swarm: LiveTurnSwarmContext,
-) -> bool {
-    let Some(agent) = idle_live_agent(session_id, sessions, &swarm.members).await else {
-        return false;
-    };
-    let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
-    spawn_tracked_live_turn(
-        session_id,
-        agent,
-        message.to_string(),
-        None,
-        Some(crate::session::StoredDisplayRole::System),
-        detail,
-        swarm,
-    )
-    .await
-}
-
-/// [`run_live_system_turn_if_idle`] for a session loaded here with no client
-/// attached, such as a detached SSH TUI that asked to continue on disconnect.
-pub(super) async fn run_detached_system_turn_if_idle(
-    session_id: &str,
-    message: &str,
-    sessions: &SessionAgents,
-    mut swarm: LiveTurnSwarmContext,
-) -> bool {
-    // Check before the spawn helper, which cancels a pending usage-limit resume.
-    if !swarm
-        .members
-        .read()
-        .await
-        .get(session_id)
-        .is_some_and(member_accepts_explicit_turn)
-    {
-        return false;
-    }
-    let Some(agent) = sessions.read().await.get(session_id).cloned() else {
-        return false;
-    };
-    let Ok(agent) = agent.try_lock_owned() else {
-        return false;
-    };
-    if agent.session_lease_blocked() {
-        return false;
-    }
-    swarm.explicit_target = true;
-    let detail = Some(truncate_detail(message, 120)).filter(|detail| !detail.is_empty());
-    spawn_tracked_live_turn(
-        session_id,
-        agent,
-        message.to_string(),
-        None,
-        Some(crate::session::StoredDisplayRole::System),
-        detail,
-        swarm,
-    )
-    .await
-}
-
 /// Catch only unwind panics. A killed process cannot emit a trustworthy event.
 async fn catch_live_turn_panic<F>(turn: F) -> (anyhow::Result<()>, crate::protocol::TurnStopReason)
 where
@@ -904,196 +384,4 @@ mod stop_reason_tests {
 mod context_tests;
 
 #[cfg(test)]
-mod durable_error_tests {
-    use super::*;
-    use crate::message::{Message, ToolDefinition};
-    use crate::provider::{EventStream, Provider};
-    use crate::session::Session;
-    use crate::tool::Registry;
-    use std::sync::atomic::Ordering;
-    use std::time::{Duration, Instant};
-    use tokio::sync::mpsc;
-
-    const FAILURE: &str = "invalid_request_error: No tool call found for function call output with call_id call_missing";
-
-    #[derive(Default)]
-    struct FailingProvider(AtomicU64);
-
-    #[async_trait::async_trait]
-    impl Provider for FailingProvider {
-        async fn complete(
-            &self,
-            _: &[Message],
-            _: &[ToolDefinition],
-            _: &str,
-            _: Option<&str>,
-        ) -> anyhow::Result<EventStream> {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            Err(anyhow::anyhow!(FAILURE).context("mock HTTP 400"))
-        }
-
-        fn name(&self) -> &str {
-            "mock"
-        }
-
-        fn fork(&self) -> Arc<dyn Provider> {
-            Arc::new(Self::default())
-        }
-    }
-
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn failed_wake_error_is_durable_before_live_terminal_event() {
-        let _lock = crate::storage::lock_test_env();
-        let home = tempfile::tempdir().unwrap();
-        struct RestoreHome(Option<std::ffi::OsString>);
-        impl Drop for RestoreHome {
-            fn drop(&mut self) {
-                match self.0.take() {
-                    Some(value) => crate::env::set_var("JCODE_HOME", value),
-                    None => crate::env::remove_var("JCODE_HOME"),
-                }
-            }
-        }
-        let _restore = RestoreHome(jcode_env::var_os("JCODE_HOME"));
-        crate::env::set_var("JCODE_HOME", home.path());
-        let provider = Arc::new(FailingProvider::default());
-        let mut agent = Agent::new(provider.clone(), Registry::empty());
-        agent.set_memory_enabled(false);
-        let session_id = agent.session_id().to_string();
-        let agent = Arc::new(Mutex::new(agent));
-        let (event_tx, mut event_rx) = mpsc::unbounded_channel();
-        let member = SwarmMember {
-            session_id: session_id.clone(),
-            event_tx,
-            event_txs: HashMap::new(),
-            working_dir: None,
-            swarm_id: None,
-            swarm_enabled: true,
-            status: "ready".into(),
-            detail: None,
-            friendly_name: Some("failing-worker".into()),
-            report_back_to_session_id: None,
-            latest_completion_report: None,
-            role: "agent".into(),
-            joined_at: Instant::now(),
-            last_status_change: Instant::now(),
-            is_headless: true,
-            output_tail: None,
-            todo_progress: None,
-            todo_items: Vec::new(),
-            runtime: crate::protocol::SwarmMemberRuntime::default(),
-            task_label: None,
-        };
-        let members = Arc::new(RwLock::new(HashMap::from([(session_id.clone(), member)])));
-        let swarms_by_id = Arc::new(RwLock::new(HashMap::new()));
-        let event_history = Arc::new(RwLock::new(VecDeque::new()));
-        let event_counter = Arc::new(AtomicU64::new(0));
-        let (swarm_event_tx, _) = broadcast::channel(16);
-        let swarm = LiveTurnSwarmContext::new(
-            &members,
-            &swarms_by_id,
-            &event_history,
-            &event_counter,
-            &swarm_event_tx,
-        );
-        let accepted = agent.lock().await.claim_server_turn().unwrap();
-        assert!(
-            !spawn_tracked_live_turn(
-                &session_id,
-                agent.clone().lock_owned().await,
-                "must not compete".into(),
-                None,
-                Some(crate::session::StoredDisplayRole::System),
-                None,
-                swarm.clone(),
-            )
-            .await,
-            "system display-role path must respect the accepted turn"
-        );
-        assert_eq!(provider.0.load(Ordering::SeqCst), 0);
-        drop(accepted);
-        assert!(
-            spawn_tracked_live_turn(
-                &session_id,
-                agent.clone().lock_owned().await,
-                "wake worker".into(),
-                None,
-                None,
-                None,
-                swarm,
-            )
-            .await
-        );
-
-        let mut stopped = false;
-        let mut wake_entries = 0;
-        let error_message = tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                let event = event_rx.recv().await.expect("live turn event stream");
-                let payload = match event {
-                    ServerEvent::TurnEvent { event, .. } => *event,
-                    event => event,
-                };
-                match payload {
-                    ServerEvent::SoftInterruptInjected {
-                        content,
-                        display_role,
-                        ..
-                    } => {
-                        assert_eq!(content, "wake worker");
-                        assert_eq!(display_role.as_deref(), Some("system"));
-                        assert!(!stopped, "input delivery must precede terminal events");
-                        wake_entries += 1;
-                    }
-                    ServerEvent::TurnStopped {
-                        reason, message, ..
-                    } => {
-                        assert_eq!(reason, crate::protocol::TurnStopReason::Failure);
-                        assert!(message.contains(FAILURE));
-                        stopped = true;
-                    }
-                    ServerEvent::Error { id, message, .. } => {
-                        assert_eq!(id, 0);
-                        break message;
-                    }
-                    ServerEvent::Done { .. } => panic!("failed live turn emitted Done"),
-                    _ => {}
-                }
-            }
-        })
-        .await
-        .expect("failed live turn must terminate");
-        assert!(stopped);
-        assert_eq!(wake_entries, 1);
-        assert_eq!(error_message, format!("mock HTTP 400: {FAILURE}"));
-        assert_eq!(provider.0.load(Ordering::SeqCst), 1);
-        assert_eq!(members.read().await[&session_id].status, "failed");
-
-        // Loading as soon as Error arrives must already show the error. This
-        // exercises the actual spawn path, not only the persistence helper.
-        let loaded = Session::load(&session_id).unwrap();
-        assert_eq!(loaded.replay_events.len(), 1);
-        assert!(
-            !serde_json::to_string(&loaded.messages)
-                .unwrap()
-                .contains(FAILURE)
-        );
-        let history = crate::session::render_messages(&loaded);
-        let failure = history
-            .iter()
-            .position(|message| message.role == "error")
-            .unwrap();
-        assert_eq!(history[failure].content, error_message);
-        assert_eq!(history[failure - 1].content, "wake worker");
-        assert_eq!(
-            history
-                .iter()
-                .filter(|message| message.role == "error")
-                .count(),
-            1
-        );
-        // Join the agent reservation before dropping the isolated test home.
-        drop(agent.lock().await);
-    }
-}
+mod durable_error_tests;

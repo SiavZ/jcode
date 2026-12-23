@@ -1,3 +1,28 @@
+// Purpose: Bind a recovered worker to its unique in-flight assignment and publish wait or terminal changes.
+// Invariants: Recheck task ownership at mutation and never overwrite reassigned, ambiguous or terminal work.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/recovered_assignment.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm/plans.rs
+// ├── crates/jcode-app-core/src/server/swarm/retention.rs
+// ├── crates/jcode-app-core/src/server/swarm_text.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/recovered_assignment.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// └── crates/jcode-app-core/src/server/live_turn.rs
 //! Reconnect a recovered turn to its original durable plan assignment without
 //! replaying an assignment prompt or taking ownership of a newer assignment.
 

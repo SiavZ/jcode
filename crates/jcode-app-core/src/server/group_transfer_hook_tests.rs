@@ -1,4 +1,11 @@
-//! Purpose: verify durable and changing worker hook identities.
+// Purpose: Check that imported workers recover their original hook identity.
+// Invariants: Keep the coordinator free of a fabricated worker identity and clear test registrations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/group_transfer_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/destination.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

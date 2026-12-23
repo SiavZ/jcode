@@ -1,3 +1,19 @@
+// Purpose: Verify split model selection for one-shot and automatic feedback workers.
+// Invariants: Honor explicit inheritance and session pins and reject unknown roles before publishing a child.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/feedback_role_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Exercises the real split handler and persisted child selection.
 use super::super::set_global_agent_model;
 use super::*;

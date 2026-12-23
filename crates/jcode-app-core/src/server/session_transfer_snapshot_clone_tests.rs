@@ -1,3 +1,18 @@
+// Purpose: Round-trip split and transfer children constructed from a configured parent.
+// Invariants: Retain inherited configuration while clearing ownership that belongs to the source session.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/session_transfer_snapshot_clone_tests.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Persisted-state regression for both daemon child consumers.
 //! Inbound tree: session_transfer_snapshot tests -> split and transfer constructors.
 //! Outbound tree: isolated storage -> saved parent -> child save/load -> state assertions.

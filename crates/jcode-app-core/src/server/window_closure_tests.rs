@@ -1,3 +1,18 @@
+// Purpose: Exercise final transport loss, explicit detach and daemon reload against window close records.
+// Invariants: Record a final window close once and leave its timestamp unchanged during cleanup.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/window_closure_tests.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #![allow(clippy::await_holding_lock)]
 use super::*;
 

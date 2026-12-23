@@ -1,4 +1,17 @@
-//! Purpose: retain worker identity until session closing observers capture it.
+// Purpose: Observe the worker identity exposed to the session-end hook after server removal.
+// Invariants: Keep swarm and agent type available until the closing observer has run.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/session_end_identity_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── external: sh [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! retain worker identity until session closing observers capture it.
 use super::*;
 
 #[cfg(unix)]

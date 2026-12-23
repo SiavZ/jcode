@@ -1,5 +1,30 @@
-// Purpose: Resolve configured names and retain the daemon identity across reload handoffs.
+// Purpose: Choose configured daemon names and recover registry identity across same-process replacement.
+// Invariants: Reuse a socket registration only for this PID and accept name repairs through registry validation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/server_name_config.rs
+// ├── crates/jcode-app-core/src/server/configured_name.rs
+// ├── crates/jcode-app-core/src/server/socket_endpoint.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/registry.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/server_name_config.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/initialization.rs
 use super::*;
+
+const SERVER_NAME_ENV: &str = "JCODE_SERVER_NAME";
+const SERVER_DISPLAY_NAME_ENV: &str = "JCODE_SERVER_DISPLAY_NAME";
 
 pub(super) fn server_identity(
     socket: &std::path::Path,

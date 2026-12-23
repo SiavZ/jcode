@@ -1,3 +1,21 @@
+// Purpose: Publish reload start and move shutdown, background and active turn signals on rename.
+// Invariants: Skip identical names and release the shutdown registry lock before moving other registrations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/session_reload_signals.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/session_reload_signals.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/reload_request.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// └── crates/jcode-app-core/src/server/client_session_tests/reload_signals.rs
 //! Reload and active-turn signal bookkeeping for session changes.
 
 use super::*;

@@ -1,3 +1,19 @@
+// Purpose: List host sessions and render the current session or transcript for SSH clients.
+// Invariants: Validate command names, use live history for current content and isolate blocking disk enumeration.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime_ssh_sessions.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/runtime_ssh_sessions.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
 //! Session workflows owned by the daemon, not the SSH client's filesystem.
 use crate::{agent::Agent, session::Session};
 use anyhow::{Result, bail};

@@ -1,3 +1,11 @@
+// Purpose: Check catalog keys against drifting relative ages and changed route facts.
+// Invariants: Ignore elapsed time while preserving model, account, endpoint and price differences, including Unicode labels.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_catalog_dedup_tests.rs
+// ├── crates/jcode-app-core/src/server/available_models_dedup.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// └── external: std [test]
 //! Tests for the `AvailableModelsUpdated` dedup key.
 //!
 //! Split out of `client_lifecycle_tests.rs` to keep that file under the

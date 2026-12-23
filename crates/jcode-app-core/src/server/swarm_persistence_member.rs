@@ -1,3 +1,21 @@
+// Purpose: Patch one member in the existing primary or backup swarm snapshot.
+// Invariants: Acquire the swarm operation lock before the file lock and retain the saved plan and other members.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_persistence_member.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_persistence_member.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/live_turn/execution.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_status_tests.rs
+// └── crates/jcode-app-core/src/server/swarm_turn_cancel.rs
 //! Persist one lifecycle transition without discarding a swarm's existing plan.
 use super::*;
 

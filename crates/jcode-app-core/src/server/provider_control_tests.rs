@@ -1,3 +1,43 @@
+// Purpose: Supply controllable provider catalogs and login delays and verify compact refresh notifications.
+// Invariants: Serialize environment overrides, restore prior values and wait for the final catalog activity with a timeout.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control_tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control/catalog_activity.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/account_invalidation.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/account_switch.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/auth_selection.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/broadcast.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/model_catalog.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/provider_hints.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/refresh_order.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/route_selection.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/provider_control_tests.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/account_invalidation.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/account_switch.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/auth_selection.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/broadcast.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/model_catalog.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/provider_hints.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests/refresh_order.rs
+// └── crates/jcode-app-core/src/server/provider_control_tests/route_selection.rs
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 use super::*;
 use crate::message::{Message, StreamEvent, ToolDefinition};

@@ -1,422 +1,129 @@
-use crate::bus::FileOp;
-use crate::plan::VersionedPlan;
+// Purpose: Register attachments, snapshot recipients and drain each turn channel through terminal logging.
+// Invariants: Move the original event to the final recipient, fall back only after zero deliveries and pin publication through drain.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agents_status.rs
+// ├── crates/jcode-app-core/src/server/live_status.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// ├── crates/jcode-app-core/src/server/state/interrupts.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/server/state_fanout_tests.rs
+// ├── crates/jcode-app-core/src/server/state_turn_delivery_tests.rs
+// ├── crates/jcode-app-core/src/server/turn_stop_log.rs
+// ├── crates/jcode-app-core/src/stream_batching.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/state.rs
+// ├── ./crates/jcode-app-core/src/{server.rs} ./crates/jcode-app-core/src/server/{assignment_targets.rs}
+// ├── ./crates/jcode-app-core/src/server/{background_notification_tests.rs, background_progress.rs}
+// ├── ./crates/jcode-app-core/src/server/{background_task_event_tests.rs, background_tasks.rs, background_wake.rs}
+// ├── ./crates/jcode-app-core/src/server/{background_wake_tests.rs, bus_monitor.rs, client_actions.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions_part_01_tests.rs, client_actions_part_02_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions_part_03_tests.rs, client_checkpoint.rs, client_comm_channels.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_comm_context.rs, client_comm_message.rs, client_comm_routing_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_comm_swarms.rs, client_comm_target_tests.rs, client_comm_targets.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_comm_tests.rs, client_disconnect_cleanup.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_disconnect_grace_tests.rs, client_event_control.rs, client_interrupt.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_cancel_resume_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_daemon_continuation_socket_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_01_tests.rs, client_lifecycle_part_02_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_05_tests.rs, client_lifecycle_runtime.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_socket_tests.rs, client_lifecycle_turns.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_wake_tests.rs, client_lightweight_control.rs, client_notify.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_response_registry_tests.rs, client_resume_all.rs, client_runtime_types.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_session.rs, client_session_rename.rs, client_session_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_settings.rs, client_subscribe_context.rs, client_target_attach_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_turn_controls.rs, client_turn_runner.rs, comm_await.rs, comm_control.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_control_assigned.rs, comm_control_tests.rs, comm_plan.rs, comm_plan_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_report_durability_tests.rs, comm_session.rs, comm_session_agent_def_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_session_agent_hook_tests.rs, comm_session_agent_policy_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_session_stop.rs, comm_session_tests.rs, comm_spawn_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_sync.rs, comm_sync_summary_tests.rs, debug_command_exec.rs, debug_events.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_model_choice.rs, debug_server_memory_efficiency_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_server_state.rs, debug_session_admin.rs, debug_swarm_read.rs}
+// ├── ./crates/jcode-app-core/src/server/{debug_swarm_write.rs, file_activity.rs, file_activity_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{file_touch_service.rs, group_transfer.rs, group_transfer_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{headless_recovery.rs, idle_hibernation.rs, initialization.rs, instance.rs}
+// ├── ./crates/jcode-app-core/src/server/{jade_relay.rs, lane_dispatch.rs, lightweight_member.rs, lightweight_member_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{mobile_local.rs, mobile_local_tests.rs, power_activity.rs, reload.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_shutdown.rs, reload_shutdown_tests.rs, reload_snapshots.rs, reload_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_mcp.rs, session_lifecycle.rs, spawn_policy.rs, state_fanout_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{state_turn_delivery_tests.rs, subscription_readiness.rs, swarm.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_cascade_tests.rs, swarm_event_history.rs, swarm_labels.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_owner_tests.rs, swarm_persistence.rs, swarm_persistence_hook_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_persistence_member.rs, swarm_persistence_status_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_persistence_tests.rs, swarm_status.rs, swarm_stop_target.rs, swarm_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_turn_cancel.rs, swarm_watchdog.rs, swarm_watchdog_tests.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_restore_tests.rs, usage_limit_resume_tests.rs, worker_reaper.rs}
+// ├── ./crates/jcode-app-core/src/server/{worker_revive.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, interrupt_failures.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, reload_request.rs, restore.rs, resume.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session/{subscribe.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, reload_signals.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/{swarm_attribution.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{attach_without_local_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{busy_existing_attach.rs, different_client_attach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{live_events_before_history.rs, multiple_live_attach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{reconnect_takeover_with_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{same_client_takeover.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_await/{status.rs, watcher.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control/{assign.rs, dispatch.rs, handoff.rs, plan_changes.rs, task_control.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control/{wake.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{assign_double.rs, auto_worker_filter.rs, await_any.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{await_cache_freshness.rs, await_dependencies.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{await_explicit_stop.rs, await_lagged.rs, await_late_joiners.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{await_recovery_spam.rs, await_reload_final.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{await_upgrade_background.rs, progress_publication.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_plan/{proposal.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_plan_tests/{delivery.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session/{coordination.rs, spawn.rs, visible.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session_tests/{model_updates.rs, visible.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_sync/{plan.rs} ./crates/jcode-app-core/src/server/debug/{connection.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_server_state/{commands.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_swarm_read/{queries.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_swarm_write/{messages.rs}
+// ├── ./crates/jcode-app-core/src/server/group_transfer/{commands.rs, destination.rs}
+// ├── ./crates/jcode-app-core/src/server/jade_relay/{delivery.rs, launcher.rs, listener.rs, startup.rs}
+// ├── ./crates/jcode-app-core/src/server/live_turn/{execution.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{service_tier.rs}
+// ├── ./crates/jcode-app-core/src/server/state_fanout_tests/{benchmark.rs}
+// ├── ./crates/jcode-app-core/src/server/state_turn_delivery_tests/{channel.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm/{departure.rs, plans.rs, progress.rs, restart_notice.rs, retention.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm/{status_broadcast.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_persistence/{recovery.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_persistence_tests/{backups.rs, migration.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_tests/{fanout.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_todo_link/{resync.rs} ./scripts/{probe_event_query.sh}
+// └── ./scripts/{probe_swarm_event_bytes.sh}
 use crate::protocol::ServerEvent;
-use crate::provider::Provider;
-use jcode_agent_runtime::{
-    InterruptSignal, SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource,
-};
-use jcode_swarm_core::{SwarmLifecycleStatus, SwarmMemberRecord, SwarmRole};
-use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
+use std::collections::HashMap;
+use std::sync::Arc;
+#[cfg(test)]
 use std::time::Instant;
 use tokio::sync::{RwLock, mpsc};
 
-/// Process-global registry mapping session id -> background-tool signal.
-///
-/// The background-tool ("move tool to background", Alt+B/Ctrl+B) signal lives on
-/// the `Agent`, so a `SessionControlHandle` can normally only obtain it by
-/// locking the agent mutex. When a turn is busy (e.g. running `await_members`),
-/// `refresh_session_control_handle` falls back to a lock-free `cancel_only`
-/// handle that historically dropped the background signal entirely, which made
-/// Alt+B/Ctrl+B silently no-op (`BACKGROUND_TOOL_SIGNAL_FIRE result=no_signal_handle`).
-///
-/// This registry is populated every time a full `SessionControlHandle` is built
-/// (which always has both the session id and the correct signal), so the
-/// lock-free fallback can still fire the background signal without the agent
-/// lock. Entries are keyed by session id; renames/removals reuse
-/// [`rename_background_tool_signal`]/[`remove_background_tool_signal`] alongside
-/// the existing shutdown-signal lifecycle.
-static BACKGROUND_TOOL_SIGNALS: LazyLock<StdMutex<HashMap<String, InterruptSignal>>> =
-    LazyLock::new(|| StdMutex::new(HashMap::new()));
-
-// The Agent keeps its provider Arc stable across model/account/route changes.
-// Key by session rather than connection so a busy reattachment cannot accidentally
-// configure the connection's provisional provider. Only weak references: a
-// registered control must not keep an idle session alive.
-static SESSION_PROVIDERS: LazyLock<StdMutex<HashMap<String, Weak<dyn Provider>>>> =
-    LazyLock::new(|| StdMutex::new(HashMap::new()));
-
-pub(super) fn provider_for_session(session_id: &str) -> Option<Arc<dyn Provider>> {
-    SESSION_PROVIDERS
-        .lock()
-        .unwrap_or_else(|poisoned| {
-            crate::logging::warn("Recovering poisoned session provider registry");
-            poisoned.into_inner()
-        })
-        .get(session_id)?
-        .upgrade()
-}
-
-/// Register (or replace) the background-tool signal for a session.
-pub(crate) fn register_background_tool_signal(session_id: &str, signal: InterruptSignal) {
-    if let Ok(mut map) = BACKGROUND_TOOL_SIGNALS.lock() {
-        map.insert(session_id.to_string(), signal);
-    }
-}
-
-/// Look up the registered background-tool signal for a session, if any.
-pub(crate) fn background_tool_signal_for_session(session_id: &str) -> Option<InterruptSignal> {
-    BACKGROUND_TOOL_SIGNALS
-        .lock()
-        .ok()
-        .and_then(|map| map.get(session_id).cloned())
-}
-
-/// Move a session's out-of-band control registrations to a new session id.
-pub(super) fn rename_background_tool_signal(old_session_id: &str, new_session_id: &str) {
-    if old_session_id == new_session_id {
-        return;
-    }
-    if let Ok(mut map) = SESSION_PROVIDERS.lock()
-        && let Some(provider) = map.remove(old_session_id)
-    {
-        map.insert(new_session_id.to_string(), provider);
-    }
-    if let Ok(mut map) = BACKGROUND_TOOL_SIGNALS.lock()
-        && let Some(signal) = map.remove(old_session_id)
-    {
-        map.insert(new_session_id.to_string(), signal);
-    }
-}
-
-/// Drop a session's out-of-band control registrations.
-pub(super) fn remove_background_tool_signal(session_id: &str) {
-    if let Ok(mut map) = SESSION_PROVIDERS.lock() {
-        map.remove(session_id);
-    }
-    if let Ok(mut map) = BACKGROUND_TOOL_SIGNALS.lock() {
-        map.remove(session_id);
-    }
-}
-
-/// Record of a file access by an agent
-#[derive(Clone, Debug)]
-pub struct FileAccess {
-    pub session_id: String,
-    pub op: FileOp,
-    pub timestamp: Instant,
-    pub absolute_time: std::time::SystemTime,
-    pub intent: Option<String>,
-    pub summary: Option<String>,
-    pub detail: Option<String>,
-    /// Lines added/removed by this access (0 for reads).
-    pub added: u64,
-    pub removed: u64,
-}
-
-pub(super) fn latest_peer_touches(
-    accesses: &[FileAccess],
-    current_session_id: &str,
-    swarm_session_ids: &HashSet<String>,
-) -> Vec<FileAccess> {
-    let mut latest_by_session: HashMap<&str, &FileAccess> = HashMap::new();
-
-    for access in accesses.iter().filter(|access| {
-        access.session_id != current_session_id
-            && swarm_session_ids.contains(&access.session_id)
-            && access.op.is_modification()
-    }) {
-        latest_by_session
-            .entry(&access.session_id)
-            .and_modify(|existing| {
-                if access.timestamp > existing.timestamp {
-                    *existing = access;
-                }
-            })
-            .or_insert(access);
-    }
-
-    let mut latest: Vec<FileAccess> = latest_by_session.into_values().cloned().collect();
-    latest.sort_by(|left, right| left.session_id.cmp(&right.session_id));
-    latest
-}
-
-/// Shared ownership of the core persisted swarm coordination state.
-#[derive(Clone)]
-pub struct SwarmState {
-    pub members: Arc<RwLock<HashMap<String, SwarmMember>>>,
-    pub swarms_by_id: Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    pub plans: Arc<RwLock<HashMap<String, VersionedPlan>>>,
-    pub coordinators: Arc<RwLock<HashMap<String, String>>>,
-}
-
-/// First-class snapshot of a single swarm's logical runtime state.
-#[derive(Clone, Debug)]
-pub struct SwarmRuntime {
-    pub swarm_id: String,
-    pub coordinator_session_id: Option<String>,
-    pub member_session_ids: HashSet<String>,
-    pub members: Vec<SwarmMember>,
-    pub plan: Option<VersionedPlan>,
-}
-
-impl SwarmRuntime {
-    pub fn has_any_state(&self) -> bool {
-        self.plan.is_some() || self.coordinator_session_id.is_some() || !self.members.is_empty()
-    }
-}
-
-/// Live transport attachment for a connected session.
-#[derive(Clone, Debug)]
-pub struct LiveSessionAttachment {
-    pub connection_id: String,
-    pub event_tx: mpsc::UnboundedSender<ServerEvent>,
-}
-
-impl SwarmState {
-    pub fn new(
-        members: HashMap<String, SwarmMember>,
-        swarms_by_id: HashMap<String, HashSet<String>>,
-        plans: HashMap<String, VersionedPlan>,
-        coordinators: HashMap<String, String>,
-    ) -> Self {
-        Self {
-            members: Arc::new(RwLock::new(members)),
-            swarms_by_id: Arc::new(RwLock::new(swarms_by_id)),
-            plans: Arc::new(RwLock::new(plans)),
-            coordinators: Arc::new(RwLock::new(coordinators)),
-        }
-    }
-
-    pub async fn load_runtime(&self, swarm_id: &str) -> SwarmRuntime {
-        let plan = {
-            let plans = self.plans.read().await;
-            plans.get(swarm_id).cloned()
-        };
-        let coordinator_session_id = {
-            let coordinators = self.coordinators.read().await;
-            coordinators.get(swarm_id).cloned()
-        };
-        let member_session_ids = {
-            let swarms = self.swarms_by_id.read().await;
-            swarms.get(swarm_id).cloned().unwrap_or_default()
-        };
-        let mut members = {
-            let members = self.members.read().await;
-            members
-                .values()
-                .filter(|member| member.swarm_id.as_deref() == Some(swarm_id))
-                .cloned()
-                .collect::<Vec<_>>()
-        };
-        members.sort_by(|left, right| left.session_id.cmp(&right.session_id));
-
-        SwarmRuntime {
-            swarm_id: swarm_id.to_string(),
-            coordinator_session_id,
-            member_session_ids,
-            members,
-            plan,
-        }
-    }
-}
-
-/// Visible workers can have no session parent. Use the same ownership edge
-/// as spawn authorization, not the coordinator label or the whole workspace.
-pub(super) fn active_workers_for_root(
-    members: &HashMap<String, SwarmMember>,
-    session_id: &str,
-) -> Option<usize> {
-    let root = members.get(session_id)?;
-    if !root.swarm_enabled || root.swarm_id.is_none() || root.report_back_to_session_id.is_some() {
-        return None;
-    }
-    Some(
-        members
-            .values()
-            .filter(|member| {
-                member.swarm_id == root.swarm_id
-                    && member.report_back_to_session_id.as_deref() == Some(session_id)
-                    && matches!(member.status.as_str(), "running" | "streaming" | "thinking")
-            })
-            .count(),
-    )
-}
-
-/// Information about a session in a swarm
-#[derive(Clone, Debug)]
-pub struct SwarmMember {
-    pub session_id: String,
-    /// Primary channel to send events to this session.
-    ///
-    /// This remains for backward-compatible single-sender call sites and for
-    /// headless sessions that do not maintain a live attachment map.
-    pub event_tx: mpsc::UnboundedSender<ServerEvent>,
-    /// Live client attachments for this session keyed by connection id.
-    pub event_txs: HashMap<String, mpsc::UnboundedSender<ServerEvent>>,
-    /// Working directory (used to derive swarm id)
-    pub working_dir: Option<PathBuf>,
-    /// Swarm identifier (shared across worktrees)
-    pub swarm_id: Option<String>,
-    /// Whether swarm coordination is enabled for this member
-    pub swarm_enabled: bool,
-    /// Lifecycle status (ready, running, completed, failed, stopped, etc.)
-    pub status: String,
-    /// Optional detail (current task, error, etc.)
-    pub detail: Option<String>,
-    /// Stable, human-readable label of the task/role this member was spawned
-    /// or assigned for (compacted from the spawn prompt or plan item). Unlike
-    /// `detail`, this is not overwritten by transient status updates.
-    pub task_label: Option<String>,
-    /// Friendly name like "fox"
-    pub friendly_name: Option<String>,
-    /// Session that should receive direct completion report-back for this member, if any.
-    pub report_back_to_session_id: Option<String>,
-    /// Latest automatically captured output tail (or a legacy explicit report).
-    pub latest_completion_report: Option<String>,
-    /// Role: "agent" or "coordinator"
-    pub role: String,
-    /// When this member joined the swarm
-    pub joined_at: Instant,
-    /// When status was last changed
-    pub last_status_change: Instant,
-    /// Whether this is a headless (spawned) session vs a TUI-connected session.
-    /// Headless sessions should not be automatically elected as coordinator.
-    pub is_headless: bool,
-    /// Recent streamed output tail (last few lines of in-progress assistant
-    /// text), captured for inline swarm gallery rendering. Updated by the bus
-    /// monitor from worker streaming taps; not persisted.
-    pub output_tail: Option<String>,
-    /// Aggregate todo progress (completed, total) for this member's session,
-    /// updated from `TodoUpdated` bus events. Surfaced on the inline swarm
-    /// strip; not persisted.
-    pub todo_progress: Option<(u32, u32)>,
-    /// Compact snapshot of this member's todo list (content + status), capped
-    /// at a few entries by the bus monitor. Rendered in the focused inline
-    /// swarm panel; not persisted.
-    pub todo_items: Vec<crate::protocol::SwarmTodoItem>,
-    /// Ephemeral model/timing metadata for the inline swarm card.
-    pub runtime: crate::protocol::SwarmMemberRuntime,
-}
-
-impl SwarmMember {
-    pub fn durable_record(&self) -> SwarmMemberRecord {
-        SwarmMemberRecord {
-            session_id: self.session_id.clone(),
-            working_dir: self.working_dir.clone(),
-            swarm_id: self.swarm_id.clone(),
-            swarm_enabled: self.swarm_enabled,
-            status: SwarmLifecycleStatus::from(self.status.clone()),
-            detail: self.detail.clone(),
-            task_label: self.task_label.clone(),
-            friendly_name: self.friendly_name.clone(),
-            report_back_to_session_id: self.report_back_to_session_id.clone(),
-            latest_completion_report: self.latest_completion_report.clone(),
-            role: SwarmRole::from(self.role.clone()),
-            is_headless: self.is_headless,
-        }
-    }
-
-    pub fn live_attachments(&self) -> Vec<LiveSessionAttachment> {
-        self.event_txs
-            .iter()
-            .map(|(connection_id, event_tx)| LiveSessionAttachment {
-                connection_id: connection_id.clone(),
-                event_tx: event_tx.clone(),
-            })
-            .collect()
-    }
-
-    pub fn from_record(
-        record: SwarmMemberRecord,
-        event_tx: mpsc::UnboundedSender<ServerEvent>,
-    ) -> Self {
-        Self {
-            session_id: record.session_id,
-            event_tx,
-            event_txs: HashMap::new(),
-            working_dir: record.working_dir,
-            swarm_id: record.swarm_id,
-            swarm_enabled: record.swarm_enabled,
-            status: record.status.as_str().into_owned(),
-            detail: record.detail,
-            task_label: record.task_label,
-            friendly_name: record.friendly_name,
-            report_back_to_session_id: record.report_back_to_session_id,
-            latest_completion_report: record.latest_completion_report,
-            role: record.role.as_str().into_owned(),
-            joined_at: Instant::now(),
-            last_status_change: Instant::now(),
-            is_headless: record.is_headless,
-            output_tail: None,
-            todo_progress: None,
-            todo_items: Vec::new(),
-            runtime: crate::protocol::SwarmMemberRuntime::default(),
-        }
-    }
-}
-
-/// A shared context entry stored by the server
-#[derive(Clone, Debug)]
-pub struct SharedContext {
-    pub key: String,
-    pub value: String,
-    pub from_session: String,
-    pub from_name: Option<String>,
-    /// When this context was created
-    pub created_at: Instant,
-    /// When this context was last updated
-    pub updated_at: Instant,
-}
-
-/// Event types for real-time event subscription
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum SwarmEventType {
-    /// A file was touched (read/write/edit)
-    FileTouch {
-        path: String,
-        op: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        intent: Option<String>,
-        summary: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        detail: Option<String>,
-    },
-    /// A notification was broadcast
-    Notification {
-        notification_type: String,
-        message: String,
-    },
-    /// A swarm plan was updated
-    PlanUpdate { swarm_id: String, item_count: usize },
-    /// A plan proposal was submitted
-    PlanProposal {
-        swarm_id: String,
-        proposer_session: String,
-        item_count: usize,
-    },
-    /// Shared context was updated
-    ContextUpdate { swarm_id: String, key: String },
-    /// Session status changed
-    StatusChange {
-        old_status: String,
-        new_status: String,
-    },
-    /// Session joined/left swarm
-    MemberChange {
-        action: String, // "joined" or "left"
-    },
-}
-
-/// A swarm event with metadata
-#[derive(Clone, Debug)]
-pub struct SwarmEvent {
-    pub id: u64,
-    pub session_id: String,
-    pub session_name: Option<String>,
-    pub swarm_id: Option<String>,
-    pub event: SwarmEventType,
-    pub timestamp: Instant,
-    pub absolute_time: std::time::SystemTime,
-}
-
-/// Ring buffer for recent swarm events
-pub(super) const MAX_EVENT_HISTORY: usize = 5000;
-
-pub(super) type SessionInterruptQueues = Arc<RwLock<HashMap<String, SoftInterruptQueue>>>;
+mod control;
+mod interrupts;
+mod swarm;
+pub use control::SessionControlHandle;
+pub(crate) use control::{background_tool_signal_for_session, register_background_tool_signal};
+pub(super) use control::{
+    provider_for_session, remove_background_tool_signal, rename_background_tool_signal,
+};
+pub(super) use interrupts::{
+    SessionInterruptQueues, queue_soft_interrupt_for_session,
+    queue_soft_interrupt_with_images_for_session, register_session_interrupt_queue,
+    remove_session_interrupt_queue, rename_session_interrupt_queue, replace_pending_soft_interrupt,
+};
+pub use swarm::{
+    FileAccess, SharedContext, SwarmEvent, SwarmEventType, SwarmMember, SwarmRuntime, SwarmState,
+};
+pub(super) use swarm::{MAX_EVENT_HISTORY, active_workers_for_root, latest_peer_touches};
 
 pub(super) async fn register_session_event_sender(
     swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
@@ -783,433 +490,5 @@ impl Drop for TurnEventChannel {
         // Dropping JoinHandle detaches the drain task. It must not be aborted:
         // already queued events still own the runtime publication reservation.
         self.close.take();
-    }
-}
-
-fn enqueue_soft_interrupt(
-    session_id: &str,
-    queue: &SoftInterruptQueue,
-    content: String,
-    images: Vec<(String, String)>,
-    urgent: bool,
-    source: SoftInterruptSource,
-    client_id: Option<String>,
-) -> bool {
-    let content_bytes = content.len();
-    let content_chars = content.chars().count();
-    if let Ok(mut pending) = queue.lock() {
-        let pending_before = pending.len();
-        pending.push(SoftInterruptMessage {
-            content,
-            images,
-            urgent,
-            source,
-            client_id,
-        });
-        crate::logging::info(&format!(
-            "SOFT_INTERRUPT_QUEUE_PUSH source={:?} urgent={} content_bytes={} content_chars={} pending_before={} pending_after={}",
-            source,
-            urgent,
-            content_bytes,
-            content_chars,
-            pending_before,
-            pending.len()
-        ));
-        drop(pending);
-        if matches!(
-            source,
-            SoftInterruptSource::User | SoftInterruptSource::JarvisUser
-        ) {
-            crate::wait_registry::notify_user_input(session_id);
-        }
-        true
-    } else {
-        crate::logging::warn(&format!(
-            "SOFT_INTERRUPT_QUEUE_PUSH_FAILED source={:?} urgent={} content_bytes={} content_chars={} reason=queue_lock_poisoned",
-            source, urgent, content_bytes, content_chars
-        ));
-        false
-    }
-}
-
-/// Lock-free control-plane handles for a live session.
-///
-/// This intentionally exposes only out-of-band controls that are safe to use
-/// while a turn owns the Agent mutex. Stateful operations such as history
-/// mutation, model changes, or direct tool execution should continue to
-/// coordinate through the Agent lock after the turn is idle/stopped.
-#[derive(Clone)]
-pub struct SessionControlHandle {
-    pub session_id: String,
-    soft_interrupt_queue: SoftInterruptQueue,
-    background_tool_signal: Option<InterruptSignal>,
-    stop_current_turn_signal: InterruptSignal,
-}
-
-impl SessionControlHandle {
-    /// The provider uses interior synchronization for request configuration.
-    /// Never use this to mutate conversation state or an already-sent request.
-    pub fn with_provider(self, provider: Arc<dyn Provider>) -> Self {
-        if let Ok(mut map) = SESSION_PROVIDERS.lock() {
-            map.retain(|_, provider| provider.strong_count() > 0);
-            map.insert(self.session_id.clone(), Arc::downgrade(&provider));
-        }
-        self
-    }
-
-    pub fn provider_handle(&self) -> Option<Arc<dyn Provider>> {
-        provider_for_session(&self.session_id)
-    }
-
-    pub fn new(
-        session_id: impl Into<String>,
-        soft_interrupt_queue: SoftInterruptQueue,
-        background_tool_signal: InterruptSignal,
-        stop_current_turn_signal: InterruptSignal,
-    ) -> Self {
-        let session_id = session_id.into();
-        // Mirror the signal into the process-global registry so the lock-free
-        // `cancel_only` fallback (used while the agent mutex is busy, e.g. during
-        // `await_members`) can still fire it. Without this, Alt+B/Ctrl+B silently
-        // no-ops for busy turns.
-        register_background_tool_signal(&session_id, background_tool_signal.clone());
-        Self {
-            session_id,
-            soft_interrupt_queue,
-            background_tool_signal: Some(background_tool_signal),
-            stop_current_turn_signal,
-        }
-    }
-
-    pub fn cancel_only(
-        session_id: impl Into<String>,
-        soft_interrupt_queue: SoftInterruptQueue,
-        stop_current_turn_signal: InterruptSignal,
-    ) -> Self {
-        Self {
-            session_id: session_id.into(),
-            soft_interrupt_queue,
-            background_tool_signal: None,
-            stop_current_turn_signal,
-        }
-    }
-
-    pub fn queue_soft_interrupt(
-        &self,
-        content: String,
-        images: Vec<(String, String)>,
-        urgent: bool,
-        source: SoftInterruptSource,
-    ) -> bool {
-        self.queue_soft_interrupt_with_id(content, images, urgent, source, None)
-    }
-
-    pub fn queue_soft_interrupt_with_id(
-        &self,
-        content: String,
-        images: Vec<(String, String)>,
-        urgent: bool,
-        source: SoftInterruptSource,
-        client_id: Option<String>,
-    ) -> bool {
-        enqueue_soft_interrupt(
-            &self.session_id,
-            &self.soft_interrupt_queue,
-            content,
-            images,
-            urgent,
-            source,
-            client_id,
-        )
-    }
-
-    /// Soft interrupts queued and not yet injected.
-    pub fn pending_soft_interrupt_count(&self) -> usize {
-        self.soft_interrupt_queue
-            .lock()
-            .map(|queue| queue.len())
-            .unwrap_or(0)
-    }
-
-    /// Remove live and persisted interrupts whose caller id is in `client_ids`.
-    /// Storage or queue failures return an error without a cancellation verdict.
-    ///
-    /// Injection drains the queue under the same lock, so each requested id is
-    /// reported exactly once: in `cancelled` if it was still queued, otherwise
-    /// in `not_queued` (already injected, or never queued here). Order follows
-    /// the request, and duplicate requested ids are reported once.
-    pub fn cancel_soft_interrupts_by_id(
-        &self,
-        client_ids: &[String],
-    ) -> anyhow::Result<(Vec<String>, Vec<String>)> {
-        let mut requested: Vec<String> = Vec::new();
-        for id in client_ids {
-            if !requested.contains(id) {
-                requested.push(id.clone());
-            }
-        }
-        let mut queue = self
-            .soft_interrupt_queue
-            .lock()
-            .map_err(|_| anyhow::anyhow!("Soft interrupt queue is unavailable"))?;
-        // A snapshot may hold the same input as the live queue.
-        let mut removed =
-            crate::soft_interrupt_store::remove_by_client_ids(&self.session_id, &requested)?;
-        queue.retain(|message| match &message.client_id {
-            Some(id) if requested.contains(id) => {
-                removed.push(id.clone());
-                false
-            }
-            _ => true,
-        });
-        let (cancelled, not_queued): (Vec<String>, Vec<String>) =
-            requested.into_iter().partition(|id| removed.contains(id));
-        crate::logging::info(&format!(
-            "SOFT_INTERRUPT_QUEUE_CANCEL_BY_ID session={} cancelled={} not_queued={}",
-            self.session_id,
-            cancelled.len(),
-            not_queued.len()
-        ));
-        Ok((cancelled, not_queued))
-    }
-
-    pub fn clear_soft_interrupts(&self) -> anyhow::Result<()> {
-        let mut queue = self
-            .soft_interrupt_queue
-            .lock()
-            .map_err(|_| anyhow::anyhow!("Soft interrupt queue is unavailable"))?;
-        crate::soft_interrupt_store::clear(&self.session_id)?;
-        let cleared = queue.len();
-        queue.clear();
-        crate::logging::info(&format!(
-            "SOFT_INTERRUPT_QUEUE_CLEAR session={} cleared={}",
-            self.session_id, cleared
-        ));
-        Ok(())
-    }
-
-    /// Fire the stop-current-turn signal. Returns the signal's fire epoch so
-    /// callers that schedule a deferred [`reset_cancel_if_epoch`](Self::reset_cancel_if_epoch)
-    /// can avoid erasing a newer cancel that fired in the meantime (issue #428).
-    ///
-    /// Also fires every cancel signal registered for currently running turns
-    /// of this session. The handle's own signal can be a stale instance that
-    /// the streaming turn never observes (reattach after reload/disconnect,
-    /// server-initiated turns, headless recovery), which used to make Esc show
-    /// "Interrupting..." while the model kept generating for minutes
-    /// (issue #428).
-    pub fn request_cancel(&self) -> u64 {
-        crate::logging::info(&format!(
-            "SESSION_CANCEL_SIGNAL_FIRE session={}",
-            self.session_id
-        ));
-        crate::mobile_push::mark_cancelled(&self.session_id);
-        self.stop_current_turn_signal.fire();
-        let active_turn_signals =
-            crate::turn_cancel_registry::active_turn_signals(&self.session_id);
-        let mut fired_active = 0usize;
-        for signal in &active_turn_signals {
-            if signal.same_instance(&self.stop_current_turn_signal) {
-                continue;
-            }
-            signal.fire();
-            fired_active += 1;
-        }
-        if fired_active > 0 {
-            crate::logging::info(&format!(
-                "SESSION_CANCEL_ACTIVE_TURN_SIGNALS_FIRED session={} fired={} registered={}",
-                self.session_id,
-                fired_active,
-                active_turn_signals.len()
-            ));
-        }
-        // Signal locally before callbacks: a remote request registering during
-        // Stop can observe the signal even if it missed the callback snapshot.
-        // Losing the mobile connection alone does not fire either path.
-        crate::turn_cancel_registry::remote::fire(&self.session_id);
-        self.stop_current_turn_signal.epoch()
-    }
-
-    pub fn reset_cancel(&self) {
-        crate::logging::info(&format!(
-            "SESSION_CANCEL_SIGNAL_RESET session={}",
-            self.session_id
-        ));
-        self.stop_current_turn_signal.reset();
-    }
-
-    /// Reset the cancel signal only if no newer cancel fired since `epoch`
-    /// was captured from [`request_cancel`](Self::request_cancel). Timed
-    /// resets (used when the running turn is not owned by this connection)
-    /// must use this instead of [`reset_cancel`](Self::reset_cancel):
-    /// an unconditional deferred reset can erase a newer, not-yet-observed
-    /// cancel, making repeated Esc presses appear to be ignored (issue #428).
-    pub fn reset_cancel_if_epoch(&self, epoch: u64) -> bool {
-        let reset = self.stop_current_turn_signal.reset_if_epoch(epoch);
-        crate::logging::info(&format!(
-            "SESSION_CANCEL_SIGNAL_RESET session={} epoch={} applied={}",
-            self.session_id, epoch, reset
-        ));
-        reset
-    }
-
-    pub fn request_background_current_tool(&self) -> bool {
-        // Prefer the directly-held signal; fall back to the process-global
-        // registry for lock-free (`cancel_only`) handles built while the agent
-        // mutex was busy. This is what makes Alt+B/Ctrl+B work during a busy
-        // turn such as `await_members`.
-        let signal = self
-            .background_tool_signal
-            .clone()
-            .or_else(|| background_tool_signal_for_session(&self.session_id));
-        if let Some(signal) = signal {
-            signal.fire();
-            crate::logging::info(&format!(
-                "BACKGROUND_TOOL_SIGNAL_FIRE session={} result=sent",
-                self.session_id
-            ));
-            true
-        } else {
-            crate::logging::warn(&format!(
-                "BACKGROUND_TOOL_SIGNAL_FIRE session={} result=no_signal_handle",
-                self.session_id
-            ));
-            false
-        }
-    }
-
-    pub fn stop_current_turn_signal(&self) -> InterruptSignal {
-        self.stop_current_turn_signal.clone()
-    }
-}
-
-pub(super) async fn register_session_interrupt_queue(
-    queues: &SessionInterruptQueues,
-    session_id: &str,
-    queue: SoftInterruptQueue,
-) {
-    let mut guard = queues.write().await;
-    guard.insert(session_id.to_string(), queue);
-}
-
-pub(super) async fn rename_session_interrupt_queue(
-    queues: &SessionInterruptQueues,
-    old_session_id: &str,
-    new_session_id: &str,
-) {
-    let mut guard = queues.write().await;
-    if let Some(queue) = guard.remove(old_session_id) {
-        guard.insert(new_session_id.to_string(), queue);
-    }
-}
-
-pub(super) async fn remove_session_interrupt_queue(
-    queues: &SessionInterruptQueues,
-    session_id: &str,
-) {
-    let mut guard = queues.write().await;
-    guard.remove(session_id);
-}
-
-pub(super) async fn queue_soft_interrupt_for_session(
-    session_id: &str,
-    content: String,
-    urgent: bool,
-    source: SoftInterruptSource,
-    queues: &SessionInterruptQueues,
-    sessions: &super::SessionAgents,
-) -> bool {
-    queue_soft_interrupt_with_images_for_session(
-        session_id,
-        content,
-        Vec::new(),
-        urgent,
-        source,
-        queues,
-        sessions,
-    )
-    .await
-}
-
-/// Rewrite a still-queued file-activity notice in place. Returns `false` once the
-/// notice has been delivered (or was never queued live), so the caller queues
-/// a fresh one instead.
-pub(super) async fn replace_pending_soft_interrupt(
-    session_id: &str,
-    previous: &str,
-    content: String,
-    queues: &SessionInterruptQueues,
-) -> bool {
-    let Some(queue) = queues.read().await.get(session_id).cloned() else {
-        return false;
-    };
-    let Ok(mut pending) = queue.lock() else {
-        return false;
-    };
-    match pending.iter_mut().find(|message| {
-        message.source == SoftInterruptSource::FileActivity && message.content == previous
-    }) {
-        Some(message) => {
-            message.content = content;
-            true
-        }
-        None => false,
-    }
-}
-
-pub(super) async fn queue_soft_interrupt_with_images_for_session(
-    session_id: &str,
-    content: String,
-    images: Vec<(String, String)>,
-    urgent: bool,
-    source: SoftInterruptSource,
-    queues: &SessionInterruptQueues,
-    sessions: &super::SessionAgents,
-) -> bool {
-    if let Some(queue) = queues.read().await.get(session_id).cloned() {
-        return enqueue_soft_interrupt(session_id, &queue, content, images, urgent, source, None);
-    }
-
-    let queue = {
-        let guard = sessions.read().await;
-        guard.get(session_id).and_then(|agent| {
-            agent
-                .try_lock()
-                .ok()
-                .map(|agent_guard| agent_guard.soft_interrupt_queue())
-        })
-    };
-
-    if let Some(queue) = queue {
-        register_session_interrupt_queue(queues, session_id, queue.clone()).await;
-        enqueue_soft_interrupt(session_id, &queue, content, images, urgent, source, None)
-    } else {
-        let session_exists = {
-            let guard = sessions.read().await;
-            guard.contains_key(session_id)
-        } || crate::session::session_exists(session_id);
-
-        if !session_exists {
-            return false;
-        }
-
-        crate::soft_interrupt_store::append(
-            session_id,
-            SoftInterruptMessage {
-                content,
-                images,
-                urgent,
-                source,
-                client_id: None,
-            },
-        )
-        .map(|_| true)
-        .unwrap_or_else(|err| {
-            crate::logging::warn(&format!(
-                "Failed to persist deferred soft interrupt for session {}: {}",
-                session_id, err
-            ));
-            false
-        })
     }
 }

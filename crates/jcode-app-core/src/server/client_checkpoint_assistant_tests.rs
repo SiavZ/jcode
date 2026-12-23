@@ -1,3 +1,14 @@
+// Purpose: Drive assistant checkpoint restore and undo through the daemon socket.
+// Invariants: Check stored message boundaries and file restoration eligibility before applying the target.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_checkpoint_assistant_tests.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Exercise assistant targets through the same daemon socket as user checkpoints.
 use super::*;
 use crate::protocol::{RewindCheckpoint, RewindTargetKind};

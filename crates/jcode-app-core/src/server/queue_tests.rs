@@ -1,3 +1,25 @@
+// Purpose: Exercise registered queues, agent lookup, deferred storage and pending file activity notices.
+// Invariants: Avoid blocking busy agents, preserve undelivered content and fold only notices that remain queued.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/queue_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/file_activity.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state/interrupts.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 use super::{

@@ -1,4 +1,26 @@
-//! Purpose: Apply authoritative session MCP snapshots after the current turn without blocking attachment.
+// Purpose: Apply the selected session's MCP tool snapshot under its agent lock.
+// Invariants: Defer busy registrations, inherit the client terminal environment and discard snapshots after an identity change.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_mcp.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/subscribe_working_dir.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_session_mcp.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
+// └── crates/jcode-app-core/src/server/subscription_mcp_rebind.rs
 use super::*;
 
 pub(in crate::server) async fn register(

@@ -1,3 +1,21 @@
+// Purpose: Persist normalized labels, resolve swarm targets and list active swarms for a requester.
+// Invariants: Reject duplicate labels and ID collisions. Sort the requester’s swarm first.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_labels.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-storage/src/persistence.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_labels.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/client_comm_routing_tests.rs
+// └── crates/jcode-app-core/src/server/client_comm_swarms.rs
 //! Human-readable swarm labels and cross-swarm target resolution.
 //!
 //! Swarm ids are opaque (`session:<uuid>`, a git dir, or `JCODE_SWARM_ID`), so

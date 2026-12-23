@@ -1,4 +1,29 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise busy, corrupt and missing parents, inherited environments, swarm activation and stale client IDs.
+// Invariants: Never substitute a different live parent or hide corrupt storage, and attribute rename events to the agent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_actions_part_02_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_settings.rs
+// ├── crates/jcode-app-core/src/server/client_transfer.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 async fn split_busy_session_uses_persisted_state_without_waiting_for_agent() {

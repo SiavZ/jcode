@@ -1,3 +1,22 @@
+// Purpose: Compare live and busy model catalogs through paired stream reads.
+// Invariants: Return tier, effort and account metadata promptly while preferring the persisted model for a busy session.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_state_tests/model_catalog.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_state/catalog.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

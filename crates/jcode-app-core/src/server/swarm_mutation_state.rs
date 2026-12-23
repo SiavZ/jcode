@@ -1,3 +1,58 @@
+// Purpose: Track durable mutation responses, in-flight waiters and member departure markers.
+// Invariants: Persist final responses before releasing claims. Explicit retries bypass completed responses but join active duplicates.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server/durable_state.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: serde [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_response_registry_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_await/status.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control/handoff.rs
+// ├── crates/jcode-app-core/src/server/comm_control/plan_changes.rs
+// ├── crates/jcode-app-core/src/server/comm_control/task_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_blocked.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_busy_skip.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_double.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_less_loaded.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_dependency.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_metadata.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_ready_agent.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_task.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/reassignment.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/retry_and_wake.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/task_control.rs
+// ├── crates/jcode-app-core/src/server/comm_plan.rs
+// ├── crates/jcode-app-core/src/server/comm_plan/proposal.rs
+// ├── crates/jcode-app-core/src/server/comm_plan_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/instance.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/lightweight_member.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-app-core/src/server/session_accounts_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// └── crates/jcode-app-core/src/server/swarm_mutation_state_tests.rs
 use crate::protocol::ServerEvent;
 use crate::server::durable_state::{
     elapsed_exceeds, hashed_request_key, load_json_state, now_unix_ms, save_json_state,

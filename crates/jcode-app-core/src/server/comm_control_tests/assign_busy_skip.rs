@@ -1,3 +1,16 @@
+// Purpose: Exercise plan load filtering, competing claims and the spawn fallback when workers are busy.
+// Invariants: Permit at most one claim per worker until release and leave active workers unstacked.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/assign_busy_skip.rs
+// ├── crates/jcode-app-core/src/server/assignment_targets.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 // Worker-stacking regression tests for auto-assignment target selection.
 //
 // Observed live: three `assign_task spawn_if_needed=true` calls within ~100ms

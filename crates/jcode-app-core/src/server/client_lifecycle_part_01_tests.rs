@@ -1,4 +1,59 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Provide isolated runtime environments and streaming provider doubles for connection tests and exercise initial cwd admission.
+// Invariants: Restore environment overrides on drop, keep idle cancellation disarmed and reject relative or missing remote working directories.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/client_response_capability_tests.rs
+// ├── crates/jcode-app-core/src/server/client_subscribe_context.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_02_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_03_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_profile.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_profile_sources.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/agent_task.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/interrupt_failures.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/mcp_controls.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/profile_validation.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/provisional_session.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/runtime_usage.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/sdk_callbacks.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/stream_coalescing.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_wake_tests.rs
+// └── crates/jcode-app-core/src/server/client_response_capability_tests.rs
 use super::*;
 use crate::message::{ContentBlock, Message, StreamEvent, ToolDefinition};
 use crate::provider::{EventStream, Provider};

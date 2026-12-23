@@ -1,4 +1,25 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Check scheduled delivery to connected, unloaded and busy sessions and resume eligibility after completion.
+// Invariants: Busy recipients queue one interrupt and a completed turn must stay idle.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_actions_part_03_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_notify.rs
+// ├── crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 async fn notify_session_runs_scheduled_task_immediately_for_idle_live_session() {

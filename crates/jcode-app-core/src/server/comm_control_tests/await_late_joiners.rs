@@ -1,3 +1,14 @@
+// Purpose: Add a worker after starting a whole-swarm wait.
+// Invariants: Include late joiners before declaring the dynamic roster complete.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_late_joiners.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_includes_late_joiners_when_watching_swarm() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

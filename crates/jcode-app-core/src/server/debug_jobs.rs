@@ -1,3 +1,26 @@
+// Purpose: Track queued agent and swarm messages and expose job status, results, cancellation and purge commands.
+// Invariants: Give each job an independent ID and retain partial assistant output on failure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_jobs.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/debug_jobs.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec/commands.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/commands.rs
+// ├── crates/jcode-app-core/src/server/debug_tests.rs
+// ├── crates/jcode-app-core/src/server/instance.rs
+// └── crates/jcode-app-core/src/server/runtime.rs
 use crate::agent::Agent;
 use crate::id;
 use anyhow::Result;

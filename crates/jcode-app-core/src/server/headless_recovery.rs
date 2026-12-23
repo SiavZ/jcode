@@ -1,3 +1,46 @@
+// Purpose: Restore persisted workers and hand unfinished turns or provider waits back to the server.
+// Invariants: Serialize sweeps, reserve before publication and acknowledge reload intent only after a successful launch.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/live_turn/execution.rs
+// ├── crates/jcode-app-core/src/server/recovered_assignment.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_trace.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// ├── crates/jcode-app-core/src/server/state/interrupts.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/swarm_text.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/turn.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_state.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/initialization.rs
 //! Reconstruct headless runtimes, then hand their unfinished turns to the same
 //! publication, retry, and completion machinery used by ordinary server wakes.
 use super::live_turn::{LiveTurnSwarmContext, finish_live_turn};
@@ -5,6 +48,14 @@ use super::usage_limit_resume::{ResumeOutcome, ResumeState};
 use super::*;
 
 static RECOVERY: Mutex<()> = Mutex::const_new(());
+
+#[derive(Default)]
+struct HeadlessRecoveryStats {
+    candidates: usize,
+    resumed: usize,
+    skipped: usize,
+    failed_to_load: usize,
+}
 
 pub(super) async fn recover(server: &Server) {
     // A losing startup sweep must not supersede the accepted worker turn.

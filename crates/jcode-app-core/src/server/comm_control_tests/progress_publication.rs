@@ -1,3 +1,16 @@
+// Purpose: Cancel task progress forwarding with scoped events still pending.
+// Invariants: Keep the turn pinned until accepted events have drained.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/progress_publication.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_ownership.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn cancelled_task_progress_retains_turn_until_scoped_events_drain() {
     let agent = test_agent().await;

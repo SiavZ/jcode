@@ -1,3 +1,51 @@
+// Purpose: Route session actions, run manual subagents and deliver prompt replies for an attached session.
+// Invariants: Preserve request IDs and tool event order, honor session model overrides and use the daemon authority for compaction.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_actions_metadata_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_tests.rs
+// ├── crates/jcode-app-core/src/server/client_compaction.rs
+// ├── crates/jcode-app-core/src/server/client_input_shell.rs
+// ├── crates/jcode-app-core/src/server/client_memory_extraction.rs
+// ├── crates/jcode-app-core/src/server/client_notify.rs
+// ├── crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/client_settings.rs
+// ├── crates/jcode-app-core/src/server/client_transfer.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/input_shell_output.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_channels.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_event_control.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_controls.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_provider.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_session.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// ├── crates/jcode-app-core/src/server/feedback_role_tests.rs
+// ├── crates/jcode-app-core/src/server/input_shell_output.rs
+// └── crates/jcode-app-core/src/server/runtime_ssh_loops/commands.rs
 //! Server adapters for notifications, manual tools and session actions.
 //!
 //! Inbound tree: client lifecycle metadata requests -> save/rename handlers.
@@ -17,7 +65,6 @@ use crate::session::Session;
 use crate::util::truncate_str;
 use jcode_agent_runtime::SoftInterruptSource;
 use std::collections::{HashMap, HashSet};
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::process::Command;
@@ -39,260 +86,16 @@ fn derive_subagent_description(prompt: &str) -> String {
 
 #[path = "input_shell_output.rs"]
 mod input_shell_output;
-use input_shell_output::{build_input_shell_command, combine_input_shell_output};
-pub(super) struct NotifySessionContext<'a> {
-    pub sessions: &'a SessionAgents,
-    pub soft_interrupt_queues: &'a SessionInterruptQueues,
-    pub client_connections: &'a Arc<RwLock<HashMap<String, ClientConnectionInfo>>>,
-    pub swarm_members: &'a Arc<RwLock<HashMap<String, SwarmMember>>>,
-    pub swarms_by_id: &'a Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    pub event_history: &'a Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>,
-    pub event_counter: &'a Arc<std::sync::atomic::AtomicU64>,
-    pub swarm_event_tx: &'a broadcast::Sender<SwarmEvent>,
-    pub client_event_tx: &'a mpsc::UnboundedSender<ServerEvent>,
-}
 
-pub(super) async fn handle_notify_session(
-    id: u64,
-    session_id: String,
-    message: String,
-    ctx: NotifySessionContext<'_>,
-) {
-    notify_session(id, session_id, message, ctx, false).await;
-}
+#[path = "client_input_shell.rs"]
+mod input_shell;
+pub(super) use input_shell::handle_input_shell;
 
-/// `park_when_unowned` queues the message for the session's next resume when
-/// no turn can start (applet actions); the scheduler instead hears not-live.
-async fn notify_session(
-    id: u64,
-    session_id: String,
-    message: String,
-    ctx: NotifySessionContext<'_>,
-    park_when_unowned: bool,
-) {
-    let target_has_client = {
-        let connections = ctx.client_connections.read().await;
-        connections
-            .values()
-            .any(|connection| connection.session_id == session_id)
-    };
-
-    let swarm = || {
-        super::live_turn::LiveTurnSwarmContext::new(
-            ctx.swarm_members,
-            ctx.swarms_by_id,
-            ctx.event_history,
-            ctx.event_counter,
-            ctx.swarm_event_tx,
-        )
-    };
-    let ran_immediately = super::live_turn::run_live_system_turn_if_idle(
-        &session_id,
-        &message,
-        ctx.sessions,
-        swarm(),
-    )
-    .await
-        || (!target_has_client
-            && super::live_turn::run_detached_system_turn_if_idle(
-                &session_id,
-                &message,
-                ctx.sessions,
-                swarm(),
-            )
-            .await);
-
-    // With no client and no headless worker, nothing here drains a queued
-    // message. Report not-live so the scheduler runs it on the server's agent,
-    // unless a usage-limit wait owns the continuation and will drain it.
-    if !ran_immediately
-        && !park_when_unowned
-        && !target_has_client
-        && !super::usage_limit_resume::has_pending_resume(&session_id)
-        && !ctx
-            .swarm_members
-            .read()
-            .await
-            .get(&session_id)
-            .is_some_and(|member| member.is_headless)
-    {
-        let _ = ctx.client_event_tx.send(ServerEvent::Error {
-            id,
-            message: format!("Session '{}' is not currently live", session_id),
-            retry_after_secs: None,
-            server_resumes: false,
-        });
-        return;
-    }
-
-    let notified = if ran_immediately {
-        false
-    } else {
-        let members = ctx.swarm_members.read().await;
-        if members.contains_key(&session_id) {
-            drop(members);
-            fanout_session_event(
-                ctx.swarm_members,
-                &session_id,
-                ServerEvent::Notification {
-                    from_session: "schedule".to_string(),
-                    from_name: Some("scheduled task".to_string()),
-                    notification_type: NotificationType::Message {
-                        scope: Some("scheduled".to_string()),
-                        channel: None,
-                        tldr: None,
-                    },
-                    message: message.clone(),
-                },
-            )
-            .await
-                > 0
-        } else {
-            false
-        }
-    };
-
-    let queued_interrupt = if ran_immediately {
-        false
-    } else {
-        queue_soft_interrupt_for_session(
-            &session_id,
-            message.clone(),
-            false,
-            SoftInterruptSource::System,
-            ctx.soft_interrupt_queues,
-            ctx.sessions,
-        )
-        .await
-    };
-
-    if ran_immediately || notified || queued_interrupt {
-        let _ = ctx.client_event_tx.send(ServerEvent::Done { id });
-    } else {
-        let _ = ctx.client_event_tx.send(ServerEvent::Error {
-            id,
-            message: format!("Session '{}' is not currently live", session_id),
-            retry_after_secs: None,
-            server_resumes: false,
-        });
-    }
-}
-
-/// A user pressed something in an agent applet: store its state, publish, then
-/// resolve a waiting `applet` tool call or wake the agent like a notification.
-pub(super) async fn handle_applet_action(
-    id: u64,
-    session_id: String,
-    instance: String,
-    action: jcode_applet_types::Action,
-    state: serde_json::Value,
-    source_key: Option<String>,
-    ctx: NotifySessionContext<'_>,
-) {
-    let stored = match crate::applets::set_state(&session_id, &instance, state) {
-        Ok(stored) => stored,
-        Err(error) => {
-            let _ = ctx.client_event_tx.send(ServerEvent::Error {
-                id,
-                message: error.to_string(),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-            return;
-        }
-    };
-    let (snapshot, inst) = stored;
-    crate::tool::applet::publish(&session_id, snapshot);
-    let message = crate::tool::applet::format_action_message(
-        &instance,
-        &inst.document.title,
-        &action,
-        &inst.document.state,
-        source_key.as_deref(),
-    );
-    if crate::tool::applet::deliver_to_waiter(&session_id, &instance, message.clone()) {
-        let _ = ctx.client_event_tx.send(ServerEvent::Done { id });
-        return;
-    }
-    notify_session(id, session_id, message, ctx, true).await;
-}
-
-/// The user closed an agent applet. No agent wake.
-pub(super) fn handle_close_applet(
-    id: u64,
-    session_id: String,
-    instance: String,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    match crate::applets::close(&session_id, &instance) {
-        Ok((snapshot, _)) => {
-            crate::tool::applet::publish(&session_id, snapshot);
-            let _ = client_event_tx.send(ServerEvent::Done { id });
-        }
-        Err(error) => {
-            let _ = client_event_tx.send(ServerEvent::Error {
-                id,
-                message: error.to_string(),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-        }
-    }
-}
-
-pub(super) fn handle_input_shell(
-    id: u64,
-    command: String,
-    agent: &Arc<Mutex<Agent>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    let agent = Arc::clone(agent);
-    let tx = client_event_tx.clone();
-
-    crate::runtime_activity::spawn(async move {
-        let cwd = {
-            let agent_guard = agent.lock().await;
-            agent_guard.working_dir().map(|dir| dir.to_string())
-        };
-
-        let started = Instant::now();
-        let mut cmd = build_input_shell_command(&command);
-        cmd.stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        if let Some(dir) = cwd.as_ref() {
-            cmd.current_dir(dir);
-        }
-
-        let result = match cmd.output().await {
-            Ok(output) => {
-                let (combined_output, truncated) =
-                    combine_input_shell_output(&output.stdout, &output.stderr);
-                crate::message::InputShellResult {
-                    command,
-                    cwd,
-                    output: combined_output,
-                    exit_code: output.status.code(),
-                    duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
-                    truncated,
-                    failed_to_start: false,
-                }
-            }
-            Err(error) => crate::message::InputShellResult {
-                command,
-                cwd,
-                output: format!("Failed to run command: {}", error),
-                exit_code: None,
-                duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
-                truncated: false,
-                failed_to_start: true,
-            },
-        };
-
-        let _ = tx.send(ServerEvent::InputShellResult { result });
-        let _ = tx.send(ServerEvent::Done { id });
-    });
-}
+#[path = "client_notify.rs"]
+mod notify;
+pub(super) use notify::{
+    NotifySessionContext, handle_applet_action, handle_close_applet, handle_notify_session,
+};
 
 /// Routing for future workers is metadata, so it can be updated during a turn.
 pub(super) async fn set_session_agent_model(
@@ -500,349 +303,9 @@ pub(super) fn handle_run_subagent(
     });
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "set feature mutates agent state, persistence, swarm/session metadata, and client notifications together"
-)]
-pub(super) async fn handle_set_feature(
-    id: u64,
-    feature: FeatureToggle,
-    enabled: bool,
-    agent: &Arc<Mutex<Agent>>,
-    client_session_id: &str,
-    _friendly_name: &Option<String>,
-    swarm_enabled: &mut bool,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    swarms_by_id: &Arc<RwLock<HashMap<String, HashSet<String>>>>,
-    swarm_coordinators: &Arc<RwLock<HashMap<String, String>>>,
-    channel_subscriptions: &ChannelSubscriptions,
-    channel_subscriptions_by_session: &ChannelSubscriptions,
-    swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    match feature {
-        FeatureToggle::Memory => {
-            let mut agent_guard = agent.lock().await;
-            agent_guard.set_memory_enabled(enabled);
-            drop(agent_guard);
-            if !enabled {
-                crate::memory::clear_pending_memory(client_session_id);
-            }
-            crate::runtime_memory_log::emit_event(
-                crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
-                    "memory_feature_toggled",
-                    if enabled {
-                        "memory_feature_enabled"
-                    } else {
-                        "memory_feature_disabled"
-                    },
-                )
-                .with_session_id(client_session_id.to_string())
-                .force_attribution(),
-            );
-            let _ = client_event_tx.send(ServerEvent::Done { id });
-        }
-        FeatureToggle::Autoreview => {
-            let mut agent_guard = agent.lock().await;
-            match agent_guard.set_autoreview_enabled(enabled) {
-                Ok(()) => {
-                    let _ = client_event_tx.send(ServerEvent::Done { id });
-                }
-                Err(error) => {
-                    let _ = client_event_tx.send(ServerEvent::Error {
-                        id,
-                        message: crate::util::format_error_chain(&error),
-                        retry_after_secs: None,
-                        server_resumes: false,
-                    });
-                }
-            }
-        }
-        FeatureToggle::Autojudge => {
-            let mut agent_guard = agent.lock().await;
-            match agent_guard.set_autojudge_enabled(enabled) {
-                Ok(()) => {
-                    let _ = client_event_tx.send(ServerEvent::Done { id });
-                }
-                Err(error) => {
-                    let _ = client_event_tx.send(ServerEvent::Error {
-                        id,
-                        message: crate::util::format_error_chain(&error),
-                        retry_after_secs: None,
-                        server_resumes: false,
-                    });
-                }
-            }
-        }
-        FeatureToggle::Swarm => {
-            if *swarm_enabled == enabled {
-                let _ = client_event_tx.send(ServerEvent::Done { id });
-                return;
-            }
-            *swarm_enabled = enabled;
-
-            let (old_swarm_id, working_dir) = {
-                let mut members = swarm_members.write().await;
-                if let Some(member) = members.get_mut(client_session_id) {
-                    let old = member.swarm_id.clone();
-                    let wd = member.working_dir.clone();
-                    member.swarm_enabled = enabled;
-                    if !enabled {
-                        member.swarm_id = None;
-                        member.role = "agent".to_string();
-                    }
-                    (old, wd)
-                } else {
-                    (None, None)
-                }
-            };
-
-            if let Some(ref old_id) = old_swarm_id {
-                remove_session_from_swarm(
-                    client_session_id,
-                    old_id,
-                    swarm_members,
-                    swarms_by_id,
-                    swarm_coordinators,
-                    swarm_plans,
-                )
-                .await;
-                remove_session_channel_subscriptions(
-                    client_session_id,
-                    channel_subscriptions,
-                    channel_subscriptions_by_session,
-                )
-                .await;
-            }
-
-            if enabled {
-                let _ = working_dir;
-                let new_swarm_id = swarm_id_for_session(client_session_id);
-                if let Some(ref id) = new_swarm_id {
-                    {
-                        let mut swarms = swarms_by_id.write().await;
-                        swarms
-                            .entry(id.clone())
-                            .or_insert_with(HashSet::new)
-                            .insert(client_session_id.to_string());
-                    }
-
-                    {
-                        let mut members = swarm_members.write().await;
-                        if let Some(member) = members.get_mut(client_session_id) {
-                            member.swarm_id = Some(id.clone());
-                            member.role = "agent".to_string();
-                        }
-                    }
-
-                    broadcast_swarm_status(id, swarm_members, swarms_by_id).await;
-                    let swarm_state = SwarmState {
-                        members: Arc::clone(swarm_members),
-                        swarms_by_id: Arc::clone(swarms_by_id),
-                        plans: Arc::clone(swarm_plans),
-                        coordinators: Arc::clone(swarm_coordinators),
-                    };
-                    persist_swarm_state_for(id, &swarm_state).await;
-                } else {
-                    let _ = client_event_tx.send(ServerEvent::SwarmStatus {
-                        members: Vec::new(),
-                    });
-                }
-            } else {
-                let _ = client_event_tx.send(ServerEvent::SwarmStatus {
-                    members: Vec::new(),
-                });
-            }
-
-            let _ = client_event_tx.send(ServerEvent::Done { id });
-        }
-    }
-}
-
-/// Bookmark or unbookmark the session. A save label is the name the user chose,
-/// so it doubles as the session title and is announced like a rename.
-pub(super) async fn handle_set_session_saved(
-    id: u64,
-    saved: bool,
-    label: Option<String>,
-    agent: &Arc<Mutex<Agent>>,
-    client_session_id: &str,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    let result = agent
-        .lock()
-        .await
-        .set_session_saved_with_receipt(saved, label.clone());
-    let outcome = match result {
-        Ok((_, outcome)) => outcome,
-        Err(error) => {
-            let _ = client_event_tx.send(ServerEvent::Error {
-                id,
-                message: crate::util::format_error_chain(&error),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-            return;
-        }
-    };
-    if let Some(warning) = outcome.maintenance_warning() {
-        let _ = client_event_tx.send(ServerEvent::Notification {
-            from_session: client_session_id.to_string(),
-            from_name: Some("session metadata".into()),
-            notification_type: NotificationType::Message {
-                scope: None,
-                channel: None,
-                tldr: None,
-            },
-            message: format!(
-                "Session bookmark change applied, but checkpoint maintenance failed: {warning}"
-            ),
-        });
-    }
-    crate::session_list_cache::invalidate();
-    let label = label
-        .as_deref()
-        .map(str::trim)
-        .filter(|label| !label.is_empty());
-    if saved && label.is_some() {
-        let (session_id, display_title) = {
-            let agent = agent.lock().await;
-            (
-                agent.session_id().to_string(),
-                agent.session_display_title_or_name(),
-            )
-        };
-        broadcast_session_renamed(
-            swarm_members,
-            client_session_id,
-            client_event_tx,
-            ServerEvent::SessionRenamed {
-                session_id,
-                title: label.map(ToOwned::to_owned),
-                display_title,
-            },
-        )
-        .await;
-    }
-    let _ = client_event_tx.send(ServerEvent::Done { id });
-}
-
-async fn broadcast_session_renamed(
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    client_session_id: &str,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-    event: ServerEvent,
-) -> usize {
-    let ServerEvent::SessionRenamed { session_id, .. } = &event else {
-        return 0;
-    };
-    let renamed_session_id = session_id.clone();
-    let mut delivered =
-        fanout_session_event(swarm_members, &renamed_session_id, event.clone()).await;
-    if renamed_session_id != client_session_id {
-        delivered += fanout_session_event(swarm_members, client_session_id, event.clone()).await;
-    }
-    if delivered == 0 {
-        let _ = client_event_tx.send(event);
-    }
-    delivered
-}
-
-pub(super) async fn handle_rename_session(
-    id: u64,
-    title: Option<String>,
-    agent: &Arc<Mutex<Agent>>,
-    client_session_id: &str,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    let started = Instant::now();
-    let normalized_title = title
-        .as_deref()
-        .map(str::trim)
-        .filter(|title| !title.is_empty())
-        .map(ToOwned::to_owned);
-    crate::logging::event_info(
-        "SESSION_LIFECYCLE",
-        vec![
-            ("phase", "rename_start".to_string()),
-            ("request_id", id.to_string()),
-            ("session_id", client_session_id.to_string()),
-            (
-                "title_chars",
-                normalized_title
-                    .as_ref()
-                    .map(|title| title.chars().count().to_string())
-                    .unwrap_or_else(|| "0".to_string()),
-            ),
-        ],
-    );
-
-    let (renamed_session_id, display_title) = {
-        let mut agent_guard = agent.lock().await;
-        match agent_guard.rename_session_title_with_receipt(normalized_title.clone()) {
-            Ok((display_title, outcome)) => {
-                if let Some(warning) = outcome.maintenance_warning() {
-                    let _ = client_event_tx.send(ServerEvent::Notification {
-                        from_session: client_session_id.to_string(),
-                        from_name: Some("session metadata".into()),
-                        notification_type: NotificationType::Message {
-                            scope: None,
-                            channel: None,
-                            tldr: None,
-                        },
-                        message: format!(
-                            "Session rename applied, but checkpoint maintenance failed: {warning}"
-                        ),
-                    });
-                }
-                (agent_guard.session_id().to_string(), display_title)
-            }
-            Err(error) => {
-                crate::logging::event_warn(
-                    "SESSION_LIFECYCLE",
-                    vec![
-                        ("phase", "rename_error".to_string()),
-                        ("request_id", id.to_string()),
-                        ("session_id", client_session_id.to_string()),
-                        ("error", crate::util::format_error_chain(&error)),
-                        ("elapsed_ms", started.elapsed().as_millis().to_string()),
-                    ],
-                );
-                let _ = client_event_tx.send(ServerEvent::Error {
-                    id,
-                    message: crate::util::format_error_chain(&error),
-                    retry_after_secs: None,
-                    server_resumes: false,
-                });
-                return;
-            }
-        }
-    };
-
-    crate::session_list_cache::invalidate();
-    let event = ServerEvent::SessionRenamed {
-        session_id: renamed_session_id.clone(),
-        title: normalized_title,
-        display_title,
-    };
-    let delivered =
-        broadcast_session_renamed(swarm_members, client_session_id, client_event_tx, event).await;
-    let _ = client_event_tx.send(ServerEvent::Done { id });
-    crate::logging::event_info(
-        "SESSION_LIFECYCLE",
-        vec![
-            ("phase", "rename_done".to_string()),
-            ("request_id", id.to_string()),
-            ("session_id", renamed_session_id),
-            ("client_session_id", client_session_id.to_string()),
-            ("delivered", delivered.to_string()),
-            ("elapsed_ms", started.elapsed().as_millis().to_string()),
-        ],
-    );
-}
-
+#[path = "client_settings.rs"]
+mod settings;
+pub(super) use settings::{handle_rename_session, handle_set_feature, handle_set_session_saved};
 #[path = "client_memory_extraction.rs"]
 mod client_memory_extraction;
 pub(super) use client_memory_extraction::handle_trigger_memory_extraction;
@@ -853,191 +316,9 @@ pub(super) use session_transfer_snapshot::fork_mobile_session;
 pub use session_transfer_snapshot::fork_session;
 use session_transfer_snapshot::*;
 
-pub(super) async fn handle_split(
-    id: u64,
-    client_session_id: &str,
-    agent: &Arc<Mutex<Agent>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-    feedback_role: Option<&str>,
-) {
-    let started = Instant::now();
-    crate::logging::event_info(
-        "SESSION_LIFECYCLE",
-        vec![
-            ("phase", "split_start".to_string()),
-            ("request_id", id.to_string()),
-            ("session_id", client_session_id.to_string()),
-        ],
-    );
-    // Splitting must remain available during a streaming turn. Never await the
-    // Agent lock: busy sessions can still fork their last persisted snapshot.
-    let result = {
-        let idle_agent = agent.try_lock();
-        clone_split_session_with_feedback(
-            client_session_id,
-            match &idle_agent {
-                Ok(agent) => Some(agent.session_for_split()),
-                Err(_) => None,
-            },
-            feedback_role,
-        )
-    };
-    let (new_session_id, new_session_name) = match result {
-        Ok(result) => result,
-        Err(e) => {
-            crate::logging::event_warn(
-                "SESSION_LIFECYCLE",
-                vec![
-                    ("phase", "split_error".to_string()),
-                    ("request_id", id.to_string()),
-                    ("session_id", client_session_id.to_string()),
-                    ("error", crate::util::format_error_chain(&e)),
-                    ("elapsed_ms", started.elapsed().as_millis().to_string()),
-                ],
-            );
-            let _ = client_event_tx.send(ServerEvent::Error {
-                id,
-                message: format!("Failed to save split session: {e}"),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-            return;
-        }
-    };
-    crate::logging::event_info(
-        "SESSION_LIFECYCLE",
-        vec![
-            ("phase", "split_done".to_string()),
-            ("request_id", id.to_string()),
-            ("session_id", client_session_id.to_string()),
-            ("new_session_id", new_session_id.clone()),
-            ("elapsed_ms", started.elapsed().as_millis().to_string()),
-        ],
-    );
-
-    let _ = client_event_tx.send(ServerEvent::SplitResponse {
-        id,
-        new_session_id,
-        new_session_name,
-    });
-}
-
-pub(super) async fn handle_transfer(
-    id: u64,
-    client_session_id: &str,
-    agent: &Arc<Mutex<Agent>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    let started = Instant::now();
-    crate::logging::event_info(
-        "SESSION_LIFECYCLE",
-        vec![
-            ("phase", "transfer_start".to_string()),
-            ("request_id", id.to_string()),
-            ("session_id", client_session_id.to_string()),
-        ],
-    );
-    let parent = match Session::load(client_session_id) {
-        Ok(session) => session,
-        Err(error) => {
-            crate::logging::event_warn(
-                "SESSION_LIFECYCLE",
-                vec![
-                    ("phase", "transfer_load_error".to_string()),
-                    ("request_id", id.to_string()),
-                    ("session_id", client_session_id.to_string()),
-                    ("error", crate::util::format_error_chain(&error)),
-                    ("elapsed_ms", started.elapsed().as_millis().to_string()),
-                ],
-            );
-            let _ = client_event_tx.send(ServerEvent::Error {
-                id,
-                message: format!("Failed to load session for transfer: {error}"),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-            return;
-        }
-    };
-
-    let provider = {
-        let agent_guard = agent.lock().await;
-        agent_guard.provider_fork()
-    };
-
-    let transfer_compaction = match crate::compaction::build_transfer_compaction_state(
-        provider,
-        transfer_active_messages(&parent),
-        parent.compaction.as_deref().cloned(),
-    )
-    .await
-    {
-        Ok(compaction) => compaction,
-        Err(error) => {
-            crate::logging::event_warn(
-                "SESSION_LIFECYCLE",
-                vec![
-                    ("phase", "transfer_compaction_error".to_string()),
-                    ("request_id", id.to_string()),
-                    ("session_id", client_session_id.to_string()),
-                    ("error", crate::util::format_error_chain(&error)),
-                    ("elapsed_ms", started.elapsed().as_millis().to_string()),
-                ],
-            );
-            let _ = client_event_tx.send(ServerEvent::Error {
-                id,
-                message: format!("Failed to compact session for transfer: {error}"),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-            return;
-        }
-    };
-
-    let (new_session_id, new_session_name) = match create_transfer_child_session(
-        client_session_id,
-        &parent,
-        transfer_compaction.map(Arc::new),
-    ) {
-        Ok(result) => result,
-        Err(error) => {
-            crate::logging::event_warn(
-                "SESSION_LIFECYCLE",
-                vec![
-                    ("phase", "transfer_create_error".to_string()),
-                    ("request_id", id.to_string()),
-                    ("session_id", client_session_id.to_string()),
-                    ("error", crate::util::format_error_chain(&error)),
-                    ("elapsed_ms", started.elapsed().as_millis().to_string()),
-                ],
-            );
-            let _ = client_event_tx.send(ServerEvent::Error {
-                id,
-                message: format!("Failed to create transfer session: {error}"),
-                retry_after_secs: None,
-                server_resumes: false,
-            });
-            return;
-        }
-    };
-    crate::logging::event_info(
-        "SESSION_LIFECYCLE",
-        vec![
-            ("phase", "transfer_done".to_string()),
-            ("request_id", id.to_string()),
-            ("session_id", client_session_id.to_string()),
-            ("new_session_id", new_session_id.clone()),
-            ("elapsed_ms", started.elapsed().as_millis().to_string()),
-        ],
-    );
-
-    let _ = client_event_tx.send(ServerEvent::SplitResponse {
-        id,
-        new_session_id,
-        new_session_name,
-    });
-}
-
+#[path = "client_transfer.rs"]
+mod transfer;
+pub(super) use transfer::{handle_split, handle_transfer};
 #[cfg(test)]
 #[path = "client_actions_metadata_tests.rs"]
 mod metadata_tests;
@@ -1050,58 +331,9 @@ mod tests;
 mod resume_all;
 pub(super) use resume_all::handle_resume_all_sessions;
 
-static COMPACT_CAPABILITIES: std::sync::LazyLock<[String; 1]> =
-    std::sync::LazyLock::new(|| [crate::session_commands::COMPACT_CAPABILITY.to_owned()]);
-
-/// The daemon authority owns every session it serves (as for metadata); the
-/// private transport lets an attached caller compact its own session.
-pub(super) fn daemon_compact_context(
-    caller: &str,
-) -> crate::session_commands::MetadataAuthorityContext<'_> {
-    crate::session_commands::MetadataAuthorityContext {
-        owning_authority: &super::client_lifecycle::session_metadata::AUTHORITY,
-        caller_identity: caller,
-        capabilities: &*COMPACT_CAPABILITIES,
-        request_scope: caller,
-    }
-}
-
-pub(super) fn handle_compact(
-    id: u64,
-    focus: Option<String>,
-    connection_id: &str,
-    agent: &Arc<Mutex<Agent>>,
-    client_event_tx: &mpsc::UnboundedSender<ServerEvent>,
-) {
-    let agent = Arc::clone(agent);
-    let tx = client_event_tx.clone();
-    let caller = connection_id.to_owned();
-    crate::runtime_activity::spawn(async move {
-        let mut agent_guard = agent.lock().await;
-        let session_id = agent_guard.session_id().to_string();
-        let (message, success) =
-            agent_guard.request_manual_compaction(focus, &daemon_compact_context(&caller));
-        drop(agent_guard);
-
-        if success {
-            crate::runtime_memory_log::emit_event(
-                crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
-                    "manual_compaction_requested",
-                    "manual_compaction_started",
-                )
-                .with_session_id(session_id)
-                .force_attribution(),
-            );
-        }
-
-        let result = ServerEvent::CompactResult {
-            id,
-            message,
-            success,
-        };
-        let _ = tx.send(result);
-    });
-}
+#[path = "client_compaction.rs"]
+mod client_compaction;
+pub(super) use client_compaction::{daemon_compact_context, handle_compact};
 
 pub(super) async fn handle_stdin_response(
     id: u64,

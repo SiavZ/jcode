@@ -1,3 +1,22 @@
+// Purpose: Create headless sessions and tear down session, interrupt and swarm state on explicit destruction.
+// Invariants: Keep isolated test memory on creation and publish removal and persistence changes for the affected swarm.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_session_admin.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 use super::{
     SessionInterruptQueues, SwarmEvent, SwarmEventType, SwarmMember, SwarmState, VersionedPlan,
     broadcast_swarm_status, create_headless_session, persist_swarm_state_for, record_swarm_event,

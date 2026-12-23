@@ -1,3 +1,19 @@
+// Purpose: Check the daemon event sequence when a committed title change produces a warning.
+// Invariants: Require the warning and successful rename to reach the client without a rejection.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_actions_metadata_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_settings.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Daemon metadata receipts must reach the actual client event sender.
 //! Inbound: client_actions::metadata_tests. Outbound: stripped saved Session -> Agent -> rename handler -> warning/rename/done events.
 use super::*;

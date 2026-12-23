@@ -1,3 +1,20 @@
+// Purpose: Rank eligible workers by dependency and subsystem affinity, load and readiness, then claim one for dispatch.
+// Invariants: Reject foreign or busy auto targets, expire leaked claims and snapshot member liveness before reclaiming stranded work.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/assignment_targets.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-plan/src/lib.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/assignment_targets.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_busy_skip.rs
+// └── crates/jcode-app-core/src/server/comm_control_tests/auto_worker_filter.rs
 use super::*;
 
 /// Eligible auto-assignment targets for a swarm task.
@@ -146,4 +163,192 @@ pub(super) fn select_and_claim_auto_target(
         busy_skipped += 1;
     }
     Err(no_auto_target_error(busy_skipped))
+}
+
+pub(super) async fn resolve_assignment_target_session(
+    req_session_id: &str,
+    swarm_id: &str,
+    requested_target: Option<&str>,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+    swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
+) -> Result<String, String> {
+    let members = swarm_members.read().await;
+
+    if let Some(target) = requested_target {
+        if target == req_session_id {
+            return Err("Coordinator cannot assign a swarm task to itself.".to_string());
+        }
+        let Some(member) = members.get(target) else {
+            return Err(format!("Unknown session '{target}'"));
+        };
+        if member.swarm_id.as_deref() != Some(swarm_id) {
+            return Err(format!(
+                "Session '{}' is not in swarm '{}' and cannot receive this task.",
+                target, swarm_id
+            ));
+        }
+        return Ok(target.to_string());
+    }
+
+    let assignment_counts = {
+        let plans = swarm_plans.read().await;
+        plans
+            .get(swarm_id)
+            .map_or_else(HashMap::new, assignment_loads)
+    };
+
+    let mut candidates = filter_swarm_agent_candidates(&members, req_session_id, swarm_id);
+
+    candidates.sort_by(|left, right| {
+        let left_load = assignment_counts
+            .get(&left.session_id)
+            .copied()
+            .unwrap_or(0);
+        let right_load = assignment_counts
+            .get(&right.session_id)
+            .copied()
+            .unwrap_or(0);
+        let left_rank = if left.status == "ready" { 0 } else { 1 };
+        let right_rank = if right.status == "ready" { 0 } else { 1 };
+        left_load
+            .cmp(&right_load)
+            .then_with(|| left_rank.cmp(&right_rank))
+            .then_with(|| left.session_id.cmp(&right.session_id))
+    });
+
+    select_and_claim_auto_target(swarm_id, &candidates, &assignment_counts)
+}
+
+async fn next_unassigned_runnable_task_id(
+    swarm_id: &str,
+    swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
+) -> Option<String> {
+    let plans = swarm_plans.read().await;
+    let plan = plans.get(swarm_id)?;
+    next_unassigned_runnable_item_id(plan)
+}
+
+/// Like [`next_unassigned_runnable_task_id`], but when no unassigned runnable
+/// item exists, look for a runnable item *stranded* on a dead assignee (a
+/// member whose lifecycle status is terminal, or that is no longer a swarm
+/// member at all) and reclaim it so the caller can dispatch it normally.
+///
+/// This is the requeue-pickup path: `task_control retry` re-dispatches to the
+/// existing assignee, so when that session died (e.g. an auth-failure wave)
+/// the node sits `queued` + assigned-to-a-corpse, invisible to
+/// `next_unassigned_runnable_item_id`, and a still-running `run_plan` driver
+/// reports "No runnable unassigned tasks" forever. Reclaims are capped
+/// per-node by [`crate::plan::MAX_DEAD_ASSIGNEE_RECLAIMS`] to respect the
+/// repeat-failure policy: beyond the cap only explicit `retry`/`assign_task`
+/// move the node.
+pub(super) async fn next_runnable_task_id_reclaiming_stranded(
+    swarm_id: &str,
+    swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+) -> Option<String> {
+    if let Some(task_id) = next_unassigned_runnable_task_id(swarm_id, swarm_plans).await {
+        return Some(task_id);
+    }
+
+    // Snapshot member liveness first so the plans write lock is not held
+    // across the members read lock (avoids lock-order inversions with paths
+    // that lock members before plans).
+    let member_statuses: HashMap<String, String> = {
+        let members = swarm_members.read().await;
+        members
+            .values()
+            .filter(|member| member.swarm_id.as_deref() == Some(swarm_id))
+            .map(|member| (member.session_id.clone(), member.status.clone()))
+            .collect()
+    };
+    let assignee_is_dead = move |session_id: &str| -> bool {
+        match member_statuses.get(session_id) {
+            Some(status) => matches!(status.as_str(), "failed" | "stopped" | "crashed"),
+            // Not a member of this swarm anymore: nothing can drive it.
+            None => true,
+        }
+    };
+
+    let mut plans = swarm_plans.write().await;
+    let plan = plans.get_mut(swarm_id)?;
+    let stranded_id = crate::plan::next_stranded_runnable_item_id(plan, &assignee_is_dead)?;
+    if crate::plan::reclaim_stranded_assignment(plan, &stranded_id) {
+        crate::logging::info(&format!(
+            "swarm {}: reclaimed stranded task '{}' from dead assignee for re-dispatch",
+            swarm_id, stranded_id
+        ));
+        Some(stranded_id)
+    } else {
+        None
+    }
+}
+
+pub(super) async fn resolve_assignment_target_for_task(
+    req_session_id: &str,
+    swarm_id: &str,
+    task_id: &str,
+    requested_target: Option<&str>,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+    swarm_plans: &Arc<RwLock<HashMap<String, VersionedPlan>>>,
+) -> Result<String, String> {
+    if requested_target.is_some() {
+        return resolve_assignment_target_session(
+            req_session_id,
+            swarm_id,
+            requested_target,
+            swarm_members,
+            swarm_plans,
+        )
+        .await;
+    }
+
+    let affinities = {
+        let plans = swarm_plans.read().await;
+        let Some(plan) = plans.get(swarm_id) else {
+            return Err("No runnable unassigned tasks are available in the swarm plan".to_string());
+        };
+        assignment_affinities_for_task(plan, task_id)?
+    };
+
+    let members = swarm_members.read().await;
+    let mut candidates = filter_swarm_agent_candidates(&members, req_session_id, swarm_id);
+
+    candidates.sort_by(|left, right| {
+        let left_carry = affinities
+            .dependency_carryover
+            .get(&left.session_id)
+            .copied()
+            .unwrap_or(0);
+        let right_carry = affinities
+            .dependency_carryover
+            .get(&right.session_id)
+            .copied()
+            .unwrap_or(0);
+        let left_meta = affinities
+            .metadata_carryover
+            .get(&left.session_id)
+            .copied()
+            .unwrap_or(0);
+        let right_meta = affinities
+            .metadata_carryover
+            .get(&right.session_id)
+            .copied()
+            .unwrap_or(0);
+        let left_load = affinities.loads.get(&left.session_id).copied().unwrap_or(0);
+        let right_load = affinities
+            .loads
+            .get(&right.session_id)
+            .copied()
+            .unwrap_or(0);
+        let left_rank = if left.status == "ready" { 0 } else { 1 };
+        let right_rank = if right.status == "ready" { 0 } else { 1 };
+        right_carry
+            .cmp(&left_carry)
+            .then_with(|| right_meta.cmp(&left_meta))
+            .then_with(|| left_load.cmp(&right_load))
+            .then_with(|| left_rank.cmp(&right_rank))
+            .then_with(|| left.session_id.cmp(&right.session_id))
+    });
+
+    select_and_claim_auto_target(swarm_id, &candidates, &affinities.loads)
 }

@@ -1,4 +1,27 @@
-//! Purpose: Convert captured agent definitions into existing bounded worker persona and tool restriction paths.
+// Purpose: Resolve named definitions and convert bounded personas and tool restrictions into worker profiles.
+// Invariants: Reject unknown names and oversized instructions. Pass only the applied tool policy to the worker.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── external: anyhow [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
 //! Agent definitions at swarm spawn.
 //!
 //! `spawn` can name a definition with `agent`. The definition is resolved from

@@ -1,3 +1,28 @@
+// Purpose: Observe idle periods and release agent caches after the configured inactivity interval.
+// Invariants: Skip running or locked agents and rearm after a status change even between monitor ticks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-swarm-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/maintenance.rs
 //! Conservative idle RAM hibernation, including sessions with attached TUIs.
 //! The canonical transcript remains live. Only lazy, reproducible caches are
 //! discarded, so accepted messages and scheduled wakes need no thaw protocol.

@@ -1,3 +1,49 @@
+// Purpose: Store generations, deadlines and delivery preferences for member waits and track live socket waiters.
+// Invariants: Serialize writes, validate subscription ownership and keep an older completion from replacing a newer generation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/durable_state.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-todo-policy/src/await_dependency.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_response_registry_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_any.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_background_expired.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_cache_freshness.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_dependencies.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_disconnect.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_explicit_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_lagged.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_late_joiners.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_recovery_spam.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_reload_deadline.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_reload_final.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_resume_expired.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_upgrade_background.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/instance.rs
+// ├── crates/jcode-app-core/src/server/lightweight_member.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-app-core/src/server/session_accounts_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload/finished_member_tests.rs
+// └── crates/jcode-app-core/src/tool/todo.rs
 use crate::protocol::{AwaitedMemberStatus, ServerEvent};
 use crate::server::durable_state::{
     hashed_request_key, load_json_state, now_unix_ms, save_json_state, state_dir,

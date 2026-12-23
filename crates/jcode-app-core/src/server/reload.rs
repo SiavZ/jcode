@@ -1,3 +1,42 @@
+// Purpose: Receive and acknowledge reload signals, drain work and replace the daemon with the chosen binary.
+// Invariants: Preserve provider launch flags, fence hosted work and publish a failure when replacement cannot proceed.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/reload_exec_target.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown.rs
+// ├── crates/jcode-app-core/src/server/reload_snapshots.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/reload_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_trace.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── crates/jcode-app-core/src/server/socket_endpoint.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_session/reload_request.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/client_target_attach_tests.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// └── crates/jcode-app-core/src/server/reload_tests.rs
 use crate::server::reload_recovery::ReloadRecoveryRole;
 use crate::server::{SwarmEvent, SwarmEventType, SwarmMember};
 use crate::tool::selfdev::ReloadContext;
@@ -363,455 +402,16 @@ pub(super) async fn await_reload_signal(
     }
 }
 
-/// Swarm status can lag turn startup (or the member can be absent entirely).
-/// Union actual turn registrations with running members and the reload initiator,
-/// retaining known headless metadata even for members not marked running.
-fn reload_recovery_candidates<'a>(
-    members: impl IntoIterator<Item = (&'a str, &'a str, bool)>,
-    active_session_ids: Vec<String>,
-    triggering_session: Option<&str>,
-) -> Vec<(String, bool)> {
-    let members: HashMap<_, _> = members
-        .into_iter()
-        .map(|(id, status, headless)| (id, (status, headless)))
-        .collect();
-    let mut candidates: HashMap<String, bool> = members
-        .iter()
-        // A rate-limited member is parked in a quota wait inside its turn.
-        .filter(|(_, (status, _))| matches!(*status, "running" | "rate_limited"))
-        .map(|(id, (_, headless))| ((*id).to_string(), *headless))
-        .collect();
-    for id in active_session_ids
-        .into_iter()
-        .chain(triggering_session.map(str::to_string))
-    {
-        let headless = members
-            .get(id.as_str())
-            .is_some_and(|(_, headless)| *headless);
-        candidates.entry(id).or_insert(headless);
-    }
-    let mut candidates: Vec<_> = candidates.into_iter().collect();
-    candidates.sort_by(|a, b| a.0.cmp(&b.0));
-    candidates
-}
+#[path = "reload_snapshots.rs"]
+mod snapshots;
+use snapshots::persist_reload_recovery_intents;
+pub(super) use snapshots::persist_unpersisted_live_sessions;
 
+#[path = "reload_shutdown.rs"]
+mod shutdown;
+pub(super) use shutdown::graceful_shutdown_sessions;
 #[cfg(test)]
-mod recovery_candidate_tests {
-    use super::reload_recovery_candidates;
-    use crate::turn_cancel_registry::{active_session_ids, register_active_turn};
-    use jcode_agent_runtime::InterruptSignal;
-
-    #[test]
-    fn includes_registered_ready_and_absent_members_preserving_headless_metadata() {
-        let ready = "reload_candidates_ready";
-        let absent = "reload_candidates_absent";
-        let _ready_turn = register_active_turn(ready, InterruptSignal::new());
-        let _absent_turn = register_active_turn(absent, InterruptSignal::new());
-        let candidates = reload_recovery_candidates(
-            [(ready, "ready", true), ("idle", "ready", false)],
-            active_session_ids(),
-            Some(ready),
-        );
-        assert!(candidates.contains(&(ready.to_string(), true)));
-        assert!(candidates.contains(&(absent.to_string(), false)));
-        assert!(!candidates.iter().any(|(id, _)| id == "idle"));
-        assert_eq!(candidates.iter().filter(|(id, _)| id == ready).count(), 1);
-    }
-
-    #[test]
-    fn unions_running_active_and_triggering_sessions_in_sorted_unique_order() {
-        assert_eq!(
-            reload_recovery_candidates(
-                [("running", "running", true), ("trigger", "ready", true)],
-                vec![
-                    "running".to_string(),
-                    "active".to_string(),
-                    "active".to_string()
-                ],
-                Some("trigger"),
-            ),
-            vec![
-                ("active".to_string(), false),
-                ("running".to_string(), true),
-                ("trigger".to_string(), true),
-            ]
-        );
-        assert_eq!(
-            reload_recovery_candidates([], Vec::new(), Some("unknown-trigger")),
-            vec![("unknown-trigger".to_string(), false)]
-        );
-    }
-}
-
-async fn persist_reload_recovery_intents(
-    reload_id: &str,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    triggering_session: Option<&str>,
-    interrupting: bool,
-) {
-    let candidates = {
-        let members = swarm_members.read().await;
-        let active_session_ids = crate::turn_cancel_registry::active_session_ids();
-        let snapshot = members
-            .iter()
-            .map(|(session_id, member)| {
-                serde_json::json!({
-                    "session_id": session_id,
-                    "status": member.status,
-                    "is_headless": member.is_headless,
-                    "swarm_id": member.swarm_id,
-                    "role": member.role,
-                })
-            })
-            .collect::<Vec<_>>();
-        super::reload_trace::record_value(
-            reload_id,
-            "candidate_snapshot",
-            serde_json::json!({
-                "triggering_session": triggering_session,
-                "members": snapshot,
-                "active_session_ids": active_session_ids,
-            }),
-        );
-        reload_recovery_candidates(
-            members
-                .iter()
-                .map(|(id, member)| (id.as_str(), member.status.as_str(), member.is_headless)),
-            active_session_ids,
-            triggering_session,
-        )
-    };
-
-    for (session_id, is_headless) in candidates {
-        let reload_ctx = ReloadContext::peek_for_session(&session_id).ok().flatten();
-        let is_triggering = Some(session_id.as_str()) == triggering_session;
-        let Some(directive) = ReloadContext::recovery_directive_for_session(
-            &session_id,
-            reload_ctx.as_ref(),
-            // A hosted turn drained before exec. Swarm status can still say
-            // running until its client handles Done. Preserve explicit reload
-            // context, never manufacture a continuation from that stale row.
-            interrupting && (is_headless || !is_triggering),
-            None,
-        ) else {
-            super::reload_trace::record_value(
-                reload_id,
-                "intent_skipped",
-                serde_json::json!({
-                    "session_id": session_id,
-                    "triggering": is_triggering,
-                    "is_headless": is_headless,
-                    "has_reload_ctx": reload_ctx.is_some(),
-                    "reason": "no directive generated",
-                }),
-            );
-            crate::logging::info(&format!(
-                "reload recovery store: no directive generated for reload_id={} session={} triggering={} headless={} has_reload_ctx={}",
-                reload_id,
-                session_id,
-                is_triggering,
-                is_headless,
-                reload_ctx.is_some()
-            ));
-            continue;
-        };
-
-        let role = if is_headless {
-            ReloadRecoveryRole::Headless
-        } else if is_triggering {
-            ReloadRecoveryRole::Initiator
-        } else {
-            ReloadRecoveryRole::InterruptedPeer
-        };
-        let reason = if is_triggering {
-            "triggering session for reload"
-        } else if is_headless {
-            "headless session running during reload"
-        } else {
-            "attached peer session running during reload"
-        };
-
-        if let Err(err) =
-            super::reload_recovery::persist_intent(reload_id, &session_id, role, directive, reason)
-        {
-            super::reload_trace::record_value(
-                reload_id,
-                "intent_persist_failed",
-                serde_json::json!({
-                    "session_id": session_id,
-                    "error": err.to_string(),
-                }),
-            );
-            crate::logging::warn(&format!(
-                "reload recovery store: failed to persist intent reload_id={} session={}: {}",
-                reload_id, session_id, err
-            ));
-        } else {
-            super::reload_trace::record_value(
-                reload_id,
-                "intent_persisted",
-                serde_json::json!({
-                    "session_id": session_id,
-                    "triggering": is_triggering,
-                    "is_headless": is_headless,
-                }),
-            );
-        }
-    }
-}
-
-/// Snapshot live in-memory sessions that have no durable file in `sessions/`
-/// yet (for example newly opened empty panels in Desktop/iOS/SDK/TUI) into the
-/// transient reload-handoff store so reconnecting clients do not hit
-/// `Unknown session` after the daemon execs into its replacement binary.
-pub(super) async fn persist_unpersisted_live_sessions(
-    reload_id: &str,
-    sessions: &SessionAgents,
-) -> usize {
-    let pruned = crate::session::prune_expired_reload_handoffs();
-    let live: Vec<(String, Arc<tokio::sync::Mutex<crate::agent::Agent>>)> = {
-        let guard = sessions.read().await;
-        guard
-            .iter()
-            .map(|(id, agent)| (id.clone(), Arc::clone(agent)))
-            .collect()
-    };
-
-    let mut snapshots = Vec::new();
-    let mut skipped_busy = 0usize;
-    for (session_id, agent_arc) in live {
-        if crate::session::session_exists(&session_id) {
-            continue;
-        }
-        match tokio::time::timeout(Duration::from_millis(50), agent_arc.lock()).await {
-            Ok(agent) => {
-                if !crate::session::session_exists(&session_id) {
-                    snapshots.push(agent.session_for_split().clone());
-                }
-            }
-            Err(_) => {
-                skipped_busy += 1;
-            }
-        }
-    }
-
-    let mut saved = 0usize;
-    let mut failed = 0usize;
-    for snapshot in snapshots {
-        match crate::session::save_reload_handoff(&snapshot) {
-            Ok(()) => saved += 1,
-            Err(error) => {
-                failed += 1;
-                crate::logging::warn(&format!(
-                    "Server: failed to persist reload handoff for unpersisted live session {}: {}",
-                    snapshot.id, error
-                ));
-            }
-        }
-    }
-
-    if saved > 0 || failed > 0 || pruned > 0 || skipped_busy > 0 {
-        crate::logging::info(&format!(
-            "Server: reload live-session handoff complete request={} saved={} failed={} skipped_busy={} pruned={}",
-            reload_id, saved, failed, skipped_busy, pruned
-        ));
-        super::reload_trace::record_value(
-            reload_id,
-            "live_session_handoffs_persisted",
-            serde_json::json!({
-                "saved": saved,
-                "failed": failed,
-                "skipped_busy": skipped_busy,
-                "pruned": pruned,
-            }),
-        );
-    }
-
-    saved
-}
-
-pub(super) async fn graceful_shutdown_sessions(
-    reload_id: &str,
-    _sessions: &SessionAgents,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    shutdown_signals: &Arc<RwLock<HashMap<String, InterruptSignal>>>,
-    swarm_event_tx: &broadcast::Sender<SwarmEvent>,
-    triggering_session: Option<&str>,
-) {
-    graceful_shutdown_sessions_with_timeout(
-        reload_id,
-        _sessions,
-        swarm_members,
-        shutdown_signals,
-        swarm_event_tx,
-        RELOAD_GRACEFUL_SHUTDOWN_TIMEOUT,
-        triggering_session,
-    )
-    .await;
-}
-
-async fn graceful_shutdown_sessions_with_timeout(
-    reload_id: &str,
-    _sessions: &SessionAgents,
-    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
-    shutdown_signals: &Arc<RwLock<HashMap<String, InterruptSignal>>>,
-    swarm_event_tx: &broadcast::Sender<SwarmEvent>,
-    timeout: Duration,
-    triggering_session: Option<&str>,
-) {
-    let actively_generating: Vec<String> = {
-        let members = swarm_members.read().await;
-        members
-            .iter()
-            .filter(|(_, m)| m.status == "running")
-            .map(|(id, _)| id.clone())
-            .collect()
-    };
-
-    let (signalable_sessions, unsignalable_sessions) = {
-        let signals = shutdown_signals.read().await;
-        actively_generating
-            .into_iter()
-            .partition::<Vec<_>, _>(|session_id| signals.contains_key(session_id))
-    };
-
-    if !unsignalable_sessions.is_empty() {
-        super::reload_trace::record_value(
-            reload_id,
-            "shutdown_unsignalable_sessions",
-            serde_json::json!({
-                "sessions": unsignalable_sessions,
-            }),
-        );
-        crate::logging::warn(&format!(
-            "Server: {} running session(s) had no shutdown signal and will not block reload: {:?}",
-            unsignalable_sessions.len(),
-            unsignalable_sessions
-        ));
-    }
-
-    if signalable_sessions.is_empty() {
-        crate::logging::info(
-            "Server: no sessions actively generating, proceeding with reload immediately",
-        );
-        return;
-    }
-
-    crate::logging::info(&format!(
-        "Server: signaling {} actively generating session(s) to checkpoint: {:?}",
-        signalable_sessions.len(),
-        signalable_sessions
-    ));
-
-    {
-        let signals = shutdown_signals.read().await;
-        for session_id in &signalable_sessions {
-            let Some(signal) = signals.get(session_id) else {
-                crate::logging::warn(&format!(
-                    "Server: shutdown signal disappeared before graceful reload handoff for session {}",
-                    session_id
-                ));
-                continue;
-            };
-            signal.fire();
-            super::reload_trace::record_value(
-                reload_id,
-                "shutdown_signal_sent",
-                serde_json::json!({
-                    "session_id": session_id,
-                    "triggering_session": triggering_session,
-                }),
-            );
-            crate::logging::info(&format!(
-                "Server: sent graceful shutdown signal to session {}",
-                session_id
-            ));
-        }
-    }
-
-    let watched: std::collections::HashSet<String> = signalable_sessions
-        .into_iter()
-        .filter(|session_id| Some(session_id.as_str()) != triggering_session)
-        .collect();
-
-    if let Some(triggering_session) = triggering_session {
-        crate::logging::info(&format!(
-            "Server: excluding triggering session {} from reload checkpoint wait set",
-            triggering_session
-        ));
-    }
-
-    if watched.is_empty() {
-        crate::logging::info(
-            "Server: no non-triggering running sessions remain to checkpoint, proceeding with reload",
-        );
-        return;
-    }
-
-    let mut event_rx = swarm_event_tx.subscribe();
-    let deadline = Instant::now() + timeout;
-
-    loop {
-        let still_running: Vec<String> = {
-            let members = swarm_members.read().await;
-            watched
-                .iter()
-                .filter(|id| {
-                    members
-                        .get(*id)
-                        .map(|m| m.status == "running")
-                        .unwrap_or(false)
-                })
-                .cloned()
-                .collect()
-        };
-
-        if still_running.is_empty() {
-            crate::logging::info("Server: all sessions checkpointed, proceeding with reload");
-            break;
-        }
-
-        crate::logging::info(&format!(
-            "Server: waiting for {} session(s) to checkpoint before reload: {:?}",
-            still_running.len(),
-            still_running
-        ));
-
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            crate::logging::warn(&format!(
-                "Server: reload graceful shutdown timed out after {}ms; proceeding with still-running sessions: {:?}",
-                timeout.as_millis(),
-                still_running
-            ));
-            break;
-        }
-
-        match tokio::time::timeout(remaining, event_rx.recv()).await {
-            Ok(Ok(event)) => match &event.event {
-                SwarmEventType::StatusChange { .. } if watched.contains(&event.session_id) => {}
-                SwarmEventType::MemberChange { action }
-                    if action == "left" && watched.contains(&event.session_id) => {}
-                _ => continue,
-            },
-            Ok(Err(broadcast::error::RecvError::Lagged(_))) => continue,
-            Ok(Err(broadcast::error::RecvError::Closed)) => {
-                crate::logging::warn(
-                    "Server: swarm event channel closed while waiting for reload checkpoint",
-                );
-                break;
-            }
-            Err(_) => {
-                crate::logging::warn(&format!(
-                    "Server: reload graceful shutdown timed out after {}ms; proceeding without waiting for remaining checkpoint events",
-                    timeout.as_millis()
-                ));
-                break;
-            }
-        }
-    }
-}
-
+use shutdown::graceful_shutdown_sessions_with_timeout;
 #[cfg(test)]
 #[path = "reload_tests.rs"]
 mod reload_tests;

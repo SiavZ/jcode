@@ -1,3 +1,30 @@
+// Purpose: Gate provider recovery and inspect turn reservations on success and failure alongside streaming future sizes.
+// Invariants: Block successor turns through bookkeeping and enforce the existing runtime stack budget.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 // Actual assigned-task runner regression: stall bookkeeping after the resume
 // finishes, then attempt the reservation a concurrent successor would need.
 #[tokio::test]

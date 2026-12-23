@@ -1,3 +1,21 @@
+// Purpose: Hold provider inference open while driving agent tasks and messages through shared clients.
+// Invariants: Keep the request loop responsive and refuse conflicting work on a busy runtime.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_tests/agent_task.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Wire-level: an agent task must not stall the connection's request loop.
 use super::system_prompt::SystemPromptSocketFixture;
 use super::*;

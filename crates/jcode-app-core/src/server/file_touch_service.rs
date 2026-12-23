@@ -1,3 +1,52 @@
+// Purpose: Track file accesses by path and maintain the reverse session index.
+// Invariants: Clear both directions when a session leaves and rebuild the reverse index after expiry.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/bus_monitor.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
+// ├── crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server/client_comm_target_tests.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_grace_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_05_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_response_registry_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/attachment.rs
+// ├── crates/jcode-app-core/src/server/client_session/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/concurrency.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/attach_without_local_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/busy_existing_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/different_client_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/live_events_before_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/multiple_live_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/reconnect_takeover_with_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/same_client_takeover.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/commands.rs
+// ├── crates/jcode-app-core/src/server/debug_swarm_read.rs
+// ├── crates/jcode-app-core/src/server/debug_swarm_read/queries.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/instance.rs
+// ├── crates/jcode-app-core/src/server/lightweight_member.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// └── crates/jcode-app-core/src/server/session_accounts_tests.rs
 //! Service handle that owns the server's file-touch tracking state.
 //!
 //! Historically the [`Server`](super::Server) struct held two raw

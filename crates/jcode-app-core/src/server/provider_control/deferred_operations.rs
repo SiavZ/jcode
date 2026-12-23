@@ -1,4 +1,39 @@
-use super::*;
+// Purpose: Queue busy agent or provider operations and collect distinct provider handles for credential refresh.
+// Invariants: Release the session registry before inspecting agents and preserve a manual choice made during refresh.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
+// ├── crates/jcode-app-core/src/server/account_startup_control.rs
+// ├── crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/premium_mode_control.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// └── crates/jcode-app-core/src/server/provider_control_replacement.rs
+use super::super::SessionAgents;
+use crate::agent::Agent;
+use crate::auth::lifecycle::AuthActivationResult;
+use crate::protocol::ServerEvent;
+use crate::provider::{ModelRoute, Provider, RouteSelection};
+use std::sync::Arc;
+use std::time::Instant;
+use tokio::sync::{Mutex, mpsc};
+
+pub(super) struct AuthRefreshTargets {
+    pub(super) providers: Vec<Arc<dyn Provider>>,
+    pub(super) session_providers: Vec<Arc<dyn Provider>>,
+    pub(super) deferred_agents: Vec<Arc<Mutex<Agent>>>,
+}
 
 pub(super) fn log_provider_control_deferred(operation: &'static str, id: u64) -> Instant {
     let queued_at = Instant::now();
@@ -253,14 +288,4 @@ pub(super) async fn apply_auth_route_to_agent(
             );
         }
     }
-}
-
-pub(super) fn begin_auth_refresh(session_id: &str) -> u64 {
-    let generation = NEXT_AUTH_REFRESH_GENERATION.fetch_add(1, Ordering::Relaxed);
-    let mut generations = AUTH_REFRESH_GENERATIONS
-        .get_or_init(|| StdMutex::new(HashMap::new()))
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    generations.insert(session_id.to_string(), generation);
-    generation
 }

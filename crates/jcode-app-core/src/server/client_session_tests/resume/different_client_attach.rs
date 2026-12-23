@@ -1,3 +1,26 @@
+// Purpose: Attach a second client instance to an existing live session.
+// Invariants: Preserve both connections and record the joining instance without disconnecting the owner.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests/resume/different_client_attach.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn handle_resume_session_allows_attach_from_different_client_instance() -> Result<()> {
     let _guard = crate::storage::lock_test_env();

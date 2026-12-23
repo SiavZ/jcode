@@ -1,4 +1,39 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise persisted fork snapshots, working directories and the live empty parent fallback.
+// Invariants: Isolate the test home and check that runtime settings and plan state follow the requested parent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_notify.rs
+// ├── crates/jcode-app-core/src/server/client_transfer.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/feedback_role_tests.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_stream [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_02_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_03_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_04_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_tests.rs
+// └── crates/jcode-app-core/src/server/feedback_role_tests.rs
 #[path = "feedback_role_tests.rs"]
 mod feedback_role_tests;
 

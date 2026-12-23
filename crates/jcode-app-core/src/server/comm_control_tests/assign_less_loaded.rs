@@ -1,3 +1,15 @@
+// Purpose: Compare two ready workers with unequal assignment loads.
+// Invariants: Choose the less loaded eligible worker when no explicit target is given.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/assign_less_loaded.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn assign_task_without_target_prefers_less_loaded_ready_agent() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

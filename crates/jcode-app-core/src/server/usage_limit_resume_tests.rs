@@ -1,3 +1,34 @@
+// Purpose: Exercise parked wakes and account recovery with a scripted provider and a live-turn fixture.
+// Invariants: Account for wall-clock reset countdowns under paused Tokio time and retain the last report when a wake is dropped.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_race_tests.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_tests/scheduled.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-provider-core/src/usage_limit_resume.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_race_tests.rs
+// └── crates/jcode-app-core/src/server/usage_limit_resume_tests/scheduled.rs
 //! Server-initiated turns that hit a subscription usage limit wait for the
 //! reset and resume instead of failing (scheduled tasks, swarm DM wakes,
 //! swarm worker tasks).

@@ -1,3 +1,33 @@
+// Purpose: Round-trip recovery reports over isolated socket pairs with lightweight and subscribed clients.
+// Invariants: Verify durable worker recovery before the success response without invoking inference.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/session/creation.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! CommReport must checkpoint explicit recovery reports before its success reply.
 //! Exercise both production request paths over a native socket pair, offline.
 #![allow(clippy::await_holding_lock)]

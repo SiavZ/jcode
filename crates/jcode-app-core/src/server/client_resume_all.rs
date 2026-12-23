@@ -1,4 +1,28 @@
-//! Purpose: Resume all idle live sessions through the existing reserved-turn path.
+// Purpose: Launch continuations for eligible idle live sessions and report resumed and skipped sessions.
+// Invariants: Recheck membership before launch and retain recovery intent when admission fails.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/recovered_assignment.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_03_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
+// ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests.rs
+// └── crates/jcode-app-core/src/server/headless_live_turn_tests.rs
+//! Resume all idle live sessions through the existing reserved-turn path.
 use super::*;
 /// Continue every live, idle session that would auto-resume on a reload.
 #[expect(

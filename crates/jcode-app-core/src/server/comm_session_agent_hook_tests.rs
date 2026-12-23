@@ -1,4 +1,28 @@
-//! Purpose: Verify session_start and stopped-worker hooks observe the immutable worker identity.
+// Purpose: Record hook output at headless session start and running worker stop.
+// Invariants: Check immutable worker identity on both transitions and restore hook configuration.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-config-types/src/lib_agents_defaults.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+//! Verify session_start and stopped-worker hooks observe the immutable worker identity.
 #![allow(clippy::await_holding_lock)]
 use super::*;
 

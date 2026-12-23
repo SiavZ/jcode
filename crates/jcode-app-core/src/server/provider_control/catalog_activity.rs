@@ -1,3 +1,12 @@
+// Purpose: Summarize model and route changes after credential activation.
+// Invariants: Keep the readiness line separate from catalog counts and distinguish missing routes from an unchanged catalog.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control/catalog_activity.rs
+// └── crates/jcode-base/src/provider/mod.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/provider_control/catalog_activity.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// └── crates/jcode-app-core/src/server/provider_control_tests.rs
 use super::ModelCatalogRefreshSummary;
 
 pub(super) fn format_auth_catalog_refresh_complete(

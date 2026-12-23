@@ -1,3 +1,8 @@
+// Purpose: Check idle monitor startup for shared and temporary servers with headless workers.
+// Invariants: Require zero clients and no live headless worker before starting the monitor.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/idle_monitor_tests.rs
+// └── crates/jcode-app-core/src/server.rs
 use super::idle_monitor_should_start;
 
 #[test]

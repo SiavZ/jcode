@@ -1,3 +1,12 @@
+// Purpose: Check silence thresholds, wait and tool exclusions, sweep cadence and rearming.
+// Invariants: Do not flag coordinators or idle members. Repeat alerts require intervening recovery.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_watchdog_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-app-core/src/wait_registry.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// └── external: tokio [test]
 use super::*;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

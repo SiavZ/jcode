@@ -1,3 +1,18 @@
+// Purpose: Gate timer wake, agent acquisition and provider continuation to test cancellation races.
+// Invariants: Drop superseded continuations without cancelling successor tickets or discarding adjacent user input.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/usage_limit_resume_race_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/turn.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Deterministic cancellation at the timer/agent/provider handoffs.
 
 use super::*;

@@ -1,3 +1,18 @@
+// Purpose: Build connection counts, user session identifiers and working directories for presence replies.
+// Invariants: Deduplicate connected sessions, exclude headless workers and release each registry lock before taking another.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/session_connections.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/session_connections.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_state.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// └── crates/jcode-app-core/src/server/debug/connection.rs
 //! Connected user sessions, not daemon-owned agents or persisted lifecycle state.
 use super::{ClientConnectionInfo, SwarmMember};
 use crate::protocol::ServerEvent;

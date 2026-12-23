@@ -1,4 +1,9 @@
-// Purpose: Implement soft interrupt dispatch behavior for Jcode.
+// Purpose: Check when a soft interrupt may start a new turn.
+// Invariants: Start only when all three dispatch blockers are absent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_tests/soft_interrupt_dispatch.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// └── crates/jcode-app-core/src/server/request_watchdog.rs
 use super::*;
 
 #[test]

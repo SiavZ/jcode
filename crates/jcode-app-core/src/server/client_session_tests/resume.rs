@@ -1,3 +1,33 @@
+// Purpose: Supply runtime directory isolation and paired writers to live and restored attachment scenarios.
+// Invariants: Return the original runtime override for restoration and keep the peer stream alive during replay.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_session_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/attach_without_local_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/busy_existing_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/different_client_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/live_events_before_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/multiple_live_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/reconnect_takeover_with_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/same_client_takeover.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_session_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/attach_without_local_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/busy_existing_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/different_client_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/live_events_before_history.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/multiple_live_attach.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/reconnect_takeover_with_history.rs
+// └── crates/jcode-app-core/src/server/client_session_tests/resume/same_client_takeover.rs
 use super::*;
 use crate::transport::WriteHalf;
 use anyhow::{Result, anyhow};

@@ -1,3 +1,21 @@
+// Purpose: Render compacted or recent messages and images from the idle agent or persisted session.
+// Invariants: Avoid waiting on a busy agent, keep page metadata aligned and report the actual writer result.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/history_paging.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_state/history_window.rs
+// ├── crates/jcode-app-core/src/server/history_timing.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/history_paging.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// └── crates/jcode-app-core/src/server/client_state_tests/history_delta.rs
 use super::*;
 
 pub(in crate::server) async fn handle_get_compacted_history(

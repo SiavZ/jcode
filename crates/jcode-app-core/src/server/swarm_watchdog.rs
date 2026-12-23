@@ -1,3 +1,28 @@
+// Purpose: Detect silent workers, notify owners and optionally queue recovery nudges.
+// Invariants: Exclude active tools and registered waits. Notify once per stall and rearm after activity resumes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/running_tool_registry.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog_tests.rs
+// ├── crates/jcode-app-core/src/wait_registry.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-protocol/src/notifications.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/live_context_tests.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// └── crates/jcode-app-core/src/server/swarm_watchdog_tests.rs
 //! Stalled swarm worker watchdog (issue #1703).
 //!
 //! A worker can sit in `running` while making no progress (a hung provider

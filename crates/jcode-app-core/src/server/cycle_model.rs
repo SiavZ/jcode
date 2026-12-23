@@ -1,4 +1,15 @@
-// Purpose: Implement cycle model behavior for Jcode.
+// Purpose: Advance or reverse the switching list and report the resulting provider state.
+// Invariants: Wrap the index, handle empty catalogs and reset the provider session only after a successful change.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/cycle_model.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control_model_events.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/cycle_model.rs
+// └── crates/jcode-app-core/src/server/provider_control.rs
 use super::*;
 
 pub(super) fn apply_cycle_model(

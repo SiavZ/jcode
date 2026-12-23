@@ -1,3 +1,23 @@
+// Purpose: Detect external login changes and publish credential events for affected providers and labels.
+// Invariants: Ignore ordinary token rotation and suppress only the provider already announced by the process.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/credential_watch.rs
+// ├── crates/jcode-app-core/src/server/credential_watch/tests.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/credential_watch.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/credential_watch/tests.rs
+// └── crates/jcode-app-core/src/server/maintenance.rs
 //! Detect credential identity changes made outside this server (another jcode
 //! process, a CLI account switch, a manual edit of the auth files) and tell
 //! every connected client via `BusEvent::CredentialsChanged`, so turns held on

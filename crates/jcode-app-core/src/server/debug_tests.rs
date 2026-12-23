@@ -1,6 +1,29 @@
+// Purpose: Exercise production transfer admission, client fallback, job payloads and namespaced help.
+// Invariants: Keep arbitrary debug commands disabled during production transfers and preserve the socket for subsequent requests.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// ├── crates/jcode-app-core/src/server/debug_help.rs
+// ├── crates/jcode-app-core/src/server/debug_jobs.rs
+// ├── crates/jcode-app-core/src/server/debug_tests/debug_execution_tests.rs
+// ├── crates/jcode-app-core/src/server/debug_tests/transcript_routing_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 mod tests {
     use super::super::*;
-    use crate::server::debug_jobs::DebugJobStatus;
+    use crate::server::debug_help::{debug_help_text, swarm_debug_help_text};
+    use crate::server::debug_jobs::{DebugJob, DebugJobStatus};
+    use std::{sync::Arc, time::Instant};
+    use tokio::sync::mpsc;
 
     #[test]
     fn production_group_transfer_does_not_enable_arbitrary_debug_control() {

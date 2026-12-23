@@ -1,3 +1,40 @@
+// Purpose: Accept main, debug and gateway streams and supervise connection and background tasks.
+// Invariants: Reject new tasks during shutdown, cancel and join owned work and account for user connections separately.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/ambient_runner.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/debug_jobs.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/runtime/tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state/interrupts.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-base/src/gateway.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio_util [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/account_startup_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/runtime/tests.rs
+// └── crates/jcode-app-core/src/server/startup_tests.rs
 use super::client_lifecycle::handle_client;
 use super::debug::{ClientConnectionInfo, ClientDebugState, handle_debug_client};
 use super::debug_jobs::DebugJob;
@@ -425,46 +462,4 @@ impl ServerRuntime {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::RuntimeTaskScope;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Duration;
-
-    struct DropFlag(Arc<AtomicBool>);
-
-    impl Drop for DropFlag {
-        fn drop(&mut self) {
-            self.0.store(true, Ordering::SeqCst);
-        }
-    }
-
-    #[tokio::test]
-    async fn runtime_task_scope_cancels_and_joins_owned_tasks() {
-        let scope = RuntimeTaskScope::default();
-        let dropped = Arc::new(AtomicBool::new(false));
-        let task_dropped = Arc::clone(&dropped);
-
-        assert!(
-            scope
-                .spawn(move |cancellation| async move {
-                    let _drop_flag = DropFlag(task_dropped);
-                    cancellation.cancelled().await;
-                })
-                .await
-        );
-        assert_eq!(scope.task_count().await, 1);
-
-        tokio::time::timeout(Duration::from_secs(1), scope.shutdown())
-            .await
-            .expect("runtime task scope should join cancelled tasks");
-
-        assert!(dropped.load(Ordering::SeqCst));
-        assert_eq!(scope.task_count().await, 0);
-        assert!(
-            !scope
-                .spawn(|_| async { panic!("task spawned after shutdown") })
-                .await
-        );
-    }
-}
+mod tests;

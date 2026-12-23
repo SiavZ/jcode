@@ -1,3 +1,21 @@
+// Purpose: Check pinned account invalidation, login renewal and busy account switches.
+// Invariants: Require cooldown removal before acknowledgement while preserving unrelated account failures.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control_tests/account_invalidation.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/provider_control/accounts.rs
+// ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

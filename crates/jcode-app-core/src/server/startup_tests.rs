@@ -1,3 +1,23 @@
+// Purpose: Exercise live socket protection, delayed readiness, schedule startup and debug accept loops.
+// Invariants: Never replace a live listener or count debug probes as user connections.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/startup_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_api.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 use super::runtime::ServerRuntime;

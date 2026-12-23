@@ -1,3 +1,98 @@
+// Purpose: Supply disposable runtime storage, agents, members and plan fixtures for control and await cases.
+// Invariants: Restore the prior runtime directory and distinguish owned workers from independent sessions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control/task_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_blocked.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_busy_skip.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_double.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_less_loaded.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_dependency.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_metadata.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_ready_agent.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_task.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/auto_worker_filter.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_any.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_background_expired.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_cache_freshness.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_dependencies.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_disconnect.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_explicit_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_lagged.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_late_joiners.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_recovery_spam.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_reload_deadline.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_reload_final.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_resume_expired.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_upgrade_background.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/overload.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/progress_publication.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/reassignment.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/retry_and_wake.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/task_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/stream.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [test]
+// ├── external: async-trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_blocked.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_busy_skip.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_double.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_less_loaded.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_dependency.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_metadata.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_ready_agent.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_task.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/auto_worker_filter.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_any.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_background_expired.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_cache_freshness.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_dependencies.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_disconnect.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_explicit_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_lagged.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_late_joiners.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_recovery_spam.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_reload_deadline.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_reload_final.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_resume_expired.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_upgrade_background.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/overload.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/progress_publication.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/reassignment.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/retry_and_wake.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/task_control.rs
+// └── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
 use super::{handle_comm_assign_next, handle_comm_assign_task, handle_comm_task_control};
 use crate::agent::Agent;
 use crate::message::{Message, StreamEvent, ToolDefinition};
@@ -171,3 +266,15 @@ include!("comm_control_tests/auto_worker_filter.rs");
 include!("comm_control_tests/usage_limit_resume.rs");
 include!("comm_control_tests/resume_bookkeeping.rs");
 include!("comm_control_tests/client_attached_dispatch.rs");
+
+#[path = "comm_control_tests/reassignment.rs"]
+mod reassignment;
+
+#[path = "comm_control_tests/retry_and_wake.rs"]
+mod retry_and_wake;
+
+#[path = "comm_control_tests/cancellation.rs"]
+mod cancellation;
+
+#[path = "comm_control_tests/overload.rs"]
+mod overload;

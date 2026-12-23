@@ -1,4 +1,27 @@
-//! Purpose: Run accepted MCP controls outside the socket loop with receiving-session ownership.
+// Purpose: Run accepted MCP controls outside the socket loop for the receiving session.
+// Invariants: Hold the concurrency permit and activity reservation, use the session registry and verify attachment before replying.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime_mcp.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/runtime_mcp.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
+//! Run accepted MCP controls outside the socket loop with receiving-session ownership.
 use super::*;
 use crate::tool::Registry;
 

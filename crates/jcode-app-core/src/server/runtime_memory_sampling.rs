@@ -1,3 +1,21 @@
+// Purpose: Collect process and background metrics and attribute retained session bytes to the largest sessions.
+// Invariants: Skip locked agents without waiting and bound the detailed list to five entries.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime_memory_sampling.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/embedding.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/runtime_memory_log.rs
+// ├── external: chrono [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/runtime_memory_sampling.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/memory_monitor.rs
 use super::*;
 
 pub(super) async fn capture_runtime_memory_common_sample(

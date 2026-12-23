@@ -1,3 +1,22 @@
+// Purpose: Validate the original route and login before applying or acknowledging a startup receipt.
+// Invariants: Recheck connection, runtime generation, window revision and verified CLI completion even on replay.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/account_startup_choice.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup/identity.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/account_startup_choice.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup_cli_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_control.rs
+// └── crates/jcode-app-core/src/server/account_startup_tests.rs
 use super::*;
 
 fn validate_choice(receipt: &Receipt, state: &State, agent: &Agent) -> Result<()> {

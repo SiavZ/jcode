@@ -1,3 +1,15 @@
+// Purpose: Retry completed waits after reload with unchanged and requeued workers.
+// Invariants: Reuse a durable final response only when the requested worker has not resumed work.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_reload_final.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_returns_persisted_final_response_after_reload_retry() {
     let (_env, _runtime_dir) = RuntimeEnvGuard::new();

@@ -1,3 +1,26 @@
+// Purpose: Report stalled request handlers, correlate completion timing and reject busy operations.
+// Invariants: Stop monitoring on drop, avoid blocking the agent lock and return the original request identifier.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/request_watchdog.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_logging.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/request_watchdog.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_admission.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_provider.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_session.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/soft_interrupt_dispatch.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// └── crates/jcode-app-core/src/server/client_turn_controls.rs
 use super::*;
 
 pub(super) struct RequestHandlerWatchdog {

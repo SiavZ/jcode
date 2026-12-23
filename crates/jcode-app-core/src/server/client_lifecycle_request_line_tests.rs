@@ -1,4 +1,11 @@
-//! Purpose: Prove a daemon request line survives losing the connection select mid-line.
+// Purpose: Interrupt an in-progress daemon line read with another select branch.
+// Invariants: Resume from the buffered prefix and decode the complete request exactly once.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_request_line_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_turn_execution.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use tokio::io::AsyncWriteExt;
 

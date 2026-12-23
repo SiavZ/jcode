@@ -1,3 +1,20 @@
+// Purpose: Refresh user-response and ask-user registrations from the current connection set.
+// Invariants: Recheck connections after acquiring a busy agent and clear the closing attachment before recomputing capabilities.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_response_capability.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_response_capability.rs
+// ├── crates/jcode-app-core/src/server/client_response_capability_tests.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/readiness.rs
+// └── crates/jcode-app-core/src/server/headless_live_turn_tests.rs
 use super::{Agent, ClientConnectionInfo, SessionAgents};
 use std::collections::HashMap;
 use std::sync::Arc;

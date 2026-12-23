@@ -1,4 +1,23 @@
-// Purpose: Verify gateway consent tests behavior for Jcode.
+// Purpose: Check serverless automatic account refusal and gateway API source membership.
+// Invariants: Do not refresh credentials or change models after denial and require the exact allowed route.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/gateway_consent_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/turn_failover.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use crate::provider::{EventStream, Provider};
 

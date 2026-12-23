@@ -1,3 +1,37 @@
+// Purpose: Adapt side panels and todo snapshots and write direct protocol events to the client.
+// Invariants: Respect negotiated payload support and serialize each complete frame under the writer lock.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_writer.rs
+// ├── crates/jcode-app-core/src/serverless_todos.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [test]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_writer.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/account_startup.rs
+// ├── crates/jcode-app-core/src/server/account_startup/capture.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_events.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_state.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_state/catalog.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// ├── crates/jcode-app-core/src/server/client_state/live_history.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests/history_snapshot.rs
+// └── crates/jcode-app-core/src/server/runtime_upgrade.rs
 use crate::protocol::{ServerEvent, encode_event};
 use anyhow::Result;
 use std::sync::Arc;

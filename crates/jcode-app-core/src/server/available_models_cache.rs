@@ -1,3 +1,29 @@
+// Purpose: Build, enrich and encode one catalog per provider identity and usage revision for daemon clients.
+// Invariants: Recheck selection after blocking work, bound cache size and omit oversized live payloads after trying a names-only event.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/provider.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/server/available_models_dedup.rs
+// ├── crates/jcode-base/src/model_usage.rs
+// ├── crates/jcode-protocol/src/transport.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/server/client_state/catalog.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec/diagnostics.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// └── crates/jcode-app-core/src/server/provider_control/auth_change.rs
 //! Shared, single-flight processing for daemon-owned model catalog broadcasts.
 use super::available_models_dedup::available_models_dedup_key;
 use crate::agent::Agent;

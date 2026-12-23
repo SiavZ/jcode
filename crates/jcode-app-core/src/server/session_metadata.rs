@@ -21,6 +21,7 @@
 //! └── external: uuid [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/server/session_metadata.rs
+//! ├── crates/jcode-app-core/src/server/client_compaction.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
 //! └── crates/jcode-app-core/src/server/client_lifecycle_startup.rs

@@ -1,3 +1,11 @@
+// Purpose: Exercise peer selection, merged edits, path display and intent truncation.
+// Invariants: Exclude read-only peers from modification alerts and keep one latest touch per peer.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/file_activity_tests.rs
+// ├── crates/jcode-app-core/src/server/file_activity.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-base/src/bus.rs
+// └── external: std [test]
 use super::{FileAccess, latest_peer_touches};
 use crate::bus::FileOp;
 use std::collections::HashSet;

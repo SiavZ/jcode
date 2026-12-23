@@ -1,3 +1,37 @@
+// Purpose: Assign event IDs, broadcast lifecycle changes and retain bounded history.
+// Invariants: Clear stale stop and departure records on join and evict the oldest event when the history exceeds its cap.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/client_comm_swarms.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_session.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control/plan_changes.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_explicit_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_plan.rs
+// ├── crates/jcode-app-core/src/server/comm_plan/proposal.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_sync/plan.rs
+// ├── crates/jcode-app-core/src/server/debug_session_admin.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm/departure.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
+// ├── crates/jcode-app-core/src/server/swarm/plans.rs
+// ├── crates/jcode-app-core/src/server/swarm/progress.rs
+// └── crates/jcode-app-core/src/server/swarm_status.rs
 //! Bounded swarm event history publication.
 
 use super::*;

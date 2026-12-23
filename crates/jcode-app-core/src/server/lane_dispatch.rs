@@ -1,3 +1,31 @@
+// Purpose: Dispatch ready worker lanes on todo saves and scan existing sessions at startup.
+// Invariants: Recheck ownership before spawning. Deduplicate in-flight lanes and defer later lanes when capacity runs out.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/debug/clients.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-base/src/todo/snapshot.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// ├── crates/jcode-todo-policy/src/stages/layout.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/bus_monitor.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch_tests.rs
+// └── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
 //! Automatic worker dispatch for worker-owned todo lanes.
 //!
 //! A root session marks a todo lane `owner: "worker"`. Whenever its todo list

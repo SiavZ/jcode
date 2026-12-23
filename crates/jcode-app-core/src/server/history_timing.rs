@@ -1,3 +1,25 @@
+// Purpose: Correlate history stages and report resume todo delivery and fallback outcomes.
+// Invariants: Hash session identity, exclude transcript contents and distinguish dropped operations from successful writes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/history_timing.rs
+// ├── crates/jcode-app-core/src/serverless_todos.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/history_timing.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// ├── crates/jcode-app-core/src/server/client_state/live_history.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests.rs
+// └── crates/jcode-app-core/src/server/history_paging.rs
 use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 

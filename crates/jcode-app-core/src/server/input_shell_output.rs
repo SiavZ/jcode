@@ -1,3 +1,18 @@
+// Purpose: Choose the host command interpreter and combine captured output for an input request.
+// Invariants: Keep stdout first, label stderr and mark truncation at a valid string boundary.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/input_shell_output.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: bash [runtime]
+// ├── external: cmd.exe [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/input_shell_output.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// └── crates/jcode-app-core/src/server/client_input_shell.rs
 use super::*;
 
 pub(super) fn build_input_shell_command(command: &str) -> Command {

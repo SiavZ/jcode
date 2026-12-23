@@ -1,3 +1,28 @@
+// Purpose: Cancel individual or descendant publications, active signals and pending quota retries.
+// Invariants: Serialize teardown with completion and persist stopped descendants without interrupting idle workers.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/swarm_turn_cancel.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_member.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/swarm_turn_cancel.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_cascade_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/publication.rs
+// └── crates/jcode-app-core/src/server/swarm_publication_replacement_tests.rs
 //! Explicit teardown cancels continuation ownership before dropping a runtime.
 use super::*;
 
@@ -36,4 +61,76 @@ where
         }
         stopped(had_turn).await;
     }
+}
+
+/// Stop descendant turns and quota waits; leave idle workers alone.
+pub(in crate::server) async fn cancel_spawned_descendant_turns(
+    session_id: &str,
+    swarm_members: &Arc<RwLock<HashMap<String, SwarmMember>>>,
+    swarms_by_id: &Arc<RwLock<HashMap<String, HashSet<String>>>>,
+    event_history: Option<&Arc<RwLock<std::collections::VecDeque<SwarmEvent>>>>,
+    event_counter: Option<&Arc<std::sync::atomic::AtomicU64>>,
+    swarm_event_tx: Option<&broadcast::Sender<SwarmEvent>>,
+) -> Vec<String> {
+    let descendants = swarm_descendants(&*swarm_members.read().await, session_id);
+    let mut stopped = Vec::new();
+    for descendant in descendants {
+        let pending_resume = super::super::usage_limit_resume::has_pending_resume(&descendant);
+        let publication = turn_publication_for(&descendant).await;
+        let mut publication_state = match publication.as_ref() {
+            Some(publication) => Some(publication.state.lock().await),
+            None => None,
+        };
+        if publication_state
+            .as_deref()
+            .is_some_and(|state| *state != TurnPublicationState::Running)
+            && !pending_resume
+        {
+            continue;
+        }
+        let signals = crate::turn_cancel_registry::active_turn_signals(&descendant);
+        if signals.is_empty() && publication.is_none() && !pending_resume {
+            continue;
+        }
+        if let Some(state) = publication_state.as_deref_mut() {
+            *state = TurnPublicationState::Cancelled;
+        }
+        super::super::usage_limit_resume::cancel_pending_resume(&descendant);
+        for signal in &signals {
+            signal.fire();
+        }
+        if let Some(publication) = &publication {
+            publication.cancelled.cancel();
+        }
+        fanout_session_event(
+            swarm_members,
+            &descendant,
+            ServerEvent::TurnStopped {
+                reason: crate::protocol::TurnStopReason::Interrupted,
+                message: format!("Stopped because its coordinator {session_id} was interrupted."),
+                provider_stop_reason: None,
+            },
+        )
+        .await;
+        update_member_status(
+            &descendant,
+            "stopped",
+            Some("coordinator interrupted".to_string()),
+            swarm_members,
+            swarms_by_id,
+            event_history,
+            event_counter,
+            swarm_event_tx,
+        )
+        .await;
+        super::super::swarm_persistence::persist_member_lifecycle(&descendant, swarm_members).await;
+        stopped.push(descendant);
+    }
+    if !stopped.is_empty() {
+        let names = stopped.join(",");
+        crate::logging::info(&format!(
+            "SWARM_CASCADE_CANCEL coordinator={session_id} stopped={names}"
+        ));
+    }
+    stopped
 }

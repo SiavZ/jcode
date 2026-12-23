@@ -1,4 +1,24 @@
-// Purpose: Recheck prepared Claude Code identity, consent and mapped credentials before mutation.
+// Purpose: Recheck prepared CLI targets against stored credentials, instance identity and current route selection.
+// Invariants: Reject mismatched or unavailable mappings and retain provider session state only for the same route.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/turn_failover_instance_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control/routes.rs
+// ├── crates/jcode-app-core/src/server/turn_failover.rs
+// ├── crates/jcode-app-core/src/server/turn_failover/tests/claude_code.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
+use super::*;
+
 #[test]
 fn prepared_claude_code_switch_rechecks_identity_pool_and_saved_credentials() {
     for case in [

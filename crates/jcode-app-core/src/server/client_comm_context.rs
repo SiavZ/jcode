@@ -1,3 +1,24 @@
+// Purpose: Share, retrieve and list swarm context and member information.
+// Invariants: Resolve membership before exposing context and keep notifications scoped to the owning swarm.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/client_comm_context.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_comm.rs
+// ├── crates/jcode-app-core/src/server/client_comm_target_tests.rs
+// └── crates/jcode-app-core/src/server/lightweight_messaging.rs
 use super::debug::ClientConnectionInfo;
 use super::{
     FileTouchService, SharedContext, SwarmEvent, SwarmEventType, SwarmMember, fanout_session_event,

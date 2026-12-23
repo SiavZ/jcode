@@ -1,3 +1,13 @@
+// Purpose: Check which server may clear another process's reload marker.
+// Invariants: Only the shared socket grants authority to clear foreign state.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/reload_marker_scope_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::reload_marker_policy;
 use super::reload_state::ForeignMarkerPolicy;
 

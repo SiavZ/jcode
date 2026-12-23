@@ -1,3 +1,19 @@
+// Purpose: Exercise onboarding route selection and the first prompt after an auth change.
+// Invariants: Keep later manual account and model choices authoritative and check the selected route against persisted session state.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control_tests/auth_selection.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
+// ├── crates/jcode-app-core/src/server/provider_control/routes.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

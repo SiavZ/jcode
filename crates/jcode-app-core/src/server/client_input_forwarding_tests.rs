@@ -1,4 +1,13 @@
-//! Purpose: release tool response waiters when their interactive attachment has closed.
+// Purpose: Exercise pending input kinds when the receiving attachment closes.
+// Invariants: Release each response waiter after disconnect without requiring a replacement client.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_input_forwarding_tests.rs
+// ├── crates/jcode-app-core/src/server/client_event_control.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+//! release tool response waiters when their interactive attachment has closed.
 use super::*;
 
 async fn reject_after_disconnect<T>(

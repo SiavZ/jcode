@@ -1,3 +1,22 @@
+// Purpose: Exercise queued catalog refresh while a provider agent is locked.
+// Invariants: Coalesce repeat requests, respect the retry deadline and recover once the agent is available without starting inference.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_catalog_retry_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/model_catalog_retry.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 struct TestProvider;

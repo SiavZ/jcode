@@ -1,3 +1,14 @@
+// Purpose: Overflow the swarm event receiver while an await is active.
+// Invariants: Continue polling after lag so a later matching state can finish the request.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_lagged.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_watcher_survives_broadcast_lag() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

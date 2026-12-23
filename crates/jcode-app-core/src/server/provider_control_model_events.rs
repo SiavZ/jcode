@@ -1,3 +1,21 @@
+// Purpose: Publish account notices and the resulting provider, model, credential and reasoning snapshot.
+// Invariants: Deliver notices before the model event and retain the fallback model when switching fails.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/provider_control_model_events.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/provider_control_model_events.rs
+// ├── crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/cycle_model.rs
+// ├── crates/jcode-app-core/src/server/debug_model_choice.rs
+// └── crates/jcode-app-core/src/server/provider_control.rs
 //! Model-change snapshots shared by session attachment and native control.
 
 use super::*;

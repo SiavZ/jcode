@@ -1,3 +1,15 @@
+// Purpose: Check priority ordering and reuse of a previously completed worker.
+// Invariants: Skip nonrunnable items and publish queued status before returning success.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/assign_task.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn assign_task_without_task_id_picks_highest_priority_runnable_task() {
     let (_env, _runtime) = RuntimeEnvGuard::new();

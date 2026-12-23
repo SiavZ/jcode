@@ -1,3 +1,13 @@
+// Purpose: Track current generation, turn and tool state for attachment updates and release oversized event buffers.
+// Invariants: Ignore stale generations and prevent late events from overwriting the active turn.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/connection_metadata.rs
+// └── crates/jcode-protocol/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/connection_metadata.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_events.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_metadata_tests.rs
 //! Connection metadata transitions and retained event-buffer cleanup.
 
 use super::*;

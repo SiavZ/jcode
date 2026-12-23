@@ -1,3 +1,26 @@
+// Purpose: Append structured reload phase diagnostics to request-specific JSON lines files.
+// Invariants: Sanitize filename components and stop appending when the trace reaches the size limit.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/reload_trace.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/reload_trace.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown.rs
+// ├── crates/jcode-app-core/src/server/reload_snapshots.rs
+// └── crates/jcode-app-core/src/server/reload_state.rs
 use anyhow::Result;
 use serde_json::{Map, Value};
 use std::io::Write;

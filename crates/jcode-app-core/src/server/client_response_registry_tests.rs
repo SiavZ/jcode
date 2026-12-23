@@ -1,4 +1,24 @@
-//! Purpose: Verify live, restored, and cleared sessions use their canonical independent registries.
+// Purpose: Exercise user-response registration through subscribe, resume and disconnect on shared sessions.
+// Invariants: Retain support while another capable renderer remains and remove it after the last one leaves.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_response_registry_tests.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/client_response_capability_tests.rs
+// ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+//! Verify live, restored, and cleared sessions use their canonical independent registries.
 use super::*;
 #[tokio::test]
 async fn user_response_multiclient_subscribe_resume_and_disconnect() {

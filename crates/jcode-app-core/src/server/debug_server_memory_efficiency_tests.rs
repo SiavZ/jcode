@@ -1,3 +1,28 @@
+// Purpose: Compare session-only profiles with full profiles and check allocation-free event byte counts.
+// Invariants: Keep busy agents out of the locked profile set and compare UTF-8 byte lengths including escaped content.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/debug_server_memory_efficiency_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/estimates.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! No-LLM fixtures for the server memory diagnostic's session-only fast path.
 use super::*;
 

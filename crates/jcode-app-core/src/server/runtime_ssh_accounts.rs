@@ -1,3 +1,29 @@
+// Purpose: Dispatch host account settings, usage resets and reviewed account removals from SSH clients.
+// Invariants: Bind pending actions to the session and account, retain uncertain resets and keep credentials out of replies.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/runtime_ssh_accounts.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server/account_usage.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_accounts/settings.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_accounts/tests.rs
+// ├── crates/jcode-base/src/auth/account_store.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/chatgpt_web_instance.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/runtime_ssh_accounts.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
+// └── crates/jcode-app-core/src/server/runtime_ssh_accounts/tests.rs
 //! Host-only account operations for SSH clients. Never serialize credentials or pending resets.
 use crate::agent::Agent;
 use anyhow::{Result, bail};
@@ -8,6 +34,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::Mutex;
+
+mod settings;
+use settings::{clear, doctor, save_compat, settings};
 
 pub(super) fn handles(command: &str) -> bool {
     command == "ssh_account"
@@ -232,161 +261,6 @@ async fn reset(agent: &Agent, args: &[String]) -> Result<String> {
     }
 }
 
-fn clear(value: &str) -> Option<&str> {
-    (!matches!(value, "clear" | "unset" | "auto")).then_some(value)
-}
-
-fn doctor(provider: Option<&str>) -> Result<String> {
-    let status = crate::auth::AuthStatus::check_fast();
-    let providers = match provider {
-        Some(id) => vec![
-            crate::provider_catalog::resolve_login_provider(id)
-                .ok_or_else(|| anyhow::anyhow!("Unknown provider"))?,
-        ],
-        None => crate::provider_catalog::auth_status_login_providers().to_vec(),
-    };
-    let mut lines = vec!["Authentication on runtime host (read-only)".to_string()];
-    for provider in providers {
-        let assessment = status.assessment_for_provider(provider);
-        // Only typed state and locally generated recommendations. Never return credential payloads.
-        lines.push(format!(
-            "{}: {:?} ({})",
-            provider.display_name,
-            assessment.state,
-            assessment.health_summary()
-        ));
-        lines.extend(crate::auth::doctor::recommended_actions(
-            provider,
-            &assessment,
-            None,
-        ));
-    }
-    Ok(lines.join("\n"))
-}
-
-fn settings(provider: &str) -> Result<String> {
-    if crate::provider_catalog::resolve_login_provider(provider).is_none() {
-        bail!("Unknown provider")
-    }
-    let cfg = crate::config::Config::load();
-    let mut lines = vec![
-        format!("{provider} settings on runtime host"),
-        format!(
-            "Default provider: {}",
-            cfg.provider.default_provider.as_deref().unwrap_or("auto")
-        ),
-        format!(
-            "Default model: {}",
-            cfg.provider
-                .default_model
-                .as_deref()
-                .unwrap_or("(provider default)")
-        ),
-    ];
-    match provider {
-        "openai" => lines.extend([
-            format!(
-                "Transport: {}",
-                cfg.provider.openai_transport.as_deref().unwrap_or("auto")
-            ),
-            format!(
-                "Reasoning effort: {}",
-                cfg.provider
-                    .openai_reasoning_effort
-                    .as_deref()
-                    .unwrap_or("(provider default)")
-            ),
-            format!(
-                "Fast: {}",
-                cfg.provider.openai_service_tier.as_deref().unwrap_or("off")
-            ),
-            format!(
-                "ChatGPT web models: {}",
-                if cfg.provider.chatgpt_web_enabled {
-                    "on"
-                } else {
-                    "off"
-                }
-            ),
-        ]),
-        "copilot" => lines.push(format!(
-            "Premium: {}",
-            cfg.provider.copilot_premium.as_deref().unwrap_or("normal")
-        )),
-        "openai-compatible" => {
-            let compat = crate::provider_catalog::resolve_openai_compatible_profile(
-                crate::provider_catalog::OPENAI_COMPAT_PROFILE,
-            );
-            lines.push(format!("API key variable: {}", compat.api_key_env));
-            lines.push(format!("Env filename: {}", compat.env_file));
-            lines.push(format!(
-                "Default model hint: {}",
-                compat.default_model.as_deref().unwrap_or("(unset)")
-            ));
-            lines.push("API base is configured on the runtime host. Use /account openai-compatible api-base <url|clear> to change it.".into());
-        }
-        _ => {}
-    }
-    Ok(lines.join("\n"))
-}
-
-fn save_compat(setting: &str, raw: &str) -> Result<String> {
-    let value = clear(raw);
-    let old = crate::provider_catalog::resolve_openai_compatible_profile(
-        crate::provider_catalog::OPENAI_COMPAT_PROFILE,
-    );
-    let key =
-        crate::provider_catalog::load_api_key_from_env_or_config(&old.api_key_env, &old.env_file);
-    let (name, value) = match setting {
-        "api-base" => (
-            "JCODE_OPENAI_COMPAT_API_BASE",
-            match value {
-                Some(value) => Some(
-                    crate::provider_catalog::normalize_api_base(value).ok_or_else(|| {
-                        anyhow::anyhow!("API base must use HTTPS or localhost HTTP")
-                    })?,
-                ),
-                None => None,
-            },
-        ),
-        "api-key-name" => {
-            if value.is_some_and(|v| !crate::provider_catalog::is_safe_env_key_name(v)) {
-                bail!("Invalid API key variable name")
-            }
-            (
-                "JCODE_OPENAI_COMPAT_API_KEY_NAME",
-                value.map(str::to_string),
-            )
-        }
-        "env-file" => {
-            if value.is_some_and(|v| !crate::provider_catalog::is_safe_env_file_name(v)) {
-                bail!("Env file must be a simple filename")
-            }
-            ("JCODE_OPENAI_COMPAT_ENV_FILE", value.map(str::to_string))
-        }
-        "default-model" => (
-            "JCODE_OPENAI_COMPAT_DEFAULT_MODEL",
-            value.map(str::to_string),
-        ),
-        _ => bail!("Unsupported compatible-provider setting"),
-    };
-    crate::provider_catalog::save_env_value_to_env_file(
-        name,
-        crate::provider_catalog::OPENAI_COMPAT_PROFILE.env_file,
-        value.as_deref(),
-    )?;
-    let new = crate::provider_catalog::resolve_openai_compatible_profile(
-        crate::provider_catalog::OPENAI_COMPAT_PROFILE,
-    );
-    if let Some(key) = key
-        && (old.api_key_env != new.api_key_env || old.env_file != new.env_file)
-    {
-        crate::provider_catalog::save_named_api_key(&new.env_file, &new.api_key_env, &key)?;
-    }
-    crate::auth::AuthStatus::invalidate_cache();
-    Ok("Saved OpenAI-compatible preference on runtime host. Credentials were not returned.".into())
-}
-
 pub(super) async fn execute(
     agent: &mut Agent,
     command: &str,
@@ -556,143 +430,4 @@ pub(super) async fn execute(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    struct NoInference;
-    #[async_trait::async_trait]
-    impl crate::provider::Provider for NoInference {
-        async fn complete(
-            &self,
-            _: &[crate::message::Message],
-            _: &[crate::message::ToolDefinition],
-            _: &str,
-            _: Option<&str>,
-        ) -> Result<crate::provider::EventStream> {
-            panic!("Account commands must not invoke inference")
-        }
-        fn name(&self) -> &str {
-            "test"
-        }
-        fn fork(&self) -> Arc<dyn crate::provider::Provider> {
-            Arc::new(Self)
-        }
-    }
-    #[tokio::test]
-    #[allow(clippy::await_holding_lock)]
-    async fn host_account_defaults_and_reset_confirmation_do_not_invoke_inference() {
-        let _guard = crate::storage::lock_test_env();
-        let home = tempfile::TempDir::new().unwrap();
-        let old = jcode_env::var_os("JCODE_HOME");
-        struct Restore(Option<std::ffi::OsString>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                match &self.0 {
-                    Some(old) => crate::env::set_var("JCODE_HOME", old),
-                    None => crate::env::remove_var("JCODE_HOME"),
-                }
-            }
-        }
-        let _restore = Restore(old);
-        crate::env::set_var("JCODE_HOME", home.path());
-        let provider: Arc<dyn crate::provider::Provider> = Arc::new(NoInference);
-        let registry = crate::tool::Registry::new(provider.clone()).await;
-        let mut agent =
-            Agent::new_with_initial_working_dir(provider, registry, home.path().to_str());
-        let (data, message) = execute(
-            &mut agent,
-            "ssh_account",
-            &["default-model".into(), "future-model-test".into()],
-        )
-        .await
-        .unwrap();
-        assert_eq!(data["scope"], "runtime host");
-        assert!(message.contains("future sessions"));
-        assert_eq!(
-            crate::config::Config::load()
-                .provider
-                .default_model
-                .as_deref(),
-            Some("future-model-test")
-        );
-        let (_, settings) = execute(
-            &mut agent,
-            "ssh_account",
-            &["settings".into(), "openai".into()],
-        )
-        .await
-        .unwrap();
-        assert!(settings.contains("future-model-test"));
-        for args in [
-            vec!["reset", "usage", "limits", "openai", "confirm"],
-            vec!["reset", "usage", "limits", "claude", "confirm"],
-            vec!["remove", "openai", "missing", "confirm"],
-            vec!["openai", "transport", "invalid"],
-        ] {
-            let args = args.into_iter().map(str::to_string).collect::<Vec<_>>();
-            assert!(execute(&mut agent, "ssh_account", &args).await.is_err());
-        }
-        let (_, message) = execute(
-            &mut agent,
-            "ssh_account",
-            &[
-                "reset".into(),
-                "usage".into(),
-                "limits".into(),
-                "openai".into(),
-                "cancel".into(),
-            ],
-        )
-        .await
-        .unwrap();
-        assert!(message.contains("confirmation cleared"));
-        REVIEWS
-            .get()
-            .unwrap()
-            .lock()
-            .await
-            .remove(agent.session_id());
-    }
-
-    #[test]
-    fn string_handler_is_narrow() {
-        assert!(handles("ssh_account"));
-        for command in ["account", "auth", "reset", "ssh_account_extra"] {
-            assert!(!handles(command));
-        }
-    }
-    #[tokio::test]
-    async fn removal_requires_matching_session_provider_and_label_review() {
-        let session = "ssh-account-removal-review-test";
-        assert!(
-            remove_account(session, "claude", "reviewed", true)
-                .await
-                .is_err()
-        );
-        let message = remove_account(session, "claude", "reviewed", false)
-            .await
-            .unwrap();
-        assert!(message.contains("Nothing was removed"));
-        assert!(
-            remove_account(session, "claude", "different", true)
-                .await
-                .is_err()
-        );
-        assert!(
-            remove_account(session, "openai", "reviewed", true)
-                .await
-                .is_err()
-        );
-        assert!(
-            remove_account("different-session", "claude", "reviewed", true)
-                .await
-                .is_err()
-        );
-        REMOVALS.get().unwrap().lock().await.remove(session);
-    }
-    #[test]
-    fn clearing_settings_preserves_explicit_none_effort() {
-        assert_eq!(clear("none"), Some("none"));
-        assert_eq!(clear("clear"), None);
-        assert_eq!(clear("auto"), None);
-    }
-}
+mod tests;

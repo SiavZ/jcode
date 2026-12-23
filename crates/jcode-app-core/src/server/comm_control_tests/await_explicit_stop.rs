@@ -1,4 +1,19 @@
-// Purpose: Implement await explicit stop behavior for Jcode.
+// Purpose: Stop a peer by resolved ID during an all-members wait and check persisted terminal labels.
+// Invariants: Distinguish explicit stop evidence from missing or nonterminal session state.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/await_explicit_stop.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_await/status.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/state.rs
+// ├── crates/jcode-app-core/src/server/swarm_event_history.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn await_members_pending_all_observes_explicit_stop_by_resolved_id() {
     let (_env, _dir) = RuntimeEnvGuard::new();

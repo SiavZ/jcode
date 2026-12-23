@@ -1,3 +1,15 @@
+// Purpose: Request assignment without naming a worker in a mixed roster.
+// Invariants: Select a ready drivable worker and return its session ID.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/comm_control_tests/assign_ready_agent.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
+// ├── crates/jcode-plan/src/model.rs
+// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 #[tokio::test]
 async fn assign_task_without_target_picks_ready_agent() {
     let (_env, _runtime) = RuntimeEnvGuard::new();
