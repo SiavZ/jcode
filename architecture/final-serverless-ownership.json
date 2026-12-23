@@ -1289,15 +1289,17 @@
       "build_identity": "jcode-telemetry-core",
       "reusable": true,
       "purpose": "Update recent active-day counts and infer project characteristics from a bounded workspace walk.",
-      "invariants": "Deduplicate UTC days and filter excluded directories before deriving project signals.",
+      "invariants": "Deduplicate UTC days and skip the home directory and its ancestors when profiling a workspace.",
       "public_api": [],
       "tests": ["crates/jcode-telemetry-core/src/tests.rs"],
       "registrations": ["crates/jcode-telemetry-core/src/lib.rs mod project_profile"],
       "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "home_dir for the project scan boundary"},
         {"target": "crates/jcode-telemetry-core/src/state_support.rs", "kind": "static", "usage": "runtime", "evidence": "active_days_path and write_private_file"},
         {"target": "crates/jcode-usage-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "TelemetryProjectProfile"},
         {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "Utc::now and NaiveDate::parse_from_str"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::fs::read_to_string, std::env::current_dir"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir for a synthetic home and project"},
         {"target": "external: walkdir", "kind": "static", "usage": "runtime", "evidence": "walkdir::DirEntry, walkdir::WalkDir::new"}
       ]
     },
