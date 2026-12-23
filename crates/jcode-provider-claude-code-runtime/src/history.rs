@@ -12,7 +12,6 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn.rs
-// ├── crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs
 // └── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
 //! Bounded checkpoints for the history owned by a retained Claude child.
 //!
@@ -121,6 +120,22 @@ pub(crate) fn newest_input_ran(messages: &[Message]) -> bool {
         .is_some_and(|at| messages[at + 1..].iter().any(|m| !is_reminder(m)))
 }
 
+/// Where the newest input begins, after any prompt before it: with no
+/// checkpoint, a prompt left unanswered is taken as stopped or failed.
+pub(crate) fn after_earlier_prompts(messages: &[Message]) -> usize {
+    let is_wake = |message: &Message| {
+        message.content.iter().all(|block| {
+            matches!(block, ContentBlock::Text { text, .. }
+                if jcode_message_types::is_provider_wake(text))
+        })
+    };
+    let newest = messages.iter().rposition(is_input).unwrap_or(0);
+    messages[..newest]
+        .iter()
+        .rposition(|message| is_input(message) && !is_wake(message))
+        .map_or(0, |at| at + 1)
+}
+
 fn prefix(messages: &[Message]) -> Fingerprint {
     let mut out = Fingerprint::default();
     for message in messages.iter().filter(|message| !is_reminder(message)) {
@@ -152,6 +167,8 @@ pub(crate) struct NativeHistory {
     /// after `saved_text`. `Some(false)`: output followed the error (the CLI
     /// went on); jcode stopped listening before a boundary known here.
     cut_short: Option<bool>,
+    /// The newest output or error was an error.
+    errored: bool,
     tools: HashSet<u64>,
     results: HashSet<u64>,
     pending_tool: Option<(String, String, String)>,
@@ -163,15 +180,14 @@ pub(crate) struct NativeHistory {
 
 impl NativeHistory {
     pub(crate) fn observe(&mut self, event: &StreamEvent) {
-        if self.cut_short.is_some()
-            && matches!(
-                event,
-                StreamEvent::TextDelta(_)
-                    | StreamEvent::ToolUseStart { .. }
-                    | StreamEvent::ToolResult { .. }
-            )
-        {
-            self.cut_short = Some(false);
+        if matches!(
+            event,
+            StreamEvent::TextDelta(_)
+                | StreamEvent::ToolUseStart { .. }
+                | StreamEvent::ToolResult { .. }
+        ) {
+            self.cut_short = self.cut_short.map(|_| false);
+            self.errored = false;
         }
         match event {
             StreamEvent::TextDelta(text) => {
@@ -219,6 +235,7 @@ impl NativeHistory {
             }
             StreamEvent::Error { .. } => {
                 self.cut_short.get_or_insert(true);
+                self.errored = true;
             }
             _ => {}
         }
@@ -226,7 +243,7 @@ impl NativeHistory {
 
     /// Whether an error ended the turn.
     pub(crate) fn errored(&self) -> bool {
-        self.cut_short == Some(true)
+        self.errored
     }
 
     fn recognizes(&self, messages: &[Message]) -> bool {

@@ -10,7 +10,7 @@
 use super::*;
 
 /// The text of every prompt the CLI read.
-fn sent(fake: &Fake) -> Vec<String> {
+pub(super) fn sent(fake: &Fake) -> Vec<String> {
     follow_up::sent_prompts(fake)
         .iter()
         .map(|prompt| {
@@ -21,7 +21,7 @@ fn sent(fake: &Fake) -> Vec<String> {
 }
 
 /// `text` is all the new input; `history` reached a child before.
-fn assert_only_input(sent: &str, text: &str, history: &str) {
+pub(super) fn assert_only_input(sent: &str, text: &str, history: &str) {
     let end = format!("</previous_conversation>\n\n{text}");
     assert!(sent.ends_with(&end), "{sent}");
     assert!(sent.contains(&format!("User: {history}\n")), "{sent}");
@@ -192,7 +192,7 @@ async fn retry_on_a_new_session_never_repeats_saved_rounds() {
 }
 
 /// A provider on account `a` of two. Another account cannot resume a session.
-fn two_accounts(fake: &Fake) -> ClaudeCodeProvider {
+pub(super) fn two_accounts(fake: &Fake) -> ClaudeCodeProvider {
     ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
         default_instance: "a".into(),
         instances: ["a", "b"]
@@ -207,18 +207,22 @@ fn two_accounts(fake: &Fake) -> ClaudeCodeProvider {
 }
 
 fn switch_account(provider: &ClaudeCodeProvider) {
-    let pin = Some(AccountPin::new("b", None));
+    use_account(provider, "b");
+}
+
+pub(super) fn use_account(provider: &ClaudeCodeProvider, id: &str) {
+    let pin = Some(AccountPin::new(id, None));
     provider
         .set_account_pin(AccountProviderKind::ClaudeCode, pin)
         .unwrap();
 }
 
 /// The fake answers a prompt that starts with `word` as if it were `command`.
-fn play(fake: &Fake, word: &str, command: &str) {
+pub(super) fn play(fake: &Fake, word: &str, command: &str) {
     std::fs::write(fake.root.join(format!("play-{word}")), command).unwrap();
 }
 
-fn reported(events: &[StreamEvent]) -> usize {
+pub(super) fn reported(events: &[StreamEvent]) -> usize {
     let lost = |event: &&StreamEvent| {
         matches!(event,
         StreamEvent::StatusDetail { detail } if detail.contains("was not continued"))
@@ -227,7 +231,7 @@ fn reported(events: &[StreamEvent]) -> usize {
 }
 
 /// Claude Code's own follow-up, adopted by its wake, hit the usage limit.
-async fn limited_follow_up(
+pub(super) async fn limited_follow_up(
     provider: &ClaudeCodeProvider,
     session: &str,
     prompt: &str,

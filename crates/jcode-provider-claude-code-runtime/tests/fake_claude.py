@@ -455,7 +455,7 @@ def turn(msg):
         send(limit) if cmd == "selfwork" else read("toolu_open", None) if cmd == "selfopen" else assistant_text("started")
         park_until_interrupt(user_uuid) if cmd in ("selfstop", "selfopen") else result(user_uuid)
         time.sleep(0.3)
-        assistant_text("continued")
+        lifecycle("started") if words[1:] == ["quiet"] else assistant_text("continued")
         if cmd != "selfexit":
             return result(None)
         time.sleep(0.3)

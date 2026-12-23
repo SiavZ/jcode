@@ -1410,7 +1410,8 @@
         {"target": "crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_message_types::is_provider_wake"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::Value"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration, std::mem::take"}
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration, std::mem::take"},
+        {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "uuid::Uuid::new_v4"}
       ]
     },
     "crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs": {
@@ -1687,7 +1688,6 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs"],
       "registrations": ["turn.rs mod protocol"],
       "outbound": [
-        {"target": "crates/jcode-provider-claude-code-runtime/src/history.rs", "kind": "static", "usage": "runtime", "evidence": "NativeHistory"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "ChildHandle"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/control.rs", "kind": "static", "usage": "runtime", "evidence": "decide_permission_with_tools"},
         {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::logging::info, jcode_base::logging::warn, jcode_base::logging::debug"},
@@ -1949,6 +1949,26 @@
         {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::time::timeout, tokio::test"}
       ]
     },
+    "crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "unfinished follow-up regressions",
+      "build_identity": "jcode-provider-claude-code-runtime",
+      "reusable": false,
+      "purpose": "End a follow-up's turn in every way but success, then check it goes on or is reported, once.",
+      "invariants": "Never lose a follow-up without a word and never report or repeat a finished one.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs"],
+      "registrations": ["fake_cli.rs mod unfinished"],
+      "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs", "kind": "static", "usage": "test", "evidence": "Fake"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeProvider"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message, StreamEvent"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs::remove_file"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::time::sleep, tokio::test"}
+      ]
+    },
     "crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
@@ -2032,6 +2052,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs", "kind": "declaration", "usage": "test", "evidence": "mod profile_sources", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs", "kind": "declaration", "usage": "test", "evidence": "mod replay", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs", "kind": "declaration", "usage": "test", "evidence": "mod rewind", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs", "kind": "declaration", "usage": "test", "evidence": "mod unfinished", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs", "kind": "declaration", "usage": "test", "evidence": "mod usage_lifecycle", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs", "kind": "declaration", "usage": "test", "evidence": "mod history_continuity", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeProvider"},

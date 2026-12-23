@@ -37,6 +37,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
@@ -330,7 +331,7 @@ impl Provider for ClaudeCodeProvider {
 
     fn is_stale_wake(&self, text: &str) -> bool {
         // The next turn replaces a child of another account, or a dead one.
-        // What a usage limit left unfinished there is then lost, not spent.
+        // What a turn left unfinished there is then lost, not spent.
         let child = self
             .control_child
             .lock()
@@ -342,7 +343,7 @@ impl Provider for ClaudeCodeProvider {
                 && settings::same_account(&child.launch.instance, &self.active_instance())
         });
         let tokens = self.wake_tokens.lock().unwrap_or_else(|p| p.into_inner());
-        tokens.is_stale(text) && (kept || !tokens.is_limited(text))
+        tokens.is_stale(text) && (kept || !tokens.is_unfinished(text))
     }
 
     async fn complete_simple(&self, prompt_text: &str, system: &str) -> Result<String> {

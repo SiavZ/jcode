@@ -11,7 +11,7 @@
 // └── external: tokio [test]
 use super::*;
 
-async fn collect_with_hint(
+pub(super) async fn collect_with_hint(
     provider: &ClaudeCodeProvider,
     messages: &[Message],
     resume_hint: Option<&str>,
@@ -35,7 +35,7 @@ async fn collect_with_hint(
     }
 }
 
-fn session_id(events: &[StreamEvent]) -> &str {
+pub(super) fn session_id(events: &[StreamEvent]) -> &str {
     events
         .iter()
         .find_map(|event| match event {

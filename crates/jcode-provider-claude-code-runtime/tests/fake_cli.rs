@@ -17,6 +17,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/unfinished.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
 // ├── external: futures [test]
@@ -50,6 +51,8 @@ mod history_continuity;
 mod replay;
 #[path = "cases/rewind.rs"]
 mod rewind;
+#[path = "cases/unfinished.rs"]
+mod unfinished;
 #[path = "cases/usage_lifecycle.rs"]
 mod usage_lifecycle;
 

@@ -300,12 +300,13 @@ impl ChildHandle {
         let Some(session_id) = lock(&self.launch.jcode_session).clone() else {
             return false;
         };
-        let token = uuid::Uuid::new_v4().simple().to_string();
-        {
+        let token = {
             let mut tokens = lock(&self.launch.wake_tokens);
             let retired = self.retired.load(std::sync::atomic::Ordering::Relaxed);
+            let token = tokens.new_token();
             tokens.issue(token.clone(), retired);
-        }
+            token
+        };
         jcode_base::bus::Bus::global().publish(jcode_base::bus::BusEvent::ProviderTurnStarted(
             jcode_base::bus::ProviderTurnStarted {
                 session_id,
@@ -320,19 +321,9 @@ impl ChildHandle {
         crate::self_turn::split_wakes(texts, &mut lock(&self.launch.wake_tokens))
     }
 
-    /// Give back wakes whose turn never reached the child; it is retried.
-    pub fn restore_wakes(&self, wakes: Wakes) {
-        lock(&self.launch.wake_tokens).restore(wakes);
-    }
-
-    /// A usage limit ended the turn of `wakes`; it is not finished.
-    pub fn limit_wakes(&self, wakes: Wakes) {
-        lock(&self.launch.wake_tokens).limit(wakes);
-    }
-
-    /// The child finished what a usage limit had interrupted.
-    pub fn finish_limited_wakes(&self) {
-        lock(&self.launch.wake_tokens).finish_limited();
+    /// The wakes sent for this session's follow-ups.
+    pub fn wake_tokens(&self) -> std::sync::MutexGuard<'_, WakeTokens> {
+        lock(&self.launch.wake_tokens)
     }
 
     /// This child is being replaced. Output it holds, or still sends, for a
@@ -343,11 +334,6 @@ impl ChildHandle {
         self.retired
             .store(true, std::sync::atomic::Ordering::Relaxed);
         tokens.lose_all();
-    }
-
-    /// Every lost wake not yet asked about (see `WakeTokens::take_lost`).
-    pub fn take_lost_wakes(&self) -> Vec<String> {
-        lock(&self.launch.wake_tokens).take_lost()
     }
 
     pub(crate) fn labels_results(&self) -> bool {

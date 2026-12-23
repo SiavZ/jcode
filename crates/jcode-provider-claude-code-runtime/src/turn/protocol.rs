@@ -4,7 +4,6 @@
 // crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/control.rs
-// ├── crates/jcode-provider-claude-code-runtime/src/history.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/process.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── external: anyhow [runtime]
@@ -23,9 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-use super::TurnEnd;
 use crate::control::{self, McpAction};
-use crate::history::NativeHistory;
 use crate::process::ChildHandle;
 
 /// Bridged jcode tool calls awaiting results: call id -> (control request id, MCP JSON-RPC id).
@@ -193,16 +190,6 @@ pub(super) fn result_is_ours(child: &ChildHandle, line: &Value, owner: Option<&s
         (None, _) => true,
         (Some(owner), Some(uuids)) => uuids.iter().any(|u| u.as_str() == Some(owner)),
         (Some(_), None) => !child.labels_results(),
-    }
-}
-
-/// A repeated rejection sends no `rate_limit_event`, so its turn ends at the
-/// result like a finished one. It ended on a usage limit all the same.
-pub(super) fn limited_end(end: TurnEnd, rate_limited: bool, history: &NativeHistory) -> TurnEnd {
-    if end == TurnEnd::Finished && rate_limited && history.errored() {
-        TurnEnd::RateLimited
-    } else {
-        end
     }
 }
 
