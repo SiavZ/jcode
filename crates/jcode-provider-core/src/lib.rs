@@ -154,9 +154,10 @@
 // ├── ./crates/jcode-provider-claude-code-runtime/src/process/{launch.rs}
 // ├── ./crates/jcode-provider-claude-code-runtime/src/translate/{limits.rs}
 // ├── ./crates/jcode-provider-claude-code-runtime/src/turn/{protocol.rs}
-// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{account_refresh.rs, catalog.rs, file_routing.rs, follow_up.rs}
-// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{harness.rs, native_cases_1_tests.rs, native_cases_2_tests.rs}
-// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{profile_sources.rs, rewind.rs, usage_lifecycle.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{account_refresh.rs, agent_hook.rs, catalog.rs, file_routing.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{follow_up.rs, harness.rs, native_cases_1_tests.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{native_cases_2_tests.rs, profile_sources.rs, rewind.rs}
+// ├── ./crates/jcode-provider-claude-code-runtime/tests/cases/{usage_lifecycle.rs}
 // ├── ./crates/jcode-provider-claude-code-runtime/tests/history_continuity/{mod.rs}
 // ├── ./crates/jcode-provider-copilot-runtime/src/{catalog.rs, copilot_tests.rs, enterprise_tests.rs, lib.rs}
 // ├── ./crates/jcode-provider-copilot-runtime/src/{lib_provider_impl.rs}

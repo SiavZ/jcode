@@ -28,6 +28,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/tasks_process_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/account_refresh.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/catalog.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/follow_up.rs

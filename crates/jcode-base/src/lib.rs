@@ -164,6 +164,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/turn.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/account_refresh.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/catalog.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/follow_up.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs

@@ -1169,8 +1169,8 @@
       "reusable": true,
       "purpose": "Encode correlated replies and evaluate permission, discovery and SDK tool requests.",
       "invariants": "Default to restrictive decisions and expose only eligible tools through the Jcode server.",
-      "public_api": ["JCODE_MCP_SERVER", "NATIVE_DUPLICATE_TOOLS", "PLAN_CAPTURED_MESSAGE", "ASK_USER_DENIED_MESSAGE", "ASK_USER_REDIRECT_MESSAGE", "is_exposed_tool", "exposed_tools", "control_request", "control_success", "control_error", "initialize_request", "PermissionDecision", "APPROVAL_UNAVAILABLE", "client_decision", "decide_permission", "decide_permission_with_tools", "McpAction", "handle_mcp_message", "mcp_tool_result", "mcp_response_body", "simple_control_answer"],
-      "tests": ["crates/jcode-provider-claude-code-runtime/src/control_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs"],
+      "public_api": ["JCODE_MCP_SERVER", "NATIVE_DUPLICATE_TOOLS", "PLAN_CAPTURED_MESSAGE", "ASK_USER_DENIED_MESSAGE", "ASK_USER_REDIRECT_MESSAGE", "is_exposed_tool", "exposed_tools", "control_request", "control_success", "control_error", "initialize_request", "BACKGROUND_AGENT_DENIED_MESSAGE", "agent_hooks", "hook_answer", "PermissionDecision", "APPROVAL_UNAVAILABLE", "client_decision", "decide_permission", "decide_permission_with_tools", "McpAction", "handle_mcp_message", "mcp_tool_result", "mcp_response_body", "simple_control_answer"],
+      "tests": ["crates/jcode-provider-claude-code-runtime/src/control_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs"],
       "registrations": ["lib.rs mod control"],
       "outbound": [
         {"target": "crates/jcode-provider-claude-code-runtime/src/control_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
@@ -1531,7 +1531,7 @@
       "reusable": true,
       "purpose": "Resolve Claude instances and construct session, probe and one-shot arguments and environments.",
       "invariants": "Honor explicit launch overrides and preserve restrictive fallback for unknown permission modes.",
-      "public_api": ["CLAUDE_EFFORTS", "DISABLE_HOOKS_SETTINGS", "DENY_CLAUDE_PEERS_SETTINGS", "TODO_TOOL_ENV", "JCODE_SDK_MCP_CONFIG", "map_effort", "normalize_model_id", "SessionStart", "session_id", "SpawnSpec", "mcp_config", "build_argv", "build_probe_argv", "build_oneshot_argv", "instance_env", "is_session_env_passthrough", "apply_instance_env", "OAUTH_TOKEN_ENV", "with_account_token", "same_account", "probe_env_extras", "find_instance", "resolved_home", "login_command", "PERMISSION_MODES", "effective_permission_mode", "normalize_permission_mode", "parse_launch_args", "ClaudeCodeSettings", "ClaudeCodeInstance"],
+      "public_api": ["CLAUDE_EFFORTS", "DISABLE_HOOKS_SETTINGS", "DENY_CLAUDE_PEERS_SETTINGS", "TODO_TOOL_ENV", "FOREGROUND_AGENT_ENV", "JCODE_SDK_MCP_CONFIG", "map_effort", "normalize_model_id", "SessionStart", "session_id", "SpawnSpec", "hosted_by_t3", "mcp_config", "build_argv", "build_probe_argv", "build_oneshot_argv", "instance_env", "is_session_env_passthrough", "apply_instance_env", "OAUTH_TOKEN_ENV", "with_account_token", "same_account", "probe_env_extras", "find_instance", "resolved_home", "login_command", "PERMISSION_MODES", "effective_permission_mode", "normalize_permission_mode", "parse_launch_args", "ClaudeCodeSettings", "ClaudeCodeInstance"],
       "tests": ["crates/jcode-provider-claude-code-runtime/src/settings_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs"],
       "registrations": ["lib.rs mod settings"],
       "outbound": [
@@ -1801,6 +1801,32 @@
         {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc::now"}
       ]
     },
+    "crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "T3 Code native agent regressions",
+      "build_identity": "jcode-provider-claude-code-runtime",
+      "reusable": false,
+      "purpose": "Check the foreground environment, hook registration and hook answers of T3 Code sessions.",
+      "invariants": "Sessions without a t3-code server keep their launch unchanged and every hook callback is answered.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs"],
+      "registrations": ["fake_cli.rs mod agent_hook"],
+      "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs", "kind": "static", "usage": "test", "evidence": "Fake, run_turn, wake_after"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/control.rs", "kind": "static", "usage": "test", "evidence": "agent_hooks, hook_answer"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeProvider"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/provider.rs", "kind": "static", "usage": "test", "evidence": "bind_session_context"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/settings.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeSettings, ClaudeCodeInstance"},
+        {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_base::storage::lock_test_env, jcode_base::env::set_var"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SessionLaunchContext"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_str, Value, json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration, std::ffi::OsString"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test, tokio::time::sleep"}
+      ]
+    },
     "crates/jcode-provider-claude-code-runtime/tests/cases/catalog.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
@@ -2049,6 +2075,7 @@
         {"target": "external: json", "kind": "static", "usage": "test", "evidence": "import:json"},
         {"target": "external: os", "kind": "static", "usage": "test", "evidence": "import:os"},
         {"target": "external: sys", "kind": "static", "usage": "test", "evidence": "import:sys"},
+        {"target": "external: time", "kind": "static", "usage": "test", "evidence": "import:time"},
         {"target": "external: uuid", "kind": "static", "usage": "test", "evidence": "import:uuid"}
       ]
     },
@@ -2065,6 +2092,7 @@
       "registrations": ["Cargo integration test fake_cli"],
       "outbound": [
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/account_refresh.rs", "kind": "declaration", "usage": "test", "evidence": "mod account_refresh", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs", "kind": "declaration", "usage": "test", "evidence": "mod agent_hook", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/catalog.rs", "kind": "static", "usage": "test", "evidence": "mod catalog and refresh_live_catalog"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/file_routing.rs", "kind": "declaration", "usage": "test", "evidence": "mod file_routing", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/follow_up.rs", "kind": "static", "usage": "test", "evidence": "mod follow_up and adopt"},

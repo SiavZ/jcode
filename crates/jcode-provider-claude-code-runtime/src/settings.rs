@@ -23,6 +23,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/settings_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/tasks_process_tests.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/agent_hook.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/host_file_rewind.rs
@@ -64,6 +65,11 @@ pub const TODO_TOOL_ENV: &[(&str, &str)] = &[
     ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1"),
     ("CLAUDE_CODE_ENABLE_TASKS", "0"),
 ];
+
+/// Child default for a T3 Code session. The `local-agent` entrypoint turns on
+/// the CLI's fork-subagent mode, which cannot run an `Agent` in the foreground.
+/// Inherited or instance settings win.
+pub const FOREGROUND_AGENT_ENV: (&str, &str) = ("CLAUDE_CODE_FORK_SUBAGENT", "0");
 
 /// `--mcp-config` value that declares the in-process `jcode` SDK MCP server.
 pub const JCODE_SDK_MCP_CONFIG: &str = r#"{"mcpServers":{"jcode":{"type":"sdk","name":"jcode"}}}"#;
@@ -119,6 +125,15 @@ pub struct SpawnSpec {
     /// The jcode session's client MCP servers and tool env. A change restarts
     /// the child (resuming its Claude session) rather than editing it live.
     pub session_context: SessionLaunchContext,
+}
+
+impl SpawnSpec {
+    /// Whether T3 Code hosts the session, so background agents go through its
+    /// `delegate_task` and native ones run in the foreground.
+    pub fn hosted_by_t3(&self) -> bool {
+        // shortcut: keyed on the MCP server name, replace with a host opt-in when another host needs it
+        self.session_context.mcp_servers.contains_key("t3-code")
+    }
 }
 
 /// `--mcp-config` JSON: the in-process `jcode` SDK server when exposed, plus
