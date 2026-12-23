@@ -232,7 +232,10 @@ pub fn populate_anthropic_models_for_scope(scope: &str, slugs: Vec<String>) {
 /// Catalog scopes of every saved Claude account, as the account routes read them.
 fn saved_anthropic_account_scopes() -> Vec<(String, String)> {
     crate::auth::claude::list_accounts()
-        .unwrap_or_default()
+        .unwrap_or_else(|error| {
+            crate::logging::debug(&format!("Could not list saved Claude accounts: {error}"));
+            Vec::new()
+        })
         .into_iter()
         .map(|account| {
             let scope = format!("oauth::{}", account.label);
