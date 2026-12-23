@@ -38,6 +38,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/speed_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/skills_and_mcp.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 // ├── crates/jcode-tui/src/tui/backend.rs
 // ├── crates/jcode-tui/src/tui/backend/conversation.rs
 // ├── crates/jcode-tui/src/tui/backend/event_state.rs

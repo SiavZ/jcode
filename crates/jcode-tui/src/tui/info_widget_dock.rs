@@ -14,7 +14,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/login_and_usage.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget.rs
 // ├── crates/jcode-tui/src/tui/info_widget_model.rs
 // └── crates/jcode-tui/src/tui/ui_tests/info_dock.rs

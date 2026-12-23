@@ -1,3 +1,21 @@
+// Purpose: Reload a local fork and check identity, limits, workers and route inheritance.
+// Invariants: Use isolated storage and a provider that refuses live completion.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_review_clone_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Regression for local fork persistence through the real command helper.
 //! Inbound tree: commands_review::clone_tests -> clone_session_for_prompt.
 //! Outbound tree: replay App -> shared clone policy -> Session::save/load.

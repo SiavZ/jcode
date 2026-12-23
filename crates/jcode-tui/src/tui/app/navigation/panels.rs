@@ -24,6 +24,7 @@
 // ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/wheel.rs
 // ├── crates/jcode-tui/src/tui/app/navigation_repository_links.rs
+// ├── crates/jcode-tui/src/tui/app/panel_controls.rs
 // ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/shortcuts.rs
 // ├── crates/jcode-tui/src/tui/app/remote/tick.rs

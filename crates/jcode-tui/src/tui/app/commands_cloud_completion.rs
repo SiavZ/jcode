@@ -1,3 +1,22 @@
+// Purpose: Convert CLI reports into local replacement notices or session reattachment requests.
+// Invariants: Ignore superseded preparation results and require a successful usable report before switching owners.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_completion.rs
+// ├── crates/jcode-base/src/cloud_environment.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/failure.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/job.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/progress.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_completion.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/execution.rs
+// └── crates/jcode-tui/src/tui/app/commands_cloud_tests/destinations.rs
 //! Cloud command completion and handoff.
 
 use super::*;

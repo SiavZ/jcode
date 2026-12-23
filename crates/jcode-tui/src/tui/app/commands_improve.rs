@@ -1,3 +1,31 @@
+// Purpose: Start, resume and stop improvement and refactoring turns and report current todo status.
+// Invariants: Persist the selected mode and queue synthetic input when a turn is already running.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_improve.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/context.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve/prompts.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/turn_timing.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_improve.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands/release.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// └── crates/jcode-tui/src/tui/app/commands_plan.rs
 use super::commands::active_session_id;
 use super::commands_review::{ImproveCommand, RefactorCommand};
 use super::{App, DisplayMessage, ImproveMode, ProcessingStatus};

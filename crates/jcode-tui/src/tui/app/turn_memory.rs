@@ -1,7 +1,8 @@
-// Purpose: Build split system prompts, display recalled context and extract local session memories.
-// Invariants: Consume pending memory only for fresh user turns and skip local extraction for remote or disabled sessions.
+// Purpose: Prepare inline tools and split system prompts, display recalled context and extract local session memories.
+// Invariants: Append recall outside the cacheable prefix. Provider-owned turns accept only fresh user input and supply their own tools.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/memory.rs
 // ├── crates/jcode-base/src/memory/activity.rs
@@ -15,6 +16,7 @@
 // ├── crates/jcode-memory-types/src/entry.rs
 // ├── crates/jcode-message-types/src/blocks.rs
 // ├── crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-message-types/src/tool_prompt_size.rs
 // ├── crates/jcode-tui-messages/src/message.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state.rs
@@ -31,6 +33,73 @@
 use super::*;
 
 impl App {
+    /// Append ephemeral memory only after the caller records the cacheable prefix.
+    pub(super) async fn prepare_inline_prompt(
+        &mut self,
+        provider_messages: &mut Vec<Message>,
+        provider_owned: bool,
+    ) -> Option<(Vec<ToolDefinition>, crate::prompt::SplitSystemPrompt)> {
+        let (tools, memory_pending, split_prompt) = if provider_owned {
+            // The remote agent supplies its own instructions, tools and
+            // continuations. Never resubmit earlier work as a new task.
+            if !provider_messages.last().is_some_and(|m| {
+                m.role == Role::User
+                    && !m
+                        .content
+                        .iter()
+                        .any(|b| matches!(b, ContentBlock::ToolResult { .. }))
+            }) {
+                return None;
+            }
+            (
+                Vec::new(),
+                None,
+                crate::prompt::SplitSystemPrompt {
+                    static_part: self
+                        .session
+                        .system_prompt
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_owned(),
+                    dynamic_part: String::new(),
+                },
+            )
+        } else {
+            // Memory rides as an ephemeral tail message, never in the system
+            // prompt, so recalled memories cannot invalidate the cached history.
+            (
+                self.registry.definitions(None).await,
+                self.build_memory_prompt_nonblocking(provider_messages),
+                self.build_system_prompt_split(None),
+            )
+        };
+        self.context_info.tool_defs_count = tools.len();
+        self.context_info.tool_defs_chars = ToolDefinition::aggregate_prompt_chars(&tools);
+        if let Some(pending) = &memory_pending {
+            let age_ms = pending.computed_at.elapsed().as_millis() as u64;
+            self.show_injected_memory_context(
+                &pending.prompt,
+                pending.display_prompt.as_deref(),
+                pending.count,
+                age_ms,
+                pending.memory_ids.clone(),
+            );
+        }
+
+        crate::logging::info(&format!(
+            "TUI: API call starting ({} messages)",
+            provider_messages.len()
+        ));
+
+        if let Some(pending) = &memory_pending {
+            provider_messages.push(Message::user(&format!(
+                "<system-reminder>\n{}\n</system-reminder>",
+                pending.prompt
+            )));
+        }
+        Some((tools, split_prompt))
+    }
+
     /// Build split system prompt for better caching
     pub(super) fn build_system_prompt_split(
         &mut self,

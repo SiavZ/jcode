@@ -10,7 +10,6 @@
 // └── external: terminal [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/terminal_modes.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
 // ├── crates/jcode-tui/src/tui/terminal_modes/terminal_mode_tests.rs

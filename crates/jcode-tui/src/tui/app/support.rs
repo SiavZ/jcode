@@ -1,3 +1,24 @@
+// Purpose: Collect bounded support diagnostics and prepare a URL-encoded mail draft.
+// Invariants: Omit local identity on SSH sessions and report whether opening the draft succeeded.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/support.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: std [runtime]
+// └── external: urlencoding [runtime]
 //! `/support` command: gather diagnostics and open a prefilled support email.
 //!
 //! The diagnostics builder is a pure function over [`SupportDiagnostics`] so it

@@ -1,3 +1,18 @@
+// Purpose: Check payload sharing on materialization and cache prefix comparisons.
+// Invariants: Detach edited payloads and detect changes inside an otherwise reusable prefix.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests_additional_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cache_fingerprints.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend.rs
+// ├── crates/jcode-tui/src/tui/app/tests/resume_search_first.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/usage_limit_resume.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local.rs
+// └── external: serde_json [test]
 use super::*;
 
 include!("tests/resume_search_first.rs");

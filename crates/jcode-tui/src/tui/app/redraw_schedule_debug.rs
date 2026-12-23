@@ -15,8 +15,8 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/redraw_schedule_debug.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // └── crates/jcode-tui/src/tui/app/debug_cmds/debug_render_stats.rs
-// Purpose: Implement redraw schedule debug behavior for Jcode.
 use super::*;
 
 /// Attach the live redraw-schedule decision to a `draw-stats` payload.

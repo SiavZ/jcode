@@ -14,7 +14,6 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_paging.rs
 // └── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
-// Purpose: Keep state ui messages helpers in bounded source units.
 impl App {
 
     fn apply_local_compacted_history_window(&mut self, visible_messages: usize) {

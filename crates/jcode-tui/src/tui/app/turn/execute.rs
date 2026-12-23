@@ -1,49 +1,31 @@
-// Purpose: Commit provider-executed results or run local tools while servicing input and bus events.
-// Invariants: Reuse SDK results exactly once and preserve partial display state on cancellation.
+// Purpose: Execute local tools while servicing input and bus events, then persist each result.
+// Invariants: Persist uncertain outcomes before returning an error and stop dispatch on cancellation.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/turn/execute.rs
-// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/agent/tools.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
 // ├── crates/jcode-base/src/bus.rs
 // ├── crates/jcode-base/src/bus/payloads.rs
-// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/memory/activity.rs
 // ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
 // ├── crates/jcode-logging/src/watchdog.rs
 // ├── crates/jcode-memory-types/src/lib.rs
 // ├── crates/jcode-message-types/src/blocks.rs
 // ├── crates/jcode-message-types/src/conversation.rs
 // ├── crates/jcode-tool-core/src/lib.rs
-// ├── crates/jcode-tui-core/src/korean_input.rs
-// ├── crates/jcode-tui-core/src/stream_buffer.rs
-// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tool-types/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state.rs
-// ├── crates/jcode-tui/src/tui/app/input/events.rs
-// ├── crates/jcode-tui/src/tui/app/input/followups.rs
-// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
-// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
-// ├── crates/jcode-tui/src/tui/app/input/redraw.rs
-// ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
-// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
-// ├── crates/jcode-tui/src/tui/app/local/events.rs
-// ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
 // ├── crates/jcode-tui/src/tui/app/observe.rs
-// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_panels.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
-// ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
-// ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// ├── crates/jcode-tui/src/tui/app/voice_input.rs
-// ├── crates/jcode-tui/src/tui/terminal_events.rs
-// ├── crates/jcode-tui/src/tui/terminal_modes.rs
+// ├── crates/jcode-tui/src/tui/app/turn_wait.rs
 // ├── external: anyhow [runtime]
 // ├── external: chrono [runtime]
 // ├── external: crossterm [runtime]
-// ├── external: futures [runtime]
-// ├── external: ratatui [runtime]
-// └── external: tokio [runtime]
+// └── external: futures [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/turn/execute.rs
 // └── crates/jcode-tui/src/tui/app/turn.rs

@@ -2,11 +2,16 @@
 // Invariants: Preserve native item order and close live reasoning before clearing the streaming buffers.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
 // ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
 // ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/usage.rs
 // ├── crates/jcode-message-types/src/blocks.rs
 // ├── crates/jcode-message-types/src/conversation.rs
 // ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-message-types/src/stream.rs
 // ├── crates/jcode-telemetry-core/src/activity.rs
 // ├── crates/jcode-tui-core/src/stream_buffer.rs
 // ├── crates/jcode-tui-messages/src/message.rs
@@ -18,13 +23,13 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
 // ├── crates/jcode-tui/src/tui/app/turn_streaming_tools.rs
+// ├── crates/jcode-tui/src/tui/app/turn_wait.rs
 // ├── external: anyhow [runtime]
 // └── external: chrono [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 use super::*;
 use anyhow::Context;

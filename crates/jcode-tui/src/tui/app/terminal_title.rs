@@ -1,10 +1,41 @@
+// Purpose: Format edit counts and elapsed work in native tab titles.
+// Invariants: Exclude failed edits and use the most recent working duration when idle.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/terminal_title.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-tool-display/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title/updates.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title/work.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_diff.rs
+// ├── external: serde_json [test]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/terminal_title.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title/updates.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title/work.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// └── crates/jcode-tui/src/tui/app/turn_fields.rs
 //! Cheap, session-scoped metadata for the terminal's native tabs.
 //!
 //! Diff counts are cumulative edit-output lines, matching the transcript's diff
 //! badges, not a repository-wide `git diff` (other sessions may share the repo).
 //! Time is the current/last observed working episode (including continuations),
 //! never the age of an open tab or a fabricated lifetime total.
-use super::{App, DisplayMessage};
+use super::DisplayMessage;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -60,79 +91,8 @@ fn title_with_metrics(
     title
 }
 
-impl App {
-    /// Tell herdr (when running in a herdr pane) whether this client is
-    /// working or idle and which session to resume. Tick-safe: unchanged
-    /// state is a cheap comparison and reports are sent off-thread.
-    pub(super) fn sync_herdr_agent_state(&self) {
-        if self.suppress_terminal_title_updates || !self.is_remote_client() {
-            return;
-        }
-        let state = if self.is_processing() {
-            crate::tui::herdr::AgentState::Working
-        } else {
-            crate::tui::herdr::AgentState::Idle
-        };
-        crate::tui::herdr::sync(state, self.active_client_session_id());
-    }
-
-    pub(super) fn set_terminal_title_base(&self, session_id: &str, base: String) {
-        let mut state = self.terminal_title.borrow_mut();
-        if state.session_id != session_id {
-            *state = TerminalTitleState::default();
-            state.session_id = session_id.to_owned();
-        }
-        state.base = base;
-        state.last_refresh = None;
-        drop(state);
-        self.refresh_terminal_title_metrics();
-    }
-
-    /// Tick-safe: no filesystem access, transcript scans, or subprocesses.
-    /// At most one OSC title update per second, and only if the text changed.
-    pub(super) fn refresh_terminal_title_metrics(&self) {
-        if self.suppress_terminal_title_updates {
-            return;
-        }
-        let mut state = self.terminal_title.borrow_mut();
-        if state.base.is_empty()
-            || state
-                .last_refresh
-                .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
-        {
-            return;
-        }
-        state.last_refresh = Some(Instant::now());
-        let active = self.is_processing();
-        let work = if active {
-            self.display_turn_duration_secs()
-                .filter(|secs| secs.is_finite() && *secs >= 0.0)
-                .map(Duration::from_secs_f32)
-        } else {
-            state.last_work
-        };
-        if active && work.is_some() {
-            state.last_work = work;
-        }
-        let title = title_with_metrics(&state.base, self.display_edit_line_counts, work, active);
-        if state.last_sent != title
-            && crossterm::execute!(std::io::stdout(), crossterm::terminal::SetTitle(&title)).is_ok()
-        {
-            state.last_sent = title;
-        }
-    }
-
-    pub(super) fn remember_terminal_title_work(&self) {
-        if let Some(secs) = self
-            .display_turn_duration_secs()
-            .filter(|secs| secs.is_finite() && *secs >= 0.0)
-        {
-            let mut state = self.terminal_title.borrow_mut();
-            state.last_work = Some(Duration::from_secs_f32(secs));
-            state.last_refresh = None;
-        }
-    }
-}
+mod updates;
+mod work;
 
 #[cfg(test)]
 mod tests {

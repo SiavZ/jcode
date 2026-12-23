@@ -1,3 +1,16 @@
+// Purpose: Deliver cancellable spinner ticks from a dedicated thread with an async fallback.
+// Invariants: Skip missed grid points and park when the consumer stops collecting ticks.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/spinner_ticker.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/spinner_ticker.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 //! Cadence for the one-cell status spinner, kept off the async runtime's timer.
 //!
 //! The client event loop runs inside `block_on` on the main thread of a

@@ -8,9 +8,7 @@
 // └── crates/jcode-tui/src/tui/app/turn_fields.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/local/usage.rs
-// ├── crates/jcode-tui/src/tui/app/local.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// └── crates/jcode-tui/src/tui/app/turn/events.rs
+// └── crates/jcode-tui/src/tui/app/local.rs
 use super::App;
 
 /// Consume the merged provider snapshot once, before a tool or queued prompt

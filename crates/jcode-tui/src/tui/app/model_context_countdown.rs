@@ -1,20 +1,25 @@
-// Purpose: Queue input during an account switch and advance, cancel or confirm the switch.
-// Invariants: Keep the held payload recoverable and recheck window consent before dispatch.
+// Purpose: Control account switch countdowns and stop resends after terminal hosted turn receipts.
+// Invariants: Preserve the draft on cancellation, recheck window consent and never retry a terminal turn.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-config-types/src/update_policy.rs
-// ├── crates/jcode-provider-core/src/failover.rs
 // ├── crates/jcode-provider-core/src/provider.rs
 // ├── crates/jcode-provider-core/src/route_selection.rs
 // ├── crates/jcode-tui-messages/src/message.rs
 // ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/poke.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
 // ├── crates/jcode-tui/src/tui/app/helpers.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/input_submission_limits.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
+// ├── crates/jcode-tui/src/tui/app/retry_policy.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/timed_loop.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/failover.rs
 // └── external: crossterm [runtime]
 // Inbound consuming file tree:
@@ -23,9 +28,10 @@
 // ├── crates/jcode-tui/src/tui/app/local.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/model_changed.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-tui/src/tui/app/remote/terminal.rs
 // ├── crates/jcode-tui/src/tui/app/remote/tick.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes.rs
@@ -37,6 +43,48 @@
 use super::*;
 
 impl App {
+    /// Stop this dispatch, not the user's poke preference for future turns.
+    pub(in super::super) fn stop_turn_resend(&mut self) {
+        self.cancel_pending_provider_failover("Automatic resend stopped");
+        self.clear_pending_fallback_offer();
+        self.restore_terminal_remote_retry_input();
+        self.clear_pending_remote_retry();
+        self.stop_timed_loop();
+        self.overnight_auto_poke = None;
+        crate::tui::app::commands::clear_queued_poke_messages(self);
+    }
+
+    /// A terminal receipt outranks any quota or connection error in its detail.
+    /// A missing vault login also stops resubmission, without a turn receipt.
+    pub(in super::super) fn stop_hosted_resend(
+        &mut self,
+        stop: Option<crate::network_retry::HostedTurnStop>,
+        cause: &str,
+    ) {
+        use crate::network_retry::{HostedTurnStop::*, SERVERLESS_RECONNECT_EXHAUSTED};
+        self.stop_turn_resend();
+        if !matches!(stop, Some(RetryBudget | CommittedWork)) {
+            crate::tui::app::commands::disable_auto_poke(self);
+        }
+        let notice = match stop {
+            Some(CommittedWork) => {
+                "The turn made progress. Check completed tools before continuing. The original prompt was not resent."
+            }
+            // The error already explains that the turn was never submitted.
+            Some(RetryBudget) if cause.contains(SERVERLESS_RECONNECT_EXHAUSTED) => return,
+            Some(RetryBudget) => {
+                "The runtime retried the provider. Check completed tools before resending the turn."
+            }
+            // The compact error already includes the resend warning.
+            Some(Unknown) if hosted_result_unconfirmed(cause) => return,
+            Some(Unknown) => {
+                "The action may still be running or may have completed. Check the session and verify its effects before resending. Nothing was retried automatically."
+            }
+            Some(Cancelled) | None => return,
+        };
+        self.push_display_message(DisplayMessage::system(notice.to_string()));
+    }
+
     pub(in crate::tui::app) fn cancel_pending_provider_failover(
         &mut self,
         notice: impl Into<String>,

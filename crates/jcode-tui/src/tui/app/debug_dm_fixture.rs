@@ -1,3 +1,15 @@
+// Purpose: Show a compact direct-message transcript for visual inspection.
+// Invariants: Keep fixture content in the display layer.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/debug_dm_fixture.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/redraw.rs
+// └── crates/jcode-tui/src/tui/app/state_ui.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/debug_dm_fixture.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
+// └── crates/jcode-tui/src/tui/app/debug_cmds/debug_fixtures.rs
 //! Display-only compact DM fixture for isolated visual validation.
 
 use super::*;

@@ -1,4 +1,13 @@
-// Purpose: Test todos view markdown and pinned payload cache invalidation.
+// Purpose: Check compact Markdown and payload changes for plans, workers and verification.
+// Invariants: Keep long lists bounded and invalidate the pinned view on visible state changes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/todos_view_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view/markdown.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view/payload.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

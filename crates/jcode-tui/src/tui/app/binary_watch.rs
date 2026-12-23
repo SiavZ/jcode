@@ -1,3 +1,17 @@
+// Purpose: Wake the client when publication changes a watched binary directory.
+// Invariants: Start one watcher and let busy clients rearm the pending flag until idle.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/binary_watch.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/binary_watch.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
 //! Event-driven detection of a newer client binary.
 //!
 //! Every client (local, attached, and `--ssh`) must follow hot reloads, not

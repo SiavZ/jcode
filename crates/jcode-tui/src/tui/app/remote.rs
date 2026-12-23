@@ -79,8 +79,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes/route_confirmation.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/draft_undo.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_clear.rs
-// ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
-// └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// └── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
 pub(super) mod effort;
 use effort::forward_pending_reasoning_effort;
 

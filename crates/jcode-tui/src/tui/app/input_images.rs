@@ -25,6 +25,7 @@
 // ├── crates/jcode-tui/src/tui/app/input/queue.rs
 // ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
 // ├── crates/jcode-tui/src/tui/app/input_selection.rs
@@ -32,6 +33,7 @@
 // ├── crates/jcode-tui/src/tui/app/prompt_history/search.rs
 // ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/restore.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch/transcript.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs

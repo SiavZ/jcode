@@ -1,4 +1,17 @@
-// Purpose: Implement image shortcuts behavior for Jcode.
+// Purpose: Translate option chords and toggle expansion of transcript images.
+// Invariants: Leave the image toggle inert if there are no inline images.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/image_shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/redraw.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── external: crossterm [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/image_shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// └── crates/jcode-tui/src/tui/app/input/shortcuts.rs
 use super::*;
 
 pub(super) fn visible_copy_shortcut_key(code: KeyCode, modifiers: KeyModifiers) -> Option<char> {

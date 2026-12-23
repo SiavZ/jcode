@@ -41,7 +41,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/{server_events_event_dispatch.rs, session_persistence.rs, ssh_sessions.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{ssh_sessions_tests.rs, terminal.rs, tick.rs, turn_identity_tests.rs, watchdog.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{workspace.rs} ./crates/jcode-tui/src/tui/app/remote/effort/{tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{split.rs, transcript.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{restore.rs, split.rs, transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{accounts.rs, client_commands.rs, enter.rs, key_events.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{model_commands.rs, planning_commands.rs, review_commands.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{rewind.rs, session_commands.rs, tiers.rs, update.rs}

@@ -34,6 +34,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/ssh_remote.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
 // └── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs

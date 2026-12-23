@@ -12,6 +12,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/justrust_status.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation/lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/justrust_status.rs
 // ├── crates/jcode-tui/src/tui/app/session_fields.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/justrust_status/tests.rs

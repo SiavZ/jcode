@@ -1,26 +1,26 @@
 // Purpose: Apply text, reasoning, usage, connection, retry and tool events to the current response.
-// Invariants: Account for failed attempt usage before rollback and finish on a session ID only after message end.
+// Invariants: Preview cumulative usage without settling it. Keep session IDs provisional until the attempt succeeds and discard drafts on rollback.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/turn/events.rs
-// ├── crates/jcode-app-core/src/network_retry.rs
 // ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/kv_cache_monitor/wire.rs
 // ├── crates/jcode-base/src/logging.rs
-// ├── crates/jcode-logging/src/watchdog.rs
-// ├── crates/jcode-message-types/src/blocks.rs
 // ├── crates/jcode-message-types/src/provider_native.rs
 // ├── crates/jcode-message-types/src/stream.rs
+// ├── crates/jcode-provider-core/src/completion_usage.rs
 // ├── crates/jcode-provider-core/src/provider.rs
-// ├── crates/jcode-provider-core/src/simple_completion.rs
-// ├── crates/jcode-telemetry-core/src/usage.rs
 // ├── crates/jcode-tui-core/src/stream_buffer.rs
 // ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cache_request.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state.rs
 // ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
 // ├── crates/jcode-tui/src/tui/app/input/streaming.rs
-// ├── crates/jcode-tui/src/tui/app/local/usage.rs
+// ├── crates/jcode-tui/src/tui/app/misc_ui.rs
 // ├── crates/jcode-tui/src/tui/app/misc_ui/throughput.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
-// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/response_output.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_serving.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_debug_socket.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
@@ -28,10 +28,10 @@
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 // ├── crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn_receipts.rs
+// ├── crates/jcode-tui/src/tui/app/turn_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/turn_streaming_tools.rs
-// ├── crates/jcode-tui/src/tui/backend/debug_events.rs
-// ├── external: anyhow [runtime]
-// └── external: ratatui [runtime]
+// └── crates/jcode-tui/src/tui/backend/debug_events.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/turn/events.rs
 // └── crates/jcode-tui/src/tui/app/turn.rs

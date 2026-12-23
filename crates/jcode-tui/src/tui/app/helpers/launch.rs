@@ -19,6 +19,8 @@
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
 // ├── crates/jcode-tui/src/tui/app/helpers.rs
 // ├── crates/jcode-tui/src/tui/app/helpers_tests.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/cloud_resume_tests.rs

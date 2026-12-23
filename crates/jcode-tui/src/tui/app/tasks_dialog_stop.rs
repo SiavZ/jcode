@@ -19,6 +19,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
 // ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
 // ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs

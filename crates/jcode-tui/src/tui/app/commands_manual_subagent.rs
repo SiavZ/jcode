@@ -1,3 +1,29 @@
+// Purpose: Parse manual worker requests, set the session model and launch the tool through the registry.
+// Invariants: Record the tool call before execution and associate completion with the originating session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// └── crates/jcode-tui/src/tui/app/commands_tests.rs
 //! Manual subagent launch command.
 
 use super::*;

@@ -1,3 +1,37 @@
+// Purpose: Apply skill, question and MCP dialog actions and route replies.
+// Invariants: Preserve existing composer drafts and close pending question dialogs on disconnect.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/dialog_actions.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/skill_overrides.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/rewind.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/dialog.rs
+// ├── external: crossterm [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/dialog_actions.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/input/modal.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/actions.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/control_replies.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+// ├── crates/jcode-tui/src/tui/app/tests/attachment_redirect/redirect_recovery.rs
+// └── crates/jcode-tui/src/tui/app/tests/skills_and_mcp.rs
 //! Glue between the `/mcp` and `/skills` dialogs and the app: opening them,
 //! routing keys, sending `mcp` runtime commands and applying the replies.
 

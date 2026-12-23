@@ -1,4 +1,4 @@
-// Purpose: Select the plain or tmux-passthrough form of the background color query.
+// Purpose: Define the timing of background color queries and select plain or tmux-passthrough encoding.
 // Invariants: Probe passthrough once with a deadline and use a plain OSC query when support is unknown.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/terminal_events/background.rs
@@ -11,6 +11,24 @@
 // └── crates/jcode-tui/src/tui/terminal_events/tests.rs
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
+
+pub(super) const QUERY_INTERVAL: Duration = Duration::from_secs(5);
+/// Query cadence once the terminal reported FocusLost. Regaining focus queries
+/// immediately, so a background pane only needs an occasional refresh. Dozens
+/// of parked clients each asking the terminal every five seconds also woke the
+/// terminal emulator for every one of them.
+pub(super) const UNFOCUSED_QUERY_INTERVAL: Duration = Duration::from_secs(60);
+/// A client with no user input for this long is treated like a background
+/// pane for query cadence. Focus reports alone are not enough: a terminal may
+/// not send them, and a client that missed FocusLost believes it is focused
+/// forever. Each query also costs a reply that wakes the input thread and the
+/// event loop, which measured about one wakeup a second per parked client.
+pub(super) const INPUT_IDLE_AFTER: Duration = Duration::from_secs(60);
+/// How often to re-check whether runtime queries became enabled (config
+/// change) when nothing else needs the timer.
+pub(super) const DISABLED_RECHECK_INTERVAL: Duration = Duration::from_secs(60);
+pub(super) const PREFIX_TIMEOUT: Duration = Duration::from_millis(250);
+pub(super) const REPORT_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) fn background_query(passthrough: bool) -> &'static [u8] {
     if passthrough {

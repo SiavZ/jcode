@@ -9,6 +9,7 @@
 // ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
 // ├── crates/jcode-tui/src/tui/app/input/hooks.rs
 // ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_recovery_log.rs
 // ├── crates/jcode-tui/src/tui/app/pending_actions.rs
 // ├── crates/jcode-tui/src/tui/app/prepared_recovery.rs

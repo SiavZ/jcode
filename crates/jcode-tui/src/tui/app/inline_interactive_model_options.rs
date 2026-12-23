@@ -19,6 +19,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/effort_step.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/route_load.rs

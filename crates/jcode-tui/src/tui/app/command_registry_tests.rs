@@ -1,3 +1,10 @@
+// Purpose: Check for duplicate names and missing aliases in registered commands.
+// Invariants: Count each spelling independently and require the expected aliases.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/command_registry_tests.rs
+// ├── crates/jcode-protocol/src/command/native.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// └── external: std [test]
 use super::*;
 
 /// Every slash command must be registered exactly once. Duplicate entries

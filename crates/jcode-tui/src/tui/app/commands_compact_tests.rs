@@ -1,18 +1,22 @@
-//! Purpose: Verify /compact routing: local focus reaches the summary prompt, refusals show the concrete reason with the status block, unsupported or invalid forms say so truthfully, and remote instructions reach only servers that apply them.
-//! Invariants: Uses an in-process fake provider only; never reaches a network endpoint.
-//! Outbound module/file tree:
-//! crates/jcode-tui/src/tui/app/commands_compact_tests.rs
-//! ├── crates/jcode-base/src/message.rs
-//! ├── crates/jcode-base/src/provider/mod.rs
-//! ├── crates/jcode-protocol/src/lib.rs
-//! ├── crates/jcode-tui/src/tui/app/commands_compact.rs
-//! ├── crates/jcode-tui/src/tui/backend.rs
-//! ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
-//! ├── external: anyhow [test]
-//! ├── external: async_trait [test]
-//! ├── external: serde_json [test]
-//! ├── external: std [test]
-//! └── external: tokio [test]
+// Purpose: Exercise focused summaries, invalid forms and unsupported remote requests.
+// Invariants: Use a fake provider and verify refusals display their actual reason.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_compact_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_compact.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use crate::message::Message;
 use crate::provider::{EventStream, Provider};

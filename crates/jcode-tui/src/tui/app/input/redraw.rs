@@ -13,7 +13,9 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/redraw.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
+// ├── crates/jcode-tui/src/tui/app/debug_dm_fixture.rs
 // ├── crates/jcode-tui/src/tui/app/idle_hibernation/tests.rs
+// ├── crates/jcode-tui/src/tui/app/image_shortcuts.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/events.rs
 // ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
@@ -31,8 +33,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 use super::*;
 
 impl App {

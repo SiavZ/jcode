@@ -1,29 +1,24 @@
-// Purpose: Track tool boundaries, provider results, generated images and native bridge execution.
+// Purpose: Track streamed tool boundaries, provider receipts, native items and generated images.
 // Invariants: Match calls by ID, preserve native replay positions and only attach image context for capable providers.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/turn/tool_events.rs
-// ├── crates/jcode-app-core/src/tool/registry_handles.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/memory/activity.rs
-// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/message/images.rs
 // ├── crates/jcode-memory-types/src/lib.rs
 // ├── crates/jcode-message-types/src/blocks.rs
 // ├── crates/jcode-message-types/src/provider_native.rs
-// ├── crates/jcode-provider-core/src/native_tool.rs
 // ├── crates/jcode-provider-core/src/provider.rs
-// ├── crates/jcode-telemetry-core/src/activity.rs
-// ├── crates/jcode-tool-core/src/lib.rs
 // ├── crates/jcode-tui-messages/src/message.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
 // ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
 // ├── crates/jcode-tui/src/tui/app/misc_ui/throughput.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/response_output.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_debug_socket.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/swarm_hint.rs
-// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn_prepared_turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn_streaming_tools.rs

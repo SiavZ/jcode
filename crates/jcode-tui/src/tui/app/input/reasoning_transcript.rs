@@ -8,6 +8,7 @@
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
 // ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen.rs
 // └── crates/jcode-tui/src/tui/app/tests/reasoning_region.rs
 /// Remove reasoning-marked lines from committed transcript text. Reasoning lines
 /// are wrapped in emphasis containing the invisible [`REASONING_SENTINEL`]

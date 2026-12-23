@@ -19,6 +19,7 @@
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
 // ├── crates/jcode-tui/src/tui/app/retry_policy.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs

@@ -49,6 +49,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/state_model_poke_03.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/cerebras_login.rs
 // └── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_activation.rs
 include!("model_picker_startup_tests.rs");

@@ -1,3 +1,15 @@
+// Purpose: Exercise signed-out managed cloud and own-host requests.
+// Invariants: Restore the thread-local sign-in override and leave failed managed requests unqueued.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_tests/account_onboarding.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-tui/src/tui/app/commands/context.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/failure.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/handoff.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/job.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/request.rs
+// ├── crates/jcode-tui/src/tui/app/input_help.rs
+// └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 use super::*;
 
 struct SignedOut;

@@ -1,3 +1,14 @@
+// Purpose: Compose commit, merge and platform release instructions for agent turns.
+// Invariants: Keep staging and publication separate and require checks on the pushed revision.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_release_prompts.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_release_prompts.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands/release.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/release_commands.rs
+// └── crates/jcode-tui/src/tui/app/tests/merge_command.rs
 pub(super) fn build_release_prompt(
     fast_preparation: Option<&str>,
     release_instruction: &str,

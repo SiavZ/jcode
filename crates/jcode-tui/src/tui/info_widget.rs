@@ -41,6 +41,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/info_widget.rs
 // ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/observe/events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/usage.rs

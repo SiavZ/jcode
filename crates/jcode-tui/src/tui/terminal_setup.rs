@@ -7,6 +7,7 @@
 // └── external: crossterm [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/terminal_setup.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_setup_command.rs
 // ├── crates/jcode-tui/src/tui/app/tests/terminal_setup_command.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // └── crates/jcode-tui/src/tui/terminal_setup/tests.rs

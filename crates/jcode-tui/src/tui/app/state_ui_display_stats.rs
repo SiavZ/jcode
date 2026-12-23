@@ -11,6 +11,7 @@
 // └── crates/jcode-tui/src/tui/app/terminal_title.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation/lifecycle.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
 // ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
@@ -21,6 +22,7 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title.rs
 // ├── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_draw.rs

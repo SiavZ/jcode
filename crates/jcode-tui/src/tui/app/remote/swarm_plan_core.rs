@@ -9,7 +9,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/collaboration.rs
-// └── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// └── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 use crate::plan::PlanItem;
 use crate::protocol::PlanGraphStatus;
 

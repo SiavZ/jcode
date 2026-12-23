@@ -28,7 +28,7 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset_quota.rs
-// └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

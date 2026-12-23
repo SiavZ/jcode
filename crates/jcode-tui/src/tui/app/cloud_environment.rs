@@ -22,6 +22,7 @@
 // crates/jcode-tui/src/tui/app/cloud_environment.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment/tests.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs

@@ -4,6 +4,7 @@
 // crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
 // ├── crates/jcode-base/src/bus/payloads.rs
 // ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-provider-metadata/src/api_key_detect.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_picker_workflow.rs
 // ├── crates/jcode-tui/src/tui/app/auth_remote/private_input.rs
@@ -16,8 +17,11 @@
 // ├── crates/jcode-tui/src/tui/app/input_images.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
 // ├── crates/jcode-tui/src/tui/app/input_selection.rs
+// ├── crates/jcode-tui/src/tui/app/input_submission_limits.rs
 // ├── crates/jcode-tui/src/tui/connection.rs
-// └── external: base64 [runtime]
+// ├── crates/jcode-tui/src/tui/dialog/answers.rs
+// ├── crates/jcode-tui/src/tui/dialog/navigation.rs
+// └── crates/jcode-tui/src/tui/dialog_ask.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/commands_dispatch/tests.rs
@@ -31,8 +35,31 @@
 // ├── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
 // ├── crates/jcode-tui/src/tui/app/tests/issue_544_paste_enter.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/tests_turn_finalization.rs
 use super::*;
+
+impl DroppedFiles {
+    /// Paste at the caret. Each attachment becomes an owned marker span via
+    /// `attach_image`, so literal marker text never claims a payload.
+    pub fn insert(self, app: &mut App) {
+        let notice = self.notice();
+        let mut attachments = self.attachments.into_iter();
+        for (index, part) in self.parts.into_iter().enumerate() {
+            if index > 0 {
+                insert_input_text(app, " ");
+            }
+            match part {
+                Some(path) => insert_input_text(app, &path),
+                None => {
+                    if let Some((media_type, data)) = attachments.next() {
+                        attach_image(app, media_type, data);
+                    }
+                }
+            }
+        }
+        app.set_status_notice(notice);
+    }
+}
 
 pub(in crate::tui::app) fn handle_paste(app: &mut App, text: String) {
     app.rewind_ui.last_empty_escape = None;

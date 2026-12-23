@@ -1,3 +1,15 @@
+// Purpose: Count event loop wake sources for redraw diagnostics.
+// Invariants: Stop debug formatting after the variant name to avoid traversing large payloads.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/wake_stats.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/wake_stats.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/redraw_schedule_debug.rs
+// └── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
 //! Counts why the client event loop woke up, so idle wakeups can be traced to
 //! their source (`client:draw-stats` reports them as `wake_sources`).
 use std::collections::BTreeMap;

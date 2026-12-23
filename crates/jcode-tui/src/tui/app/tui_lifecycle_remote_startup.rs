@@ -30,6 +30,7 @@
 // └── crates/jcode-tui/src/tui/connection.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/spawn_restoration.rs

@@ -9,6 +9,7 @@
 // └── external: crossterm [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/dialog/answers.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
 // ├── crates/jcode-tui/src/tui/dialog.rs
 // ├── crates/jcode-tui/src/tui/dialog/navigation.rs
 // └── crates/jcode-tui/src/tui/dialog_ask_tests.rs

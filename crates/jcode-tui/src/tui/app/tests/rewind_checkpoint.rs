@@ -33,6 +33,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/assistant_checkpoints.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/checkpoint_composer.rs

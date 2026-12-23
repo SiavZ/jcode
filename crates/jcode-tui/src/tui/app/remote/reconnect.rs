@@ -28,6 +28,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/commands_desktop.rs
 // ├── crates/jcode-tui/src/tui/app/remote.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs

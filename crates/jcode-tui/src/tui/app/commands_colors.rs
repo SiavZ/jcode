@@ -1,3 +1,15 @@
+// Purpose: Inspect, score, generate and persist terminal palette changes.
+// Invariants: Validate roles and colors before saving and score the resulting palette.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_colors.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/theme_detect.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
 //! `/colors`: inspect, configure, and score the TUI color palette.
 //!
 //! Every color the TUI renders is configurable through `[display.colors]` in

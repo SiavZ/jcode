@@ -10,6 +10,7 @@
 // ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
 // ├── crates/jcode-tui/src/tui/app/helpers_environment.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_guard.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs
 // ├── crates/jcode-tui/src/tui/connection.rs
 // ├── external: arboard [runtime]
@@ -19,6 +20,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/clipboard.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/inline_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs

@@ -1,11 +1,18 @@
-//! Purpose: Route the TUI /feedback command through the typed maintainer-feedback report service and show its truthful outcome.
-//! Invariants: Only a report that left the machine is shown as queued; telemetry-off and sanitized-empty input say not sent.
-//! Outbound module/file tree:
-//! crates/jcode-tui/src/tui/app/commands_feedback.rs
-//! ├── crates/jcode-app-core/src/tool/feedback/report.rs
-//! ├── crates/jcode-base/src/lib.rs
-//! ├── crates/jcode-tui/src/tui/app.rs
-//! └── crates/jcode-tui/src/tui/app/commands_feedback_tests.rs
+// Purpose: Submit a maintainer report and display the service outcome.
+// Invariants: Never claim delivery when telemetry is off or sanitization removed the report.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_feedback.rs
+// ├── crates/jcode-app-core/src/tool/feedback/report.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_feedback_tests.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_feedback.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// └── crates/jcode-tui/src/tui/app/commands_feedback_tests.rs
 use super::{App, DisplayMessage};
 use crate::tool::feedback::report::{ReportRequest, ReportSender, TelemetryQueueSender, submit};
 

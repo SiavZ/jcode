@@ -70,6 +70,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-tui/src/tui/app/remote/terminal.rs
+// ├── crates/jcode-tui/src/tui/app/saved_account_route_tests.rs
 // └── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
 #[path = "auth_claude_cli.rs"]
 pub(super) mod claude_cli;

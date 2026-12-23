@@ -1,3 +1,23 @@
+// Purpose: Exercise offline editing and command routing alongside remote scroll and submit shortcuts.
+// Invariants: Preserve drafts, distinguish translated characters and queue eligible messages for reconnect.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests_input_scroll.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/remote/swarm_plan_core.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/visual_debug.rs
+// ├── external: crossterm [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

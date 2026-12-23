@@ -21,6 +21,7 @@
 // ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
 // ├── crates/jcode-tui/src/tui/app/input/modal.rs
 // ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/queued_picker_submission_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
 // ├── crates/jcode-tui/src/tui/app/remote/tick.rs
 // └── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_replacement.rs

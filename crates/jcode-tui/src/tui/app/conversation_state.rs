@@ -25,6 +25,10 @@
 // crates/jcode-tui/src/tui/app/conversation_state.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/commands_compact.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve.rs
+// ├── crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight.rs
 // ├── crates/jcode-tui/src/tui/app/compaction_notice_tests.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
@@ -56,6 +60,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_clear.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_preview.rs
 // ├── crates/jcode-tui/src/tui/app/tests/terminal_setup_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_activity.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs

@@ -1,3 +1,14 @@
+// Purpose: Share decoded todo state across identical remote payloads.
+// Invariants: Retain one valid bounded snapshot and default malformed fields independently.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/todos_remote_cache.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view/payload.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Per-client decoded todo snapshots. Unchanged refreshes share parsed data,
 //! while raw payload equality preserves invalidation without relying on hashes.
 use std::{cell::RefCell, sync::Arc};

@@ -1,3 +1,24 @@
+// Purpose: Parse debug scripts, dispatch steps and translate key specifications into input events.
+// Invariants: Respect bounded wait deadlines and return individual step and assertion outcomes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/debug_script.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/debug.rs
+// ├── crates/jcode-tui/src/tui/app/debug_script/assertions.rs
+// ├── crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/chat.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/test_harness.rs
+// ├── external: crossterm [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/debug_script.rs
+// ├── crates/jcode-tui/src/tui/app/debug.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
+// └── crates/jcode-tui/src/tui/app/remote/debug.rs
 use super::*;
 #[path = "debug_script/assertions.rs"]
 mod assertions;

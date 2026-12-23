@@ -21,6 +21,7 @@
 // └── external: ratatui [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/input_text_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // └── crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
 // Editable text selection in the prompt composer: double-click selects a word,
 // triple-click a line, Shift+arrows extend, and the selection can be cut,

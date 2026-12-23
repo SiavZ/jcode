@@ -28,10 +28,33 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_clear.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_preview.rs
-// └── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use super::*;
 
 impl App {
+    pub(in crate::tui::app) fn ensure_turn_tool_outputs(&mut self) -> bool {
+        let repaired = self.repair_missing_tool_outputs();
+        if repaired > 0 {
+            let message = format!(
+                "Recovered {} missing tool output(s) from an interrupted turn.",
+                repaired
+            );
+            self.push_display_message(DisplayMessage::system(message));
+            self.set_status_notice("Recovered missing tool outputs");
+        }
+        if let Some(summary) = self.summarize_tool_results_missing() {
+            let message = format!(
+                "Tool outputs are missing for this turn. {}\n\nRun /fix to recover into a new session with context copied.",
+                summary
+            );
+            self.push_display_message(DisplayMessage::error(message));
+            self.set_status_notice("Recovery needed");
+            return false;
+        }
+        true
+    }
+
     fn collect_missing_tool_outputs_since_last_scan(&mut self) -> Vec<(usize, Vec<String>)> {
         let message_len = self.local_transcript_message_count();
         if self.tool_output_scan_index > message_len {

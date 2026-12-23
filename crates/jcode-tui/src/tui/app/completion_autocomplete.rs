@@ -8,11 +8,11 @@
 // crates/jcode-tui/src/tui/app/completion_autocomplete.rs
 // ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
-// ├── crates/jcode-tui/src/tui/app/input/drops.rs
 // ├── crates/jcode-tui/src/tui/app/input/editing.rs
 // ├── crates/jcode-tui/src/tui/app/input/history.rs
 // ├── crates/jcode-tui/src/tui/app/input/modal.rs
 // ├── crates/jcode-tui/src/tui/app/input/queue.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
 // ├── crates/jcode-tui/src/tui/app/input_selection.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs

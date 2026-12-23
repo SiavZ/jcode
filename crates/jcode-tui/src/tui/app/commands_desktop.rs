@@ -1,3 +1,21 @@
+// Purpose: Launch the current live session in a Desktop window using its daemon socket.
+// Invariants: Reject session previews and pass socket identity per window without leaking host routing or grants.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_desktop.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── external: Jcode Desktop [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
 //! `/desktop`: open the current session in Jcode Desktop.
 //!
 //! The first launch becomes the shared single-panel host. Later launches

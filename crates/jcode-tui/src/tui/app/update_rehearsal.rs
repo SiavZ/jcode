@@ -1,3 +1,23 @@
+// Purpose: Parse rehearsal commands and shortcuts and launch the repository script in a terminal.
+// Invariants: Enforce the development gate and reject unavailable or remote execution contexts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/update_rehearsal.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/startup.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: std [runtime]
+// └── scripts/update_rehearsal.py
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/update_rehearsal.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
 //! Self-dev only: rehearse the *real* release-update flow in a sandbox.
 //!
 //! Unlike `/update-sim` (which only replays UI states), this launches

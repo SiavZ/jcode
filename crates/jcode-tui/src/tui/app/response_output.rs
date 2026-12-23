@@ -1,3 +1,18 @@
+// Purpose: Track text, tool use and stopping conditions independently of the streaming buffer.
+// Invariants: Require a normal text-only finish and preserve an earlier reply across a quiet wake.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/response_output.rs
+// ├── crates/jcode-base/src/message.rs
+// └── crates/jcode-base/src/util.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/response_output.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/accounting.rs
+// ├── crates/jcode-tui/src/tui/app/cache_baseline.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_recovery_log.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn/events.rs
+// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 /// Output of the current provider response, independent of the render buffer.
 /// Compaction may commit that buffer before the turn's Done event arrives.
 #[derive(Clone, Debug, Default)]

@@ -1,3 +1,25 @@
+// Purpose: Handle panel visibility shortcuts, focus and dismissal.
+// Invariants: Retain pages when dismissed and report an empty panel without inventing content.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/panel_controls.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/navigation_diagram_fit.rs
+// ├── crates/jcode-tui/src/tui/keybind.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/ui.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/panel_controls.rs
+// ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
+// ├── crates/jcode-tui/src/tui/app/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/session_catchup.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_1642_panel_dismiss.rs
+// └── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/panel_close.rs
 //! Side-panel visibility controls, preserving retained pages when dismissed.
 use super::*;
 

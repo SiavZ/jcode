@@ -19,6 +19,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/idle_soft_interrupt_cancel.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/interrupted_followups.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04.rs

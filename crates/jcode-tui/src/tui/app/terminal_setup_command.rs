@@ -1,3 +1,17 @@
+// Purpose: Explain Shift+Enter support and invoke applicable terminal configuration.
+// Invariants: Distinguish detected capabilities from changes the terminal still requires.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/terminal_setup_command.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// └── crates/jcode-tui/src/tui/terminal_setup.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/terminal_setup_command.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/commands/session.rs
 //! The `/terminal-setup` command: make Shift+Enter actually work.
 //!
 //! See [`crate::tui::terminal_setup`] for why terminals cannot report

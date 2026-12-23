@@ -1,3 +1,20 @@
+// Purpose: Manage gateway availability, pairing, revocation and account activation.
+// Invariants: Require a complete remote command token and report gateway operation failures.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_remote.rs
+// ├── crates/jcode-base/src/gateway/control.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-terminal-prompt/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_remote.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/commands/session.rs
 use super::{App, DisplayMessage};
 use crate::gateway::control::{
     RemoteCommand, RemoteStatus, ToggleOutcome, create_pairing_invite, parse_remote_command,

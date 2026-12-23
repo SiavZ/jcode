@@ -1,3 +1,12 @@
+// Purpose: Exercise terminal suspension and recovery across a real child process.
+// Invariants: Serialize terminal ownership checks and skip rearming after termination.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands/interactive_editor_tests.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: sh [test]
+// └── external: std [test]
 use super::run_interactive_editor_with;
 use std::cell::RefCell;
 use std::rc::Rc;

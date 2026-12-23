@@ -1,3 +1,40 @@
+// Purpose: Manage microphone lifetime, deferred playback, captions and explicit capture retry.
+// Invariants: Associate caption revisions with utterance IDs and suppress playback when detached.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/jarvis_listen.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/jev.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_transcript.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/controls.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/history_control.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/tests.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_status.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/jarvis_listen.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/settings.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/controls.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/tests.rs
+// └── crates/jcode-tui/src/tui/app/session_fields.rs
 //! Continuous voice remains client-side. Only gated requests become user turns.
 mod dispatch;
 mod history_control;
@@ -376,25 +413,4 @@ impl AlwaysListening {
     }
 }
 
-impl App {
-    pub(super) fn toggle_always_listening(&mut self) {
-        if self.jarvis_listener.failed {
-            let notice = self.jarvis_listener.request_retry();
-            self.set_status_notice(notice);
-        } else if let Some(status) = &self.jarvis_listener.status {
-            let paused = !status.paused();
-            match status.set_paused(paused) {
-                Ok(()) => self.set_status_notice(if paused {
-                    "Jarvis microphone paused"
-                } else {
-                    "Jarvis microphone resuming"
-                }),
-                Err(error) => self.push_display_message(DisplayMessage::error(format!(
-                    "Could not toggle Jarvis microphone: {error}"
-                ))),
-            }
-        } else {
-            self.set_status_notice("Always-on voice is not ready. Check the startup error.");
-        }
-    }
-}
+mod controls;

@@ -8,6 +8,7 @@
 // ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/auto_poke.rs
+// ├── crates/jcode-tui/src/tui/app/input/drops.rs
 // ├── crates/jcode-tui/src/tui/app/input/hooks.rs
 // ├── crates/jcode-tui/src/tui/app/input_images.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
@@ -19,6 +20,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/queue.rs
 // ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/queue.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/control_keys.rs

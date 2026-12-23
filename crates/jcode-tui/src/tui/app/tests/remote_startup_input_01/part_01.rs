@@ -26,6 +26,7 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_catalog_updates.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_route_priority.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_01_additional_tests.rs

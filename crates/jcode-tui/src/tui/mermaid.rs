@@ -9,8 +9,10 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/mermaid.rs
 // ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_render_stats.rs
 // ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
 // ├── crates/jcode-tui/src/tui/app/input/streaming.rs

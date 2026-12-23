@@ -13,6 +13,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/navigation/wheel.rs
 // ├── crates/jcode-tui/src/tui/app/copy_selection/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/handterm_native_scroll.rs
 // ├── crates/jcode-tui/src/tui/app/local.rs
 // ├── crates/jcode-tui/src/tui/app/navigation.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs

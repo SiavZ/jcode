@@ -26,6 +26,7 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_autoscroll.rs
 // ├── crates/jcode-tui/src/tui/app/tests/input_copy_selection/composer_drag.rs
 // └── crates/jcode-tui/src/tui/app/tests/input_text_selection.rs

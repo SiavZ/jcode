@@ -1,3 +1,21 @@
+// Purpose: Load and save inline image visibility across client sessions.
+// Invariants: Default to visible when unset and update the preference through a read-modify-write.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/ui_prefs.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/ui_prefs.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/targets.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_draw.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 //! Small persisted UI preferences that survive restarts and session resumes.
 //!
 //! These are deliberately separate from the main config file: they capture

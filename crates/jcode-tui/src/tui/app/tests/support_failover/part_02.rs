@@ -28,6 +28,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/support_failover/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/provider_usage.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01_runtime_mode_status.rs

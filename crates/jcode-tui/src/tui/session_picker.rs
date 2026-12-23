@@ -69,6 +69,7 @@
 // ├── crates/jcode-tui/src/tui/app/navigation/wheel.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/projects.rs
 // ├── crates/jcode-tui/src/tui/app/pending_actions.rs
+// ├── crates/jcode-tui/src/tui/app/queued_picker_submission_tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01.rs

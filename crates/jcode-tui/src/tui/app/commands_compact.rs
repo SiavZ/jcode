@@ -1,16 +1,26 @@
-//! Purpose: Route TUI /compact [instructions] and /compact mode commands: locally through the typed compaction service with its outcome rendered as the TUI always has, and from an attached client to the daemon only when it applies instructions.
-//! Invariants: Only the standalone local process reaches this route and it owns the session, registry and provider it compacts; mode, threshold and focus share the service grammar; refusals keep the service's concrete reason.
-//! Outbound module/file tree:
-//! crates/jcode-tui/src/tui/app/commands_compact.rs
-//! ├── crates/jcode-app-core/src/session_commands/compaction.rs
-//! ├── crates/jcode-base/src/id.rs
-//! ├── crates/jcode-protocol/src/command/mod.rs
-//! ├── crates/jcode-tui/src/tui/app.rs
-//! ├── crates/jcode-tui/src/tui/app/commands_compact_tests.rs
-//! ├── crates/jcode-tui/src/tui/backend.rs
-//! ├── external: anyhow [runtime]
-//! ├── external: serde_json [runtime]
-//! └── external: std [runtime]
+// Purpose: Route focus instructions and mode requests to the local service or attached daemon.
+// Invariants: Match the full command token and honor negotiated remote capabilities.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_compact.rs
+// ├── crates/jcode-app-core/src/session_commands/compaction.rs
+// ├── crates/jcode-app-core/src/session_commands/mod.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-protocol/src/command/mod.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_compact_tests.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_compact.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands/settings.rs
+// └── crates/jcode-tui/src/tui/app/commands_compact_tests.rs
 use super::{App, DisplayMessage};
 use crate::protocol::command::{AuthorityId, CommandOutcome};
 use crate::session_commands::{

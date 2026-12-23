@@ -35,52 +35,6 @@
 use super::*;
 
 impl App {
-    pub(super) fn widget_usage_info(
-        &self,
-        route: WidgetRouteInfo,
-        auth_method: crate::tui::info_widget::AuthMethod,
-    ) -> Option<crate::tui::info_widget::UsageInfo> {
-        let mut info = self.widget_usage_info_inner(route, auth_method)?;
-        if self.is_remote && !self.is_replay && !info.available && !info.limit_reached {
-            use crate::tui::info_widget::UsageProvider;
-            let provider = match info.provider {
-                UsageProvider::OpenAI => Some("openai"),
-                UsageProvider::Anthropic => Some("claude"),
-                _ => None,
-            };
-            if let Some(provider) = provider
-                && let Some(label) = remote_oauth_account_label(
-                    self.remote_provider_oauth_account_label.as_deref(),
-                    self.remote_credential_route_hint(),
-                )
-                && let Some(snapshot) = crate::tui::ui::header::startup_limits::for_overview(
-                    provider,
-                    label,
-                    self.remote_provider_oauth_email
-                        .as_ref()
-                        .map(|email| email.as_str()),
-                )
-            {
-                info = remote_oauth_widget_usage(
-                    info.provider,
-                    Some(&snapshot),
-                    false,
-                    info.output_tps,
-                );
-                info.account_hint = Some("cached".into());
-                return Some(info);
-            }
-        }
-        if matches!(
-            info.provider,
-            crate::tui::info_widget::UsageProvider::OpenAI
-                | crate::tui::info_widget::UsageProvider::Anthropic
-        ) && let Some(hint) = self.widget_account_hint(route.provider)
-        {
-            info.account_hint = Some(hint);
-        }
-        Some(info)
-    }
     pub(super) fn view_info_widget_data(&self) -> crate::tui::info_widget::InfoWidgetData {
         if self.is_replay {
             // Replay has no historical snapshots for account quotas, repository

@@ -19,6 +19,7 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/latex_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // └── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs
 // Keep the process environment pinned and restore it even when an assertion fails.
 struct LatexCommandEnv {

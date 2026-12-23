@@ -26,6 +26,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 // ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/command_registry_tests.rs
 // ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/destinations.rs
 // ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
 // ├── crates/jcode-tui/src/tui/app/completion_navigation.rs
@@ -90,6 +91,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/terminal_setup_command.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input.rs
 // ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
+// ├── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
 // └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs

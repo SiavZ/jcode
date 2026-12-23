@@ -29,6 +29,7 @@
 // └── external: unicode_width [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/dialog.rs
+// ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
 // ├── crates/jcode-tui/src/tui/app/rewind.rs

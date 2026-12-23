@@ -28,9 +28,7 @@
 // ├── crates/jcode-tui/src/tui/app/run_shell/retention_tests.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_tests.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn/events.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 use super::*;
 use crossterm::cursor::{RestorePosition, SavePosition};
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};

@@ -9,6 +9,7 @@
 // └── external: herdr [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/herdr.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title/updates.rs
 // ├── crates/jcode-tui/src/tui/herdr/tests.rs
 // └── crates/jcode-tui/src/tui/mod.rs
 //! Native agent-state reporting for the herdr terminal multiplexer.

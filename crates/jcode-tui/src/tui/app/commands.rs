@@ -1,3 +1,97 @@
+// Purpose: Expose slash handlers, prepare compacted child sessions and manage terminal ownership for editors.
+// Invariants: Remove parent task dependencies from transferred todos and reclaim the terminal before restoring input modes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/agents.rs
+// ├── crates/jcode-tui/src/tui/app/commands/context.rs
+// ├── crates/jcode-tui/src/tui/app/commands/display.rs
+// ├── crates/jcode-tui/src/tui/app/commands/goals.rs
+// ├── crates/jcode-tui/src/tui/app/commands/help.rs
+// ├── crates/jcode-tui/src/tui/app/commands/interactive_editor_tests.rs
+// ├── crates/jcode-tui/src/tui/app/commands/metadata.rs
+// ├── crates/jcode-tui/src/tui/app/commands/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/commands/release.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// ├── crates/jcode-tui/src/tui/app/commands/settings.rs
+// ├── crates/jcode-tui/src/tui/app/commands/ssh.rs
+// ├── crates/jcode-tui/src/tui/app/commands_auto_poke_errors.rs
+// ├── crates/jcode-tui/src/tui/app/commands_compact.rs
+// ├── crates/jcode-tui/src/tui/app/commands_feedback.rs
+// ├── crates/jcode-tui/src/tui/app/commands_git_status.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve.rs
+// ├── crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
+// ├── crates/jcode-tui/src/tui/app/commands_metadata_tests.rs
+// ├── crates/jcode-tui/src/tui/app/commands_plan.rs
+// ├── crates/jcode-tui/src/tui/app/commands_release_prompts.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-tui/src/tui/app/commands_tests.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/provider_recovery_status_tests.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/todos_view/panel.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/agents.rs
+// ├── crates/jcode-tui/src/tui/app/commands/interactive_editor_tests.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// ├── crates/jcode-tui/src/tui/app/commands/settings.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/prepared_handoff.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/session_load.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// ├── crates/jcode-tui/src/tui/app/local/events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/planning_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/review_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/session_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/key_handling/workflow_commands.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/actions.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick/idle.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups/idle_send.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_navigation/actions.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
+// ├── crates/jcode-tui/src/tui/app/tests/auto_poke_cycles.rs
+// ├── crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
+// ├── crates/jcode-tui/src/tui/app/tests/clear_runtime_state.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/release_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/daemon_poke.rs
+// ├── crates/jcode-tui/src/tui/app/tests/merge_command.rs
+// ├── crates/jcode-tui/src/tui/app/tests/overnight_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/local_submission.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_02.rs
+// └── crates/jcode-tui/src/tui/app/tests/swarm_plan_reset_tests.rs
 #[path = "commands_git_status.rs"]
 mod git_status;
 use git_status::{build_git_status_message_for_dir, git_command_repo_dir};

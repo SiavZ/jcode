@@ -2,11 +2,14 @@
 // Invariants: Never replace an in-flight switch or exceed the automatic retry budget.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
 // ├── crates/jcode-base/src/auth/account_pool.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/provider/model_provider_availability.rs
 // ├── crates/jcode-base/src/provider/multi_provider.rs
 // ├── crates/jcode-config-types/src/update_policy.rs
+// ├── crates/jcode-provider-core/src/auth_mode.rs
+// ├── crates/jcode-provider-core/src/credentials.rs
 // ├── crates/jcode-provider-core/src/failover.rs
 // ├── crates/jcode-provider-core/src/fallback_pick.rs
 // ├── crates/jcode-provider-core/src/route_method.rs
@@ -18,8 +21,10 @@
 // ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
 // ├── crates/jcode-tui/src/tui/app/pending_actions.rs
 // ├── crates/jcode-tui/src/tui/app/retry_policy.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_serving.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/failover.rs
@@ -29,21 +34,6 @@
 
 use super::*;
 
-// Older daemons append transport details, including private session URLs.
-// Match only result transport failures, not uncertain tool receipts.
-fn hosted_result_unconfirmed(reason: &str) -> bool {
-    let lower = reason.to_ascii_lowercase();
-    !lower.contains("tool outcome unknown")
-        && lower
-            .split_once(crate::network_retry::HostedTurnStop::Unknown.marker())
-            .is_some_and(|(_, detail)| {
-                let detail = detail.trim_start();
-                detail.starts_with("could not verify original turn result")
-                    || detail.starts_with("turn stream interrupted")
-                    || detail.starts_with("turn stream ended without a result")
-            })
-}
-
 impl App {
     fn exhausted_during_turn(&self, method: &str) -> bool {
         jcode_provider_core::route_pool_key(method).is_some_and(|key| {
@@ -51,108 +41,6 @@ impl App {
                 .iter()
                 .any(|attempt| attempt.exhausted_account.as_ref() == Some(&key))
         })
-    }
-
-    fn failover_countdown_message(to_label: &str) -> String {
-        format!("↪ Switching to {to_label} in 3s. Esc to cancel.")
-    }
-
-    fn failover_switching_message(to_label: &str) -> String {
-        format!("↪ Switching to {to_label} and retrying.")
-    }
-
-    pub(in super::super) const HOSTED_QUOTA_NOTICE: &str = concat!(
-        "Jcode received your message, but this account is out of quota. ",
-        "Check /account for the reset or use /model to choose a different account, not just a different model."
-    );
-    const ACCOUNT_RETRY_TITLE: &str = "Account failover";
-
-    fn failover_notice_index(&self, matches: impl Fn(&DisplayMessage) -> bool) -> Option<usize> {
-        self.display_messages
-            .iter()
-            .enumerate()
-            .rev()
-            .take_while(|(_, message)| message.role != "user")
-            .find_map(|(idx, message)| {
-                (message.role == "system" && matches(message)).then_some(idx)
-            })
-    }
-
-    /// Return the position of the switch so notices arriving during the
-    /// acknowledgement wait cannot be mistaken for its original cause.
-    pub(in crate::tui::app) fn remove_failover_switching_message(&mut self) -> usize {
-        if let Some(idx) = self.failover_notice_index(|message| {
-            message.content.starts_with("↪ Switching to ")
-                && message.content.ends_with(" and retrying.")
-        }) {
-            self.remove_display_message(idx);
-            return idx;
-        }
-        self.display_messages.len()
-    }
-
-    /// Fold only the spent account's error into the switch notice.
-    fn take_failover_cause(&mut self) -> &'static str {
-        let end = self.remove_failover_switching_message();
-        if self.display_messages[..end].last().is_some_and(|message| {
-            message.role == "error"
-                && (message.content == Self::HOSTED_QUOTA_NOTICE
-                    || jcode_provider_core::is_definitive_usage_exhaustion(&message.content))
-        }) {
-            self.remove_display_message(end - 1);
-            "Usage limit reached. "
-        } else {
-            ""
-        }
-    }
-
-    pub(in super::super) fn confirmed_failover_message(
-        &mut self,
-        model: &str,
-        suffix: &str,
-    ) -> String {
-        let cause = self.take_failover_cause();
-        format!("✓ {cause}Switched to model: {model}{suffix}. Retrying.")
-    }
-
-    pub(in super::super) fn confirm_serverless_account_failover(&mut self, account: &str) {
-        let cause = self.take_failover_cause();
-        self.push_display_message(
-            DisplayMessage::system(format!("✓ {cause}Switched to account {account}."))
-                .with_title(Self::ACCOUNT_RETRY_TITLE),
-        );
-    }
-
-    /// Only report retrying after the transport accepted the resend. Consume
-    /// the marker once so a later manual resend still gets its own notice.
-    pub(in super::super) fn finish_account_retry_notice(&mut self, sent: bool) -> bool {
-        if !self.is_serverless_session() || self.automatic_failover_targets.is_empty() {
-            return false;
-        }
-        let Some(idx) = self.failover_notice_index(|message| {
-            message.title.as_deref() == Some(Self::ACCOUNT_RETRY_TITLE)
-        }) else {
-            return false;
-        };
-        let mut content = self.display_messages[idx].content.clone();
-        if sent {
-            content.push_str(" Retrying.");
-        }
-        self.replace_display_message_title_and_content(idx, None, content)
-    }
-
-    /// The countdown line is only meaningful while the countdown runs. Once the
-    /// switch happens (or is canceled), drop it so the transcript keeps just the
-    /// outcome rather than how long we waited.
-    pub(super) fn remove_failover_countdown_message(&mut self, to_label: &str) {
-        let countdown = Self::failover_countdown_message(to_label);
-        if let Some(idx) = self
-            .display_messages
-            .iter()
-            .rposition(|message| message.role == "system" && message.content == countdown)
-        {
-            self.remove_display_message(idx);
-        }
     }
 
     /// History names the transport (`serverless`), not the provider family.
@@ -180,74 +68,6 @@ impl App {
             }
         }
         self.current_route_api_method().unwrap_or_default()
-    }
-
-    /// Keep the actionable cause visible without dumping nested transport errors
-    /// or repeated request/configuration advice into the transcript.
-    pub(in super::super) fn compact_provider_failure(reason: &str) -> String {
-        if hosted_result_unconfirmed(reason) {
-            return "Could not confirm the hosted turn’s result. It may still be running or already finished. Check the session before resending. Jcode did not resend your prompt.".into();
-        }
-        let reason = reason.split_whitespace().collect::<Vec<_>>().join(" ");
-        let compact = reason.find('{').and_then(|start| {
-            let mut values = serde_json::Deserializer::from_str(&reason[start..])
-                .into_iter::<serde_json::Value>();
-            let value = match values.next()? {
-                Ok(value) => value,
-                Err(error) => {
-                    crate::logging::debug(&format!("Provider failure body is not JSON: {error}"));
-                    return None;
-                }
-            };
-            let message = value
-                .pointer("/error/message")
-                .or_else(|| value.get("message"))
-                .and_then(serde_json::Value::as_str)?;
-            Some(format!("{}{}", &reason[..start], message))
-        });
-        crate::util::truncate_str(compact.as_deref().unwrap_or(&reason), 240).to_string()
-    }
-
-    /// Stop this dispatch, not the user's poke preference for future turns.
-    pub(in super::super) fn stop_turn_resend(&mut self) {
-        self.cancel_pending_provider_failover("Automatic resend stopped");
-        self.clear_pending_fallback_offer();
-        self.restore_terminal_remote_retry_input();
-        self.clear_pending_remote_retry();
-        self.stop_timed_loop();
-        self.overnight_auto_poke = None;
-        crate::tui::app::commands::clear_queued_poke_messages(self);
-    }
-
-    /// A terminal receipt outranks any quota or connection error in its detail.
-    /// A missing vault login also stops resubmission, without a turn receipt.
-    pub(in super::super) fn stop_hosted_resend(
-        &mut self,
-        stop: Option<crate::network_retry::HostedTurnStop>,
-        cause: &str,
-    ) {
-        use crate::network_retry::{HostedTurnStop::*, SERVERLESS_RECONNECT_EXHAUSTED};
-        self.stop_turn_resend();
-        if !matches!(stop, Some(RetryBudget | CommittedWork)) {
-            crate::tui::app::commands::disable_auto_poke(self);
-        }
-        let notice = match stop {
-            Some(CommittedWork) => {
-                "The turn made progress. Check completed tools before continuing. The original prompt was not resent."
-            }
-            // The error already explains that the turn was never submitted.
-            Some(RetryBudget) if cause.contains(SERVERLESS_RECONNECT_EXHAUSTED) => return,
-            Some(RetryBudget) => {
-                "The runtime retried the provider. Check completed tools before resending the turn."
-            }
-            // The compact error already includes the resend warning.
-            Some(Unknown) if hosted_result_unconfirmed(cause) => return,
-            Some(Unknown) => {
-                "The action may still be running or may have completed. Check the session and verify its effects before resending. Nothing was retried automatically."
-            }
-            Some(Cancelled) | None => return,
-        };
-        self.push_display_message(DisplayMessage::system(notice.to_string()));
     }
 
     /// [`Self::offer_fallback_after_error`] with an explicitly captured resend

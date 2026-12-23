@@ -11,16 +11,18 @@
 // └── external: crossterm [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/keybind.rs
-// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/hotkey_feedback.rs
 // ├── crates/jcode-tui/src/tui/app/hotkey_feedback/registry.rs
 // ├── crates/jcode-tui/src/tui/app/hotkey_feedback/tests.rs
+// ├── crates/jcode-tui/src/tui/app/image_shortcuts.rs
 // ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
 // ├── crates/jcode-tui/src/tui/app/input_help.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_commands.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/panel_controls.rs
+// ├── crates/jcode-tui/src/tui/app/prelude.rs
 // ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
 // ├── crates/jcode-tui/src/tui/app/remote/effort/tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events.rs

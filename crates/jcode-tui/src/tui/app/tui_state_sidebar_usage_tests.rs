@@ -15,7 +15,7 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_snapshot_policy.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
 // ├── crates/jcode-tui/src/tui/app/usage_remote_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/window_account.rs
 // ├── crates/jcode-tui/src/tui/info_widget_dock.rs

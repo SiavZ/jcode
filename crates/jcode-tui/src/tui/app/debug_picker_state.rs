@@ -1,3 +1,15 @@
+// Purpose: Serialize filtered picker rows and active routing details for debug clients.
+// Invariants: Clamp the selection and visible range and report closed pickers explicitly.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/debug_picker_state.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/provider_scopes.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/debug_picker_state.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive/diagnostics.rs
 use super::*;
 
 impl App {

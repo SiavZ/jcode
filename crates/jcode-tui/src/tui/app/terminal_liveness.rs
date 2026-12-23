@@ -1,3 +1,15 @@
+// Purpose: Detect disappearance of a previously attached controlling terminal.
+// Invariants: Treat missing initial attachment or an unavailable reading conservatively.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/terminal_liveness.rs
+// ├── crates/jcode-sys/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/terminal_liveness.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
+// └── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
 //! Detection of an abandoned controlling terminal.
 //!
 //! A TUI client can outlive its terminal: if the terminal emulator dies

@@ -1,5 +1,5 @@
 // Purpose: Apply paste completions and expose clipboard and bracketed paste actions.
-// Invariants: Ignore results for a different session and use original URL text on failed downloads.
+// Invariants: Accept startup paste only for its originating client through first attach, reject stale sessions and preserve URL fallback text.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/input/paste_completion.rs
 // ├── crates/jcode-base/src/bus/payloads.rs
@@ -8,8 +8,8 @@
 // ├── crates/jcode-tui/src/tui/app/idle_hibernation.rs
 // ├── crates/jcode-tui/src/tui/app/input/clipboard.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
-// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
-// └── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
+// └── crates/jcode-tui/src/tui/app/input_images/attachment.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/paste_completion.rs
 // ├── crates/jcode-tui/src/tui/app/auth_remote/onboarding.rs
@@ -17,6 +17,7 @@
 // ├── crates/jcode-tui/src/tui/app/auth_remote/tests/imports.rs
 // ├── crates/jcode-tui/src/tui/app/idle_hibernation/tests.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs
 // ├── crates/jcode-tui/src/tui/app/local/events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs

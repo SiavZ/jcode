@@ -1,3 +1,34 @@
+// Purpose: Measure Mermaid frame timing and run a bounded matrix of scroll cases.
+// Invariants: Limit suite cases and restore diagrams, app state and prior capture settings.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/debug_bench.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/debug.rs
+// ├── crates/jcode-tui/src/tui/app/debug/scroll_state.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/widgets.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench_fixture.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench_scroll_content.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/chat.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/visual_debug.rs
+// ├── external: ratatui [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/debug_bench.rs
+// ├── crates/jcode-tui/src/tui/app/debug.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
+// └── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
 use super::*;
 #[path = "debug_bench_fixture.rs"]
 mod fixture;

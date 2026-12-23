@@ -7,8 +7,10 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input_submission_limits.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
-// └── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
+// └── crates/jcode-tui/src/tui/app/model_context_countdown.rs
 // Purpose: Merge turn reminders and enforce the composer submission size limit.
 use super::*;
 

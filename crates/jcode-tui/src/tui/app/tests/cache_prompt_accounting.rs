@@ -35,6 +35,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_attribution.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_yield.rs

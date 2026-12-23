@@ -25,6 +25,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/input_image_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/image_placeholder_commands.rs
 // ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs
 // ├── crates/jcode-tui/src/tui/app/tests/input_image_provenance/image_dispatch.rs

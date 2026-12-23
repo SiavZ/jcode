@@ -16,6 +16,7 @@
 // ├── crates/jcode-tui/src/tui/app/helpers_rate_limit_parse.rs
 // ├── crates/jcode-tui/src/tui/app/input/followups.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
 // ├── crates/jcode-tui/src/tui/app/prepared_recovery.rs

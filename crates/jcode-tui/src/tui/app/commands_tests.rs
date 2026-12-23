@@ -1,3 +1,23 @@
+// Purpose: Check diff and worker parsing, prompt paths, retry errors and persisted preferences.
+// Invariants: Isolate palette changes and distinguish permanent refusals from transient failures.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/agents.rs
+// ├── crates/jcode-tui/src/tui/app/commands/help.rs
+// ├── crates/jcode-tui/src/tui/app/commands_auto_poke_errors.rs
+// ├── crates/jcode-tui/src/tui/app/commands_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::ensure_swarm_prompt_edit_path;
 use super::parse_diff_mode_name;
 use super::parse_manual_subagent_spec;

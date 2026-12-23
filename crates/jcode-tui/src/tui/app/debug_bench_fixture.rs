@@ -1,3 +1,14 @@
+// Purpose: Create the managed Markdown page used for latency measurements.
+// Invariants: Keep the focused page ID and generated diagram content consistent.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/debug_bench_fixture.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// └── crates/jcode-tui/src/tui/app/debug_bench_scroll_content.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/debug_bench_fixture.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench.rs
+// └── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
 use super::*;
 
 impl App {

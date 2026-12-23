@@ -26,6 +26,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tasks_dialog.rs
 // ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
 // ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/key_events/overlays.rs
@@ -35,8 +36,7 @@
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/replies.rs
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 //! Glue for the background tasks dialog: the footer pill's ↓ selection, the
 //! data snapshot (refreshed about once a second while open), entering an
 //! agent and stopping a task.

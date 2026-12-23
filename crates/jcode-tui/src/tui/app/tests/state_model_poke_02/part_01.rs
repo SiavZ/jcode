@@ -22,6 +22,7 @@
 // └── crates/jcode-tui/src/tui/mod.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_browser.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_effort_step.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs
@@ -30,7 +31,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/picker_effort_routes.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/model_completion.rs
-// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_03.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03.rs
+// └── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 include!("side_panel_input_tests.rs");
 
 fn configure_test_remote_models(app: &mut App) {

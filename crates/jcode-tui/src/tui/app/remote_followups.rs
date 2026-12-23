@@ -11,6 +11,7 @@
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/followups.rs
 // ├── crates/jcode-tui/src/tui/app/jarvis.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_recovery_log.rs
 // ├── crates/jcode-tui/src/tui/app/prepared_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
@@ -27,6 +28,7 @@
 // └── crates/jcode-tui/src/tui/backend.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/auto_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/remote.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs

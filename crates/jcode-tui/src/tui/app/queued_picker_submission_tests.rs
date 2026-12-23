@@ -1,3 +1,15 @@
+// Purpose: Submit a queued resume query after the picker refreshes search results.
+// Invariants: Choose the best matching session instead of the stale first entry.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/queued_picker_submission_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/session_actions.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/session_picker.rs
+// ├── external: chrono [test]
+// ├── external: crossterm [test]
+// └── external: std [test]
 use super::*;
 use crate::tui::session_picker::{SessionInfo, SessionSource};
 

@@ -1,21 +1,16 @@
-// Purpose: Convert a complete path-only composer into attachments or normalized paths.
-// Invariants: Require the entire list to decode before replacing it with image attachments.
+// Purpose: Promote complete typed drops before command and skill routing.
+// Invariants: Let the shared path parser handle remaining paths after owned attachment markers.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/input/drops.rs
 // ├── crates/jcode-tui/src/tui/app.rs
-// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
-// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
-// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
-// ├── crates/jcode-tui/src/tui/app/input_images/attachment.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
-// └── external: base64 [runtime]
+// └── crates/jcode-tui/src/tui/app/input_dropped_files.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/drops.rs
 // ├── crates/jcode-tui/src/tui/app/commands_dispatch/tests.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/drop_tests.rs
-// ├── crates/jcode-tui/src/tui/app/input/editing.rs
+// ├── crates/jcode-tui/src/tui/app/input/queue.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
 // └── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/part_01.rs

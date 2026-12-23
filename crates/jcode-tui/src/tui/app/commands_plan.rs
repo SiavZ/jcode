@@ -1,3 +1,17 @@
+// Purpose: Build and launch a one-shot planning request with optional goal text.
+// Invariants: Keep the turn plan-only and outside resumable improvement modes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_plan.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_plan.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// └── crates/jcode-tui/src/tui/app/commands/session.rs
 use super::commands_improve::{interrupt_and_queue_synthetic_message, start_synthetic_user_turn};
 use super::{App, DisplayMessage};
 

@@ -1,3 +1,16 @@
+// Purpose: Refresh Justrust status for the active client session and directory.
+// Invariants: Exclude laptop telemetry when connected over SSH.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/justrust_status.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/justrust_status.rs
+// └── crates/jcode-tui/src/tui/mod.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/justrust_status.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/local.rs
+// └── crates/jcode-tui/src/tui/app/remote/tick.rs
 use super::App;
 
 impl App {

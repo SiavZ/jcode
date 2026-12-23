@@ -14,11 +14,11 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/terminal_events.rs
-// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
 // ├── crates/jcode-tui/src/tui/app/local.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs
+// ├── crates/jcode-tui/src/tui/app/prelude.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/connect.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/recovery.rs
@@ -30,7 +30,6 @@
 // ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/terminal_events/tests.rs
 // └── crates/jcode-tui/src/tui/terminal_events_pty_tests.rs
@@ -54,23 +53,6 @@ use std::sync::{Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
-const QUERY_INTERVAL: Duration = Duration::from_secs(5);
-/// Query cadence once the terminal reported FocusLost. Regaining focus queries
-/// immediately, so a background pane only needs an occasional refresh. Dozens
-/// of parked clients each asking the terminal every five seconds also woke the
-/// terminal emulator for every one of them.
-const UNFOCUSED_QUERY_INTERVAL: Duration = Duration::from_secs(60);
-/// A client with no user input for this long is treated like a background
-/// pane for query cadence. Focus reports alone are not enough: a terminal may
-/// not send them, and a client that missed FocusLost believes it is focused
-/// forever. Each query also costs a reply that wakes the input thread and the
-/// event loop, which measured about one wakeup a second per parked client.
-const INPUT_IDLE_AFTER: Duration = Duration::from_secs(60);
-/// How often to re-check whether runtime queries became enabled (config
-/// change) when nothing else needs the timer.
-const DISABLED_RECHECK_INTERVAL: Duration = Duration::from_secs(60);
-const PREFIX_TIMEOUT: Duration = Duration::from_millis(250);
-const REPORT_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_REPORT_LEN: usize = 40;
 
 static THEME_REDRAW_PENDING: AtomicBool = AtomicBool::new(false);
@@ -324,7 +306,10 @@ fn runtime() -> &'static Mutex<RuntimeTheme> {
 }
 
 mod background;
-use background::{background_query, tmux_passthrough_enabled};
+use background::{
+    DISABLED_RECHECK_INTERVAL, INPUT_IDLE_AFTER, PREFIX_TIMEOUT, QUERY_INTERVAL, REPORT_TIMEOUT,
+    UNFOCUSED_QUERY_INTERVAL, background_query, tmux_passthrough_enabled,
+};
 
 /// Overlap the OSC round trip with app setup, never a separate stdin reader.
 pub(super) fn request_initial_theme() {

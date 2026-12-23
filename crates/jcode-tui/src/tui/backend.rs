@@ -31,20 +31,25 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/backend.rs
 // ├── ./crates/jcode-tui/src/tui/app/{agent_profiles.rs, auth_claude_cli_control.rs, auth_claude_cli_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{cloud_environment.rs, compaction_notice_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, input_helpers_01.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{prompt_history_switch.rs, provider_recovery_status_tests.rs, remote.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{remote_effort_tests.rs, remote_followups.rs, remote_stall_guard_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{cloud_environment.rs, commands_compact.rs, commands_compact_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{compaction_notice_tests.rs, dialog_actions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, input_helpers_01.rs, jarvis.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{jarvis_listen.rs, prompt_history_switch.rs, provider_recovery_status_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{remote.rs, remote_effort_tests.rs, remote_followups.rs, remote_stall_guard_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{remote_tests.rs, replay.rs, replay_export.rs, replay_export_tests.rs, replay_live.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{retained_contract_tests.rs, rewind.rs, run_shell_remote_execution.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{tasks_dialog_stop.rs, tui_lifecycle.rs, usage_reset_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tasks_dialog_stop.rs, tests_input_scroll.rs, tests_turn_finalization.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle.rs, usage_reset_tests.rs, usage_reset_widget_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/agent_profiles/{sources.rs} ./crates/jcode-tui/src/tui/app/auth_account_commands/{ssh.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_remote/{poll.rs, tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_remote/tests/{imports.rs}
-// ├── ./crates/jcode-tui/src/tui/app/cloud_environment/{tests.rs} ./crates/jcode-tui/src/tui/app/idle_hibernation/{tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/input/{terminal_control_sequence_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/jarvis_listen/{poll.rs} ./crates/jcode-tui/src/tui/app/remote/{debug.rs, dispatch.rs}
-// ├── ./crates/jcode-tui/src/tui/app/remote/{effort.rs, input_dispatch.rs, kv_cache_miss_tests.rs, latency.rs}
+// ├── ./crates/jcode-tui/src/tui/app/cloud_environment/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{auto_recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/idle_hibernation/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{clipboard_paste_tests.rs, terminal_control_sequence_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/jarvis_listen/{dispatch.rs, poll.rs}
+// ├── ./crates/jcode-tui/src/tui/app/jarvis_listen/dispatch/{send.rs} ./crates/jcode-tui/src/tui/app/remote/{debug.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{dispatch.rs, effort.rs, input_dispatch.rs, kv_cache_miss_tests.rs, latency.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{login_completion.rs, queue_recovery.rs, queued.rs, reconnect.rs, retry.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{server_event_handlers.rs, server_events.rs, server_events_event_dispatch.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{ssh_sessions.rs, ssh_sessions_tests.rs, terminal.rs, tick.rs}

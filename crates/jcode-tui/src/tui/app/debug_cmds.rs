@@ -1,3 +1,51 @@
+// Purpose: Process file requests, control capture, inject input and dispatch debug probes.
+// Invariants: Wake hibernating input paths before mutation and remove consumed file requests before dispatch.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/debug_cmds.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/debug.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/cells.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_fixtures.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_render_stats.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_swarm.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/migration.rs
+// ├── crates/jcode-tui/src/tui/app/debug_dm_fixture.rs
+// ├── crates/jcode-tui/src/tui/app/debug_picker_state.rs
+// ├── crates/jcode-tui/src/tui/app/debug_script.rs
+// ├── crates/jcode-tui/src/tui/app/debug_script/assertions.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation/lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
+// ├── crates/jcode-tui/src/tui/app/input/queue.rs
+// ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
+// ├── crates/jcode-tui/src/tui/app/redraw_schedule_debug.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_quota.rs
+// ├── crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/visual_debug.rs
+// ├── external: crossterm [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/debug_cmds.rs
+// ├── crates/jcode-tui/src/tui/app/debug.rs
+// ├── crates/jcode-tui/src/tui/app/debug/presentation.rs
+// ├── crates/jcode-tui/src/tui/app/remote/debug.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/jump_to_bottom.rs
+// ├── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/remote_debug_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01/client_diagnostics.rs
+// └── crates/jcode-tui/src/tui/app/tests/todo_card/pinned_layout.rs
 #[path = "debug_dm_fixture.rs"]
 mod dm_fixture;
 #[path = "debug_picker_state.rs"]

@@ -27,6 +27,7 @@
 // └── external: serde_json [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/usage_cards.rs
 // ├── crates/jcode-tui/src/tui/app/tests/input_copy_selection.rs
@@ -103,7 +104,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/background_rows.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/pinned_layout.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_expansion.rs
-// └── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
+// └── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 // Scroll testing with rendering verification
 // ====================================================================
 

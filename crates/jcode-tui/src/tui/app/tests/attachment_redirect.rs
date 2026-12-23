@@ -29,7 +29,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/attachment_redirect.rs
-// └── none
+// └── crates/jcode-tui/src/tui/app/tests.rs
 use super::*;
 
 fn local_image_redirect_app() -> App {

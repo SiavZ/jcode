@@ -46,7 +46,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_responses.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset_quota.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/failover.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/local.rs

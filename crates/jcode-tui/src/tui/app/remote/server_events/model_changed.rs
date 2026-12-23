@@ -10,7 +10,7 @@
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
-// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
 // ├── crates/jcode-tui/src/tui/app/remote/effort.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/retry.rs

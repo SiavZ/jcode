@@ -1,3 +1,25 @@
+// Purpose: Request a productivity image and present the completed report through desktop integrations.
+// Invariants: Distinguish clipboard and open outcomes and fall back when a platform tool fails.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/productivity.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-productivity-core/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── external: arboard [runtime]
+// ├── external: image [runtime]
+// ├── external: std [runtime]
+// ├── external: wl-copy [runtime]
+// └── external: xclip [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/productivity.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/local/events.rs
+// └── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 //! `/productivity` command: scan local transcripts, render a shareable usage
 //! report (markdown + PNG dashboard), copy the dashboard image to the clipboard,
 //! and open it in the default image viewer.

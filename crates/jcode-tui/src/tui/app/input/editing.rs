@@ -8,10 +8,10 @@
 // ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/clipboard.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/preview.rs
-// ├── crates/jcode-tui/src/tui/app/input/drops.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
 // ├── crates/jcode-tui/src/tui/app/input/terminal_replies.rs
 // ├── crates/jcode-tui/src/tui/app/input/terminal_reports.rs
+// ├── crates/jcode-tui/src/tui/app/input_dropped_files.rs
 // ├── crates/jcode-tui/src/tui/app/input_images.rs
 // ├── crates/jcode-tui/src/tui/app/input_selection.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow.rs

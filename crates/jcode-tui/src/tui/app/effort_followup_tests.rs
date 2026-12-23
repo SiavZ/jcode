@@ -1,3 +1,9 @@
+// Purpose: Check default effort positions and model-specific level inference.
+// Invariants: Preserve swarm cycling and normalize model lookup case and whitespace.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/effort_followup_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// └── crates/jcode-tui/src/tui/app/helpers.rs
 use super::{cycled_effort_index, named_profile_reasoning_efforts};
 
 #[test]

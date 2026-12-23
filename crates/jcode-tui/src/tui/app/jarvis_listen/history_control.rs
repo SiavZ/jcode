@@ -1,3 +1,13 @@
+// Purpose: Handle local history commands and one-shot clip playback.
+// Invariants: Keep audio and text off the control socket and stop the player on timeout or teardown.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/jarvis_listen/history_control.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-voice/src/continuous.rs
+// ├── external: rand [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Local one-shot control for the microphone owner. Never exposes a clip or text over IPC.
 use super::*;
 use std::{

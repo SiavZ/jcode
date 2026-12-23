@@ -12,6 +12,7 @@
 // ├── crates/jcode-tui/src/tui/app/navigation.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/panels.rs
+// ├── crates/jcode-tui/src/tui/app/panel_controls.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_panels_apply.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/plan_registry.rs

@@ -6,6 +6,7 @@
 // └── crates/jcode-tui/src/tui/dialog.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/dialog_ask.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
 // ├── crates/jcode-tui/src/tui/dialog.rs
 // ├── crates/jcode-tui/src/tui/dialog/answers.rs
 // ├── crates/jcode-tui/src/tui/dialog/views.rs

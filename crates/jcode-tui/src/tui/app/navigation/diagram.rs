@@ -18,6 +18,7 @@
 // └── external: crossterm [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/navigation/diagram.rs
+// ├── crates/jcode-tui/src/tui/app/image_shortcuts.rs
 // ├── crates/jcode-tui/src/tui/app/input/modal.rs
 // ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
 // ├── crates/jcode-tui/src/tui/app/navigation.rs

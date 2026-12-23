@@ -25,6 +25,7 @@
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/commands/session.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
+// ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
 // ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
 // ├── crates/jcode-tui/src/tui/app/input_key_dispatch.rs

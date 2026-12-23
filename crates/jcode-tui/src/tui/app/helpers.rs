@@ -39,8 +39,12 @@
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/auth.rs
 // ├── crates/jcode-tui/src/tui/app/commands/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight.rs
+// ├── crates/jcode-tui/src/tui/app/commands_remote.rs
 // ├── crates/jcode-tui/src/tui/app/completion_arguments_presentation.rs
 // ├── crates/jcode-tui/src/tui/app/copy_chain_tests.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
+// ├── crates/jcode-tui/src/tui/app/effort_followup_tests.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/account_notice_tests.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/effort_tests.rs
 // ├── crates/jcode-tui/src/tui/app/helpers_tests.rs
@@ -57,6 +61,7 @@
 // ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/targets.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/validation.rs
+// ├── crates/jcode-tui/src/tui/app/productivity.rs
 // ├── crates/jcode-tui/src/tui/app/remote/debug.rs
 // ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
 // ├── crates/jcode-tui/src/tui/app/remote/effort.rs
@@ -70,6 +75,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote_followups/idle_send.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
+// ├── crates/jcode-tui/src/tui/app/support.rs
 // ├── crates/jcode-tui/src/tui/app/tests/chatgpt_web_efforts.rs
 // ├── crates/jcode-tui/src/tui/app/tests/issue_497_copy_ctrl_c.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_effort_step.rs

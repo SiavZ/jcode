@@ -1,3 +1,9 @@
+// Purpose: Check the managed destination and cancellation aliases for mobile.
+// Invariants: Reject extra mobile arguments without treating them as hosts.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/job.rs
+// └── crates/jcode-tui/src/tui/app/commands_cloud/request.rs
 use super::*;
 
 #[test]

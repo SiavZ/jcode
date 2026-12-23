@@ -2,6 +2,7 @@
 // Invariants: Recheck pool eligibility before switching and reset route-specific session state on success.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
 // ├── crates/jcode-base/src/auth/account_pool.rs
 // ├── crates/jcode-base/src/auth/claude/accounts.rs
 // ├── crates/jcode-base/src/auth/codex/accounts.rs
@@ -25,6 +26,7 @@
 // ├── crates/jcode-tui/src/tui/app/model_context_commands.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_helpers_01.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_messages.rs
@@ -39,6 +41,8 @@
 #[path = "model_context_commands.rs"]
 mod model_commands;
 pub(super) use model_commands::*;
+#[path = "model_context_failover_notices.rs"]
+mod failover_notices;
 #[path = "model_context_fallback_recovery.rs"]
 mod fallback_recovery;
 
@@ -64,7 +68,48 @@ mod turn_error;
 #[path = "model_context_usage_cards.rs"]
 mod usage_cards;
 
+// Older daemons append transport details, including private session URLs.
+// Match only result transport failures, not uncertain tool receipts.
+fn hosted_result_unconfirmed(reason: &str) -> bool {
+    let lower = reason.to_ascii_lowercase();
+    !lower.contains("tool outcome unknown")
+        && lower
+            .split_once(crate::network_retry::HostedTurnStop::Unknown.marker())
+            .is_some_and(|(_, detail)| {
+                let detail = detail.trim_start();
+                detail.starts_with("could not verify original turn result")
+                    || detail.starts_with("turn stream interrupted")
+                    || detail.starts_with("turn stream ended without a result")
+            })
+}
+
 impl App {
+    /// Keep the actionable cause visible without dumping nested transport errors
+    /// or repeated request/configuration advice into the transcript.
+    pub(super) fn compact_provider_failure(reason: &str) -> String {
+        if hosted_result_unconfirmed(reason) {
+            return "Could not confirm the hosted turn’s result. It may still be running or already finished. Check the session before resending. Jcode did not resend your prompt.".into();
+        }
+        let reason = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+        let compact = reason.find('{').and_then(|start| {
+            let mut values = serde_json::Deserializer::from_str(&reason[start..])
+                .into_iter::<serde_json::Value>();
+            let value = match values.next()? {
+                Ok(value) => value,
+                Err(error) => {
+                    crate::logging::debug(&format!("Provider failure body is not JSON: {error}"));
+                    return None;
+                }
+            };
+            let message = value
+                .pointer("/error/message")
+                .or_else(|| value.get("message"))
+                .and_then(serde_json::Value::as_str)?;
+            Some(format!("{}{}", &reason[..start], message))
+        });
+        crate::util::truncate_str(compact.as_deref().unwrap_or(&reason), 240).to_string()
+    }
+
     /// Reset route/session state and persist a successful local switch.
     /// `model_request` preserves an explicit provider prefix; for provider-only
     /// switches, pass the active model name. Returns the active model.

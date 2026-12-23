@@ -27,7 +27,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/final_response_followup.rs
 // ├── crates/jcode-tui/src/tui/app/tests/retained_cache_warning_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/streaming_rate.rs
-// └── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// └── crates/jcode-tui/src/tui/app/turn/events.rs
 use super::*;
 
 impl PendingKvCacheRequest {

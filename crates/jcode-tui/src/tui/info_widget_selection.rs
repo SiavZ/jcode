@@ -13,7 +13,7 @@
 // └── external: ratatui [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/info_widget_selection.rs
-// ├── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget.rs
 // ├── crates/jcode-tui/src/tui/info_widget_background_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_cloud_directories.rs

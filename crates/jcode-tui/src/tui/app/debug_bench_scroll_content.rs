@@ -1,3 +1,20 @@
+// Purpose: Build padded Markdown with diagrams for scroll and latency probes.
+// Invariants: Preserve the requested diagram override when constructing test content.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/debug_bench_scroll_content.rs
+// └── crates/jcode-tui/src/tui/app.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/debug_bench_scroll_content.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench_fixture.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03/history_anchors.rs
+// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_03/transcript_overlays.rs
+// ├── crates/jcode-tui/src/tui/app/tests/todo_card.rs
+// ├── crates/jcode-tui/src/tui/app/tests/todo_card/pinned_layout.rs
+// └── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
 use super::App;
 
 impl App {

@@ -11,11 +11,13 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/navigation/chat.rs
 // ├── crates/jcode-tui/src/tui/app/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/widgets.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_fixtures.rs
+// ├── crates/jcode-tui/src/tui/app/debug_script.rs
 // ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/shortcuts.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs

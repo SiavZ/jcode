@@ -1,3 +1,33 @@
+// Purpose: Configure local speech tools and route remote callbacks to client audio.
+// Invariants: Validate bounded speech input and reject callbacks from other sessions.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/jarvis.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-tui/src/tui/jarvis.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/jarvis.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/session.rs
+// ├── crates/jcode-tui/src/tui/app/remote/tick.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// └── crates/jcode-tui/src/tui/app/voice_input/preview.rs
 //! Local speech callback. The daemon receives text and queue status, never audio.
 use super::*;
 use crate::tui::backend::RemoteConnection;

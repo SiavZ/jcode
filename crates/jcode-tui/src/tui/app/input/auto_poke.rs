@@ -21,6 +21,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/auto_poke.rs
 // ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/auto_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/followups.rs
 // ├── crates/jcode-tui/src/tui/app/input/queue.rs
@@ -35,6 +37,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/ownership_followups.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
+// ├── crates/jcode-tui/src/tui/app/timed_loop/commands.rs
 // └── crates/jcode-tui/src/tui/app/tui_lifecycle_reload_input.rs
 use super::*;
 

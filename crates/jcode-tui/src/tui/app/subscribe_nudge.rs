@@ -25,6 +25,7 @@
 // crates/jcode-tui/src/tui/app/subscribe_nudge.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_commands.rs
+// ├── crates/jcode-tui/src/tui/app/observe/events.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_event_handlers.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 // ├── crates/jcode-tui/src/tui/app/subscribe_nudge/tests.rs

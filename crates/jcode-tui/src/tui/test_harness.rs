@@ -10,6 +10,7 @@
 // crates/jcode-tui/src/tui/test_harness.rs
 // ├── crates/jcode-tui/src/tui/app/debug/presentation.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
+// ├── crates/jcode-tui/src/tui/app/debug_script.rs
 // ├── crates/jcode-tui/src/tui/app/input/events.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // └── crates/jcode-tui/src/tui/test_harness/bundle.rs

@@ -25,6 +25,7 @@
 // ├── crates/jcode-tui/src/tui/app/auth_remote/tests.rs
 // ├── crates/jcode-tui/src/tui/app/auth_remote/tests/imports.rs
 // ├── crates/jcode-tui/src/tui/app/commands/agents.rs
+// ├── crates/jcode-tui/src/tui/app/debug_picker_state.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/accounts.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs

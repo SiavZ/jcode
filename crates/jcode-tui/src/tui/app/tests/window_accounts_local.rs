@@ -36,7 +36,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/account_overview.rs
 // ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
-// └── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_responses.rs
+// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_responses.rs
+// └── crates/jcode-tui/src/tui/app/tests_additional_tests.rs
 // Per-window accounts in a local (standalone) TUI session: the provider must
 // act on what the window shows (failover toggle, pins restored on resume).
 

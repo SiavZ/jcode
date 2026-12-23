@@ -11,6 +11,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/provider_env.rs
 // ├── crates/jcode-tui/src/tui/app/auth_tests.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_route_priority.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs
 // └── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs

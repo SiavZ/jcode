@@ -23,6 +23,7 @@
 // └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/onboarding_eval.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_eval/calibration.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_fidelity.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_eval/flow_graph.rs

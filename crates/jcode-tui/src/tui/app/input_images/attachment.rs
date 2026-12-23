@@ -11,7 +11,6 @@
 // └── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input_images/attachment.rs
-// ├── crates/jcode-tui/src/tui/app/input/drops.rs
 // ├── crates/jcode-tui/src/tui/app/input/events.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs

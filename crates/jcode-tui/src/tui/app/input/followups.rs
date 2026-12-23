@@ -33,8 +33,7 @@
 // ├── crates/jcode-tui/src/tui/app/replay_export_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/credential_breaker.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/draft_undo.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/session_commands_ui.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/session_commands_ui.rs
 use super::*;
 
 impl App {

@@ -12,6 +12,7 @@
 // └── external: terminal_colorsaurus [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/theme_detect.rs
+// ├── crates/jcode-tui/src/tui/app/commands_colors.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
 // └── crates/jcode-tui/src/tui/terminal_events.rs

@@ -8,7 +8,6 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/state_ui_input_helpers_onboarding_state.rs
 // └── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
-// Purpose: Decide whether the guided onboarding flow drives the welcome screen body.
 use super::*;
 
 impl App {

@@ -1,9 +1,19 @@
-// Purpose: Parse quoted, escaped and file URL drops and format paths for insertion.
-// Invariants: Prefer an existing literal filename and never resolve remote SSH paths on the client.
+// Purpose: Parse dropped paths, load media and promote typed paths into composer attachments.
+// Invariants: Preserve literal paths, skip local probes over SSH and assign markers only to loaded attachments.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/input_dropped_files.rs
+// ├── crates/jcode-base/src/message/video.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/completion_autocomplete.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/input/hooks.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_guard.rs
+// ├── crates/jcode-tui/src/tui/app/input_images.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
+// ├── crates/jcode-tui/src/tui/attachment.rs
 // ├── crates/jcode-tui/src/tui/connection.rs
+// ├── external: anyhow [runtime]
+// ├── external: base64 [runtime]
 // └── external: url [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input_dropped_files.rs
@@ -11,7 +21,9 @@
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/drop_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/drops.rs
+// ├── crates/jcode-tui/src/tui/app/input/editing.rs
 // ├── crates/jcode-tui/src/tui/app/input/inline_tests.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
 // └── crates/jcode-tui/src/tui/app/input/submission.rs
 use super::*;
@@ -47,7 +59,7 @@ fn load_attachment(path: &Path) -> Result<Option<(String, String)>> {
 
 pub(super) struct DroppedFiles {
     /// Formatted file paths in drop order; `None` marks the next attachment.
-    parts: Vec<Option<String>>,
+    pub(super) parts: Vec<Option<String>>,
     pub attachments: Vec<(String, String)>,
     files: usize,
     error: Option<String>,
@@ -103,7 +115,7 @@ impl DroppedFiles {
         self.attachments.is_empty() && paths.join(" ") == text
     }
 
-    fn notice(&self) -> String {
+    pub(super) fn notice(&self) -> String {
         self.error.clone().unwrap_or_else(|| {
             let summary = attachment::summary(
                 self.attachments.iter().map(|(mime, _)| mime.as_str()),
@@ -111,27 +123,6 @@ impl DroppedFiles {
             );
             format!("Dropped {summary}")
         })
-    }
-
-    /// Paste at the caret. Each attachment becomes an owned marker span via
-    /// `attach_image`, so literal marker text never claims a payload.
-    pub fn insert(self, app: &mut App) {
-        let notice = self.notice();
-        let mut attachments = self.attachments.into_iter();
-        for (index, part) in self.parts.into_iter().enumerate() {
-            if index > 0 {
-                insert_input_text(app, " ");
-            }
-            match part {
-                Some(path) => insert_input_text(app, &path),
-                None => {
-                    if let Some((media_type, data)) = attachments.next() {
-                        attach_image(app, media_type, data);
-                    }
-                }
-            }
-        }
-        app.set_status_notice(notice);
     }
 
     /// Insert at the caret without recording undo steps; the caller records

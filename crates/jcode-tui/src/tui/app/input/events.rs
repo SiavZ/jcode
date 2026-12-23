@@ -16,6 +16,7 @@
 // └── external: crossterm [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/events.rs
+// ├── crates/jcode-tui/src/tui/app/debug_script.rs
 // ├── crates/jcode-tui/src/tui/app/idle_hibernation/tests.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs
@@ -78,8 +79,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/model_routes_ui.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input.rs
 // ├── crates/jcode-tui/src/tui/app/tests/voice_input/voice_history.rs
-// ├── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/tests/window_accounts_local/account_preview.rs
 use super::*;
 
 impl App {

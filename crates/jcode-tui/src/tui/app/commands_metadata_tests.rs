@@ -1,3 +1,17 @@
+// Purpose: Induce local save and rename failures before retrying session updates.
+// Invariants: Use isolated storage and reject phantom success after failed writes.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_metadata_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 //! Actual local metadata command failure/retry checks.
 //! Inbound: commands::metadata_tests. Outbound: handle_session_command -> Session transaction -> isolated storage.
 use super::*;

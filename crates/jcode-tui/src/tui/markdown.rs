@@ -9,8 +9,10 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/markdown.rs
 // ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/diagram.rs
 // ├── crates/jcode-tui/src/tui/app/tests/latex_command.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/badge_partial_selection.rs

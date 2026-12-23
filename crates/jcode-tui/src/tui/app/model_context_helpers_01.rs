@@ -24,7 +24,6 @@
 // ├── crates/jcode-tui/src/tui/app/local/events.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
 // └── crates/jcode-tui/src/tui/app/remote/dispatch.rs
-// Purpose: Keep model context helpers in bounded source units.
 impl App {
 
     pub(super) fn run_fix_command(&mut self) {

@@ -45,8 +45,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/model_commands.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_dispatch.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/turn.rs
 use super::*;
 
 use super::background::{

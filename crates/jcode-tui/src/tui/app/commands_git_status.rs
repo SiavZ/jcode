@@ -1,4 +1,16 @@
-// Purpose: Resolve the git working directory and build the git status message for TUI commands.
+// Purpose: Resolve the active repository and format Git status for the transcript.
+// Invariants: Refuse a missing remote working directory and propagate command errors.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_git_status.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/context.rs
+// ├── external: git [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_git_status.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// └── crates/jcode-tui/src/tui/app/commands/navigation.rs
 use super::*;
 
 pub(super) fn git_command_repo_dir(app: &App) -> Result<PathBuf, String> {

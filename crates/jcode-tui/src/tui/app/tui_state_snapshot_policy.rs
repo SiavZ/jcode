@@ -12,7 +12,6 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state_context_cache_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
 // └── crates/jcode-tui/src/tui/app/tui_state_widget.rs
-// Purpose: Decide when a cached context snapshot can be reused for remote and local state.
 use super::*;
 
 /// Remote transcript and prompt inputs are versioned by server-event handling.

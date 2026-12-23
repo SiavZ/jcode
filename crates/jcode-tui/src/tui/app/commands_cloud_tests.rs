@@ -1,3 +1,27 @@
+// Purpose: Provide fake jobs and exercise command parsing, scoped recovery and reminder draining.
+// Invariants: Keep diagnostic context bounded and consume it only in the owning session.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/context.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/execution.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/failure.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/handoff.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/job.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/request.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/account_onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/auto_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/destinations.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/prepared_handoff.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/progress.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/queue.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// └── external: std [test]
 use super::*;
 
 #[path = "commands_cloud_tests/account_onboarding.rs"]

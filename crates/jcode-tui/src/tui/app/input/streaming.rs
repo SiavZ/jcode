@@ -15,7 +15,11 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/streaming.rs
 // ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
+// ├── crates/jcode-tui/src/tui/app/debug/scroll_state.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
@@ -44,8 +48,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/reasoning_region/reasoning_integrity.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/streaming_rate.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // └── crates/jcode-tui/src/tui/app/turn/response.rs
 use super::*;
 

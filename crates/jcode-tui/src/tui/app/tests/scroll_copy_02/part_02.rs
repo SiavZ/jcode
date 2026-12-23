@@ -43,6 +43,7 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/edit_expansion.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/panel_diff_focus.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/panel_scroll.rs

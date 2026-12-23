@@ -1,3 +1,22 @@
+// Purpose: Queue provisional utterances and match final updates by request ID.
+// Invariants: Expire stale requests, bound the queue and preserve user text that is not a valid envelope.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/jarvis_listen/dispatch.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-tui-messages/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/dispatch/send.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/jarvis_listen/dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen.rs
+// └── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
 //! Pending voice input. Keep local utterance IDs out of provider prompts.
 use serde_json::Value;
 use std::{
@@ -40,34 +59,8 @@ pub(super) fn trace(session: Option<&str>, id: u64, stage: &str) {
     ));
 }
 
-pub(super) async fn submit(
-    app: &mut super::App,
-    remote: &mut super::RemoteConnection,
-    text: &str,
-    interleave: bool,
-) -> anyhow::Result<u64> {
-    if interleave {
-        let id = remote
-            .soft_interrupt_with_origin(text.to_owned(), vec![], false, true)
-            .await?;
-        app.track_pending_soft_interrupt(id, text.to_owned());
-        Ok(id)
-    } else {
-        app.push_display_message(super::DisplayMessage::jarvis_user(text.to_owned()));
-        super::super::remote::begin_remote_send_with_origin(
-            app,
-            remote,
-            text.to_owned(),
-            vec![],
-            false,
-            None,
-            false,
-            0,
-            true,
-        )
-        .await
-    }
-}
+mod send;
+pub(super) use send::submit;
 
 pub(super) struct Request {
     pub id: u64,

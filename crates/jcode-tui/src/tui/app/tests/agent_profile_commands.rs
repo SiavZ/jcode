@@ -27,6 +27,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_picker.rs
 // └── crates/jcode-tui/src/tui/app/tests/agent_profile_commands/profile_sources.rs
 use super::*;

@@ -1,12 +1,13 @@
-//! Purpose: Verify /feedback usage, telemetry-off and sanitized-empty outcomes never claim the feedback was sent.
-//! Invariants: Uses a fake sender only; never reaches the real telemetry queue or a network endpoint.
-//! Outbound module/file tree:
-//! crates/jcode-tui/src/tui/app/commands_feedback_tests.rs
-//! ├── crates/jcode-app-core/src/tool/feedback/report.rs
-//! ├── crates/jcode-tui/src/tui/app/commands_feedback.rs
-//! ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
-//! ├── external: anyhow [test]
-//! └── external: std [test]
+// Purpose: Check usage, privacy refusals and successful queuing with a recording sender.
+// Invariants: Keep empty or disabled reports out of the sender.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_feedback_tests.rs
+// ├── crates/jcode-app-core/src/tool/feedback/report.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_feedback.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── external: anyhow [test]
+// └── external: std [test]
 use super::*;
 use crate::tui::app::tests::create_test_app;
 use std::cell::RefCell;

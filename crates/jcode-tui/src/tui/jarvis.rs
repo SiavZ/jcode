@@ -9,6 +9,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/jarvis.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis.rs
 // ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
 // ├── crates/jcode-tui/src/tui/app/remote/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs

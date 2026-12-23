@@ -1,3 +1,15 @@
+// Purpose: Classify model mismatch, permanent refusal and connectivity failures during automatic follow-ups.
+// Invariants: Treat network waits separately from deterministic quota and endpoint errors.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_auto_poke_errors.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// └── crates/jcode-base/src/auth/refresh_state.rs
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_auto_poke_errors.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands/poke.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight.rs
+// └── crates/jcode-tui/src/tui/app/commands_tests.rs
 //! Deterministic non-retryable auto-poke error classification.
 
 pub(crate) fn is_non_retryable_auto_poke_error(error: &str) -> bool {

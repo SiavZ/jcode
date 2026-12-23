@@ -14,6 +14,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/helpers/git_cache.rs
 // ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/observe/events.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs

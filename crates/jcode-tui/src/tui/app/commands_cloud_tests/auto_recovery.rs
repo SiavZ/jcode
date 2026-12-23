@@ -1,3 +1,17 @@
+// Purpose: Check automatic diagnosis across offline, history and queued-turn transitions.
+// Invariants: Deduplicate recovery by session and preserve the composer draft.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_tests/auto_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/commands/context.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/failure.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/handoff.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud/request.rs
+// ├── crates/jcode-tui/src/tui/app/input/auto_poke.rs
+// ├── crates/jcode-tui/src/tui/app/remote_followups.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// └── external: tokio [test]
 use super::*;
 
 #[test]

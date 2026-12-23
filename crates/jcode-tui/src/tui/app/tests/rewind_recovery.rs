@@ -28,6 +28,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/rewind_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_boundaries.rs
 // ├── crates/jcode-tui/src/tui/app/tests/rewind_checkpoint.rs

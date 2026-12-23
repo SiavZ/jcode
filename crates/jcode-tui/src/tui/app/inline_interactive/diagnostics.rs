@@ -17,6 +17,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/inline_interactive/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // └── crates/jcode-tui/src/tui/app/inline_interactive.rs
 use super::*;
 

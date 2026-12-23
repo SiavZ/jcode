@@ -14,6 +14,7 @@
 // └── crates/jcode-tui/src/tui/app/state_ui_input_undo.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/control_keys.rs
 // ├── crates/jcode-tui/src/tui/app/input/drop_tests.rs

@@ -1,3 +1,24 @@
+// Purpose: Publish throttled capture status and consume pause, retry and wake signals.
+// Invariants: Keep ownership exclusive, bound history and clean up status when the lease ends.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/jarvis_status.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: libc [runtime]
+// ├── external: rand [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── scripts/waybar/jarvis-voice-status.py
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/jarvis_status.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/controls.rs
+// └── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
 //! Transcript-free runtime capture status for the user's Waybar.
 use anyhow::{Context, Result};
 use serde_json::{Value, json};

@@ -44,7 +44,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/connect.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect/recovery.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/korean_input.rs
-// └── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
+// ├── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
+// └── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 use super::*;
 
 pub(super) fn handle_terminal_event_while_disconnected<B: Backend>(

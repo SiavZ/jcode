@@ -9,6 +9,7 @@
 // crates/jcode-tui/src/tui/app/input_help.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/commands/help.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/account_onboarding.rs
 // ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/destinations.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
 // ├── crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs

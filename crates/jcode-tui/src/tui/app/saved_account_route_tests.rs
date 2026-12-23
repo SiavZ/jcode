@@ -1,3 +1,10 @@
+// Purpose: Verify saved account selection across Claude and OpenAI model routes.
+// Invariants: Keep compatible active models and select the target default for another provider.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/saved_account_route_tests.rs
+// ├── crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-base/src/config.rs
+// └── crates/jcode-tui/src/tui/app/auth.rs
 use super::*;
 
 #[test]

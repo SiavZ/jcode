@@ -6,6 +6,7 @@
 // ├── crates/jcode-tui-messages/src/message.rs
 // ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
 // ├── crates/jcode-tui/src/tui/app/remote/queue_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/remote/queue_recovery/continuation.rs
 // ├── crates/jcode-tui/src/tui/app/remote/retry.rs

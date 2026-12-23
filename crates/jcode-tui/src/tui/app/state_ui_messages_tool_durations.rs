@@ -7,7 +7,6 @@
 // crates/jcode-tui/src/tui/app/state_ui_messages_tool_durations.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // └── crates/jcode-tui/src/tui/app/state_ui_messages_compacted_history.rs
-// Purpose: Carry known tool durations over to reloaded history messages by tool call id.
 use super::*;
 
 /// History pages do not carry tool durations, but the already-loaded tail

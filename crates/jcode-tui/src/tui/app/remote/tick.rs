@@ -74,7 +74,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote.rs
 // ├── crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs
 // ├── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend.rs
-// └── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs
+// ├── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 use super::*;
 
 mod idle;

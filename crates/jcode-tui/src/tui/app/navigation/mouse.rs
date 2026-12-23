@@ -30,6 +30,7 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/navigation/mouse.rs
 // ├── crates/jcode-tui/src/tui/app/debug_bench/latency.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/navigation.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/command_help.rs
@@ -55,8 +56,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/panel_scroll.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/wheel_routing.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_expansion.rs
-// ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
-// └── crates/jcode-tui/src/tui/app/turn/execute.rs
+// └── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
 use super::*;
 
 impl App {

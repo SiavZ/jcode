@@ -1,40 +1,39 @@
 // Purpose: Prepare local provider requests and drive redraw, input, streaming, retry and follow-up work.
-// Invariants: Finalize usage and pin bookkeeping on every exit and omit ephemeral memory from cache signatures.
+// Invariants: Settle usage on every attempt, preserve the request across retries and exclude ephemeral memory from cache signatures.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-app-core/src/network_retry.rs
 // ├── crates/jcode-app-core/src/perf.rs
-// ├── crates/jcode-app-core/src/tool/registry_handles.rs
 // ├── crates/jcode-base/src/bus.rs
 // ├── crates/jcode-base/src/config/cache.rs
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/accessors.rs
 // ├── crates/jcode-logging/src/watchdog.rs
 // ├── crates/jcode-message-types/src/conversation.rs
-// ├── crates/jcode-message-types/src/tool_prompt_size.rs
+// ├── crates/jcode-message-types/src/stream.rs
 // ├── crates/jcode-provider-core/src/provider.rs
-// ├── crates/jcode-provider-core/src/simple_completion.rs
-// ├── crates/jcode-telemetry-core/src/usage.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
 // ├── crates/jcode-tui-core/src/stream_buffer.rs
-// ├── crates/jcode-tui-messages/src/message.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/cache_request.rs
 // ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state.rs
-// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
 // ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
 // ├── crates/jcode-tui/src/tui/app/input/redraw.rs
 // ├── crates/jcode-tui/src/tui/app/input/session_save.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
 // ├── crates/jcode-tui/src/tui/app/keyed_tool_tests.rs
 // ├── crates/jcode-tui/src/tui/app/local/events.rs
-// ├── crates/jcode-tui/src/tui/app/local/usage.rs
+// ├── crates/jcode-tui/src/tui/app/response_output.rs
 // ├── crates/jcode-tui/src/tui/app/rewind/local.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_serving.rs
 // ├── crates/jcode-tui/src/tui/app/spinner_ticker.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
@@ -51,6 +50,7 @@
 // ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
 // ├── crates/jcode-tui/src/tui/terminal_events.rs
 // ├── external: anyhow [runtime]
+// ├── external: crossterm [runtime]
 // ├── external: futures [runtime]
 // ├── external: ratatui [runtime]
 // └── external: tokio [runtime]
@@ -66,7 +66,6 @@ use super::*;
 #[path = "turn_prepared_turn.rs"]
 mod prepared_turn;
 
-use crate::message::ToolDefinition;
 use crate::network_retry::{INFERENCE_NO_REPLAY, NativeToolRequests, NetworkRecoveryTracker};
 use futures::TryStreamExt;
 
@@ -147,26 +146,11 @@ impl App {
             super::run_shell::reset_status_spinner_interval(&mut status_spinner_interval, self);
             self.flush_pending_session_save();
 
-            let repaired = self.repair_missing_tool_outputs();
-            if repaired > 0 {
-                let message = format!(
-                    "Recovered {} missing tool output(s) from an interrupted turn.",
-                    repaired
-                );
-                self.push_display_message(DisplayMessage::system(message));
-                self.set_status_notice("Recovered missing tool outputs");
-            }
-            if let Some(summary) = self.summarize_tool_results_missing() {
-                let message = format!(
-                    "Tool outputs are missing for this turn. {}\n\nRun /fix to recover into a new session with context copied.",
-                    summary
-                );
-                self.push_display_message(DisplayMessage::error(message));
-                self.set_status_notice("Recovery needed");
+            if !self.ensure_turn_tool_outputs() {
                 return Ok(());
             }
 
-            let (provider_messages, compaction_event) = self.messages_for_provider();
+            let (mut provider_messages, compaction_event) = self.messages_for_provider();
             if let Some(event) = compaction_event {
                 self.handle_compaction_event(event);
             }
@@ -174,68 +158,13 @@ impl App {
             let provider = self.provider.clone();
             let mut inference =
                 recovery::Attempt::new(provider.as_ref(), self.display_messages.len());
-            let (tools, memory_pending, split_prompt) = if inference.provider_owned {
-                // The remote agent supplies its own instructions, tools and
-                // continuations. Never resubmit earlier work as a new task.
-                if !provider_messages.last().is_some_and(|m| {
-                    m.role == Role::User
-                        && !m
-                            .content
-                            .iter()
-                            .any(|b| matches!(b, ContentBlock::ToolResult { .. }))
-                }) {
-                    break;
-                }
-                (
-                    Vec::new(),
-                    None,
-                    crate::prompt::SplitSystemPrompt {
-                        static_part: self
-                            .session
-                            .system_prompt
-                            .as_deref()
-                            .unwrap_or("")
-                            .to_owned(),
-                        dynamic_part: String::new(),
-                    },
-                )
-            } else {
-                // Memory rides as an ephemeral tail message, never in the system
-                // prompt, so recalled memories cannot invalidate the cached history.
-                (
-                    self.registry.definitions(None).await,
-                    self.build_memory_prompt_nonblocking(&provider_messages),
-                    self.build_system_prompt_split(None),
-                )
-            };
-            self.context_info.tool_defs_count = tools.len();
-            self.context_info.tool_defs_chars = ToolDefinition::aggregate_prompt_chars(&tools);
-            if let Some(pending) = &memory_pending {
-                let age_ms = pending.computed_at.elapsed().as_millis() as u64;
-                self.show_injected_memory_context(
-                    &pending.prompt,
-                    pending.display_prompt.as_deref(),
-                    pending.count,
-                    age_ms,
-                    pending.memory_ids.clone(),
-                );
-            }
-
-            crate::logging::info(&format!(
-                "TUI: API call starting ({} messages)",
-                provider_messages.len()
-            ));
-
-            // Clone data needed for the API call to avoid borrow issues
-            // The future would hold references across the select! which conflicts with handle_key
-            let mut provider_messages = provider_messages;
             let cache_signature_len = provider_messages.len();
-            if let Some(pending) = &memory_pending {
-                provider_messages.push(Message::user(&format!(
-                    "<system-reminder>\n{}\n</system-reminder>",
-                    pending.prompt
-                )));
-            }
+            let Some((tools, split_prompt)) = self
+                .prepare_inline_prompt(&mut provider_messages, inference.provider_owned)
+                .await
+            else {
+                break;
+            };
             let request_messages = if crate::config::config().features.message_timestamps {
                 Message::with_timestamps(&provider_messages)
             } else {

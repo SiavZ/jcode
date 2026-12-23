@@ -29,7 +29,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/import_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/login_choices.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/onboarding_liveness.rs
-// └── crates/jcode-tui/src/tui/app/tests/onboarding_flow/startup_validation.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow/startup_validation.rs
+// └── crates/jcode-tui/src/tui/app/update_rehearsal.rs
 use super::super::onboarding_flow::ImportReview;
 use super::{App, OnboardingFlow, OnboardingPhase};
 

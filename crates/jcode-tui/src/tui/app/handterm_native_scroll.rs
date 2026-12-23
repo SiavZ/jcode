@@ -1,3 +1,23 @@
+// Purpose: Synchronize chat and panel scroll snapshots with a Unix socket host.
+// Invariants: Reconnect after the host drops and replay the latest pane state.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/handterm_native_scroll.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/navigation/wheel.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── external: Handterm [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/handterm_native_scroll.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/wheel_routing.rs
 use super::{App, MouseScrollTarget};
 #[cfg(unix)]
 use anyhow::{Context, Result};

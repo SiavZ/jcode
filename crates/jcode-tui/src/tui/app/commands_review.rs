@@ -1,3 +1,44 @@
+// Purpose: Clone sessions, resolve feedback parents and start local or remote review windows.
+// Invariants: Bound parent traversal and defer remote role selection to the daemon.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/context.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review/prompts.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review_clone_tests.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_startup_input.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_605_clear_side_panel.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_review.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve/prompts.rs
+// ├── crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review_clone_tests.rs
+// ├── crates/jcode-tui/src/tui/app/inline_interactive/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_routing.rs
+// ├── crates/jcode-tui/src/tui/app/tests/issue_605_clear_side_panel.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/panel_image_preview.rs
+// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02.rs
 //! Local feedback commands, fork persistence and terminal launch adapters.
 //!
 //! Inbound tree: commands dispatch -> launch_forked_session_local -> clone_session_for_prompt.

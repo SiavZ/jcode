@@ -14,6 +14,7 @@
 // ├── crates/jcode-tui/src/tui/app/auth/auth_muse.rs
 // ├── crates/jcode-tui/src/tui/app/auth/grok_build.rs
 // ├── crates/jcode-tui/src/tui/app/auth/openai_oauth.rs
+// ├── crates/jcode-tui/src/tui/app/commit_log/controls.rs
 // ├── crates/jcode-tui/src/tui/app/copy_chain_tests.rs
 // ├── crates/jcode-tui/src/tui/app/copy_selection.rs
 // ├── crates/jcode-tui/src/tui/app/copy_selection/mouse.rs

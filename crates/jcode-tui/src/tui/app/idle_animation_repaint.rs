@@ -1,3 +1,15 @@
+// Purpose: Decide when to repaint animation cells without drawing the whole screen.
+// Invariants: Leave other cells untouched and allow periodic full frames for changing chrome.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/idle_animation_repaint.rs
+// ├── external: ratatui [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/idle_animation_repaint.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
+// └── crates/jcode-tui/src/tui/app/run_shell_tests.rs
 //! Policy for the decorative idle-animation partial repaint.
 //!
 //! Split out of `run_shell.rs` so the pure "may this tick be served cheaply?"

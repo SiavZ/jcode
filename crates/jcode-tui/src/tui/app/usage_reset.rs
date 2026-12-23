@@ -15,6 +15,7 @@
 // ├── crates/jcode-tui/src/tui/app/usage_reset/state.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset_quota.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
 // ├── crates/jcode-tui/src/tui/render_state.rs
 // ├── crates/jcode-tui/src/tui/ui_prepare.rs
@@ -419,3 +420,7 @@ impl App {
 #[cfg(test)]
 #[path = "usage_reset_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "usage_reset_widget_tests.rs"]
+mod widget_tests;

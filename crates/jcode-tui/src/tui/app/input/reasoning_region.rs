@@ -24,6 +24,8 @@
 // crates/jcode-tui/src/tui/app/input/reasoning_region.rs
 // ├── crates/jcode-tui/src/tui/app/cache_misses.rs
 // ├── crates/jcode-tui/src/tui/app/commands/display.rs
+// ├── crates/jcode-tui/src/tui/app/commands_improve.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
@@ -53,10 +55,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/streaming_hash.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
-// └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 //! Streaming reasoning region: the live "thinking" block rendered as dim,
 //! italic text in the streaming buffer.
 //!

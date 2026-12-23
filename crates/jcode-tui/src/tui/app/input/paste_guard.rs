@@ -8,6 +8,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/paste_guard.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/drop_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/inline_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs

@@ -18,6 +18,7 @@
 // ├── crates/jcode-tui/src/tui/app/cache_fingerprints_tests.rs
 // ├── crates/jcode-tui/src/tui/app/cache_misses.rs
 // ├── crates/jcode-tui/src/tui/app/cache_request.rs
+// ├── crates/jcode-tui/src/tui/app/tests_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app_cache_prefix.rs
 // └── crates/jcode-tui/src/tui/app_kv_cache_summary.rs
 use super::*;

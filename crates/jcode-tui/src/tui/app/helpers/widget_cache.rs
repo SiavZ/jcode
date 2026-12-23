@@ -12,6 +12,7 @@
 // ├── crates/jcode-tui/src/tui/app/helpers.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/git_cache.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/widget_tests.rs
+// ├── crates/jcode-tui/src/tui/app/observe/events.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01/test_environment.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/pinned_layout.rs

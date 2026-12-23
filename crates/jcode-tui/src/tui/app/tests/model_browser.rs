@@ -18,6 +18,7 @@
 // └── external: crossterm [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/model_browser.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_browser/model_provider_scope.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_effort_step.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/model_completion.rs

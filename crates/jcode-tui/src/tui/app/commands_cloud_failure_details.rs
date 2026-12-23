@@ -1,4 +1,12 @@
-// Purpose: Filter cloud command stderr into literal failure details for display.
+// Purpose: Extract literal CLI failure details and the most specific error reason.
+// Invariants: Strip recognized progress and SSH boilerplate while keeping unfamiliar diagnostic lines.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_failure_details.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_cloud_failure_details.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud.rs
+// └── crates/jcode-tui/src/tui/app/commands_cloud/failure.rs
 /// Keep remote diagnostics literal so Markdown cannot fold their newlines.
 pub(super) fn cloud_failure_details(stderr: &str) -> String {
     stderr

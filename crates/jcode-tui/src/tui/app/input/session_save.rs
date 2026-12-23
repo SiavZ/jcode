@@ -3,7 +3,8 @@
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/input/session_save.rs
 // ├── crates/jcode-base/src/logging.rs
-// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-base/src/session/record.rs
 // └── crates/jcode-tui/src/tui/app.rs
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/input/session_save.rs

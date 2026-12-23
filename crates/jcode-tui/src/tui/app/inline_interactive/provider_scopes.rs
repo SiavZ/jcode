@@ -14,6 +14,7 @@
 // crates/jcode-tui/src/tui/app/inline_interactive/provider_scopes.rs
 // ├── crates/jcode-tui/src/tui/app/auth_remote/private_input.rs
 // ├── crates/jcode-tui/src/tui/app/auth_remote/tests.rs
+// ├── crates/jcode-tui/src/tui/app/debug_picker_state.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/agent_routes.rs

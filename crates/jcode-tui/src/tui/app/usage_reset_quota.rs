@@ -13,10 +13,12 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/usage_reset_quota.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset.rs
-// └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 use super::*;
 
 pub(super) fn is_hard_openai_quota_error(error: &str) -> bool {

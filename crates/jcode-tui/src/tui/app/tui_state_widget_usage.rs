@@ -6,30 +6,74 @@
 // ├── crates/jcode-base/src/usage/accessors.rs
 // ├── crates/jcode-base/src/usage/cache.rs
 // ├── crates/jcode-base/src/usage/model.rs
-// ├── crates/jcode-protocol/src/wire.rs
-// ├── crates/jcode-protocol/src/wire/events.rs
+// ├── crates/jcode-base/src/usage/saved_accounts.rs
 // ├── crates/jcode-provider-core/src/account_pin.rs
 // ├── crates/jcode-provider-core/src/cli_usage.rs
 // ├── crates/jcode-provider-core/src/provider.rs
 // ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/misc_ui/throughput.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_types.rs
-// ├── crates/jcode-tui/src/tui/app/state_ui.rs
-// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/serverless_serving.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
-// ├── crates/jcode-tui/src/tui/app/usage_remote_recovery.rs
-// ├── crates/jcode-tui/src/tui/app/window_account.rs
-// ├── crates/jcode-tui/src/tui/info_widget_dock.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_session.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_snapshots.rs
-// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_limits.rs
 // └── external: chrono [runtime]
 //! Widget usage snapshots.
 
 use super::*;
 
 impl App {
+    pub(super) fn widget_usage_info(
+        &self,
+        route: WidgetRouteInfo,
+        auth_method: crate::tui::info_widget::AuthMethod,
+    ) -> Option<crate::tui::info_widget::UsageInfo> {
+        let mut info = self.widget_usage_info_inner(route, auth_method)?;
+        if self.is_remote && !self.is_replay && !info.available && !info.limit_reached {
+            use crate::tui::info_widget::UsageProvider;
+            let provider = match info.provider {
+                UsageProvider::OpenAI => Some("openai"),
+                UsageProvider::Anthropic => Some("claude"),
+                _ => None,
+            };
+            if let Some(provider) = provider
+                && let Some(label) = remote_oauth_account_label(
+                    self.remote_provider_oauth_account_label.as_deref(),
+                    self.remote_credential_route_hint(),
+                )
+                && let Some(snapshot) = crate::tui::ui::header::startup_limits::for_overview(
+                    provider,
+                    label,
+                    self.remote_provider_oauth_email
+                        .as_ref()
+                        .map(|email| email.as_str()),
+                )
+            {
+                info = remote_oauth_widget_usage(
+                    info.provider,
+                    Some(&snapshot),
+                    false,
+                    info.output_tps,
+                );
+                info.account_hint = Some("cached".into());
+                return Some(info);
+            }
+        }
+        if matches!(
+            info.provider,
+            crate::tui::info_widget::UsageProvider::OpenAI
+                | crate::tui::info_widget::UsageProvider::Anthropic
+        ) && let Some(hint) = self.widget_account_hint(route.provider)
+        {
+            info.account_hint = Some(hint);
+        }
+        Some(info)
+    }
+
     pub(super) fn widget_usage_info_inner(
         &self,
         route: WidgetRouteInfo,
@@ -43,8 +87,7 @@ impl App {
 
         // Upstream's checked totals keep the fork's history+live sum and add cache-inclusive prompts.
         let (display_input_tokens, display_output_tokens) = self.observed_session_tokens();
-        let (cache_read_tokens, cache_write_tokens) =
-            <Self as crate::tui::TuiState>::streaming_cache_tokens(self);
+        let (cache_read_tokens, cache_write_tokens) = self.view_streaming_cache_tokens();
         let tokens_partial = self.session_tokens_partial();
 
         let cost_based_usage = || crate::tui::info_widget::UsageInfo {
@@ -406,108 +449,5 @@ fn cli_widget_usage(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use jcode_provider_core::cli_usage::{CliAccountUsage, CliUsageWindow};
-
-    fn report(instance: &str, percent: f64, now: chrono::DateTime<chrono::Utc>) -> CliAccountUsage {
-        CliAccountUsage {
-            instance_id: instance.into(),
-            provider: "anthropic".into(),
-            label: "Same display name".into(),
-            checked_at: now.to_rfc3339(),
-            exhausted: false,
-            windows: vec![CliUsageWindow {
-                id: "five_hour".into(),
-                kind: "session".into(),
-                label: "5h".into(),
-                used_percent: percent,
-                resets_at: Some((now + chrono::Duration::hours(1)).to_rfc3339()),
-                window_duration_mins: Some(300),
-            }],
-        }
-    }
-
-    #[test]
-    fn cli_usage_tracks_selected_instance_and_rejects_stale_invalid_or_legacy_reports() {
-        let now = chrono::Utc::now();
-        let mut reports = vec![report("personal", 10.0, now), report("work", 85.0, now)];
-        let personal = cli_widget_usage(Some("personal"), &reports, now, None);
-        let work = cli_widget_usage(Some("work"), &reports, now, None);
-        assert_eq!(personal.five_hour, 0.1);
-        assert_eq!(work.five_hour, 0.85);
-        assert!(work.available);
-        for instance in [None, Some("missing"), Some("")] {
-            assert!(!cli_widget_usage(instance, &reports, now, None).available);
-        }
-        assert!(
-            !cli_widget_usage(
-                Some("work"),
-                &reports,
-                now + chrono::Duration::minutes(6),
-                None
-            )
-            .available
-        );
-        reports[1].windows[0].used_percent = f64::NAN;
-        assert!(!cli_widget_usage(Some("work"), &reports, now, None).available);
-        reports[1].windows[0].used_percent = 85.0;
-        reports[1].windows[0].resets_at = Some((now - chrono::Duration::seconds(1)).to_rfc3339());
-        assert!(!cli_widget_usage(Some("work"), &reports, now, None).available);
-        reports[1].instance_id.clear();
-        assert!(!cli_widget_usage(Some("work"), &reports, now, None).available);
-    }
-
-    #[test]
-    fn cli_model_specific_quota_rejection_retains_its_reported_limit() {
-        let now = chrono::Utc::now();
-        let mut usage = report("work", 100.0, now);
-        usage.exhausted = true;
-        usage.windows[0].kind = "other".into();
-        usage.windows[0].label = "Opus 7d".into();
-        let info = cli_widget_usage(Some("work"), &[usage], now, None);
-        assert!(info.available);
-        assert!(info.limit_reached);
-        assert_eq!(info.primary_limit_label.as_deref(), Some("Opus 7d"));
-        assert_eq!(info.five_hour, 1.0);
-    }
-
-    #[test]
-    fn remote_cli_usage_payload_replaces_previous_accounts_and_drives_the_panel() {
-        use crate::protocol::{ServerEvent, SessionAccountInfo};
-        use crate::tui::TuiState;
-        let mut app = crate::tui::app::tests::create_test_app();
-        app.is_remote = true;
-        app.remote_provider_name = Some("Claude Code".into());
-        app.remote_provider_model = Some("claude-sonnet-4-6".into());
-        app.window_accounts = vec![SessionAccountInfo {
-            provider: "claude-code".into(),
-            label: Some("work".into()),
-            pinned: true,
-            is_default: false,
-        }];
-        let event = |reports| ServerEvent::AccountUsage {
-            id: 1,
-            anthropic: Vec::new(),
-            openai: Vec::new(),
-            recoveries: Vec::new(),
-            cli_accounts: reports,
-        };
-        app.apply_remote_account_usage(event(vec![report("work", 85.0, chrono::Utc::now())]));
-        let data = app.info_widget_data();
-        assert_eq!(data.usage_info.as_ref().unwrap().five_hour, 0.85);
-        let text = crate::tui::info_widget::dock_text_lines(&data, 46).join("\n");
-        assert!(text.contains("claude code"), "{text}");
-        assert!(text.contains("Account work"), "{text}");
-        assert!(text.contains("15% left"), "{text}");
-        app.apply_remote_account_usage(event(Vec::new()));
-        let data = app.info_widget_data();
-        assert!(!data.usage_info.as_ref().unwrap().available);
-        let text = crate::tui::info_widget::dock_text_lines(&data, 46).join("\n");
-        assert!(text.contains("Usage unavailable"), "{text}");
-        assert!(!text.contains("15% left"), "{text}");
-        app.usage_reset.remote_cli_accounts = vec![report("work", 85.0, chrono::Utc::now())];
-        app.reset_account_requests_for_new_connection();
-        assert!(app.usage_reset.remote_cli_accounts.is_empty());
-    }
-}
+#[path = "tui_state_widget_usage_tests.rs"]
+mod tests;

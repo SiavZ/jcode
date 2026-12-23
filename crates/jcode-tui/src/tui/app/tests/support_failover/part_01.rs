@@ -37,18 +37,24 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
 // ├── ./crates/jcode-tui/src/tui/app/{agent_profiles.rs, auth_account_management.rs, auth_claude_cli_tests.rs, auth_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{compaction_notice_tests.rs, onboarding_serverless_part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_cloud_tests.rs, commands_compact_tests.rs, commands_desktop.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_feedback_tests.rs, commands_tests.rs, compaction_notice_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{dialog_actions.rs, jarvis.rs, onboarding_serverless_part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{prompt_history_cache_tests.rs, prompt_history_failed_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{prompt_history_order_tests.rs, prompt_history_saved_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{prompt_history_storage_tests.rs, provider_recovery_status_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{retained_contract_tests.rs, swarm_panel_key_tests.rs, tui_lifecycle_retry_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{queued_picker_submission_tests.rs, retained_contract_tests.rs, support.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{swarm_panel_key_tests.rs, terminal_title.rs, tests.rs, tests_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tests_input_scroll.rs, tests_turn_finalization.rs, tui_lifecycle_retry_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_startup.rs, tui_lifecycle_terminal_retry_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{tui_state_context_cache_tests.rs, tui_state_sidebar_usage_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{tui_state_widget_usage.rs, usage_reset_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_state_widget_usage_tests.rs, usage_reset_tests.rs, usage_reset_widget_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth/{auth_copilot_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{destinations.rs, prepared_handoff.rs, progress.rs, queue.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{account_onboarding.rs, auto_recovery.rs, destinations.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{prepared_handoff.rs, progress.rs, queue.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands_dispatch/{tests.rs} ./crates/jcode-tui/src/tui/app/idle_hibernation/{tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/jarvis_listen/{tests.rs} ./crates/jcode-tui/src/tui/app/tasks_dialog_stop/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/jarvis_listen/{dispatch.rs, tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tasks_dialog_stop/{tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{agent_profile_commands.rs, attachment_redirect.rs, auto_poke_cycles.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{background_todo_dependencies.rs, cache_attribution.rs, cache_diagnostics.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{cache_prompt_accounting.rs, cache_retention_routes.rs, cache_usage.rs}

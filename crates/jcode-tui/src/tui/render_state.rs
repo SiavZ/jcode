@@ -78,8 +78,9 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/app/usage_reset.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule.rs

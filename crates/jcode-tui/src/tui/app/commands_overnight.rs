@@ -1,3 +1,40 @@
+// Purpose: Start, inspect and cancel runs and schedule follow-up turns from progress fingerprints.
+// Invariants: Wait for queued work to drain and stop on permanent errors or exhausted budgets.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/commands_overnight.rs
+// ├── crates/jcode-app-core/src/overnight.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tui-messages/src/message.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands_auto_poke_errors.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight/schedule.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight/tests.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/conversation_state/notices.rs
+// ├── crates/jcode-tui/src/tui/app/helpers.rs
+// ├── crates/jcode-tui/src/tui/app/input/auto_poke.rs
+// ├── crates/jcode-tui/src/tui/app/input/reasoning_region.rs
+// ├── crates/jcode-tui/src/tui/app/input/streaming.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/session_usage.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_overnight.rs
+// ├── crates/jcode-tui/src/tui/app/timed_loop/commands.rs
+// ├── crates/jcode-tui/src/tui/app/turn_timing.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-tui/src/tui/app/commands_overnight.rs
+// ├── crates/jcode-tui/src/tui/app.rs
+// ├── crates/jcode-tui/src/tui/app/commands/help.rs
+// ├── crates/jcode-tui/src/tui/app/commands/session.rs
+// ├── crates/jcode-tui/src/tui/app/input/basic_keys.rs
+// ├── crates/jcode-tui/src/tui/app/input/followups.rs
+// ├── crates/jcode-tui/src/tui/app/input/modal.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
+// └── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
 use super::{
     App, DisplayMessage, OvernightAutoPokeFingerprint, OvernightAutoPokeState, ProcessingStatus,
 };

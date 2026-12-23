@@ -30,6 +30,7 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/model_effort_step.rs
+// ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/chatgpt_web_efforts.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_browser.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_effort_step/effort_preferences.rs

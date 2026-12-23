@@ -20,7 +20,8 @@
 // └── external: tokio [test]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/tests/credentials_changed_resend.rs
-// └── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs
+// ├── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs
+// └── crates/jcode-tui/src/tui/app/tests_additional_tests.rs
 // OAuth/account swap mid-session: a turn held on the previous account's
 // rate/usage limit must resend promptly on the new credentials instead of
 // sleeping until the old account's reset time (which can be hours away).

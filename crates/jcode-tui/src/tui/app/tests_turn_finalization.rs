@@ -1,4 +1,16 @@
-// Purpose: Test remote turn finalization and rejection of oversized pasted submissions.
+// Purpose: Exercise resumed turn completion and oversized pasted input rejection.
+// Invariants: Finish activity without a current message ID and leave rejected composer content intact.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/app/tests_turn_finalization.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
+// ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]
