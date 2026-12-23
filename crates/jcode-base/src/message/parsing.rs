@@ -80,7 +80,8 @@ pub fn parse_background_task_started_notification_markdown(
     let header = content.trim().lines().next()?.trim();
     let rest = header.strip_prefix("**Background task started** `")?;
     let (task_id, label) = rest.split_once("` · `")?;
-    let label = label.strip_suffix('`')?;
+    // A multi-line label closes its backtick on a later line.
+    let label = label.strip_suffix('`').unwrap_or(label);
     if task_id.is_empty() || label.is_empty() {
         return None;
     }
