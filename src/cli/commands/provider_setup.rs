@@ -1,3 +1,18 @@
+// Purpose: Validate and save a named provider profile from jcode provider add.
+// Invariants: A remote provider needs an API key source. An existing profile needs the overwrite flag.
+// Outbound module/file tree:
+// src/cli/commands/provider_setup.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: toml [runtime]
+// ├── src/cli/args.rs
+// ├── src/cli/commands/provider_setup/tests.rs
+// └── src/cli/commands/provider_setup/toml_edit.rs
 use anyhow::{Context, Result};
 use serde::Serialize;
 use std::io::Read;
@@ -10,6 +25,11 @@ use crate::config::{
 use crate::provider_catalog::{
     api_base_uses_localhost, is_safe_env_file_name, is_safe_env_key_name, normalize_api_base,
     resolve_login_provider, save_named_api_key,
+};
+
+mod toml_edit;
+use toml_edit::{
+    append_profile_section, auth_label, remove_named_provider_sections, upsert_provider_defaults,
 };
 
 #[derive(Debug)]
@@ -405,195 +425,6 @@ fn derived_api_key_env(name: &str) -> String {
     format!("JCODE_PROVIDER_{}_API_KEY", suffix)
 }
 
-fn append_profile_section(
-    mut content: String,
-    name: &str,
-    profile: &NamedProviderConfig,
-) -> String {
-    if !content.trim().is_empty() && !content.ends_with('\n') {
-        content.push('\n');
-    }
-    if !content.is_empty() && !content.ends_with("\n\n") {
-        content.push('\n');
-    }
-
-    content.push_str(&format!("[providers.{name}]\n"));
-    content.push_str("type = \"openai-compatible\"\n");
-    content.push_str(&format!("base_url = {}\n", toml_quote(&profile.base_url)));
-    content.push_str(&format!(
-        "auth = {}\n",
-        toml_quote(auth_label(&profile.auth))
-    ));
-    if let Some(header) = profile.auth_header.as_deref() {
-        content.push_str(&format!("auth_header = {}\n", toml_quote(header)));
-    }
-    if let Some(api_key_env) = profile.api_key_env.as_deref() {
-        content.push_str(&format!("api_key_env = {}\n", toml_quote(api_key_env)));
-    }
-    if let Some(env_file) = profile.env_file.as_deref() {
-        content.push_str(&format!("env_file = {}\n", toml_quote(env_file)));
-    }
-    if let Some(default_model) = profile.default_model.as_deref() {
-        content.push_str(&format!("default_model = {}\n", toml_quote(default_model)));
-    }
-    if let Some(requires_api_key) = profile.requires_api_key {
-        content.push_str(&format!("requires_api_key = {requires_api_key}\n"));
-    }
-    if profile.provider_routing {
-        content.push_str("provider_routing = true\nallow_provider_pinning = true\n");
-    }
-    if profile.model_catalog {
-        content.push_str("model_catalog = true\n");
-    }
-
-    for model in &profile.models {
-        content.push_str(&format!("\n[[providers.{name}.models]]\n"));
-        content.push_str(&format!("id = {}\n", toml_quote(&model.id)));
-        if let Some(limit) = model.context_window {
-            content.push_str(&format!("context_window = {limit}\n"));
-        }
-    }
-
-    content
-}
-
-fn upsert_provider_defaults(content: String, profile: &str, model: &str) -> String {
-    let mut lines = split_lines_lossy(&content);
-    let provider_idx = lines.iter().position(|line| line.trim() == "[provider]");
-
-    let Some(idx) = provider_idx else {
-        let mut prefix = String::from("[provider]\n");
-        prefix.push_str(&format!("default_provider = {}\n", toml_quote(profile)));
-        prefix.push_str(&format!("default_model = {}\n\n", toml_quote(model)));
-        if content.trim().is_empty() {
-            return prefix;
-        }
-        return format!("{prefix}{}", content.trim_start_matches('\n'));
-    };
-
-    let end = lines
-        .iter()
-        .enumerate()
-        .skip(idx + 1)
-        .find(|(_, line)| is_toml_header(line))
-        .map(|(line_idx, _)| line_idx)
-        .unwrap_or(lines.len());
-
-    upsert_key_in_range(
-        &mut lines,
-        idx + 1,
-        end,
-        "default_provider",
-        &toml_quote(profile),
-    );
-    let end = lines
-        .iter()
-        .enumerate()
-        .skip(idx + 1)
-        .find(|(_, line)| is_toml_header(line))
-        .map(|(line_idx, _)| line_idx)
-        .unwrap_or(lines.len());
-    upsert_key_in_range(
-        &mut lines,
-        idx + 1,
-        end,
-        "default_model",
-        &toml_quote(model),
-    );
-
-    join_lines(lines)
-}
-
-fn upsert_key_in_range(lines: &mut Vec<String>, start: usize, end: usize, key: &str, value: &str) {
-    for line in lines.iter_mut().take(end).skip(start) {
-        if line_has_toml_key(line, key) {
-            *line = format!("{key} = {value}");
-            return;
-        }
-    }
-    lines.insert(end, format!("{key} = {value}"));
-}
-
-fn remove_named_provider_sections(content: &str, name: &str) -> String {
-    let lines = split_lines_lossy(content);
-    let mut kept = Vec::with_capacity(lines.len());
-    let mut skip = false;
-
-    for line in lines {
-        if is_toml_header(&line) {
-            skip = is_named_provider_header(&line, name);
-        }
-        if !skip {
-            kept.push(line);
-        }
-    }
-
-    join_lines(kept)
-}
-
-fn is_named_provider_header(line: &str, name: &str) -> bool {
-    let trimmed = line.trim();
-    let inner = if trimmed.starts_with("[[") && trimmed.ends_with("]]") {
-        &trimmed[2..trimmed.len() - 2]
-    } else if trimmed.starts_with('[') && trimmed.ends_with(']') {
-        &trimmed[1..trimmed.len() - 1]
-    } else {
-        return false;
-    };
-    let inner = inner.trim();
-    let plain = format!("providers.{name}");
-    let double_quoted = format!("providers.{}", toml_quote(name));
-    let single_quoted = format!("providers.'{name}'");
-    inner == plain
-        || inner == format!("{plain}.models")
-        || inner == double_quoted
-        || inner == format!("{double_quoted}.models")
-        || inner == single_quoted
-        || inner == format!("{single_quoted}.models")
-}
-
-fn is_toml_header(line: &str) -> bool {
-    let trimmed = line.trim();
-    trimmed.starts_with('[') && trimmed.ends_with(']')
-}
-
-fn line_has_toml_key(line: &str, key: &str) -> bool {
-    let trimmed = line.trim_start();
-    let Some(rest) = trimmed.strip_prefix(key) else {
-        return false;
-    };
-    rest.trim_start().starts_with('=')
-}
-
-fn split_lines_lossy(content: &str) -> Vec<String> {
-    content.lines().map(ToString::to_string).collect()
-}
-
-fn join_lines(lines: Vec<String>) -> String {
-    let mut joined = lines.join("\n");
-    if !joined.is_empty() {
-        joined.push('\n');
-    }
-    joined
-}
-
-fn auth_label(auth: &NamedProviderAuth) -> &'static str {
-    match auth {
-        NamedProviderAuth::Bearer => "bearer",
-        NamedProviderAuth::Header => "header",
-        NamedProviderAuth::None => "none",
-    }
-}
-
-fn toml_quote(value: &str) -> String {
-    serde_json::to_string(value).unwrap_or_else(|error| {
-        crate::logging::warn(&format!(
-            "failed to quote provider config string with serde_json: {error}"
-        ));
-        format!("\"{}\"", value.escape_default())
-    })
-}
-
 fn shell_quote(value: &str) -> String {
     if value
         .chars()
@@ -610,140 +441,4 @@ fn path_to_string(path: PathBuf) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::ffi::OsString;
-
-    struct EnvVarGuard {
-        key: &'static str,
-        previous: Option<OsString>,
-    }
-
-    impl EnvVarGuard {
-        fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
-            let previous = jcode_env::var_os(key);
-            crate::env::set_var(key, value);
-            Self { key, previous }
-        }
-
-        fn remove(key: &'static str) -> Self {
-            let previous = jcode_env::var_os(key);
-            crate::env::remove_var(key);
-            Self { key, previous }
-        }
-    }
-
-    impl Drop for EnvVarGuard {
-        fn drop(&mut self) {
-            if let Some(previous) = &self.previous {
-                crate::env::set_var(self.key, previous);
-            } else {
-                crate::env::remove_var(self.key);
-            }
-        }
-    }
-
-    fn base_options() -> ProviderAddOptions {
-        ProviderAddOptions {
-            name: "my-api".to_string(),
-            base_url: "https://llm.example.com/v1".to_string(),
-            model: "model-a".to_string(),
-            context_window: Some(128_000),
-            api_key_env: None,
-            api_key: Some("secret-test-key".to_string()),
-            api_key_stdin: false,
-            no_api_key: false,
-            auth: None,
-            auth_header: None,
-            env_file: None,
-            set_default: true,
-            overwrite: false,
-            provider_routing: false,
-            model_catalog: false,
-            json: false,
-        }
-    }
-
-    #[test]
-    fn provider_add_writes_named_profile_env_file_and_default() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::TempDir::new().expect("temp dir");
-        let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
-        let _key = EnvVarGuard::remove("JCODE_PROVIDER_MY_API_API_KEY");
-        let config_path = temp.path().join("config.toml");
-        std::fs::write(
-            &config_path,
-            "# keep this comment\n[provider]\nopenai_reasoning_effort = \"low\"\n",
-        )
-        .expect("write config");
-
-        let report = configure_provider_profile(base_options()).expect("configure provider");
-
-        assert_eq!(report.profile, "my-api");
-        assert_eq!(
-            report.auth_test_command,
-            "jcode --provider-profile my-api --model model-a auth-test"
-        );
-        let config = std::fs::read_to_string(&config_path).expect("read config");
-        assert!(config.contains("# keep this comment"));
-        assert!(config.contains("default_provider = \"my-api\""));
-        assert!(config.contains("default_model = \"model-a\""));
-        assert!(config.contains("[providers.my-api]"));
-        assert!(!config.contains("secret-test-key"));
-
-        let parsed: Config = toml::from_str(&config).expect("valid config");
-        assert_eq!(parsed.provider.default_provider.as_deref(), Some("my-api"));
-        assert_eq!(parsed.provider.default_model.as_deref(), Some("model-a"));
-        let profile = parsed.providers.get("my-api").expect("profile");
-        assert_eq!(profile.base_url, "https://llm.example.com/v1");
-        assert_eq!(profile.default_model.as_deref(), Some("model-a"));
-        assert_eq!(
-            profile.api_key_env.as_deref(),
-            Some("JCODE_PROVIDER_MY_API_API_KEY")
-        );
-        assert_eq!(profile.env_file.as_deref(), Some("provider-my-api.env"));
-        assert_eq!(profile.models[0].context_window, Some(128_000));
-
-        let env_file = temp
-            .path()
-            .join("config")
-            .join("jcode")
-            .join("provider-my-api.env");
-        let env_content = std::fs::read_to_string(env_file).expect("env file");
-        assert!(env_content.contains("JCODE_PROVIDER_MY_API_API_KEY=secret-test-key"));
-    }
-
-    #[test]
-    fn provider_add_rejects_remote_without_api_key_source() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::TempDir::new().expect("temp dir");
-        let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
-        let mut options = base_options();
-        options.api_key = None;
-        options.set_default = false;
-
-        let err = configure_provider_profile(options).expect_err("should require key source");
-        assert!(err.to_string().contains("needs an API key source"));
-    }
-
-    #[test]
-    fn provider_add_allows_localhost_without_api_key() {
-        let _lock = crate::storage::lock_test_env();
-        let temp = tempfile::TempDir::new().expect("temp dir");
-        let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
-        let mut options = base_options();
-        options.base_url = "http://localhost:8000/v1".to_string();
-        options.model = "local model".to_string();
-        options.api_key = None;
-        options.set_default = false;
-
-        let report = configure_provider_profile(options).expect("localhost no-auth should work");
-        assert_eq!(
-            report.auth_test_command,
-            "jcode --provider-profile my-api --model 'local model' auth-test"
-        );
-        let config = std::fs::read_to_string(temp.path().join("config.toml")).expect("config");
-        assert!(config.contains("auth = \"none\""));
-        assert!(config.contains("requires_api_key = false"));
-    }
-}
+mod tests;
