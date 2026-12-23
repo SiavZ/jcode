@@ -1,3 +1,19 @@
+// Purpose: Estimate the bytes held by prepared frames, copy targets and the render caches.
+// Invariants: Diagnostic totals count each shared allocation once. Reading a profile never changes a cache.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_memory_estimates.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-messages/src/wrapped_line_map.rs
+// ├── crates/jcode-tui/src/tui/ui/body_cache.rs
+// ├── crates/jcode-tui/src/tui/ui/full_prep_cache.rs
+// ├── crates/jcode-tui/src/tui/ui/visible_copy_targets.rs
+// ├── crates/jcode-tui/src/tui/ui_memory_estimates/diagnostic_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_memory_estimates/payload_sizes.rs
+// ├── crates/jcode-tui/src/tui/ui_pinned/cache_memory.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/aux_memo.rs
+// ├── external: ratatui [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 use ratatui::text::{Line, Span};
 use std::sync::Arc;
 
@@ -6,80 +22,19 @@ use super::TEST_VISIBLE_COPY_TARGETS;
 #[cfg(not(test))]
 use super::visible_copy_targets_state;
 use super::{
-    CopyTarget, CopyTargetKind, EditToolRange, ImageRegion, PreparedChatFrame, PreparedMessages,
-    PreparedSection, VisibleCopyTarget, WrappedLineMap, body_cache, full_prep_cache, pinned_ui,
+    PreparedChatFrame, PreparedMessages, PreparedSection, VisibleCopyTarget, WrappedLineMap,
+    body_cache, full_prep_cache, pinned_ui,
 };
 
-fn estimate_lines_bytes(lines: &[Line<'static>]) -> usize {
-    lines
-        .iter()
-        .map(|line| {
-            std::mem::size_of::<Line<'static>>()
-                + line.spans.capacity() * std::mem::size_of::<Span<'static>>()
-                + line
-                    .spans
-                    .iter()
-                    .map(|span| span.content.len())
-                    .sum::<usize>()
-        })
-        .sum()
-}
-
-fn estimate_arc_string_vec_bytes(values: &Arc<Vec<String>>) -> usize {
-    std::mem::size_of::<Vec<String>>()
-        + values.capacity() * std::mem::size_of::<String>()
-        + values.iter().map(|value| value.capacity()).sum::<usize>()
-}
-
-fn estimate_arc_usize_vec_bytes(values: &Arc<Vec<usize>>) -> usize {
-    std::mem::size_of::<Vec<usize>>() + values.capacity() * std::mem::size_of::<usize>()
-}
-
-fn estimate_arc_wrapped_line_map_bytes(values: &Arc<Vec<WrappedLineMap>>) -> usize {
-    std::mem::size_of::<Vec<WrappedLineMap>>()
-        + values.capacity() * std::mem::size_of::<WrappedLineMap>()
-}
-
-fn estimate_copy_target_kind_bytes(kind: &CopyTargetKind) -> usize {
-    match kind {
-        CopyTargetKind::CodeBlock { language } => {
-            language.as_ref().map(|value| value.capacity()).unwrap_or(0)
-        }
-        CopyTargetKind::Blockquote => 0,
-        CopyTargetKind::Math { .. } => 0,
-        CopyTargetKind::Error => 0,
-        CopyTargetKind::ToolOutput => 0,
-    }
-}
-
-fn estimate_copy_targets_bytes(values: &Vec<CopyTarget>) -> usize {
-    values
-        .iter()
-        .map(|target| estimate_copy_target_kind_bytes(&target.kind) + target.content.capacity())
-        .sum::<usize>()
-        + values.capacity() * std::mem::size_of::<CopyTarget>()
-}
-
-fn estimate_edit_tool_ranges_bytes(values: &Vec<EditToolRange>) -> usize {
-    values
-        .iter()
-        .map(|range| range.file_path.capacity())
-        .sum::<usize>()
-        + values.capacity() * std::mem::size_of::<EditToolRange>()
-}
-
-fn estimate_string_vec_bytes(values: &Vec<String>) -> usize {
-    values.iter().map(|value| value.capacity()).sum::<usize>()
-        + values.capacity() * std::mem::size_of::<String>()
-}
-
-fn estimate_image_regions_bytes(values: &Vec<ImageRegion>) -> usize {
-    values.capacity() * std::mem::size_of::<ImageRegion>()
-}
-
-fn estimate_usize_vec_bytes(values: &Vec<usize>) -> usize {
-    values.capacity() * std::mem::size_of::<usize>()
-}
+#[path = "ui_memory_estimates/payload_sizes.rs"]
+mod payload_sizes;
+pub(super) use payload_sizes::diagnostic_aux_profile;
+use payload_sizes::{
+    estimate_arc_string_vec_bytes, estimate_arc_usize_vec_bytes,
+    estimate_arc_wrapped_line_map_bytes, estimate_copy_targets_bytes,
+    estimate_edit_tool_ranges_bytes, estimate_image_regions_bytes, estimate_lines_bytes,
+    estimate_string_vec_bytes, estimate_usize_vec_bytes,
+};
 
 pub(super) fn estimate_prepared_messages_bytes(prepared: &PreparedMessages) -> usize {
     estimate_lines_bytes(&prepared.wrapped_lines)
@@ -219,24 +174,6 @@ fn prepared_messages_breakdown(prepared: &PreparedMessages) -> serde_json::Value
 #[derive(Default)]
 struct DiagnosticAllocations {
     seen: std::collections::HashSet<usize>,
-}
-
-pub(super) fn diagnostic_aux_profile<'a>(
-    values: impl Iterator<Item = (usize, usize, &'a Vec<String>)>,
-    order_entries_count: usize,
-) -> serde_json::Value {
-    let mut seen = std::collections::HashSet::new();
-    let mut entries_count = 0;
-    let mut bytes = 0;
-    for (pointer, inline_bytes, lines) in values {
-        entries_count += 1;
-        if seen.insert(pointer) {
-            bytes +=
-                2 * std::mem::size_of::<usize>() + inline_bytes + estimate_string_vec_bytes(lines);
-        }
-    }
-    serde_json::json!({"entries_count": entries_count, "unique_values_count": seen.len(),
-        "order_entries_count": order_entries_count, "unique_prepared_bytes": bytes})
 }
 
 impl DiagnosticAllocations {
@@ -400,188 +337,5 @@ pub(crate) fn debug_side_panel_memory_profile() -> serde_json::Value {
 }
 
 #[cfg(test)]
-mod diagnostic_tests {
-    use super::*;
-    use std::mem::size_of;
-
-    #[test]
-    fn diagnostic_aux_known_capacities_and_aliases() {
-        let mut lines = Vec::with_capacity(7);
-        lines.push(String::with_capacity(16384));
-        let value = Arc::new(lines);
-        let profile = diagnostic_aux_profile(
-            [&value, &value].into_iter().map(|v| {
-                (
-                    Arc::as_ptr(v) as usize,
-                    size_of::<Vec<String>>() + size_of::<usize>(),
-                    v.as_ref(),
-                )
-            }),
-            2,
-        );
-        assert_eq!(profile["entries_count"], 2);
-        assert_eq!(profile["unique_values_count"], 1);
-        assert_eq!(profile["order_entries_count"], 2);
-        assert_eq!(
-            profile["unique_prepared_bytes"],
-            3 * size_of::<usize>() + size_of::<Vec<String>>() + 7 * size_of::<String>() + 16384
-        );
-        let empty = diagnostic_aux_profile(std::iter::empty(), 0);
-        assert_eq!(empty["unique_prepared_bytes"], 0);
-    }
-
-    fn fixture() -> PreparedMessages {
-        let mut text = String::with_capacity(8192);
-        text.push_str("owned");
-        let mut lines = Vec::with_capacity(7);
-        lines.push(Line::from(vec![
-            Span::raw(text),
-            Span::raw("static borrowed"),
-        ]));
-        let mut strings = Vec::with_capacity(5);
-        strings.push(String::with_capacity(4096));
-        let strings = Arc::new(strings);
-        PreparedMessages {
-            wrapped_lines: lines,
-            wrapped_plain_lines: strings.clone(),
-            raw_plain_lines: strings,
-            wrapped_copy_offsets: Arc::new(Vec::with_capacity(11)),
-            wrapped_line_map: Arc::new(Vec::with_capacity(13)),
-            wrapped_user_indices: Vec::new(),
-            wrapped_user_prompt_starts: Vec::new(),
-            wrapped_user_prompt_ends: Vec::new(),
-            user_prompt_texts: Vec::new(),
-            image_regions: Vec::new(),
-            edit_tool_ranges: Vec::new(),
-            copy_targets: Vec::new(),
-            message_boundaries: Vec::with_capacity(17),
-            mermaid_pending_epoch: None,
-        }
-    }
-
-    #[test]
-    fn diagnostic_known_capacities_and_nested_arc_aliases() {
-        let p = Arc::new(fixture());
-        let counters = 2 * size_of::<usize>();
-        let expected = counters
-            + size_of::<PreparedMessages>()
-            + 7 * size_of::<Line<'static>>()
-            + 2 * size_of::<Span<'static>>()
-            + 8192
-            + counters
-            + size_of::<Vec<String>>()
-            + 5 * size_of::<String>()
-            + 4096
-            + counters
-            + size_of::<Vec<usize>>()
-            + 11 * size_of::<usize>()
-            + counters
-            + size_of::<Vec<WrappedLineMap>>()
-            + 13 * size_of::<WrappedLineMap>()
-            + 17 * size_of::<super::super::MessageBoundary>();
-        let mut seen = DiagnosticAllocations::default();
-        assert_eq!(seen.messages(&p), expected);
-        assert_eq!(seen.messages(&p.clone()), 0);
-        let cloned = Arc::new((*p).clone());
-        let mut independent = DiagnosticAllocations::default();
-        let independent_bytes = independent.messages(&cloned);
-        let shared_bytes = counters
-            + size_of::<Vec<String>>()
-            + 5 * size_of::<String>()
-            + 4096
-            + counters
-            + size_of::<Vec<usize>>()
-            + 11 * size_of::<usize>()
-            + counters
-            + size_of::<Vec<WrappedLineMap>>()
-            + 13 * size_of::<WrappedLineMap>();
-        assert_eq!(seen.messages(&cloned), independent_bytes - shared_bytes);
-    }
-
-    #[test]
-    fn diagnostic_oversized_and_cross_cache_shared_frames() {
-        use super::super::*;
-        let p = Arc::new(fixture());
-        let frame = Arc::new(PreparedChatFrame::from_single(p.clone()));
-        let body_key = BodyCacheKey {
-            width: 40,
-            diff_mode: crate::config::DiffDisplayMode::Off,
-            messages_version: 1,
-            diagram_mode: crate::config::DiagramDisplayMode::Pinned,
-            centered: false,
-            compact_thinking: false,
-            mermaid_aspect_bucket: None,
-            pin_images: true,
-            inline_images_visible: true,
-            images_signature: (0, 0),
-            expanded_images_version: 0,
-            swarm_members_signature: 0,
-            latex_rendering: crate::config::LatexRenderingMode::Image,
-            show_link_urls: false,
-            last_response_age_label: None,
-        };
-        let full_key = FullPrepCacheKey {
-            width: 40,
-            height: 20,
-            diff_mode: crate::config::DiffDisplayMode::Off,
-            messages_version: 1,
-            diagram_mode: crate::config::DiagramDisplayMode::Pinned,
-            centered: false,
-            compact_thinking: false,
-            mermaid_aspect_bucket: None,
-            is_processing: false,
-            streaming_text_len: 0,
-            streaming_text_hash: 0,
-            batch_progress_hash: 0,
-            inline_images_signature: (0, 0),
-            inline_images_visible: true,
-            expanded_images_version: 0,
-            swarm_members_signature: 0,
-            latex_rendering: crate::config::LatexRenderingMode::Image,
-            show_link_urls: false,
-            last_response_age_label: None,
-        };
-        let entry = BodyCacheEntry {
-            key: body_key,
-            prepared: p.clone(),
-            prepared_bytes: 0,
-            msg_count: 3,
-            prompt_offset: 0,
-            prompt_color_count: 0,
-        };
-        let mut body = BodyCacheState::default();
-        body.entries.push_back(entry.clone());
-        body.oversized_entries.push_back(entry);
-        let entry = FullPrepCacheEntry {
-            key: full_key,
-            prepared: frame.clone(),
-            prepared_bytes: 0,
-        };
-        let mut full = FullPrepCacheState::default();
-        full.entries.push_back(entry.clone());
-        full.oversized_entries.push_back(entry);
-        let result = prepared_cache_profile(&body, &full);
-        let mut seen = DiagnosticAllocations::default();
-        let body_bytes = seen.messages(&p);
-        let frame_bytes = seen.frame(&frame);
-        assert_eq!(result["body_cache"]["entries_count"], 2);
-        assert_eq!(result["body_cache"]["oversized_entries_count"], 1);
-        assert_eq!(result["body_cache"]["messages_count_sum"], 6);
-        assert_eq!(result["body_cache"]["unique_prepared_bytes"], body_bytes);
-        assert_eq!(result["full_prep_cache"]["entries_count"], 2);
-        assert_eq!(result["full_prep_cache"]["oversized_entries_count"], 1);
-        assert_eq!(
-            result["full_prep_cache"]["unique_prepared_bytes"],
-            frame_bytes
-        );
-        assert_eq!(result["total_estimate_bytes"], body_bytes + frame_bytes);
-        body.entries.clear();
-        full.entries.clear();
-        let oversized_only = prepared_cache_profile(&body, &full);
-        assert_eq!(
-            oversized_only["total_estimate_bytes"],
-            body_bytes + frame_bytes
-        );
-        assert_eq!(oversized_only["body_cache"]["messages_count_sum"], 3);
-    }
-}
+#[path = "ui_memory_estimates/diagnostic_tests.rs"]
+mod diagnostic_tests;

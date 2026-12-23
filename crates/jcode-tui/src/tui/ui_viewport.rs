@@ -1,3 +1,42 @@
+// Purpose: Draw the visible part of the prepared transcript and publish its scroll and copy geometry.
+// Invariants: Stages run in a fixed order, and only visible rows are copied.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_viewport.rs
+// ├── crates/jcode-app-core/src/perf.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-render/src/chrome.rs
+// ├── crates/jcode-tui/src/tui/app/client_observation.rs
+// ├── crates/jcode-tui/src/tui/info_widget_layout_geometry.rs
+// ├── crates/jcode-tui/src/tui/info_widget_state.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_snapshots.rs
+// ├── crates/jcode-tui/src/tui/ui/idle_caches.rs
+// ├── crates/jcode-tui/src/tui/ui/last_frame.rs
+// ├── crates/jcode-tui/src/tui/ui/native_scrollbar.rs
+// ├── crates/jcode-tui/src/tui/ui/render_metrics.rs
+// ├── crates/jcode-tui/src/tui/ui/secondary_render.rs
+// ├── crates/jcode-tui/src/tui/ui_file_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics/perf_stats.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/active_tools.rs
+// ├── crates/jcode-tui/src/tui/ui_prompt_animation.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/badges.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/chrome.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/images.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/line_effects.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/pinned_todo_areas.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/prompt_preview.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/tail_scroll.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/visible_transcript.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_copy_badge_layout.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_margins.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_text.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_todo_band.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport_todo_margins.rs
+// ├── external: ratatui [runtime]
+// ├── external: std [runtime]
+// └── external: unicode-width [runtime]
 #[path = "ui_viewport_copy_badge_layout.rs"]
 mod copy_badge_layout;
 #[cfg(test)]
@@ -15,6 +54,51 @@ pub(crate) use todo_margins::compute_visible_margins;
 use std::fmt::Write as _;
 use unicode_width::UnicodeWidthStr;
 
+#[path = "ui_viewport/badges.rs"]
+mod badges;
+#[path = "ui_viewport/chrome.rs"]
+mod chrome;
+#[path = "ui_viewport/images.rs"]
+mod images;
+#[path = "ui_viewport/line_effects.rs"]
+mod line_effects;
+#[path = "ui_viewport/pinned_todo_areas.rs"]
+mod pinned_todo_areas;
+#[path = "ui_viewport/tail_scroll.rs"]
+mod tail_scroll;
+#[path = "ui_viewport/visible_transcript.rs"]
+mod visible_transcript;
+use badges::{assign_copy_badges, draw_copy_badges, draw_expand_badge, mark_active_file_edit};
+#[cfg(test)]
+use badges::{expand_badge_spans, expand_badge_target_line};
+use chrome::{
+    draw_jump_to_bottom, draw_lines_above_indicator, draw_prompt_preview, draw_user_prompt_bars,
+};
+pub(crate) use chrome::{jump_to_bottom_area, set_jump_to_bottom_area};
+#[cfg(test)]
+use images::handterm_native_latex_cell_symbol;
+use images::{draw_visible_images, prefetch_nearby_images};
+use line_effects::{
+    apply_prompt_entry_animation, blank_image_markers, highlight_chat_selection,
+    pulse_new_todo_completion, refresh_visible_todo_ages,
+};
+use pinned_todo_areas::{PINNED_TODO_LAST_MAX, pinned_todo_scroll, publish_pinned_todo_areas};
+pub(crate) use pinned_todo_areas::{
+    clear_pinned_todo_click_areas, pinned_todo_card_area, pinned_todo_more_area,
+    pinned_todo_scroll_area, reset_pinned_todo_scroll, scroll_pinned_todos,
+};
+pub(super) use pinned_todo_areas::{interaction_geometry, restore_interaction_geometry};
+#[cfg(test)]
+pub(crate) use pinned_todo_areas::{
+    pinned_todo_band_lines, pinned_todo_band_lines_for_payload,
+    publish_pinned_todo_scroll_for_test, set_pinned_todo_card_area_for_test,
+    set_pinned_todo_more_area_for_test,
+};
+use tail_scroll::resolve_viewport_scroll;
+#[cfg(test)]
+use tail_scroll::{TAIL_CATCHUP_MAX_STEP, resolve_tail_follow_scroll};
+use visible_transcript::{VisibleTranscript, visible_margins};
+
 #[cfg(target_os = "macos")]
 pub(crate) const COPY_BADGE_ALT_LABEL: &str = "⌥";
 #[cfg(not(target_os = "macos"))]
@@ -25,123 +109,8 @@ pub(crate) fn copy_badge_alt_label() -> String {
     copy_badge_alt_label_from_config(&config.display.copy_badge_alt_label)
 }
 
-/// Build one Ratatui cell symbol that starts at the bottom-right of a reserved
-/// math region, moves to its top-left, invokes Handterm's native LaTeX APC, and
-/// restores the cursor where Ratatui expects it after printing one cell.
-fn handterm_native_latex_cell_symbol(source: &str, rows: u16, cols: u16) -> Option<String> {
-    let apc = crate::tui::markdown::encode_handterm_latex_apc(source)?;
-    let mut symbol = String::with_capacity(apc.len() + 32);
-    symbol.push_str("\x1b[s");
-    if rows > 1 {
-        write!(symbol, "\x1b[{}A", rows - 1).ok()?;
-    }
-    if cols > 1 {
-        write!(symbol, "\x1b[{}D", cols - 1).ok()?;
-    }
-    symbol.push_str(&apc);
-    // Crossterm's backend records this as one printed cell. Restore the actual
-    // terminal cursor and advance once so its state matches that accounting.
-    symbol.push_str("\x1b[u\x1b[1C");
-    Some(symbol)
-}
-
-fn expand_badge_spans(
-    alt_label: &str,
-    alt_active: bool,
-    shift_active: bool,
-    key_active: bool,
-    expanded: bool,
-) -> [Span<'static>; 7] {
-    let dim = Style::default().fg(dim_color());
-    let modifier = |active| {
-        if active {
-            Style::default().fg(queued_color()).bold()
-        } else {
-            dim
-        }
-    };
-    let key_style = if key_active {
-        Style::default().fg(accent_color()).bold()
-    } else {
-        dim
-    };
-    let (label, label_style) = if expanded {
-        (" ✓ Expanded", Style::default().fg(ai_color()).bold())
-    } else {
-        (" expand", dim)
-    };
-    [
-        Span::styled(" ", dim),
-        Span::styled("[", dim),
-        Span::styled(alt_label.to_owned(), modifier(alt_active)),
-        Span::styled("⇧", modifier(shift_active)),
-        Span::styled("E", key_style),
-        Span::styled("]", dim),
-        Span::styled(label, label_style),
-    ]
-}
-
-fn expand_badge_target_line(active: &ActiveFileDiffContext, inline: bool) -> usize {
-    if inline {
-        active.end_line.saturating_sub(1).max(active.start_line)
-    } else {
-        active.start_line
-    }
-}
-
 fn lower_bound(values: &[usize], target: usize) -> usize {
     values.partition_point(|&v| v < target)
-}
-
-/// Appended-row jump size (in rows) above which the tail-follow viewport slides
-/// to the bottom over several frames instead of snapping. Small appends
-/// (paced streaming) snap as before; only block insertions animate.
-const TAIL_CATCHUP_MIN_JUMP: usize = 4;
-
-/// Maximum rows the tail-follow viewport advances per rendered frame while
-/// catching up. At animation cadence (~30-60fps) even a full-screen insertion
-/// settles within a few hundred milliseconds.
-const TAIL_CATCHUP_MAX_STEP: usize = 3;
-
-/// Resolve the scroll position while following the live tail. Normally this is
-/// just `max_scroll`, but when a large block lands at once (committed message,
-/// tool result) the bottom-anchored viewport would teleport everything upward
-/// in a single frame - the "big pop". Instead, advance from the previous
-/// frame's resolved position by a bounded step so the new content slides into
-/// view. Disabled on tiers without decorative animations.
-fn resolve_tail_follow_scroll(max_scroll: usize, viewport_height: usize) -> usize {
-    if super::take_tail_follow_snap_request() {
-        super::set_tail_catchup_active(false);
-        return max_scroll;
-    }
-    if !crate::perf::tui_policy().enable_decorative_animations {
-        super::set_tail_catchup_active(false);
-        return max_scroll;
-    }
-    let prev = super::last_resolved_chat_scroll();
-    // Only animate forward catch-up from an established position. Backward
-    // motion (content shrank) and first frames snap directly.
-    if prev == 0 || max_scroll <= prev {
-        super::set_tail_catchup_active(false);
-        return max_scroll;
-    }
-    let jump = max_scroll - prev;
-    // Never let the live tail drift more than a viewport behind (e.g. a huge
-    // paste); cap the lag so the catch-up is at most one screen.
-    let max_lag = viewport_height.max(TAIL_CATCHUP_MIN_JUMP);
-    if jump <= TAIL_CATCHUP_MIN_JUMP {
-        super::set_tail_catchup_active(false);
-        return max_scroll;
-    }
-    let floor = max_scroll.saturating_sub(max_lag);
-    let next = prev.max(floor).saturating_add(TAIL_CATCHUP_MAX_STEP);
-    if next >= max_scroll {
-        super::set_tail_catchup_active(false);
-        max_scroll
-    } else {
-        super::set_tail_catchup_active(true);
-        next
-    }
 }
 
 use super::selection_highlight::highlight_line_selection;
@@ -194,49 +163,14 @@ pub(super) fn draw_messages(
 
     super::set_last_max_scroll(max_scroll);
 
-    // When older compacted history is being loaded in, the app hands us the
-    // reader's distance-from-bottom instead of an absolute offset. Distance from
-    // the bottom is invariant under a top-side prepend, so resolving it against
-    // the *current* total keeps the same content under the reader and the load
-    // is seamless (no jump to the new absolute top).
-    let anchored_scroll = app
-        .pending_history_anchor_lines_from_bottom()
-        .map(|lines_from_bottom| {
-            total_lines
-                .saturating_sub(lines_from_bottom)
-                .min(max_scroll)
-        });
-    // A resize rewrapped the transcript while the reader was parked in history.
-    // The captured position is in content coordinates, so resolving it against
-    // this frame's geometry keeps the same message under the reader instead of
-    // reinterpreting a stale line index (issue #1412, persistent half).
-    let resize_anchor_scroll = if app.auto_scroll_paused() {
-        app.pending_resize_anchor()
-            .and_then(|pos| jcode_tui_messages::resolve_content_pos(&pos, &prepared, max_scroll))
-    } else {
-        // The anchor describes a reading position; following the tail is not one.
-        None
-    };
-    let user_scroll = app.scroll_offset().min(max_scroll);
-    let scroll = if let Some(anchored) = resize_anchor_scroll {
-        super::set_tail_catchup_active(false);
-        anchored
-    } else if let Some(anchored) = anchored_scroll {
-        super::set_tail_catchup_active(false);
-        anchored
-    } else if app.auto_scroll_paused() {
-        super::set_tail_catchup_active(false);
-        user_scroll.min(max_scroll)
-    } else {
-        // A clear is an explicit viewport boundary, not a jump to animate
-        // through old history. Never show rows preceding it while tailing.
-        if let Some(start) = clear_start {
-            super::set_tail_catchup_active(false);
-            max_scroll.max(start)
-        } else {
-            resolve_tail_follow_scroll(max_scroll, viewport_height)
-        }
-    };
+    let scroll = resolve_viewport_scroll(
+        app,
+        &prepared,
+        max_scroll,
+        total_lines,
+        viewport_height,
+        clear_start,
+    );
 
     // Publish the resolved geometry so scroll handlers and the anchor-reconcile
     // tick can adopt the exact on-screen position after a prepend.
@@ -258,45 +192,12 @@ pub(super) fn draw_messages(
     } else {
         0u16
     };
-    let pinned_todo_area = super::viewport_pinned_todo::clipped_band_area(
+    let pinned_todo_area = publish_pinned_todo_areas(
         render_area,
         text_render_area,
         prompt_preview_lines,
-        usize::from(pinned_todo_band.height()),
+        &pinned_todo_band,
     );
-    set_pinned_todo_more_area(
-        pinned_todo_band
-            .more_line
-            .filter(|&line| {
-                line < pinned_todo_band
-                    .card_height()
-                    .min(pinned_todo_area.height)
-                    .saturating_sub(if pinned_todo_band.framed { 2 } else { 0 })
-                    as usize
-            })
-            .map(|line| Rect {
-                x: pinned_todo_area
-                    .x
-                    .saturating_add(if pinned_todo_band.framed { 2 } else { 0 }),
-                y: pinned_todo_area
-                    .y
-                    .saturating_add(u16::from(pinned_todo_band.framed))
-                    .saturating_add(line as u16),
-                width: pinned_todo_area
-                    .width
-                    .saturating_sub(if pinned_todo_band.framed { 4 } else { 0 }),
-                height: 1,
-            }),
-    );
-    let card_height = pinned_todo_band.card_height().min(pinned_todo_area.height);
-    set_pinned_todo_card_area((card_height > 0).then_some(Rect {
-        height: card_height,
-        ..pinned_todo_area
-    }));
-    publish_pinned_todo_scroll((card_height > 0).then_some(Rect {
-        height: card_height,
-        ..pinned_todo_area
-    }));
     // Total synthetic rows reserved at the top of the viewport (previous-prompt
     // preview first, then the todo band, then transcript content).
     let top_band_lines = prompt_preview_lines
@@ -325,6 +226,22 @@ pub(super) fn draw_messages(
         active_file_diff_context(prepared.as_ref(), scroll, visible_height);
 
     let visible_end = (scroll + visible_height).min(total_lines);
+    let view = VisibleTranscript {
+        app,
+        prepared: &prepared,
+        render_area,
+        text_render_area,
+        content_area,
+        top_band_lines,
+        scroll,
+        max_scroll,
+        visible_end,
+        show_native_scrollbar,
+        preview_start,
+        wrapped_user_prompt_starts,
+        wrapped_user_prompt_ends,
+        user_prompt_texts,
+    };
     if !super::secondary_render_active() && content_area.width > 0 {
         crate::tui::app::client_observation::note_viewport(
             &prepared.header_rows,
@@ -340,7 +257,7 @@ pub(super) fn draw_messages(
         .collect();
 
     let mut visible_lines = prepared.materialize_line_slice(scroll, visible_end);
-    let stability_hash = super::viewport_stability_hash(
+    let stability_hash = super::frame_metrics::viewport_stability_hash(
         &visible_lines,
         &visible_user_indices,
         content_area.width,
@@ -368,80 +285,7 @@ pub(super) fn draw_messages(
         content_area,
         app.centered_mode(),
     );
-    let mut margins = info_widget::Margins {
-        right_widths: vec![0; top_band_lines as usize],
-        left_widths: vec![0; top_band_lines as usize],
-        centered: content_margins.centered,
-        // Bind row `r` of the margin to transcript line `scroll_top + r` so info
-        // widgets are residents of the transcript: they ride with the content they
-        // were placed next to, whether the user is scrolling or new lines are
-        // appending while pinned at the bottom. The top band (pinned todos +
-        // prompt preview) is synthetic (not part of the scrolled transcript), so
-        // offset by it to keep the content rows aligned.
-        scroll_top: scroll.saturating_sub(top_band_lines as usize),
-        content_start_row: top_band_lines as usize,
-        content_churning: app.is_processing()
-            || !app.streaming_text().is_empty()
-            || app.has_pending_mouse_scroll_animation(),
-        ..Default::default()
-    };
-    margins
-        .right_widths
-        .extend(content_margins.right_widths.clone());
-    margins
-        .left_widths
-        .extend(content_margins.left_widths.clone());
-    while margins.right_widths.len() < viewport_height {
-        margins.right_widths.push(0);
-    }
-    while margins.left_widths.len() < viewport_height {
-        margins.left_widths.push(0);
-    }
-
-    // Image placeholders are blank lines, so the margin scan above sees their
-    // rows as fully free and would happily dock an info widget on top of the
-    // picture. Carve every visible image region (and its label line) out of
-    // the free-width profile. A region with unknown width (mermaid crop = 0)
-    // occupies the full row.
-    {
-        let img_start = prepared
-            .image_regions
-            .partition_point(|region| region.end_line <= scroll);
-        let img_end = prepared
-            .image_regions
-            .partition_point(|region| region.abs_line_idx < visible_end);
-        for region in &prepared.image_regions[img_start..img_end] {
-            let occupied = if region.width == 0 {
-                content_area.width
-            } else {
-                region.width.min(content_area.width)
-            };
-            let leftover = content_area.width.saturating_sub(occupied);
-            // Non-centered mode draws the image flush left, leaving all the
-            // slack on the right; centered mode splits it across both sides.
-            let free_right = if margins.centered {
-                leftover / 2
-            } else {
-                leftover
-            };
-            // Include the label line directly above the region so a widget
-            // can't sit flush against the image top either.
-            let row_first = region.abs_line_idx.saturating_sub(1).max(scroll);
-            let row_last = region.end_line.min(visible_end);
-            for abs_line in row_first..row_last {
-                let row = top_band_lines as usize + (abs_line - scroll);
-                if let Some(width) = margins.right_widths.get_mut(row) {
-                    *width = (*width).min(free_right);
-                }
-                if margins.centered
-                    && let Some(width) = margins.left_widths.get_mut(row)
-                {
-                    // Centered images leave half the slack on each side.
-                    *width = (*width).min(free_right);
-                }
-            }
-        }
-    }
+    let mut margins = visible_margins(&view, &content_margins, viewport_height);
 
     record_copy_viewport_frame_snapshot(
         prepared.clone(),
@@ -451,48 +295,14 @@ pub(super) fn draw_messages(
         &content_margins.left_widths,
     );
 
-    let mut visible_copy_targets: Vec<VisibleCopyTarget> = Vec::new();
-    let mut badge_assignments: Vec<(usize, char)> = Vec::new();
-    let first_visible_copy_target = prepared
-        .copy_targets
-        .partition_point(|target| target.end_line <= scroll);
-    for (slot, target) in prepared.copy_targets[first_visible_copy_target..]
-        .iter()
-        .take_while(|target| target.start_line < visible_end)
-        .take(COPY_BADGE_KEYS.len())
-        .enumerate()
-    {
-        let key = COPY_BADGE_KEYS[slot];
-        visible_copy_targets.push(VisibleCopyTarget {
-            key,
-            kind_label: target.kind.label(),
-            copied_notice: target.kind.copied_notice(),
-            content: target.content.clone(),
-            badge_rect: None,
-        });
-        // Prefer a line in the block with enough free width so the badge
-        // doesn't cut off content (full-width blockquote lines especially).
-        let badge_line = pick_copy_badge_line(
-            target.badge_line,
-            target.start_line,
-            target.end_line,
-            scroll,
-            visible_end,
-            &visible_lines,
-            content_area.width as usize,
-            copy_badge_reserved_width(key, &copy_badge_ui, copy_badge_now),
-        );
-        badge_assignments.push((badge_line, key));
-    }
-    reserve_copy_badge_margins(
+    let (visible_copy_targets, badge_assignments) = assign_copy_badges(
+        &view,
+        &visible_lines,
         &mut margins,
-        scroll,
-        visible_end,
-        &badge_assignments,
         &copy_badge_ui,
         copy_badge_now,
     );
-    super::note_viewport_metrics(super::ViewportMetrics {
+    super::frame_metrics::note_viewport_metrics(super::frame_metrics::ViewportMetrics {
         scroll,
         visible_end,
         visible_lines: visible_lines.len(),
@@ -533,756 +343,61 @@ pub(super) fn draw_messages(
     clear_area(frame, area);
 
     if let Some(anim) = active_prompt_anim {
-        let t = (now_ms.saturating_sub(anim.start_ms) as f32 / PROMPT_ENTRY_ANIMATION_MS as f32)
-            .clamp(0.0, 1.0);
-
-        let prompt_idx = lower_bound(wrapped_user_prompt_starts, anim.line_idx);
-        if prompt_idx < wrapped_user_prompt_starts.len()
-            && wrapped_user_prompt_starts[prompt_idx] == anim.line_idx
-        {
-            let prompt_end = wrapped_user_prompt_ends
-                .get(prompt_idx)
-                .copied()
-                .unwrap_or(anim.line_idx + 1);
-
-            for abs_idx in anim.line_idx.max(scroll)..prompt_end.min(visible_end) {
-                let rel_idx = abs_idx - scroll;
-                if let Some(line) = visible_lines.get_mut(rel_idx) {
-                    let line_width = line.width().max(1) as f32;
-                    let mut consumed = 0usize;
-                    for span in &mut line.spans {
-                        if !span.content.is_empty() {
-                            let base_fg = match span.style.fg {
-                                Some(c) => c,
-                                None => user_text(),
-                            };
-                            let base_bg = span.style.bg.unwrap_or(user_bg());
-                            let span_width = span.content.as_ref().width();
-                            let span_center = if span_width == 0 {
-                                consumed as f32 / line_width
-                            } else {
-                                (consumed as f32 + span_width as f32 * 0.5) / line_width
-                            }
-                            .clamp(0.0, 1.0);
-
-                            let pulsed_fg = prompt_entry_color(base_fg, t);
-                            let shimmer_fg = prompt_entry_shimmer_color(pulsed_fg, span_center, t);
-                            let spotlight_bg = prompt_entry_bg_color(base_bg, t);
-
-                            span.style = span.style.fg(shimmer_fg).bg(spotlight_bg);
-                            consumed += span_width;
-                        }
-                    }
-                }
-            }
-        }
+        apply_prompt_entry_animation(&mut visible_lines, &view, anim, now_ms);
     }
 
-    // Refresh live relative ages (`finished Xs ago`) on visible todo completion
-    // reports in place so cached transcript frames stay current without
-    // invalidating the body cache.
-    {
-        let mut earliest_age_due_ms: Option<u64> = None;
-        if let Some(body) = prepared
-            .sections
-            .iter()
-            .find(|section| section.kind == PreparedSectionKind::Body)
-        {
-            let messages = app.display_messages();
-            let now_utc = chrono::Utc::now();
-            let content_width = area.width.saturating_sub(4).max(1) as usize;
-            let mut prev_end = 0usize;
-            for (msg_idx, boundary) in body.prepared.message_boundaries.iter().enumerate() {
-                let start = body.line_start + prev_end;
-                let end = body.line_start + boundary.wrapped_len;
-                prev_end = boundary.wrapped_len;
-                if end <= scroll || start >= visible_end {
-                    continue;
-                }
-                let Some(msg) = messages.get(msg_idx) else {
-                    continue;
-                };
-                if msg.role == "todos" {
-                    if let Some(lines) = visible_lines
-                        .get_mut(start.max(scroll) - scroll..end.min(visible_end) - scroll)
-                    {
-                        super::messages::animate_lane_spinners(lines);
-                    }
-                    continue;
-                }
-                let Some(completed_at) =
-                    crate::tui::ui::messages::todo_completion::completed_at(msg)
-                else {
-                    continue;
-                };
-                for abs_idx in start.max(scroll)..end.min(visible_end) {
-                    if let Some(line) = visible_lines.get_mut(abs_idx - scroll) {
-                        crate::tui::ui::messages::todo_completion::refresh_age_in_line(
-                            line,
-                            completed_at,
-                            now_utc,
-                            content_width,
-                        );
-                    }
-                }
-                let delay = crate::tui::ui::messages::todo_completion::next_age_change_delay(
-                    completed_at,
-                    now_utc,
-                );
-                let due_ms = now_ms.saturating_add(delay.as_millis().min(u64::MAX as u128) as u64);
-                earliest_age_due_ms =
-                    Some(earliest_age_due_ms.map_or(due_ms, |prev| prev.min(due_ms)));
-            }
-        }
-        super::todo_completion_flash::record_visible_age_deadline(earliest_age_due_ms);
-    }
-
-    // A todo completion report that just arrived pulses its text color briefly.
-    if policy.enable_decorative_animations
-        && let Some((msg_idx, t)) =
-            super::todo_completion_flash::update(app.display_messages(), now_ms)
-        && let Some(body) = prepared
-            .sections
-            .iter()
-            .find(|section| section.kind == PreparedSectionKind::Body)
-        && let Some(end) = body.prepared.message_boundaries.get(msg_idx)
-    {
-        let start = msg_idx
-            .checked_sub(1)
-            .and_then(|i| body.prepared.message_boundaries.get(i))
-            .map_or(0, |b| b.wrapped_len);
-        let (start, end) = (body.line_start + start, body.line_start + end.wrapped_len);
-        for abs_idx in start.max(scroll)..end.min(visible_end) {
-            if let Some(line) = visible_lines.get_mut(abs_idx - scroll) {
-                super::todo_completion_flash::apply(line, t);
-            }
-        }
-    }
+    refresh_visible_todo_ages(&mut visible_lines, &view, area, now_ms);
+    pulse_new_todo_completion(
+        &mut visible_lines,
+        &view,
+        policy.enable_decorative_animations,
+        now_ms,
+    );
 
     if let Some(active) = &active_file_context {
-        let highlight_style = Style::default().fg(file_link_color()).bold();
-        let accent_style = Style::default().fg(file_link_color());
-
-        for abs_idx in active.start_line.max(scroll)..active.end_line.min(visible_end) {
-            let rel_idx = abs_idx.saturating_sub(scroll);
-            if let Some(line) = visible_lines.get_mut(rel_idx) {
-                if abs_idx == active.start_line {
-                    line.spans.insert(
-                        0,
-                        Span::styled(format!("→ edit#{} ", active.edit_index), highlight_style),
-                    );
-                } else {
-                    line.spans.insert(0, Span::styled("  │ ", accent_style));
-                }
-            }
-        }
+        mark_active_file_edit(&mut visible_lines, &view, active);
     }
 
-    super::set_visible_expand_edit_badge(false, None);
-    super::set_visible_expand_edit_badge_rect(None);
+    draw_expand_badge(
+        &mut visible_lines,
+        &mut margins,
+        &view,
+        &active_inline_edit_context,
+        &copy_badge_ui,
+        copy_badge_now,
+        expand_feedback_active,
+    );
+    draw_copy_badges(
+        &mut visible_lines,
+        &view,
+        badge_assignments,
+        visible_copy_targets,
+        &copy_badge_ui,
+        copy_badge_now,
+    );
 
-    let expand_badge_line = if expand_feedback_active {
-        active_inline_edit_context
-            .as_ref()
-            .map(|active| expand_badge_target_line(active, app.diff_mode().is_inline()))
-            .or(copy_badge_ui.expand_feedback_line)
-    } else {
-        active_inline_edit_context
-            .as_ref()
-            .filter(|active| active.expandable && !app.diff_mode().is_full_inline())
-            .map(|active| expand_badge_target_line(active, app.diff_mode().is_inline()))
-    };
-
-    let badge_text = if expand_feedback_active {
-        " ✓ Expanded"
-    } else {
-        " expand"
-    };
-    let reserved = expand_badge_reserved_width(badge_text);
-    // Never wrap shortcut chrome or expose an invisible click target.
-    if let Some(mut badge_line) =
-        expand_badge_line.filter(|_| reserved <= content_area.width as usize)
-    {
-        if expand_feedback_active && visible_end > scroll {
-            badge_line = badge_line.clamp(scroll, visible_end.saturating_sub(1));
-        }
-        if badge_line >= scroll && badge_line < visible_end {
-            let rel_idx = badge_line - scroll;
-            if let Some(line) = visible_lines.get_mut(rel_idx) {
-                let max_content_width = (content_area.width as usize).saturating_sub(reserved);
-                truncate_line_for_copy_badge(line, max_content_width);
-
-                // Reserve the badge's width in the info-widget margin profile so a
-                // floating widget (e.g. the KV cache panel) docks far enough left to
-                // clear the appended `[Alt⇧E] expand` block instead of being
-                // squeezed into a too-narrow slot that wraps/collides with it. The
-                // margin row for `visible_lines[rel_idx]` is offset by the synthetic
-                // top band (pinned todos + prompt preview), matching the
-                // image-region carve above.
-                let margin_row = top_band_lines as usize + rel_idx;
-                if let Some(width) = margins.right_widths.get_mut(margin_row) {
-                    *width = (*width).saturating_sub(reserved as u16);
-                }
-
-                let badge_start = line.width().saturating_add(1);
-                line.spans.extend(expand_badge_spans(
-                    &copy_badge_alt_label(),
-                    copy_badge_ui.alt_is_active(copy_badge_now),
-                    copy_badge_ui.shift_is_active(copy_badge_now),
-                    copy_badge_ui.key_is_active('e', copy_badge_now),
-                    expand_feedback_active,
-                ));
-
-                let final_width = line.width();
-                let aligned_x = match line.alignment.unwrap_or(Alignment::Left) {
-                    Alignment::Center => content_area
-                        .x
-                        .saturating_add(content_area.width.saturating_sub(final_width as u16) / 2),
-                    Alignment::Right => content_area
-                        .x
-                        .saturating_add(content_area.width.saturating_sub(final_width as u16)),
-                    Alignment::Left => content_area.x,
-                };
-                super::set_visible_expand_edit_badge_rect(Some(Rect {
-                    x: aligned_x.saturating_add(badge_start as u16),
-                    y: content_area.y.saturating_add(rel_idx as u16),
-                    width: final_width.saturating_sub(badge_start) as u16,
-                    height: 1,
-                }));
-                super::set_visible_expand_edit_badge(true, Some(badge_line));
-            }
-        }
-    }
-
-    for (badge_line, key) in badge_assignments {
-        if badge_line < scroll || badge_line >= visible_end {
-            continue;
-        }
-        let rel_idx = badge_line - scroll;
-        if let Some(line) = visible_lines.get_mut(rel_idx) {
-            let reserved = copy_badge_reserved_width(key, &copy_badge_ui, copy_badge_now);
-            let max_content_width = (content_area.width as usize).saturating_sub(reserved);
-            // Trims trailing spaces so the badge sits exactly one separator
-            // space after the content; ends with a dim ellipsis when the
-            // content genuinely has to be cut.
-            truncate_line_for_copy_badge(line, max_content_width);
-            line.spans.push(Span::raw(" "));
-
-            let alt_style = if copy_badge_ui.alt_is_active(copy_badge_now) {
-                Style::default().fg(queued_color()).bold()
-            } else {
-                Style::default().fg(dim_color())
-            };
-            let shift_style = if copy_badge_ui.shift_is_active(copy_badge_now) {
-                Style::default().fg(queued_color()).bold()
-            } else {
-                Style::default().fg(dim_color())
-            };
-            let key_style = if copy_badge_ui.key_is_active(key, copy_badge_now) {
-                Style::default().fg(accent_color()).bold()
-            } else {
-                Style::default().fg(dim_color())
-            };
-
-            if let Some(success) = copy_badge_ui.feedback_for_key(key, copy_badge_now) {
-                let feedback_style = if success {
-                    Style::default().fg(ai_color()).bold()
-                } else {
-                    Style::default().fg(Color::Red).bold()
-                };
-                let feedback_text = if success {
-                    "✓ Copied!"
-                } else {
-                    "✗ Copy failed"
-                };
-                line.spans.push(Span::styled(feedback_text, feedback_style));
-                line.spans.push(Span::raw(" "));
-            }
-
-            let shortcut_start = line.width();
-
-            line.spans
-                .extend(shortcut_badge_spans(key, alt_style, shift_style, key_style));
-
-            let final_width = line.width();
-            let aligned_x = match line.alignment.unwrap_or(Alignment::Left) {
-                Alignment::Center => content_area
-                    .x
-                    .saturating_add(content_area.width.saturating_sub(final_width as u16) / 2),
-                Alignment::Right => content_area
-                    .x
-                    .saturating_add(content_area.width.saturating_sub(final_width as u16)),
-                Alignment::Left => content_area.x,
-            };
-            if let Some(target) = visible_copy_targets
-                .iter_mut()
-                .find(|target| target.key.eq_ignore_ascii_case(&key))
-            {
-                target.badge_rect = Some(Rect {
-                    x: aligned_x.saturating_add(shortcut_start as u16),
-                    y: content_area.y.saturating_add(rel_idx as u16),
-                    width: final_width.saturating_sub(shortcut_start) as u16,
-                    height: 1,
-                });
-            }
-        }
-    }
-    set_visible_copy_targets(visible_copy_targets);
-
-    if let Some(range) = app.copy_selection_range().filter(|range| {
-        range.start.pane == crate::tui::CopySelectionPane::Chat
-            && range.end.pane == crate::tui::CopySelectionPane::Chat
-    }) {
-        let (start, end) = if (range.start.abs_line, range.start.column)
-            <= (range.end.abs_line, range.end.column)
-        {
-            (range.start, range.end)
-        } else {
-            (range.end, range.start)
-        };
-
-        for abs_idx in start.abs_line.max(scroll)..=end.abs_line.min(visible_end.saturating_sub(1))
-        {
-            let rel_idx = abs_idx.saturating_sub(scroll);
-            if let Some(line) = visible_lines.get_mut(rel_idx) {
-                let copy_start = prepared.wrapped_copy_offset(abs_idx).unwrap_or(0);
-                let start_col = if abs_idx == start.abs_line {
-                    start.column.max(copy_start)
-                } else {
-                    copy_start
-                };
-                let end_col = if abs_idx == end.abs_line {
-                    end.column.max(copy_start)
-                } else {
-                    copy_viewport_line_text(abs_idx)
-                        .map(|text| UnicodeWidthStr::width(text.as_str()))
-                        .unwrap_or_else(|| line.width())
-                };
-                *line = highlight_line_selection(line, start_col, end_col);
-            }
-        }
-    }
-
-    // Never draw image-placeholder marker text to the terminal. The marker
-    // row only exists to carry `(hash, rows, cols)` into the prepare step,
-    // which has already turned it into `prepared.image_regions`. Historically
-    // it was drawn styled black-on-black and relied on staying invisible, but
-    // terminal features can defeat that (kitty's translucent background /
-    // contrast compositing, selection highlighting), leaking raw
-    // "IIMG:<hash>:..." junk into the transcript whenever the image itself
-    // is not painted over it (cold cache after a reload, prewarm in flight,
-    // pinned mode). Video export is the one consumer that intentionally
-    // scans printable markers out of the buffer, so it keeps them.
-    if !crate::tui::mermaid::is_video_export_mode() {
-        let marker_start = prepared
-            .image_regions
-            .partition_point(|region| region.abs_line_idx < scroll);
-        for region in &prepared.image_regions[marker_start..] {
-            if region.abs_line_idx >= visible_end {
-                break;
-            }
-            let rel_idx = region.abs_line_idx - scroll;
-            if let Some(line) = visible_lines.get_mut(rel_idx) {
-                *line = Line::default();
-            }
-        }
-    }
+    highlight_chat_selection(&mut visible_lines, &view);
+    blank_image_markers(&mut visible_lines, &view);
 
     frame.render_widget(Paragraph::new(visible_lines), content_area);
 
-    let centered = app.centered_mode();
-    let diagram_mode = app.diagram_mode();
-    let pinned_diagrams = diagram_mode == crate::config::DiagramDisplayMode::Pinned;
-    {
-        let visible_image_start = prepared
-            .image_regions
-            .partition_point(|region| region.end_line <= scroll);
-        let visible_image_end = prepared
-            .image_regions
-            .partition_point(|region| region.abs_line_idx < visible_end);
+    draw_visible_images(frame, &view);
+    prefetch_nearby_images(&view);
 
-        for region in &prepared.image_regions[visible_image_start..visible_image_end] {
-            if region.height == 0 {
-                continue;
-            }
-            let abs_idx = region.abs_line_idx;
-            let hash = region.hash;
-            let total_height = region.height;
-            let image_end = region.end_line;
-            let is_fit = region.render == jcode_tui_messages::ImageRegionRender::Fit;
-            // Scale fit images into the exact box layout reserved for them
-            // (`region.width` cols x `region.height` rows). Fitting into the
-            // full content width instead let the rounded-up row count upscale
-            // the picture a few cells wider than the margin carve assumed, so
-            // it drew over info widgets docked beside it.
-            let fit_cols = if region.width == 0 {
-                content_area.width
-            } else {
-                region.width.min(content_area.width)
-            };
-
-            if let Some(native_latex) = crate::tui::markdown::handterm_native_latex_for_hash(hash) {
-                // Native math writes real terminal cells rather than an overlay,
-                // so draw it only when the complete reserved region is visible.
-                // The ordinary paragraph pass has already cleared every cell in
-                // the region; placing the APC in the bottom-right cell guarantees
-                // it executes after those clears in Ratatui's row-major diff.
-                if abs_idx >= scroll
-                    && image_end <= visible_end
-                    && region.height == native_latex.rows
-                    && region.width == native_latex.cols
-                    && native_latex.cols <= content_area.width
-                {
-                    let top = content_area.y + (abs_idx - scroll) as u16;
-                    let x = content_area.x + native_latex.cols.saturating_sub(1);
-                    let y = top + native_latex.rows.saturating_sub(1);
-                    if let Some(symbol) = handterm_native_latex_cell_symbol(
-                        &native_latex.source,
-                        native_latex.rows,
-                        native_latex.cols,
-                    ) && let Some(cell) = frame.buffer_mut().cell_mut((x, y))
-                    {
-                        cell.set_symbol(&symbol)
-                            .set_fg(ratatui::style::Color::Rgb(100, 160, 255));
-                    }
-                }
-                continue;
-            }
-            // Pinned mode only redirects mermaid diagrams (Crop) to the side
-            // pane; inline raster images (Fit) always render in the flow.
-            if pinned_diagrams && !is_fit {
-                continue;
-            }
-
-            // Inline raster images are prepared lazily and off-thread: only
-            // the ones actually on screen get decoded/scaled, and a cold image
-            // schedules background prep instead of stalling this frame.
-            let fit_ready = if is_fit && image_end > scroll && abs_idx < visible_end {
-                super::inline_image_ui::ensure_drawable(hash, fit_cols, total_height)
-            } else {
-                true
-            };
-
-            if image_end > scroll && abs_idx < visible_end {
-                if is_fit && !fit_ready {
-                    // Background prep in flight; leave the blank placeholder
-                    // rows this frame. A repaint is nudged on completion.
-                    continue;
-                }
-                let marker_visible = abs_idx >= scroll && abs_idx < visible_end;
-
-                if marker_visible {
-                    let screen_y = (abs_idx - scroll) as u16;
-                    let available_height = content_area.height.saturating_sub(screen_y);
-                    let render_height = total_height.min(available_height);
-
-                    if render_height > 0 {
-                        let image_area = Rect {
-                            x: content_area.x,
-                            y: content_area.y + screen_y,
-                            width: content_area.width,
-                            height: render_height,
-                        };
-                        let rows = if is_fit {
-                            // Stable fit: scale once to the placeholder box and
-                            // reuse the transmitted pixels for every frame.
-                            // Kitty re-addresses terminal-retained pixels;
-                            // other protocols crop a pre-scaled source so the
-                            // visible slice never changes the image's scale.
-                            if crate::tui::mermaid::render_image_widget_fit_stable(
-                                hash,
-                                image_area,
-                                frame.buffer_mut(),
-                                fit_cols,
-                                total_height,
-                                0,
-                                centered,
-                                true,
-                            ) {
-                                image_area.height
-                            } else {
-                                crate::tui::mermaid::render_image_widget_fit(
-                                    hash,
-                                    image_area,
-                                    frame.buffer_mut(),
-                                    centered,
-                                    true,
-                                )
-                            }
-                        } else {
-                            crate::tui::mermaid::render_image_widget(
-                                hash,
-                                image_area,
-                                frame.buffer_mut(),
-                                centered,
-                                false,
-                            )
-                        };
-                        if rows == 0 && !is_fit {
-                            frame.render_widget(
-                                Paragraph::new(Line::from(Span::styled(
-                                    "↗ mermaid diagram unavailable",
-                                    Style::default().fg(dim_color()),
-                                ))),
-                                image_area,
-                            );
-                        }
-                    }
-                } else {
-                    let visible_start = scroll.max(abs_idx);
-                    let visible_end_img = visible_end.min(image_end);
-                    let screen_y = (visible_start - scroll) as u16;
-                    let render_height = (visible_end_img - visible_start) as u16;
-
-                    if render_height > 0 {
-                        let image_area = Rect {
-                            x: content_area.x,
-                            y: content_area.y + screen_y,
-                            width: content_area.width,
-                            height: render_height,
-                        };
-                        if is_fit {
-                            // Top scrolled off: keep the same scaled pixels and
-                            // skip the hidden rows instead of rescaling into the
-                            // smaller visible portion on every protocol.
-                            let skip_rows = (visible_start - abs_idx) as u16;
-                            if !crate::tui::mermaid::render_image_widget_fit_stable(
-                                hash,
-                                image_area,
-                                frame.buffer_mut(),
-                                fit_cols,
-                                total_height,
-                                skip_rows,
-                                centered,
-                                true,
-                            ) {
-                                crate::tui::mermaid::render_image_widget_fit(
-                                    hash,
-                                    image_area,
-                                    frame.buffer_mut(),
-                                    centered,
-                                    true,
-                                );
-                            }
-                        } else {
-                            crate::tui::mermaid::render_image_widget(
-                                hash,
-                                image_area,
-                                frame.buffer_mut(),
-                                centered,
-                                true,
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
-        // Look-ahead prefetch: warm inline raster images within a margin band
-        // above/below the viewport so they are already decoded+scaled by the
-        // time they scroll into view, killing the first-scroll "blank then
-        // pop" hitch. Cheap and non-blocking: prefetch dedups against in-flight
-        // and already-warm state, and only the background worker does real
-        // work. Margin scales with viewport height so faster scrolls (which
-        // cover more rows per frame) get a deeper warm band.
-        if content_area.height > 0 {
-            const PREFETCH_VIEWPORTS: usize = 2;
-            let margin_lines = (content_area.height as usize)
-                .saturating_mul(PREFETCH_VIEWPORTS)
-                .max(1);
-            let prefetch_start = scroll.saturating_sub(margin_lines);
-            let prefetch_end = visible_end.saturating_add(margin_lines);
-            let band_start = prepared
-                .image_regions
-                .partition_point(|region| region.end_line <= prefetch_start);
-            let band_end = prepared
-                .image_regions
-                .partition_point(|region| region.abs_line_idx < prefetch_end);
-            for region in &prepared.image_regions[band_start..band_end] {
-                if region.height == 0 {
-                    continue;
-                }
-                // Only inline raster images use the prewarm pipeline; mermaid
-                // crops build their own state at draw time. In pinned mode the
-                // raster images still render in the flow, so always prefetch.
-                if region.render != jcode_tui_messages::ImageRegionRender::Fit {
-                    continue;
-                }
-                // Skip the ones already on screen; the draw pass above warmed
-                // them via ensure_drawable.
-                let on_screen = region.end_line > scroll && region.abs_line_idx < visible_end;
-                if on_screen {
-                    continue;
-                }
-                let fit_cols = if region.width == 0 {
-                    content_area.width
-                } else {
-                    region.width.min(content_area.width)
-                };
-                super::inline_image_ui::prefetch(region.hash, fit_cols, region.height);
-            }
-        }
-    }
-
-    let right_x = render_area.x + render_area.width.saturating_sub(1);
-    for &line_idx in &wrapped_user_indices[visible_user_start..visible_user_end] {
-        if line_idx >= scroll && line_idx < scroll + visible_height {
-            let screen_y = content_area.y + (line_idx - scroll) as u16;
-            let bar_area = Rect {
-                x: right_x,
-                y: screen_y,
-                width: 1,
-                height: 1,
-            };
-            let bar = Paragraph::new(Span::styled("│", Style::default().fg(user_color())));
-            frame.render_widget(bar, bar_area);
-        }
-    }
-
-    if !show_native_scrollbar && scroll > 0 {
-        let indicator = format!("↑{}", scroll);
-        let indicator_area = Rect {
-            x: render_area.x + render_area.width.saturating_sub(indicator.len() as u16 + 2),
-            y: render_area.y,
-            width: indicator.len() as u16,
-            height: 1,
-        };
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![Span::styled(
-                indicator,
-                Style::default().fg(dim_color()),
-            )])),
-            indicator_area,
-        );
-    }
+    draw_user_prompt_bars(
+        frame,
+        &view,
+        &wrapped_user_indices[visible_user_start..visible_user_end],
+    );
+    draw_lines_above_indicator(frame, &view);
 
     if !pinned_todo_area.is_empty() {
         clear_area(frame, pinned_todo_area);
         render_pinned_todo_band(frame, pinned_todo_area, pinned_todo_band);
     }
 
-    if crate::config::config().display.prompt_preview && scroll > 0 && prompt_history_expanded() {
-        let items = expanded_prompt_preview_items(
-            wrapped_user_prompt_starts,
-            user_prompt_texts,
-            scroll,
-            preview_start + app.compacted_hidden_user_prompts(),
-        );
-        if !items.is_empty() {
-            let dim_style = Style::default().dim();
-            let width = content_area.width.saturating_sub(1) as usize;
-            let lines: Vec<Line<'static>> = items
-                .into_iter()
-                .map(|(num, text)| {
-                    let mut line = Line::from(vec![
-                        Span::styled(num, dim_style.fg(dim_color()).bg(user_bg())),
-                        Span::styled("› ", dim_style.fg(user_color()).bg(user_bg())),
-                        Span::styled(text, dim_style.fg(user_text()).bg(user_bg())),
-                    ]);
-                    if line.width() > width {
-                        truncate_line_in_place_to_width(&mut line, width.saturating_sub(1));
-                        line.spans
-                            .push(Span::styled("…", dim_style.fg(dim_color()).bg(user_bg())));
-                    }
-                    line
-                })
-                .collect();
-            let preview_area = Rect {
-                x: content_area.x,
-                y: render_area.y,
-                width: content_area.width.saturating_sub(1),
-                height: lines.len() as u16,
-            };
-            clear_area(frame, preview_area);
-            frame.render_widget(Paragraph::new(lines), preview_area);
-        }
-    } else if crate::config::config().display.prompt_preview && scroll > 0 {
-        let last_offscreen_prompt_idx =
-            lower_bound(wrapped_user_prompt_starts, scroll).checked_sub(1);
-
-        if let Some(prompt_order) = last_offscreen_prompt_idx
-            && let Some(prompt_text) = user_prompt_texts.get(prompt_order)
-        {
-            let prompt_text = prompt_text.trim();
-            if !prompt_text.is_empty() {
-                let prompt_num =
-                    preview_start + prompt_order + 1 + app.compacted_hidden_user_prompts();
-                let align = if app.centered_mode() {
-                    ratatui::layout::Alignment::Center
-                } else {
-                    ratatui::layout::Alignment::Left
-                };
-                let preview_lines = self::prompt_preview_lines(
-                    prompt_num,
-                    prompt_text,
-                    text_render_area.width,
-                    align,
-                );
-
-                let line_count = preview_lines.len() as u16;
-                let preview_area = Rect {
-                    x: content_area.x,
-                    y: render_area.y,
-                    width: content_area.width.saturating_sub(1),
-                    height: line_count,
-                };
-                clear_area(frame, preview_area);
-                frame.render_widget(Paragraph::new(preview_lines), preview_area);
-            }
-        }
-    }
-
-    let lines_below = max_scroll.saturating_sub(scroll);
-    let jump_pill = if app.auto_scroll_paused() && lines_below > 0 {
-        jump_to_bottom_pill_rect(
-            text_render_area,
-            top_band_lines,
-            app.jump_to_bottom_key_label().as_deref(),
-            lines_below,
-        )
-    } else {
-        None
-    };
-    set_jump_to_bottom_area(jump_pill.as_ref().map(|(rect, _)| *rect));
-
-    if let Some((pill_rect, pill_line)) = jump_pill {
-        clear_area(frame, pill_rect);
-        let block = ratatui::widgets::Block::default()
-            .borders(ratatui::widgets::Borders::ALL)
-            .border_type(ratatui::widgets::BorderType::Rounded)
-            .border_style(Style::default().fg(accent_color()));
-        frame.render_widget(
-            Paragraph::new(pill_line)
-                .alignment(Alignment::Center)
-                .block(block),
-            pill_rect,
-        );
-        // Keep info widgets from docking on top of the pill.
-        let first = pill_rect.y.saturating_sub(render_area.y) as usize;
-        for row in first..first.saturating_add(pill_rect.height as usize) {
-            if let Some(width) = margins.right_widths.get_mut(row) {
-                *width = 0;
-            }
-            if let Some(width) = margins.left_widths.get_mut(row) {
-                *width = 0;
-            }
-        }
-    } else if !show_native_scrollbar && app.auto_scroll_paused() && scroll < max_scroll {
-        let indicator = format!("↓{}", max_scroll - scroll);
-        let indicator_area = Rect {
-            x: render_area.x + render_area.width.saturating_sub(indicator.len() as u16 + 2),
-            y: render_area.y + render_area.height.saturating_sub(1),
-            width: indicator.len() as u16,
-            height: 1,
-        };
-        frame.render_widget(
-            Paragraph::new(Line::from(vec![Span::styled(
-                indicator,
-                Style::default().fg(queued_color()),
-            )])),
-            indicator_area,
-        );
-    }
+    draw_prompt_preview(frame, &view);
+    draw_jump_to_bottom(frame, &view, &mut margins);
 
     let chat_scrollbar = scrollbar_area.map(|area| super::NativeScrollbar {
         area,
@@ -1316,195 +431,11 @@ pub(super) use viewport_margins::{INFO_WIDGET_LOOKAHEAD_ROWS, windowed_min};
 
 #[path = "ui_viewport_todo_band.rs"]
 mod todo_band;
+pub(super) use todo_band::PinnedTodoBand;
 pub(crate) use todo_band::pinned_todo_band;
 #[cfg(test)]
 use todo_band::pinned_todo_band_for_payload;
-use todo_band::{PinnedTodoBand, render_pinned_todo_band};
-
-static PINNED_TODO_SCROLL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static PINNED_TODO_MAX_SCROLL: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
-/// Max scroll computed by the most recent band build. Only the live viewport
-/// render publishes it, since layout probes build bands at other heights.
-static PINNED_TODO_LAST_MAX: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
-static PINNED_TODO_BAND_AREA: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
-
-fn pinned_todo_scroll() -> usize {
-    PINNED_TODO_SCROLL.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-fn publish_pinned_todo_scroll(band_area: Option<Rect>) {
-    if super::secondary_render_active() {
-        return;
-    }
-    let max = PINNED_TODO_LAST_MAX.load(std::sync::atomic::Ordering::Relaxed);
-    PINNED_TODO_MAX_SCROLL.store(max, std::sync::atomic::Ordering::Relaxed);
-    if pinned_todo_scroll() > max {
-        PINNED_TODO_SCROLL.store(max, std::sync::atomic::Ordering::Relaxed);
-    }
-    set_pinned_todo_band_area(band_area);
-}
-
-#[cfg(test)]
-pub(crate) fn publish_pinned_todo_scroll_for_test() {
-    publish_pinned_todo_scroll(None);
-}
-
-/// Scroll the expanded pinned todo band. Returns true when the offset changed.
-pub(crate) fn scroll_pinned_todos(delta: isize) -> bool {
-    let max = PINNED_TODO_MAX_SCROLL.load(std::sync::atomic::Ordering::Relaxed);
-    let current = pinned_todo_scroll();
-    let next = current.saturating_add_signed(delta).min(max);
-    PINNED_TODO_SCROLL.store(next, std::sync::atomic::Ordering::Relaxed);
-    next != current
-}
-
-pub(crate) fn reset_pinned_todo_scroll() {
-    PINNED_TODO_SCROLL.store(0, std::sync::atomic::Ordering::Relaxed);
-    PINNED_TODO_MAX_SCROLL.store(0, std::sync::atomic::Ordering::Relaxed);
-}
-
-fn set_pinned_todo_band_area(area: Option<Rect>) {
-    if super::secondary_render_active() {
-        return;
-    }
-    if let Ok(mut current) = PINNED_TODO_BAND_AREA.lock() {
-        *current = area;
-    }
-}
-
-/// Screen rect of the pinned todo band, when it is scrollable (expanded with overflow).
-pub(crate) fn pinned_todo_scroll_area() -> Option<Rect> {
-    if PINNED_TODO_MAX_SCROLL.load(std::sync::atomic::Ordering::Relaxed) == 0 {
-        return None;
-    }
-    PINNED_TODO_BAND_AREA.lock().ok().and_then(|area| *area)
-}
-
-static PINNED_TODO_MORE_AREA: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
-static PINNED_TODO_CARD_AREA: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
-
-pub(super) fn set_pinned_todo_more_area(area: Option<Rect>) {
-    if super::secondary_render_active() {
-        return;
-    }
-    if let Ok(mut current) = PINNED_TODO_MORE_AREA.lock() {
-        *current = area;
-    }
-}
-
-#[cfg(test)]
-pub(crate) fn set_pinned_todo_more_area_for_test(area: Option<Rect>) {
-    set_pinned_todo_more_area(area);
-}
-
-pub(crate) fn pinned_todo_more_area() -> Option<Rect> {
-    *PINNED_TODO_MORE_AREA
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-pub(super) fn set_pinned_todo_card_area(area: Option<Rect>) {
-    if super::secondary_render_active() {
-        return;
-    }
-    if let Ok(mut current) = PINNED_TODO_CARD_AREA.lock() {
-        *current = area;
-    }
-}
-
-#[cfg(test)]
-pub(crate) fn set_pinned_todo_card_area_for_test(area: Option<Rect>) {
-    set_pinned_todo_card_area(area);
-}
-
-pub(crate) fn clear_pinned_todo_click_areas() {
-    set_pinned_todo_more_area(None);
-    set_pinned_todo_card_area(None);
-}
-
-pub(crate) fn pinned_todo_card_area() -> Option<Rect> {
-    *PINNED_TODO_CARD_AREA
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Smallest chat viewport (rows) that still shows the "Jump to bottom" pill.
-/// Below this the 3-row box would hide too much of the transcript, and the
-/// `↓N` indicator is drawn instead.
-const JUMP_TO_BOTTOM_MIN_VIEWPORT_ROWS: u16 = 10;
-
-/// Screen rect and content line of the "Jump to bottom" pill, or `None` when
-/// it doesn't fit. The pill is a 3-row rounded box on the last rows of the
-/// chat viewport (directly above the input), centered in the chat column.
-/// Optional parts (line count, then key hint) are dropped when narrow.
-fn jump_to_bottom_pill_rect(
-    area: Rect,
-    top_band_lines: u16,
-    key_label: Option<&str>,
-    lines_below: usize,
-) -> Option<(Rect, Line<'static>)> {
-    const PILL_HEIGHT: u16 = 3;
-    if area.height < JUMP_TO_BOTTOM_MIN_VIEWPORT_ROWS
-        || area.height.saturating_sub(top_band_lines) < PILL_HEIGHT * 2
-    {
-        return None;
-    }
-    let key_span = key_label.map(|label| format!(" ({label})"));
-    let count = format!(
-        " · {lines_below} {} below",
-        if lines_below == 1 { "line" } else { "lines" }
-    );
-    let build = |with_key: bool, with_count: bool| -> Line<'static> {
-        let mut spans = vec![Span::styled(
-            "Jump to bottom",
-            Style::default().fg(accent_color()).bold(),
-        )];
-        if with_key && let Some(key) = &key_span {
-            spans.push(Span::styled(key.clone(), Style::default().fg(dim_color())));
-        }
-        spans.push(Span::styled(
-            " ↓",
-            Style::default().fg(accent_color()).bold(),
-        ));
-        if with_count {
-            spans.push(Span::styled(
-                count.clone(),
-                Style::default().fg(dim_color()),
-            ));
-        }
-        Line::from(spans)
-    };
-    // Border (2) + one space of padding on each side (2).
-    let chrome = 4u16;
-    let line = [(true, true), (true, false), (false, false)]
-        .into_iter()
-        .map(|(key, count)| build(key, count))
-        .find(|line| (line.width() as u16).saturating_add(chrome) <= area.width)?;
-    let width = (line.width() as u16).saturating_add(chrome);
-    let rect = Rect {
-        x: area.x + (area.width - width) / 2,
-        y: area.y + area.height - PILL_HEIGHT,
-        width,
-        height: PILL_HEIGHT,
-    };
-    Some((rect, line))
-}
-
-static JUMP_TO_BOTTOM_AREA: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
-
-/// Publish the on-screen rect of the "Jump to bottom" pill for the mouse
-/// handler. `None` whenever the pill isn't drawn this frame.
-pub(crate) fn set_jump_to_bottom_area(area: Option<Rect>) {
-    if let Ok(mut current) = JUMP_TO_BOTTOM_AREA.lock() {
-        *current = area;
-    }
-}
-
-pub(crate) fn jump_to_bottom_area() -> Option<Rect> {
-    JUMP_TO_BOTTOM_AREA.lock().ok().and_then(|area| *area)
-}
+use todo_band::render_pinned_todo_band;
 
 /// The same previous-prompt band for live sessions and resume previews. Work on
 /// bounded head/tail graphemes instead of allocating every character in a prompt.
@@ -1521,96 +452,3 @@ pub(crate) use prompt_preview::toggle_prompt_history_expanded;
 #[cfg(test)]
 #[path = "ui_viewport_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-pub(crate) fn pinned_todo_band_lines_for_payload(
-    payload: Option<&str>,
-    expanded: bool,
-    diff_mode: crate::config::DiffDisplayMode,
-    width: u16,
-    viewport_height: u16,
-) -> (Vec<Line<'static>>, Option<usize>) {
-    let band = pinned_todo_band_for_payload(
-        payload,
-        expanded,
-        diff_mode,
-        width,
-        viewport_height,
-        Vec::new(),
-        0,
-    );
-    let more = band.more_line.map(|line| line + usize::from(band.framed));
-    let lines = if band.card.is_empty() || !band.framed {
-        band.card
-    } else {
-        super::box_utils::render_rounded_box(
-            band.title.trim(),
-            band.card,
-            usize::from(width),
-            Style::default().fg(super::messages::todo_border_color()),
-        )
-    };
-    (lines, more)
-}
-
-#[cfg(test)]
-pub(crate) fn pinned_todo_band_lines(
-    app: &dyn TuiState,
-    width: u16,
-    height: u16,
-) -> (Vec<Line<'static>>, Option<usize>) {
-    let band = pinned_todo_band(app, width, height, 0);
-    let more = band.more_line.map(|line| line + usize::from(band.framed));
-    let mut lines = if band.card.is_empty() || !band.framed {
-        band.card
-    } else {
-        super::box_utils::render_rounded_box(
-            band.title.trim(),
-            band.card,
-            usize::from(width),
-            Style::default().fg(super::messages::todo_border_color()),
-        )
-    };
-    lines.extend(band.tasks);
-    (lines, more)
-}
-
-pub(super) fn interaction_geometry() -> (
-    Option<Rect>,
-    Option<Rect>,
-    Option<Rect>,
-    usize,
-    usize,
-    usize,
-) {
-    use std::sync::atomic::Ordering::Relaxed;
-    (
-        *PINNED_TODO_BAND_AREA
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()),
-        pinned_todo_more_area(),
-        pinned_todo_card_area(),
-        PINNED_TODO_SCROLL.load(Relaxed),
-        PINNED_TODO_MAX_SCROLL.load(Relaxed),
-        PINNED_TODO_LAST_MAX.load(Relaxed),
-    )
-}
-
-pub(super) fn restore_interaction_geometry(
-    (band, more, card, scroll, max, last): (
-        Option<Rect>,
-        Option<Rect>,
-        Option<Rect>,
-        usize,
-        usize,
-        usize,
-    ),
-) {
-    use std::sync::atomic::Ordering::Relaxed;
-    set_pinned_todo_band_area(band);
-    set_pinned_todo_more_area(more);
-    set_pinned_todo_card_area(card);
-    PINNED_TODO_SCROLL.store(scroll, Relaxed);
-    PINNED_TODO_MAX_SCROLL.store(max, Relaxed);
-    PINNED_TODO_LAST_MAX.store(last, Relaxed);
-}

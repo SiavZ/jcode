@@ -8,7 +8,7 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
-// ├── crates/jcode-tui/src/tui/ui_overlays.rs
+// ├── crates/jcode-tui/src/tui/ui_overlays/help/commands.rs
 // └── external: std [test]
 use super::*;
 
@@ -27,7 +27,7 @@ fn every_help_overlay_command_is_in_native_catalog() {
     // A handled command missing from the catalog is absent from autocomplete and help fallback.
     let catalog: std::collections::BTreeSet<_> =
         crate::protocol::command::native::native_command_names().collect();
-    let advertised: Vec<&str> = include_str!("../../ui_overlays.rs")
+    let advertised: Vec<&str> = include_str!("../../ui_overlays/help/commands.rs")
         .split("help_entry(")
         .skip(1)
         .filter_map(|call| call.trim_start().strip_prefix('"'))
