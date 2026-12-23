@@ -56,6 +56,16 @@ pub const DISABLE_HOOKS_SETTINGS: &str = r#"{"disableAllHooks":true}"#;
 pub const DENY_CLAUDE_PEERS_SETTINGS: &str =
     r#"{"deniedMcpServers":[{"serverName":"claude-peers"}]}"#;
 
+/// Env var naming the model of native subagents that name none themselves.
+pub const SUBAGENT_MODEL_ENV: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
+
+/// [`DENY_CLAUDE_PEERS_SETTINGS`] plus `inherit` (the CLI's word for unset) for
+/// [`SUBAGENT_MODEL_ENV`], so such a subagent runs the session's current model
+/// instead of a value from the user's Claude Code settings. Only a `--settings`
+/// env outranks that one; the child's process env does not. A model named in
+/// the call or in the agent's definition still wins.
+pub const SESSION_SETTINGS: &str = r#"{"deniedMcpServers":[{"serverName":"claude-peers"}],"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"inherit"}}"#;
+
 /// Claude Code 2.1 offers its todo tools only to models on its legacy list, so
 /// a Claude 5 session can have none. Keep native TodoWrite compatible alongside
 /// jcode's richer `todo`; native writes also feed the shared todo views.
@@ -157,7 +167,7 @@ pub fn mcp_config(spec: &SpawnSpec) -> Option<String> {
 }
 
 /// Build the exact argv (without the binary) for the persistent child.
-pub fn build_argv(spec: &SpawnSpec) -> Vec<String> {
+pub fn build_argv(spec: &SpawnSpec, instance: &ClaudeCodeInstance) -> Vec<String> {
     let mut argv: Vec<String> = [
         "--output-format",
         "stream-json",
@@ -250,7 +260,17 @@ pub fn build_argv(spec: &SpawnSpec) -> Vec<String> {
         .any(|arg| arg == "--settings" || arg.starts_with("--settings="))
     {
         argv.push("--settings".into());
-        argv.push(DENY_CLAUDE_PEERS_SETTINGS.into());
+        // Only the instance's own env counts as a choice: an inherited value is
+        // most often the settings env of the Claude Code pane that started jcode.
+        let own_subagent_model = instance.env.contains_key(SUBAGENT_MODEL_ENV);
+        argv.push(
+            if own_subagent_model {
+                DENY_CLAUDE_PEERS_SETTINGS
+            } else {
+                SESSION_SETTINGS
+            }
+            .into(),
+        );
     }
 
     if let Some(config) = mcp_config(spec) {

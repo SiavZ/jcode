@@ -132,6 +132,7 @@ async fn model_switch_uses_set_model_and_instance_switch_restarts() {
             ClaudeCodeInstance {
                 id: "personal".into(),
                 home: Some(other_home.display().to_string()),
+                env: [("CLAUDE_CODE_SUBAGENT_MODEL".into(), "haiku".into())].into(),
                 ..ClaudeCodeInstance::default()
             },
         ],
@@ -173,6 +174,16 @@ async fn model_switch_uses_set_model_and_instance_switch_restarts() {
         launches[1]["config_dir"],
         json!(other_home.display().to_string())
     );
+    // Unnamed subagents follow the session's model, so the one launch that
+    // served both models pins none. An instance's own subagent model stays.
+    use jcode_provider_claude_code_runtime::settings::{
+        DENY_CLAUDE_PEERS_SETTINGS, SESSION_SETTINGS,
+    };
+    let has = |launch: &Value, arg: &str| launch["argv"].as_array().unwrap().contains(&json!(arg));
+    assert!(has(&launches[0], SESSION_SETTINGS));
+    assert!(SESSION_SETTINGS.contains(r#""CLAUDE_CODE_SUBAGENT_MODEL":"inherit""#));
+    assert!(has(&launches[1], DENY_CLAUDE_PEERS_SETTINGS));
+    assert!(!has(&launches[1], SESSION_SETTINGS));
     assert_eq!(
         provider.resolved_account_label(AccountProviderKind::ClaudeCode),
         Some("personal".into())

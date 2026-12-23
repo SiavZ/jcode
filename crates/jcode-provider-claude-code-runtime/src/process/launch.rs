@@ -50,7 +50,7 @@ pub async fn spawn(launch: LaunchConfig, tools: &[ToolDefinition]) -> Result<Arc
             "Saved Claude login changed before its child started"
         );
     }
-    let argv = settings::build_argv(&launch.spec);
+    let argv = settings::build_argv(&launch.spec, &launch.instance);
     let mut command = jcode_env::tokio_command(&launch.binary);
     command
         .args(&argv)

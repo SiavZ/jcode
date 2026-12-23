@@ -45,6 +45,45 @@ fn spec(session: SessionStart) -> SpawnSpec {
     }
 }
 
+/// Argv for an instance that sets no env of its own.
+fn build_argv(spec: &SpawnSpec) -> Vec<String> {
+    super::build_argv(spec, &ClaudeCodeInstance::default())
+}
+
+/// The `--settings` value in `argv`, parsed.
+fn session_settings(argv: &[String]) -> serde_json::Value {
+    let at = argv.iter().position(|a| a == "--settings").unwrap();
+    assert_eq!(argv.iter().filter(|a| *a == "--settings").count(), 1);
+    serde_json::from_str(&argv[at + 1]).unwrap()
+}
+
+#[test]
+fn unnamed_subagents_inherit_the_session_model() {
+    let s = spec(SessionStart::New("x".into()));
+    let settings = session_settings(&build_argv(&s));
+    // `inherit` is the CLI's word for unset: no model is pinned here that an
+    // in-place `set_model` would leave stale.
+    assert_eq!(
+        settings,
+        serde_json::json!({
+            "deniedMcpServers": [{"serverName": "claude-peers"}],
+            "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "inherit"},
+        })
+    );
+
+    // The instance's own choice stays; the peers denial does too.
+    let mut instance = ClaudeCodeInstance::default();
+    instance
+        .env
+        .insert(SUBAGENT_MODEL_ENV.into(), "haiku".into());
+    let argv = super::build_argv(&s, &instance);
+    assert_eq!(
+        session_settings(&argv),
+        serde_json::from_str::<serde_json::Value>(DENY_CLAUDE_PEERS_SETTINGS).unwrap()
+    );
+    assert!(!argv.iter().any(|a| a.contains("inherit")));
+}
+
 #[test]
 fn session_mcp_servers_join_the_mcp_config_with_their_env() {
     let mut s = spec(SessionStart::New("x".into()));
@@ -110,7 +149,7 @@ fn argv_for_new_session_defaults() {
             "default",
             "--session-id=abc",
             "--settings",
-            DENY_CLAUDE_PEERS_SETTINGS,
+            SESSION_SETTINGS,
         ]
     );
     assert!(!argv.iter().any(|a| a == "-p"));
@@ -121,7 +160,8 @@ fn a_users_own_settings_replace_the_claude_peers_denial() {
     let mut s = spec(SessionStart::New("x".into()));
     s.launch_args = parse_launch_args("--settings /tmp/mine.json");
     let argv = build_argv(&s);
-    assert!(!argv.iter().any(|a| a == DENY_CLAUDE_PEERS_SETTINGS));
+    assert!(!argv.iter().any(|a| a.contains("deniedMcpServers")));
+    assert!(!argv.iter().any(|a| a.contains(SUBAGENT_MODEL_ENV)));
     assert_eq!(argv.iter().filter(|a| *a == "--settings").count(), 1);
     assert!(argv.contains(&"--autocompact=300000".to_string()));
 }
