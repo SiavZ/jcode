@@ -293,9 +293,19 @@ fn target_subscribe_with_a_stalled_journal_leaves_the_runtime_responsive() {
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
+        .max_blocking_threads(1)
         .enable_all()
         .build()
         .unwrap();
+    // Loading starts with a short offload of its own. With no spare thread to take
+    // the worker over, the load returns to it and only its own offload can free it.
+    let (release_spare, spare) = std::sync::mpsc::channel::<()>();
+    let (occupied_tx, occupied) = std::sync::mpsc::channel();
+    runtime.spawn_blocking(move || {
+        let _ = occupied_tx.send(());
+        let _ = spare.recv();
+    });
+    occupied.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut request = subscribe(&session.id);
     let attach = runtime.spawn(async move {
         let sessions = Arc::new(crate::server::session_manager::SessionManager::new());
@@ -312,6 +322,7 @@ fn target_subscribe_with_a_stalled_journal_leaves_the_runtime_responsive() {
         .recv_timeout(Duration::from_secs(5))
         .unwrap()
         .unwrap();
+    drop(release_spare);
     let (ping_tx, ping) = std::sync::mpsc::channel();
     runtime.spawn(async move {
         tokio::time::sleep(Duration::from_millis(50)).await;

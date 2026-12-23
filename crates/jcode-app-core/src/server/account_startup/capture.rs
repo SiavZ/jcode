@@ -90,7 +90,9 @@ pub(super) fn capture(
                 if sessions.turn_observer(target).is_some() {
                     Ok(target.to_owned())
                 } else {
-                    crate::session::find_session_by_name_or_id(target)
+                    crate::server::run_blocking_io(|| {
+                        crate::session::find_session_by_name_or_id(target)
+                    })
                 }
             })
             .transpose()?;

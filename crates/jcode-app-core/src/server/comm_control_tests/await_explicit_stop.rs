@@ -156,3 +156,53 @@ fn departed_member_terminal_session_status_resolves_instead_of_unknown() {
     assert_eq!(terminal_status_label(&SessionStatus::Active), None);
     assert_eq!(terminal_status_label(&SessionStatus::Reloaded), None);
 }
+
+/// Opening a session and finishing a prompt both write the member registry.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn await_reading_a_stalled_session_leaves_the_member_registry_writable() {
+    let (_env, home) = RuntimeEnvGuard::new();
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    crate::env::set_var("JCODE_HOME", home.path());
+    let mut gone = crate::session::Session::create(None, None);
+    gone.mark_closed();
+    gone.save_prepared().unwrap();
+    let journal = crate::session::session_journal_path(&gone.id).unwrap();
+    let _ = std::fs::remove_file(&journal);
+    let made = jcode_env::command("mkfifo").arg(&journal).status().unwrap();
+    assert!(made.success());
+
+    let members = Arc::new(RwLock::new(HashMap::new()));
+    let (watched, id) = (members.clone(), gone.id.clone());
+    let statuses = tokio::spawn(async move {
+        crate::server::comm_await::awaited_member_statuses(
+            "owner",
+            "stall-test",
+            &[id],
+            &["stopped".into()],
+            &watched,
+            &Default::default(),
+        )
+        .await
+    });
+    // Opening the FIFO for write returns once the await is reading it.
+    let open = tokio::task::spawn_blocking(move || {
+        std::fs::OpenOptions::new().write(true).open(journal)
+    });
+    let writer = tokio::time::timeout(Duration::from_secs(5), open).await;
+    let writable = tokio::time::timeout(Duration::from_secs(2), members.write())
+        .await
+        .is_ok();
+    let stalled = !statuses.is_finished();
+    drop(writer);
+    let statuses = tokio::time::timeout(Duration::from_secs(5), statuses).await;
+    match prev_home {
+        Some(prev) => crate::env::set_var("JCODE_HOME", prev),
+        None => crate::env::remove_var("JCODE_HOME"),
+    }
+    assert!(stalled, "the await did not wait for the journal");
+    assert!(writable, "a stalled read held the member registry");
+    let statuses = statuses.unwrap().unwrap();
+    assert_eq!(statuses[0].status, "stopped");
+    assert!(statuses[0].done);
+}

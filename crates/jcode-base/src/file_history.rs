@@ -159,10 +159,9 @@ pub async fn lock(path: &Path) -> tokio::sync::OwnedMutexGuard<()> {
 pub async fn lock_all(
     paths: impl IntoIterator<Item = PathBuf>,
 ) -> Vec<tokio::sync::OwnedMutexGuard<()>> {
-    let mut paths: Vec<_> = paths
-        .into_iter()
-        .map(|path| fs::canonicalize(&path).unwrap_or(path))
-        .collect();
+    let canonical = |path| fs::canonicalize(&path).unwrap_or(path);
+    let mut paths: Vec<_> =
+        crate::util::run_blocking_io(|| paths.into_iter().map(canonical).collect());
     paths.sort();
     paths.dedup();
     let mut guards = Vec::with_capacity(paths.len());

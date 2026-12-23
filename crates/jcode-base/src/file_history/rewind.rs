@@ -109,7 +109,7 @@ impl crate::session::Session {
                 "Checkpoint belongs to a different conversation branch"
             );
             ensure!(
-                self.migration_lease_block().is_none(),
+                crate::util::run_blocking_io(|| self.migration_lease_block()).is_none(),
                 "Session is owned by another machine"
             );
         }
@@ -170,9 +170,10 @@ impl crate::session::Session {
                 // Once a durable transcript commit exists, reverting only the
                 // live Session would split memory from disk. Leave the target
                 // state installed and retain the recovery marker on failure.
+                let saved = |at: &_| crate::util::run_blocking_io(|| conversation_saved(at));
                 let committed = mode.restores_conversation()
                     && (self.has_pending_rewind()
-                        || conversation_saved(&ConversationCommit {
+                        || saved(&ConversationCommit {
                             session_id: self.id.clone(),
                             message_index: boundary,
                             boundary_message_id: target.boundary_message_id().map(str::to_owned),
