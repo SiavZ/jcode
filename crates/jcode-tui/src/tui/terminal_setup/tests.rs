@@ -230,3 +230,22 @@ fn every_target_explains_how_to_activate_the_change() {
         );
     }
 }
+
+#[test]
+fn setup_never_overwrites_a_config_it_could_not_read() {
+    // Not valid UTF-8, so reading fails although the file exists.
+    let unreadable: &[u8] = &[0xff, 0xfe, b'\n'];
+    let home = tempfile::tempdir().expect("tempdir");
+    let tmux = tmux_config_path(home.path());
+    let wezterm = wezterm_config_path(home.path());
+    for path in [&tmux, &wezterm] {
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("parent dir");
+        std::fs::write(path, unreadable).expect("seed");
+    }
+
+    assert!(apply_tmux(home.path()).is_err());
+    assert!(apply_wezterm(home.path()).is_err());
+    for path in [&tmux, &wezterm] {
+        assert_eq!(std::fs::read(path).expect("reread"), unreadable);
+    }
+}

@@ -243,10 +243,19 @@ pub fn supports_modified_enter_reporting() -> Option<bool> {
     }
 }
 
+/// The file's text, or empty when it does not exist. Any other read error is
+/// returned, so a config we could not read is never overwritten.
+fn read_existing(path: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        other => other,
+    }
+}
+
 /// Configure tmux so a capable outer terminal's Shift+Enter reaches jcode.
 pub fn apply_tmux(home: &Path) -> std::io::Result<Applied> {
     let path = tmux_config_path(home);
-    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let existing = read_existing(&path)?;
     match tmux_config_with_block(&existing) {
         None => Ok(Applied::AlreadyConfigured),
         Some(updated) => {
@@ -264,7 +273,7 @@ pub fn apply_tmux(home: &Path) -> std::io::Result<Applied> {
 /// Configure WezTerm to opt in to the kitty keyboard protocol.
 pub fn apply_wezterm(home: &Path) -> std::io::Result<Applied> {
     let path = wezterm_config_path(home);
-    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let existing = read_existing(&path)?;
     if wezterm_config_is_configured(&existing) {
         return Ok(Applied::AlreadyConfigured);
     }

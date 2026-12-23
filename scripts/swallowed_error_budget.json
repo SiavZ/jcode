@@ -1,9 +1,9 @@
 {
-  "total": 2861,
+  "total": 2858,
   "totals_by_pattern": {
     "dot_ok": 1324,
     "let_underscore": 818,
-    "unwrap_or_default": 719
+    "unwrap_or_default": 716
   },
   "tracked_files": {
     "crates/jcode-app-core/src/agent.rs": {
@@ -3701,11 +3701,6 @@
       "let_underscore": 0,
       "unwrap_or_default": 1
     },
-    "crates/jcode-tui/src/tui/terminal_setup.rs": {
-      "dot_ok": 0,
-      "let_underscore": 0,
-      "unwrap_or_default": 2
-    },
     "crates/jcode-tui/src/tui/test_harness.rs": {
       "dot_ok": 0,
       "let_underscore": 0,
@@ -4045,11 +4040,6 @@
       "dot_ok": 1,
       "let_underscore": 0,
       "unwrap_or_default": 0
-    },
-    "src/cli/commands/provider_setup.rs": {
-      "dot_ok": 0,
-      "let_underscore": 0,
-      "unwrap_or_default": 1
     },
     "src/cli/commands/restart.rs": {
       "dot_ok": 1,

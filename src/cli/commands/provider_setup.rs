@@ -213,7 +213,16 @@ pub(crate) fn configure_provider_profile(
     };
 
     let config_path = Config::path().ok_or_else(|| anyhow::anyhow!("No config path"))?;
-    let content = std::fs::read_to_string(&config_path).unwrap_or_default();
+    // Only a missing file is an empty config: one we cannot read must not be overwritten below.
+    let content = match std::fs::read_to_string(&config_path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        other => other.with_context(|| {
+            format!(
+                "failed to read existing config at {}",
+                config_path.display()
+            )
+        })?,
+    };
     let existing = parse_config_or_default(&content).with_context(|| {
         format!(
             "failed to parse existing config at {}",

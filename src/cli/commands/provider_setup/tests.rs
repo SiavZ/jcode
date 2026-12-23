@@ -144,3 +144,25 @@ fn provider_add_allows_localhost_without_api_key() {
     assert!(config.contains("auth = \"none\""));
     assert!(config.contains("requires_api_key = false"));
 }
+
+#[test]
+fn provider_add_keeps_a_config_it_could_not_read() {
+    let _lock = crate::storage::lock_test_env();
+    let temp = tempfile::TempDir::new().expect("temp dir");
+    let _home = EnvVarGuard::set("JCODE_HOME", temp.path());
+    // Not valid UTF-8, so reading fails although the file exists.
+    let unreadable: &[u8] = &[0xff, 0xfe, b'\n'];
+    let config_path = temp.path().join("config.toml");
+    std::fs::write(&config_path, unreadable).expect("seed");
+
+    let error = configure_provider_profile(base_options())
+        .err()
+        .map(|error| format!("{error:#}"));
+    assert!(
+        error
+            .as_deref()
+            .is_some_and(|text| text.contains("failed to read existing config")),
+        "got {error:?}"
+    );
+    assert_eq!(std::fs::read(&config_path).expect("reread"), unreadable);
+}
