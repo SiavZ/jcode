@@ -25,7 +25,8 @@
 //! rejected: a T3 thread wants its gated calls asked, never run unasked.
 //!
 //! An opted-in client's approval that T3 cannot show (an older T3 without
-//! `wakeOnDetachedRequest` for jcode, no run open) starts the same hold mid-turn.
+//! `wakeOnDetachedRequest` for jcode, no run open) starts the same hold mid-turn,
+//! unless that turn was reported open (`turn_signal`): it is then rejected.
 use super::*;
 use std::process::Stdio;
 use tokio::process::Command;
@@ -189,9 +190,7 @@ impl AcpRuntime {
     }
 
     /// Reports of a turn held for a wake prompt wait with its output: T3 starts
-    /// no queued prompt while a reported turn holds a run open. A turn reported
-    /// before it was held (for an approval) still ends without that prompt
-    /// after `ADOPT_WAIT`; the end of an unreported one writes nothing.
+    /// no queued prompt while a reported turn holds a run open.
     pub(super) fn hold_turn_signal(
         &self,
         session: &Arc<DaemonSession>,
@@ -206,28 +205,6 @@ impl AcpRuntime {
             Some(wake) => wake.events.push(signal.clone()),
             None => return false,
         }
-        if !turn_signal::is_end_signal(signal) {
-            return true;
-        }
-        let (runtime, session) = (self.clone(), Arc::clone(session));
-        tokio::spawn(async move {
-            tokio::time::sleep(permission::ADOPT_WAIT).await;
-            let ends = session
-                .wake
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_mut()
-                .map_or_else(Vec::new, |wake| {
-                    wake.events
-                        .extract_if(.., |event| turn_signal::is_end_signal(event))
-                        .collect()
-                });
-            for end in ends {
-                if let Err(error) = runtime.write_turn_signal(&session, &end).await {
-                    crate::logging::warn(&format!("ACP turn state not written: {error:#}"));
-                }
-            }
-        });
         true
     }
 

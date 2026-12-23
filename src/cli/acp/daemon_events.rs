@@ -310,7 +310,7 @@ impl AcpRuntime {
         None
     }
 
-    async fn is_attached(&self, session: &Arc<DaemonSession>) -> bool {
+    pub(super) async fn is_attached(&self, session: &Arc<DaemonSession>) -> bool {
         self.sessions
             .lock()
             .await

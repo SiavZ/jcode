@@ -575,9 +575,10 @@ can wait for minutes on one tool or model call.
   replayed output. If no prompt claims it, it is never reported.
 - A turn that streamed before it waited streams again when it resumes, with no
   wake, also while a background task runs.
-- One reported turn can still be held: when the client answers that it cannot
-  show a tool approval, or leaves it open for 30 seconds with no prompt open.
-  Its `ended` then goes out without the wake prompt after 30 seconds.
+- A turn reported open is never held for a wake. Its tool approval waits for the
+  client's answer with no time limit, until the turn ends. A client that cannot
+  show the request must answer `cancelled` or an error: the call is then refused
+  and the turn streams on.
 - With this extension, `session/cancel` with no prompt open cancels the turn
   last reported open, and leaves a newer turn alone.
 
