@@ -207,8 +207,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     None => break TurnEnd::Exited(child.stderr_tail()),
                 };
                 last_activity = Instant::now();
-                if self_started_line && line["type"] == "result" {
-                    follow_up_done = line["subtype"] == "success" && line["is_error"] != true;
+                if self_started_line && line["type"] != "rate_limit_event" {
+                    follow_up_done = line["type"] == "result" && line["subtype"] == "success" && line["is_error"] != true;
                 }
                 // After a background task finishes, Claude Code runs its own
                 // follow-up turn; our message stays "queued" until that ends.

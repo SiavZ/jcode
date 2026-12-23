@@ -125,6 +125,9 @@ impl ClaudeCodeProvider {
                         // Kept: this turn may end with nothing sent.
                         Some(start) => (start, resend),
                         None => {
+                            // The user left that branch, and its follow-ups.
+                            let tokens = self.wake_tokens.lock();
+                            tokens.unwrap_or_else(|p| p.into_inner()).take_unfinished();
                             state.history = None;
                             (0, 0)
                         }

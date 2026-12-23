@@ -259,28 +259,113 @@ async fn follow_up_the_user_stopped_is_never_reported() {
     }
 }
 
-/// The transcript is text only, so an unanswered image is still input after a
-/// daemon restart, also with a stopped text prompt on either side of it.
+/// The user saw the limit, then cleared, edited or rewound to before the
+/// follow-up. They left it on purpose, so nothing is reported.
 #[tokio::test]
-async fn unanswered_image_prompt_is_still_input_after_a_daemon_restart() {
-    for image_first in [true, false] {
+async fn limited_follow_up_of_a_branch_the_user_left_is_not_reported() {
+    for case in ["clear", "replace without a reset", "edit", "rewind"] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let mut messages = vec![Message::user("text")];
+        let first = run_turn(&provider, &messages, None).await;
+        messages.extend([
+            Message::assistant_text(&text(&first)),
+            Message::user("selflimit"),
+        ]);
+        let session = format!("session-fake-left-{case}");
+        let (wake, _) = wake_and_turn(&provider, &session, &messages).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(errors(&events).len(), 1, "{case}: {events:?}");
+        match case {
+            "edit" => messages = vec![Message::user("text edited")],
+            "rewind" => messages.splice(2.., [Message::user("text")]).for_each(drop),
+            _ => messages = vec![Message::user("text")],
+        }
+        if case != "replace without a reset" {
+            provider.reset_conversation_state().await.unwrap();
+        }
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(text(&events), "Hello from fake claude", "{case}");
+        assert_eq!(notices(&events), 0, "{case}: {events:?}");
+        provider.shutdown().await;
+    }
+}
+
+/// Accepted limit, kept as the record: a history another provider compacted
+/// looks like one the user edited, so a limited follow-up is dropped in
+/// silence. The user saw its limit error. (jcode does not compact a history
+/// while Claude Code runs it.)
+#[tokio::test]
+async fn limited_follow_up_before_a_compaction_is_dropped_silently() {
+    let fake = Fake::new();
+    let provider = two_accounts(&fake);
+    let (_, limited) = limited_follow_up(&provider, "session-fake-compacted", "selflimit").await;
+    let summary = "## Previous Conversation Summary\n\nearlier work\n\n---\n\n";
+    let mut messages = vec![Message::user(summary)];
+    messages.extend_from_slice(&limited[1..]);
+    messages.push(Message::user("text"));
+    replay::use_account(&provider, "b");
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "Hello from fake claude");
+    assert_eq!(notices(&events), 0, "{events:?}");
+    provider.shutdown().await;
+}
+
+/// The first follow-up ends well, the next one dies with the child. Only the
+/// newest end counts, so the next account reports it, once.
+#[tokio::test]
+async fn follow_up_that_dies_after_a_finished_one_is_reported() {
+    for command in ["selfexit twice quiet", "selfexit twice"] {
+        let fake = Fake::new();
+        let provider = two_accounts(&fake);
+        let mut messages = vec![Message::user(command)];
+        wake_and_turn(&provider, &format!("session-fake-{command}"), &messages).await;
+        messages.extend([Message::assistant_text("started"), Message::user("text")]);
+        play(&fake, "text", "limit");
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(errors(&events).len(), 1, "{command}: {events:?}");
+        stop_playing(&fake, "text");
+        replay::use_account(&provider, "b");
+        for expected in [1, 0] {
+            messages.push(Message::user("text"));
+            let events = run_turn(&provider, &messages, None).await;
+            assert_eq!(reported(&events), expected, "{command}: {events:?}");
+            messages.push(Message::assistant_text(&text(&events)));
+        }
+        provider.shutdown().await;
+    }
+}
+
+/// The transcript is text only, so unanswered images right before the newest
+/// prompt are still input after a daemon restart. A text prompt never is: one
+/// after an image takes the image out of the input too (accepted limit).
+#[tokio::test]
+async fn unanswered_image_is_input_after_a_restart_but_a_stopped_text_never_is() {
+    for (earlier, images) in [
+        (vec!["image", "stopped"], 0),
+        (vec!["stopped", "image"], 1),
+        (vec!["image", "image"], 2),
+        (vec!["image", "stopped", "image"], 1),
+    ] {
         let fake = Fake::new();
         let provider = fake.provider();
         let mut messages = vec![Message::user("text")];
         let first = run_turn(&provider, &messages, None).await;
         provider.shutdown().await;
         messages.push(Message::assistant_text(&text(&first)));
-        let mut image = Message::user("");
-        image.content = vec![jcode_message_types::ContentBlock::Image {
-            media_type: "image/png".into(),
-            data: "AAAA".into(),
-        }]
-        .into();
-        let mut earlier = [image, Message::user("stopped before")];
-        if !image_first {
-            earlier.reverse();
-        }
-        messages.extend(earlier);
+        messages.extend(earlier.iter().map(|&prompt| {
+            let mut message = Message::user(prompt);
+            if prompt == "image" {
+                message.content = vec![jcode_message_types::ContentBlock::Image {
+                    media_type: "image/png".into(),
+                    data: "AAAA".into(),
+                }]
+                .into();
+            }
+            message
+        }));
         messages.push(Message::user("text about it"));
         let provider = fake.provider();
         let events = collect_with_hint(&provider, &messages, Some(session_id(&first))).await;
@@ -288,7 +373,14 @@ async fn unanswered_image_prompt_is_still_input_after_a_daemon_restart() {
         let inputs = fake.inputs();
         let is_prompt = |line: &&Value| line["message"]["type"] == "user";
         let last = inputs.iter().rfind(is_prompt).unwrap().to_string();
-        assert!(last.contains("image/png"), "{image_first}: {last}");
+        assert_eq!(
+            last.matches("image/png").count(),
+            images,
+            "{earlier:?}: {last}"
+        );
+        let input = last.rsplit("</previous_conversation>").next().unwrap();
+        assert!(input.contains("text about it"), "{earlier:?}: {last}");
+        assert!(!input.contains("stopped"), "{earlier:?}: {last}");
         provider.shutdown().await;
     }
 }

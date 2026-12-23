@@ -120,9 +120,9 @@ pub(crate) fn newest_input_ran(messages: &[Message]) -> bool {
         .is_some_and(|at| messages[at + 1..].iter().any(|m| !is_reminder(m)))
 }
 
-/// Where the newest input begins, after any prompt before it: with no
-/// checkpoint, a prompt left unanswered is taken as stopped or failed. One
-/// with an image stays input: the transcript that names the others is text.
+/// Where the newest input begins, after any text prompt before it: with no
+/// checkpoint, a prompt left unanswered is taken as stopped or failed. Images
+/// right before it stay input: the transcript that names the others is text.
 pub(crate) fn after_earlier_prompts(messages: &[Message]) -> usize {
     let is_wake = |message: &Message| {
         message.content.iter().all(|block| {
@@ -130,17 +130,14 @@ pub(crate) fn after_earlier_prompts(messages: &[Message]) -> usize {
                 if jcode_message_types::is_provider_wake(text))
         })
     };
-    let newest = messages.iter().rposition(is_input).unwrap_or(0);
     let has_image = |message: &Message| {
         let mut blocks = message.content.iter();
-        is_input(message) && blocks.any(|b| matches!(b, ContentBlock::Image { .. }))
+        blocks.any(|block| matches!(block, ContentBlock::Image { .. }))
     };
-    let earlier = &messages[..newest];
-    let replied = earlier.iter().rposition(|m| m.role == Role::Assistant);
-    let image = (replied.map_or(0, |at| at + 1)..newest).find(|&at| has_image(&messages[at]));
-    messages[..image.unwrap_or(newest)]
+    let newest = messages.iter().rposition(is_input).unwrap_or(0);
+    messages[..newest]
         .iter()
-        .rposition(|message| is_input(message) && !is_wake(message))
+        .rposition(|message| is_input(message) && !is_wake(message) && !has_image(message))
         .map_or(0, |at| at + 1)
 }
 
