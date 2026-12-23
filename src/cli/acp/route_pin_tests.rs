@@ -3,10 +3,12 @@
 //! Outbound module/file tree:
 //! src/cli/acp/route_pin_tests.rs
 //! ├── src/cli/acp/control_tests.rs
-//! └── src/cli/acp/daemon_recovery_tests.rs
+//! ├── src/cli/acp/daemon_recovery_tests.rs
+//! └── src/cli/acp/route_fallback_tests.rs
 //! Inbound consuming file tree:
 //! src/cli/acp/route_pin_tests.rs
-//! └── src/cli/acp/control_tests.rs
+//! ├── src/cli/acp/control_tests.rs
+//! └── src/cli/acp/route_fallback_tests.rs
 use super::*;
 
 const MODEL: &str = "claude-synthetic-1";
@@ -435,11 +437,8 @@ async fn reattached(
     let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
     let (output, capture) = tokio::io::duplex(1 << 20);
     runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
-    runtime
-        .sessions
-        .lock()
-        .await
-        .insert("fixture".into(), Arc::clone(&old));
+    let sessions = [("fixture".into(), Arc::clone(&old))];
+    runtime.sessions.lock().await.extend(sessions);
     let next = tokio::time::timeout(
         Duration::from_secs(10),
         runtime.reattach_after_daemon_loss(&old, false),
@@ -472,11 +471,9 @@ async fn auth_never_again_a_daemon_restart_after_a_failover_keeps_the_assigned_r
         .forward_daemon_event(&session, &mut mapper, listed())
         .await
         .unwrap();
-    assert_eq!(
-        told(&mut output).await,
-        id_of(cli_route(Some(HOME), MODEL)),
-        "a daemon restart is not a choice: the assigned route must stay"
-    );
+    // A daemon restart is not a choice: the assigned route must stay.
+    let home = id_of(cli_route(Some(HOME), MODEL));
+    assert_eq!(told(&mut output).await, home);
     assert!(routed.lock().unwrap().is_empty());
 }
 
@@ -498,3 +495,6 @@ async fn auth_never_again_a_route_change_queued_at_a_daemon_restart_is_sent_once
         assert!(session.ui_state.lock().await.deferred_route.is_none());
     }
 }
+
+#[path = "route_fallback_tests.rs"]
+mod route_fallback_tests;

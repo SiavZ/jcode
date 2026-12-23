@@ -24,7 +24,7 @@ pub(super) fn apply_model_catalog(
         .is_some_and(|m| state.model.as_ref() != Some(m))
         || provider_changed
     {
-        state.selected_route = None;
+        state.forget_route();
     }
     if provider.is_some() {
         state.provider_name = provider;
@@ -43,6 +43,14 @@ pub(super) fn apply_model_catalog(
     }
 }
 impl SessionUiState {
+    /// The daemon left the model or provider the route was selected with. The route
+    /// that a refusal of a queued change would restore belongs to that model too.
+    fn forget_route(&mut self) {
+        self.selected_route = None;
+        if let Some(queued) = &mut self.deferred_route {
+            queued.previous = None;
+        }
+    }
     /// Record the route the session is on, and its account when it is a Claude Code one.
     pub(super) fn select_route(&mut self, selection: Option<crate::provider::RouteSelection>) {
         use crate::provider::ModelRouteApiMethod;
@@ -127,16 +135,19 @@ impl SessionUiState {
                     // The daemon answers in order, so an older queued change is settled.
                     self.deferred_route.take_if(|deferred| deferred.id < *id);
                 }
+                if *id == 0
+                    && (self.model.as_ref() != Some(model)
+                        || provider_name
+                            .as_ref()
+                            .is_some_and(|provider| self.provider_name.as_ref() != Some(provider)))
+                {
+                    self.forget_route();
+                }
                 if let Some(route) = route_selection {
                     self.select_route(Some(route.clone()));
                 } else if let Some(deferred) = deferred {
                     self.select_route(deferred.requested);
-                } else if *id != 0
-                    || self.model.as_ref() != Some(model)
-                    || provider_name
-                        .as_ref()
-                        .is_some_and(|provider| self.provider_name.as_ref() != Some(provider))
-                {
+                } else if *id != 0 {
                     // Id 0 with the same model and provider reaches this client from
                     // a turn only: a serving refresh or an automatic account failover.
                     // Neither is a choice, so the assigned route stays. A reply to a
