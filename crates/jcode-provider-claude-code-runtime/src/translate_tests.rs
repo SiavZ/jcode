@@ -12,6 +12,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/fixtures/tool.jsonl
 // └── external: serde_json [test]
 use super::*;
+use jcode_provider_core::usage_limit_resume::usage_limit_hint_from_text;
 use serde_json::json;
 
 const SIMPLE: &str = include_str!("../tests/fixtures/simple.jsonl");
@@ -269,22 +270,25 @@ fn rate_limit_rejected_yields_retry_after() {
     }
 }
 
+/// Resumable, but no reason to switch accounts, whatever window it names.
 #[test]
-fn short_rate_limit_has_no_exhaustion_marker() {
-    let limits = ClaudeCodeRateLimits {
-        status: "rejected".into(),
-        resets_at: Some(clock() + 30),
-        ..Default::default()
-    };
-    match rate_limit_error(&limits, clock(), "Claude Code") {
-        StreamEvent::Error {
+fn short_rate_limit_is_a_usage_limit_but_no_exhaustion() {
+    use jcode_provider_core::{FailoverDecision, classify_failover_error_message};
+    for kind in ["five_hour", "seven_day", "seven_day_opus", "overage", "new"] {
+        let error = rate_limit_error(&rejected(kind, 120), clock(), "Claude Code");
+        let StreamEvent::Error {
             message,
             retry_after_secs,
-        } => {
-            assert_eq!(retry_after_secs, Some(30));
-            assert!(!message.contains("account-usage-limit"));
-        }
-        _ => unreachable!(),
+        } = error
+        else {
+            unreachable!()
+        };
+        assert_eq!(retry_after_secs, Some(120));
+        assert!(!message.contains("[account-usage-limit"), "{message}");
+        let decision = classify_failover_error_message(&message);
+        assert_eq!(decision, FailoverDecision::None, "{message}");
+        let hint = usage_limit_hint_from_text(&message, clock()).expect(&message);
+        assert!(hint.reset_in_secs() >= Some(120), "{message}");
     }
 }
 

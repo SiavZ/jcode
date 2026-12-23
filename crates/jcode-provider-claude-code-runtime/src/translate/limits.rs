@@ -195,15 +195,20 @@ fn format_duration(secs: u64) -> String {
 pub fn rate_limit_error(limits: &ClaudeCodeRateLimits, now: i64, account: &str) -> StreamEvent {
     let retry = secs_until(limits.resets_at, now);
     let label = window_label(limits.rate_limit_type.as_deref());
-    let mut message = match retry {
-        Some(secs) => format!(
-            "{account} {label} limit reached; resets in {}.",
-            format_duration(secs)
-        ),
-        None => format!("{account} {label} limit reached."),
-    };
     let resets_in = limits.resets_at.map(|at| at - now);
-    if jcode_provider_core::usage_limit::is_far_usage_limit_reset(resets_in) {
+    let far = jcode_provider_core::usage_limit::is_far_usage_limit_reset(resets_in);
+    // "out of usage" is the one wording the daemon resumes after without also
+    // switching accounts, which "usage limit" and the marker both cause.
+    let mut message = if far {
+        format!("{account} {label} limit reached")
+    } else {
+        format!("{account} is out of usage ({label} window)")
+    };
+    if let Some(secs) = retry {
+        message.push_str(&format!("; resets in {}", format_duration(secs)));
+    }
+    message.push('.');
+    if far {
         message.push(' ');
         message.push_str(&jcode_provider_core::account_usage_limit_marker(
             limits.resets_at,

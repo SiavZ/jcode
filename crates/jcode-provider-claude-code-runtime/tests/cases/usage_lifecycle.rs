@@ -143,3 +143,34 @@ async fn repeated_limit_reuses_no_reset_that_does_not_apply() {
         provider.shutdown().await;
     }
 }
+
+/// A reset too close to switch accounts for is still a usage limit, so the
+/// daemon resumes the turn. Both when first reported and when repeated.
+#[tokio::test]
+async fn limit_about_to_reset_is_resumable_without_an_account_switch() {
+    use jcode_provider_core::{FailoverDecision, usage_limit_resume::usage_limit_hint_from_text};
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let now = || chrono::Utc::now().timestamp();
+    let first = format!("limit {}", now() + 100);
+    let mut failures = Vec::new();
+    for prompts in [&[first.as_str()][..], &[first.as_str(), "limit 0"]] {
+        let errs = limit_turn(&provider, prompts).await;
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        let (message, retry) = &errs[0];
+        let retry = retry.expect("the reset is known");
+        assert!((1..=100).contains(&retry), "{errs:?}");
+        // What the daemon checks before it moves a turn to another account.
+        let limit = jcode_provider_core::classify_account_usage_limit(message);
+        assert_eq!(limit, None, "{message}");
+        let decision = jcode_provider_core::classify_failover_error_message(message);
+        assert_eq!(decision, FailoverDecision::None, "{message}");
+        let hint = usage_limit_hint_from_text(message, now());
+        if hint.and_then(|hint| hint.reset_in_secs()) < Some(retry) {
+            failures.push(format!("{prompts:?}: {message} hint={hint:?}"));
+        }
+    }
+    assert_eq!(fake.launches().len(), 1);
+    provider.shutdown().await;
+    assert!(failures.is_empty(), "{failures:#?}");
+}
