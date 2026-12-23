@@ -87,8 +87,10 @@ impl ClaudeCodeProvider {
         };
         let account = usage_label.clone();
 
-        // jcode's history no longer extends what the old session saw.
-        let mut diverged = false;
+        // A checkpoint vouches that jcode's history extends what the CLI
+        // session saw. Without that, a lost follow-up may be of a branch the
+        // user discarded (clear, undo, rewind) and nothing continues it.
+        let mut continuous = false;
         let missing_start = {
             let mut state = self.state.lock().await;
             match state
@@ -96,7 +98,10 @@ impl ClaudeCodeProvider {
                 .as_ref()
                 .map(|history| history.missing_start(&messages))
             {
-                Some(Ok(start)) => start,
+                Some(Ok(start)) => {
+                    continuous = true;
+                    start
+                }
                 Some(Err(())) => {
                     // Resuming this CLI transcript would retain an edited or
                     // compacted-away branch. A fresh session gets current history.
@@ -110,7 +115,6 @@ impl ClaudeCodeProvider {
                     state.seeded = false;
                     state.hint_spent = true;
                     state.history = None;
-                    diverged = true;
                     0
                 }
                 None => 0,
@@ -190,6 +194,10 @@ impl ClaudeCodeProvider {
             // Claude Code already has the background event in its transcript.
             // Beside a real prompt, the prompt's turn shows the held output.
             let wakes = child.split_wakes(&mut input.texts);
+            if !continuous {
+                // Lost wakes that come later are of that branch too.
+                child.forget_lost_wakes();
+            }
             let mut adopt = wakes.only && input.images.is_empty();
             // The child holding the follow-up was replaced before it was
             // shown. The resumed session has the notification but answers
@@ -199,7 +207,7 @@ impl ClaudeCodeProvider {
             if continue_lost.is_none() && adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
                 if matches!(child.launch.spec.session, SessionStart::Resume(_)) {
                     continue_lost = Some(CONTINUE_LOST_FOLLOW_UP);
-                } else if !diverged {
+                } else if continuous {
                     continue_lost = Some(CONTINUE_IN_NEW_SESSION);
                     if out
                         .send(Ok(StreamEvent::StatusDetail {

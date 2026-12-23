@@ -30,6 +30,7 @@ first word of each user prompt:
                  tool, then a follow-up turn of the CLI's own (the real CLI)
   queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
   lateresult  -> a subagent's jcode MCP call is still open when the turn ends
+  limitmid    -> our turn is rejected mid-round (a 2nd word: after a finished round), then the CLI's own
   selfdone    -> end the turn, then a self-started turn with no tool request
   acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
   preack      -> a self-started turn's limit rejection lands before ours is acknowledged
@@ -175,6 +176,13 @@ def turn(msg):
         send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
     limit = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
              "rateLimitType": "five_hour"}}
+    def read(tid, done="1\thello"):
+        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+              "message": {"id": "msg_" + tid, "role": "assistant", "content": [
+                  {"type": "tool_use", "id": tid, "name": "Read", "input": {"file_path": "/tmp/x.txt"}}]}})
+        if done:
+            send({"type": "user", "parent_tool_use_id": None, "session_id": session_id,
+                  "message": {"role": "user", "content": [{"tool_use_id": tid, "type": "tool_result", "content": done}]}})
     global last_prompt
     last_prompt = msg["message"]["content"]
     send({"type": "system", "subtype": "init", "session_id": session_id, "model": model,
@@ -197,12 +205,7 @@ def turn(msg):
                                  "seven_day": {"utilization": 0.5, "resetsAt": 1791900000}}}})
         result(user_uuid)
     elif cmd == "tool":
-        tid = "toolu_read1"
-        send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
-              "message": {"id": "msg_tool1", "role": "assistant", "content": [
-                  {"type": "tool_use", "id": tid, "name": "Read", "input": {"file_path": "/tmp/x.txt"}}]}})
-        send({"type": "user", "parent_tool_use_id": None, "session_id": session_id,
-              "message": {"role": "user", "content": [{"tool_use_id": tid, "type": "tool_result", "content": "1\thello"}]}})
+        read("toolu_read1")
         assistant_text("The file says hello")
         result(user_uuid)
     elif cmd == "perm":
@@ -432,9 +435,10 @@ def turn(msg):
             result(user_uuid)
         else:
             # 2026-12-23: our own turn is rejected first, a tool call of its round still open.
-            send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
-                  "message": {"id": "msg_open", "role": "assistant", "content": [
-                      {"type": "tool_use", "id": "toolu_open", "name": "Read", "input": {"file_path": "/tmp/x.txt"}}]}})
+            if words[1:]:  # after a round that finished
+                read("toolu_done")
+                assistant_text("Second look")
+            read("toolu_open", None)
             send(limit)
             park_until_interrupt(user_uuid)
         time.sleep(0.3)
@@ -444,20 +448,16 @@ def turn(msg):
               "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",
                           "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
         result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
-    elif cmd == "selfexit":
-        # The CLI starts its own turn, which wakes the session, then dies.
+    elif cmd in ("selfexit", "selfdone"):
+        # The CLI starts its own turn, which wakes the session, then ends it or dies.
         assistant_text("started")
         result(user_uuid)
         time.sleep(0.3)
         assistant_text("continued")
+        if cmd == "selfdone":
+            return result(None)
         time.sleep(0.3)
         os._exit(0)
-    elif cmd == "selfdone":
-        assistant_text("started")
-        result(user_uuid)
-        time.sleep(0.3)
-        assistant_text("continued")
-        result(None)
     elif cmd == "racefollow":
         assistant_text("follow")
         result(None)

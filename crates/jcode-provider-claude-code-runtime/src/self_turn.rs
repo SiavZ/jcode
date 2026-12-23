@@ -230,6 +230,12 @@ impl WakeTokens {
         keep(&mut self.lost, live);
     }
 
+    /// The lost wakes are of a branch jcode's history left, e.g. by a rewind.
+    /// They become unknown: nothing shows or continues that branch.
+    pub fn forget_lost(&mut self) {
+        self.lost.clear();
+    }
+
     /// Give back wakes whose turn never reached the child.
     pub fn restore(&mut self, wakes: Wakes) {
         keep(&mut self.live, wakes.live);

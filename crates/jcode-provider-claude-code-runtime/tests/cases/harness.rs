@@ -235,10 +235,19 @@ pub(super) async fn wake_after(
     session: &str,
     prompt: &str,
 ) -> String {
+    wake_and_turn(provider, session, prompt).await.0
+}
+
+/// `wake_after`, with the events of the prompt's own turn.
+pub(super) async fn wake_and_turn(
+    provider: &ClaudeCodeProvider,
+    session: &str,
+    prompt: &str,
+) -> (String, Vec<StreamEvent>) {
     use jcode_base::bus::{Bus, BusEvent};
     provider.bind_session(session);
     let mut bus = Bus::global().subscribe();
-    run_turn(provider, &[Message::user(prompt)], None).await;
+    let shown = run_turn(provider, &[Message::user(prompt)], None).await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
         let event = tokio::time::timeout_at(deadline, bus.recv())
@@ -248,7 +257,7 @@ pub(super) async fn wake_after(
         if let BusEvent::ProviderTurnStarted(event) = event
             && event.session_id == session
         {
-            return event.message;
+            return (event.message, shown);
         }
     }
 }

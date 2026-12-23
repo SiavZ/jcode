@@ -117,22 +117,80 @@ async fn rewind_reset_also_forgets_a_stopped_childs_resume_cursor() {
     provider.shutdown().await;
 }
 
-/// A rewind discards the branch a lost follow-up belonged to. Nothing is
-/// continued on the rewound history; the loss is reported as before.
+/// Clear, undo and rewind reset the provider on the wake's own turn, and the
+/// history left the branch the lost follow-up belonged to. Nothing continues
+/// that branch; the loss is reported as before.
 #[tokio::test]
-async fn lost_wake_after_a_rewind_is_reported_and_continues_nothing() {
+async fn lost_wake_of_a_discarded_branch_is_reported_and_continues_nothing() {
+    let left = [
+        // Cleared, or rewound to before the prompt that started the work.
+        vec![],
+        // Another branch.
+        vec![Message::user("text"), Message::assistant_text("Hello")],
+    ];
+    for (case, mut messages) in left.into_iter().enumerate() {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let session = format!("session-fake-discarded-{case}");
+        let wake = wake_after(&provider, &session, "selfdone").await;
+        provider.reset_conversation_state().await.unwrap();
+        messages.push(Message::user(&wake));
+        let events = run_turn(&provider, &messages, None).await;
+        assert!(
+            errors(&events).iter().any(|(m, _)| m.contains("restarted")),
+            "{case}: {events:?}"
+        );
+        let prompts = follow_up::sent_prompts(&fake);
+        assert_eq!(prompts.len(), 1, "{case}: nothing reaches the new session");
+        provider.shutdown().await;
+    }
+}
+
+/// The user rewound and went another way before the lost wake arrived. It is
+/// of the branch they left: jcode drops it as stale, and running it anyway
+/// sends nothing.
+#[tokio::test]
+async fn lost_wake_of_a_branch_left_before_it_arrived_is_dropped() {
     let fake = Fake::new();
     let provider = fake.provider();
-    let wake = wake_after(&provider, "session-fake-rewound", "selfdone").await;
+    let wake = wake_after(&provider, "session-fake-left", "selfdone").await;
     provider.reset_conversation_state().await.unwrap();
-    // Rewound to before the prompt whose turn started the background work.
-    let events = run_turn(&provider, &[Message::user(&wake)], None).await;
-    assert!(
-        errors(&events).iter().any(|(m, _)| m.contains("restarted")),
-        "{events:?}"
-    );
+    let mut messages = vec![Message::user("text")];
+    let shown = text(&run_turn(&provider, &messages, None).await);
+    assert!(provider.is_stale_wake(&wake), "jcode drops it unrun");
+    messages.push(Message::assistant_text(&shown));
+    messages.push(Message::user(&wake));
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
     let prompts = follow_up::sent_prompts(&fake);
-    assert_eq!(prompts.len(), 1, "nothing reaches the new session");
+    assert_eq!(prompts.len(), 2, "selfdone and text only: {prompts:?}");
+    provider.shutdown().await;
+}
+
+/// A wake already shown and a wake nobody knows have nothing to continue,
+/// also on the new session a reset leaves.
+#[tokio::test]
+async fn spent_and_unknown_wakes_after_a_reset_send_nothing() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-spent", "selfdone").await;
+    let mut messages = vec![
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    let shown = text(&run_turn(&provider, &messages, None).await);
+    assert_eq!(shown, "continued");
+    provider.reset_conversation_state().await.unwrap();
+    messages.push(Message::assistant_text(&shown));
+    let unknown = jcode_message_types::PROVIDER_WAKE_MESSAGE;
+    let wakes = format!("{wake}\n\n{unknown} (wake 0deadbeef)");
+    assert!(provider.is_stale_wake(&wakes), "jcode drops it unrun");
+    messages.push(Message::user(&wakes));
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let prompts = follow_up::sent_prompts(&fake);
+    assert_eq!(prompts.len(), 1, "selfdone only: {prompts:?}");
     provider.shutdown().await;
 }
 

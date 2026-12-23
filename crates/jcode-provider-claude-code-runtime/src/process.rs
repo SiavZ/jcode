@@ -335,6 +335,11 @@ impl ChildHandle {
         tokens.lose_all();
     }
 
+    /// jcode's history left the branch the lost wakes belong to.
+    pub fn forget_lost_wakes(&self) {
+        lock(&self.launch.wake_tokens).forget_lost();
+    }
+
     pub(crate) fn labels_results(&self) -> bool {
         self.labels_results
             .load(std::sync::atomic::Ordering::Relaxed)
