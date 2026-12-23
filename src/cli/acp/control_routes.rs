@@ -113,11 +113,10 @@ pub(super) async fn set_session_model(
     }
     Ok(())
 }
-/// Everything set aside was sent before the reply just read, so what it says about
-/// the current model is out of date. A catalog keeps its lists.
+/// Every event the bridge holds was sent before the reply just read, so what it says
+/// about the current model is out of date. A catalog keeps its lists.
 fn drop_older_model_reports(session: &DaemonSession) {
-    let mut set_aside = session.deferred.lock().unwrap_or_else(|e| e.into_inner());
-    set_aside.retain_mut(|event| {
+    let keep = |event: &mut ServerEvent| {
         if let ServerEvent::AvailableModelsUpdated {
             provider_name,
             provider_model,
@@ -127,7 +126,13 @@ fn drop_older_model_reports(session: &DaemonSession) {
             (*provider_name, *provider_model) = (None, None);
         }
         !matches!(event, ServerEvent::ModelChanged { id: 0, .. })
-    });
+    };
+    // The wake first: `claim_wake` moves its events to `deferred`.
+    if let Some(wake) = &mut *session.wake.lock().unwrap_or_else(|e| e.into_inner()) {
+        wake.events.retain_mut(keep);
+    }
+    let mut deferred = session.deferred.lock().unwrap_or_else(|e| e.into_inner());
+    deferred.retain_mut(keep);
 }
 /// False when the daemon deferred the change: its late `ModelChanged` updates the client.
 pub(super) async fn wait_for_model_changed(

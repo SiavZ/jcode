@@ -186,3 +186,70 @@ async fn auth_never_again_the_host_is_last_told_the_route_it_selected() {
     );
     assert_eq!(reported.last(), Some(&json!(choice)));
 }
+
+/// A finished daemon turn that reported `model` is held for a wake prompt, the host
+/// asks for `OTHER_MODEL` and gets `reply`, then the wake prompt replays the turn.
+async fn change_during_wake(
+    model: &str,
+    reply: Value,
+) -> (DaemonSession, Result<()>, Vec<ServerEvent>) {
+    let (session, daemon) = on_home();
+    let session = Arc::new(session);
+    let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+    let (post, mut posted) = tokio::sync::mpsc::unbounded_channel();
+    runtime.wake_poster = Some(Arc::new(move |message| {
+        post.send(message).unwrap();
+        Box::pin(async { Ok(()) })
+    }));
+    let started = serde_json::from_value(json!({"type":"turn_started",
+        "identity":{"runtime_generation":"runtime-test","turn_id":3}}))
+    .unwrap();
+    for event in [
+        started,
+        changed(0, model, "Claude Code"),
+        catalog(model),
+        ServerEvent::Done { id: 0 },
+    ] {
+        assert!(runtime.hold_for_wake(&session, event).await.is_none());
+    }
+    let (_read, mut write) = daemon.into_split();
+    emit(&mut write, reply).await;
+    let choice = id_of(cli_route(Some(BACKUP), OTHER_MODEL));
+    let result = set_session_model(&session, 7, &choice, true).await;
+    let wake = posted.recv().await.unwrap();
+    assert_eq!(runtime.claim_wake(&session, &wake).await, Some(0));
+    let mut replayed = Vec::new();
+    while !matches!(replayed.last(), Some(ServerEvent::Done { .. })) {
+        let event = session.read_event().await.unwrap();
+        session.ui_state.lock().await.apply_model_event(&event);
+        replayed.push(event);
+    }
+    assert_eq!(
+        session.ui_state.lock().await.available_models,
+        ["listed-later"]
+    );
+    drop(runtime);
+    (Arc::into_inner(session).unwrap(), result, replayed)
+}
+
+#[tokio::test]
+async fn auth_never_again_a_turn_held_for_a_wake_does_not_undo_a_later_change() {
+    let reply = json!(changed(7, OTHER_MODEL, "Claude Code"));
+    let (session, result, replayed) = change_during_wake(MODEL, reply).await;
+    result.unwrap();
+    let choice = id_of(cli_route(Some(BACKUP), OTHER_MODEL));
+    assert_eq!(current(&session).await, choice);
+    assert_eq!(replayed.len(), 2, "only the notice is dropped");
+}
+
+#[tokio::test]
+async fn auth_never_again_a_refused_change_keeps_the_reports_held_for_a_wake() {
+    let reply = json!({"type":"model_changed","id":7,"model":OTHER_MODEL,
+        "error":"account unavailable"});
+    let (session, result, replayed) = change_during_wake(OTHER_MODEL, reply).await;
+    assert!(result.is_err());
+    // The held turn fell back to the other model, on the session's own account.
+    let fallback = id_of(cli_route(Some(HOME), OTHER_MODEL));
+    assert_eq!(current(&session).await, fallback);
+    assert_eq!(replayed.len(), 3, "a refusal drops nothing");
+}
