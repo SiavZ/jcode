@@ -194,11 +194,20 @@ pub(super) async fn start_serverless_runtime(args: &mut Args) -> Result<()> {
     Ok(())
 }
 
+/// The SSH target for the serverless tunnel: the flag, else the environment.
+/// There is no built-in host, because the tunnel forwards the local exec
+/// worker and must only reach a machine the user named.
+fn serverless_tunnel_host<'a>(flag: Option<&'a str>, env: Option<&'a str>) -> Result<&'a str> {
+    let named = |host: &&str| !host.trim().is_empty();
+    flag.filter(named).or(env.filter(named)).context(
+        "No serverless host is set. Pass --serverless-host <user@host> or set JCODE_SERVERLESS_HOST.",
+    )
+}
+
 fn ensure_serverless_runtime_tunnel(host_override: Option<&str>) -> Result<String> {
     const LOCAL_SOCK: &str = "/tmp/jcode-runtime-1.sock";
     const REMOTE_SOCK: &str = "/tmp/jcode-runtime-1.sock";
     const WORKER_PORT: u16 = 19788;
-    const DEFAULT_HOST: &str = "ubuntu@18.234.83.103";
 
     // 1. Ensure local exec-worker TCP bridge is listening on 127.0.0.1:19788.
     if std::net::TcpStream::connect(("127.0.0.1", WORKER_PORT)).is_err() {
@@ -231,10 +240,7 @@ fn ensure_serverless_runtime_tunnel(host_override: Option<&str>) -> Result<Strin
             return Err(error).context("Cannot remove stale serverless tunnel socket");
         }
         let env_host = optional_env("JCODE_SERVERLESS_HOST");
-        let host = host_override
-            .or(env_host.as_deref())
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(DEFAULT_HOST);
+        let host = serverless_tunnel_host(host_override, env_host.as_deref())?;
         let status = jcode_env::command("ssh")
             .args([
                 "-fN",
@@ -258,4 +264,24 @@ fn ensure_serverless_runtime_tunnel(host_override: Option<&str>) -> Result<Strin
     }
 
     Ok(LOCAL_SOCK.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::serverless_tunnel_host;
+
+    #[test]
+    fn serverless_tunnel_needs_a_named_host() {
+        assert!(serverless_tunnel_host(None, None).is_err());
+        assert!(serverless_tunnel_host(Some(" "), Some("")).is_err());
+        assert!(matches!(
+            serverless_tunnel_host(Some("a@b"), Some("c@d")),
+            Ok("a@b")
+        ));
+        // A blank flag falls back to the environment, not to a built-in host.
+        assert!(matches!(
+            serverless_tunnel_host(Some(" "), Some("c@d")),
+            Ok("c@d")
+        ));
+    }
 }
