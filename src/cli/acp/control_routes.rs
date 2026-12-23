@@ -156,8 +156,9 @@ pub(super) async fn wait_for_effort_changed(
         }
         let mut state = session.ui_state.lock().await;
         state.reasoning_effort = effort;
-        if let Some(model) = model {
-            state.model = Some(model);
+        if model.is_some() && model != state.model {
+            state.forget_route();
+            state.model = model;
         }
     }
     Ok(true)

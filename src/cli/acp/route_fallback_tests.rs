@@ -1,4 +1,4 @@
-//! Purpose: Verify a refused route change never revives the route of a model the daemon has left.
+//! Purpose: Verify an ACP session never reports the route of a model the daemon has left.
 //! Invariants: Accounts are synthetic. Protocol fixtures use private streams and never contact a daemon or provider.
 //! Outbound module/file tree:
 //! src/cli/acp/route_fallback_tests.rs
@@ -52,4 +52,19 @@ async fn auth_never_again_a_restart_after_a_model_fallback_does_not_revive_the_o
         id_of(cli_route(Some(HOME), MODEL)),
         "the client must not be told a route of a model the daemon does not run"
     );
+}
+
+#[tokio::test]
+async fn auth_never_again_an_effort_reply_keeps_the_route_only_for_its_model() {
+    // Same model: the default login's route tells a kept route from the account's own.
+    for (replied, account) in [(MODEL, None), (OTHER_MODEL, Some(HOME))] {
+        let (session, daemon) = on_home();
+        session.ui_state.lock().await.selected_route = Some(selection(cli_route(None, MODEL)));
+        let (_read, mut write) = daemon.into_split();
+        let reply = json!({"type":"reasoning_effort_changed","id":7,"effort":"high",
+            "model":replied});
+        emit(&mut write, reply).await;
+        assert!(wait_for_effort_changed(&session, 7).await.unwrap());
+        assert_eq!(current(&session).await, id_of(cli_route(account, replied)));
+    }
 }

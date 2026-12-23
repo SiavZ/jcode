@@ -81,7 +81,7 @@
     },
     "src/cli/acp/route_fallback_tests.rs": {
       "owner": "phase04-extensions", "kind": "first-party", "role": "ACP route restore after a model fallback regressions", "build_identity": "jcode", "reusable": false,
-      "purpose": "Verify a refused route change never revives the route of a model the daemon has left.", "invariants": "Accounts are synthetic. Protocol fixtures use private streams and never contact a daemon or provider.",
+      "purpose": "Verify an ACP session never reports the route of a model the daemon has left.", "invariants": "Accounts are synthetic. Protocol fixtures use private streams and never contact a daemon or provider.",
       "public_api": [], "tests": ["src/cli/acp/route_fallback_tests.rs"], "registrations": [],
       "outbound": [
         {"target": "src/cli/acp/route_pin_tests.rs", "kind": "static", "usage": "test", "evidence": "synthetic account routes and daemon fixtures"}

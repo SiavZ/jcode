@@ -45,7 +45,7 @@ pub(super) fn apply_model_catalog(
 impl SessionUiState {
     /// The daemon left the model or provider the route was selected with. The route
     /// that a refusal of a queued change would restore belongs to that model too.
-    fn forget_route(&mut self) {
+    pub(super) fn forget_route(&mut self) {
         self.selected_route = None;
         if let Some(queued) = &mut self.deferred_route {
             queued.previous = None;
