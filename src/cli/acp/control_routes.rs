@@ -113,6 +113,22 @@ pub(super) async fn set_session_model(
     }
     Ok(())
 }
+/// Everything set aside was sent before the reply just read, so what it says about
+/// the current model is out of date. A catalog keeps its lists.
+fn drop_older_model_reports(session: &DaemonSession) {
+    let mut set_aside = session.deferred.lock().unwrap_or_else(|e| e.into_inner());
+    set_aside.retain_mut(|event| {
+        if let ServerEvent::AvailableModelsUpdated {
+            provider_name,
+            provider_model,
+            ..
+        } = event
+        {
+            (*provider_name, *provider_model) = (None, None);
+        }
+        !matches!(event, ServerEvent::ModelChanged { id: 0, .. })
+    });
+}
 /// False when the daemon deferred the change: its late `ModelChanged` updates the client.
 pub(super) async fn wait_for_model_changed(
     session: &DaemonSession,
@@ -133,6 +149,7 @@ pub(super) async fn wait_for_model_changed(
     {
         anyhow::bail!(error.clone());
     }
+    drop_older_model_reports(session);
     session.ui_state.lock().await.apply_model_event(&event);
     Ok(true)
 }
@@ -159,6 +176,7 @@ pub(super) async fn wait_for_effort_changed(
         if model.is_some() && model != state.model {
             state.forget_route();
             state.model = model;
+            drop_older_model_reports(session);
         }
     }
     Ok(true)
