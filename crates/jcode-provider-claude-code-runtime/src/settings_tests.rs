@@ -45,13 +45,8 @@ fn spec(session: SessionStart) -> SpawnSpec {
     }
 }
 
-/// Argv for an instance that sets no env of its own.
-fn build_argv(spec: &SpawnSpec) -> Vec<String> {
-    super::build_argv(spec, &ClaudeCodeInstance::default())
-}
-
 /// The `--settings` value in `argv`, parsed.
-fn session_settings(argv: &[String]) -> serde_json::Value {
+fn settings_arg(argv: &[String]) -> serde_json::Value {
     let at = argv.iter().position(|a| a == "--settings").unwrap();
     assert_eq!(argv.iter().filter(|a| *a == "--settings").count(), 1);
     serde_json::from_str(&argv[at + 1]).unwrap()
@@ -59,29 +54,40 @@ fn session_settings(argv: &[String]) -> serde_json::Value {
 
 #[test]
 fn unnamed_subagents_inherit_the_session_model() {
-    let s = spec(SessionStart::New("x".into()));
-    let settings = session_settings(&build_argv(&s));
     // `inherit` is the CLI's word for unset: no model is pinned here that an
     // in-place `set_model` would leave stale.
     assert_eq!(
-        settings,
+        settings_arg(&build_argv(&spec(SessionStart::New("x".into())))),
         serde_json::json!({
             "deniedMcpServers": [{"serverName": "claude-peers"}],
             "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "inherit"},
         })
     );
+}
 
-    // The instance's own choice stays; the peers denial does too.
-    let mut instance = ClaudeCodeInstance::default();
-    instance
-        .env
-        .insert(SUBAGENT_MODEL_ENV.into(), "haiku".into());
-    let argv = super::build_argv(&s, &instance);
-    assert_eq!(
-        session_settings(&argv),
-        serde_json::from_str::<serde_json::Value>(DENY_CLAUDE_PEERS_SETTINGS).unwrap()
-    );
-    assert!(!argv.iter().any(|a| a.contains("inherit")));
+#[test]
+fn an_instances_subagent_model_is_the_only_env_in_the_settings() {
+    // Quotes and a backslash must survive as data, not as JSON syntax.
+    for model in ["haiku", r#"a"b\c","x":"y"#] {
+        let mut instance = ClaudeCodeInstance::default();
+        instance.env.insert(SUBAGENT_MODEL_ENV.into(), model.into());
+        instance
+            .env
+            .insert(OAUTH_TOKEN_ENV.into(), "secret-token".into());
+        instance
+            .env
+            .insert("ANTHROPIC_BASE_URL".into(), "http://private".into());
+        let argv = build_instance_argv(&spec(SessionStart::New("x".into())), &instance);
+        assert_eq!(
+            settings_arg(&argv),
+            serde_json::json!({
+                "deniedMcpServers": [{"serverName": "claude-peers"}],
+                "env": {"CLAUDE_CODE_SUBAGENT_MODEL": model},
+            })
+        );
+        let joined = argv.join(" ");
+        assert!(!joined.contains("secret-token") && !joined.contains("http://private"));
+    }
 }
 
 #[test]
@@ -149,7 +155,7 @@ fn argv_for_new_session_defaults() {
             "default",
             "--session-id=abc",
             "--settings",
-            SESSION_SETTINGS,
+            r#"{"deniedMcpServers":[{"serverName":"claude-peers"}],"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"inherit"}}"#,
         ]
     );
     assert!(!argv.iter().any(|a| a == "-p"));

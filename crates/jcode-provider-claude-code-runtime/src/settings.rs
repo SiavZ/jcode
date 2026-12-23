@@ -48,23 +48,35 @@ pub const CLAUDE_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 /// Settings JSON that disables user hooks for probe and one-shot children.
 pub const DISABLE_HOOKS_SETTINGS: &str = r#"{"disableAllHooks":true}"#;
 
-/// Settings JSON that keeps claude-peers out of the persistent child. Its
-/// channel pushes need `--dangerously-load-development-channels`, which a
-/// backend never has, so its registration would be an inbox nobody reads,
-/// named after the agent of whichever pane started the daemon. The jcode
-/// session runs its own claude-peers server instead.
-pub const DENY_CLAUDE_PEERS_SETTINGS: &str =
-    r#"{"deniedMcpServers":[{"serverName":"claude-peers"}]}"#;
-
 /// Env var naming the model of native subagents that name none themselves.
 pub const SUBAGENT_MODEL_ENV: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 
-/// [`DENY_CLAUDE_PEERS_SETTINGS`] plus `inherit` (the CLI's word for unset) for
-/// [`SUBAGENT_MODEL_ENV`], so such a subagent runs the session's current model
-/// instead of a value from the user's Claude Code settings. Only a `--settings`
-/// env outranks that one; the child's process env does not. A model named in
-/// the call or in the agent's definition still wins.
-pub const SESSION_SETTINGS: &str = r#"{"deniedMcpServers":[{"serverName":"claude-peers"}],"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"inherit"}}"#;
+/// Settings JSON for the persistent child of `instance`.
+///
+/// It keeps claude-peers out. Its channel pushes need
+/// `--dangerously-load-development-channels`, which a backend never has, so
+/// its registration would be an inbox nobody reads, named after the agent of
+/// whichever pane started the daemon. The jcode session runs its own
+/// claude-peers server instead.
+///
+/// It also sets [`SUBAGENT_MODEL_ENV`], because only a `--settings` env
+/// outranks the one in the user's, project's and local Claude Code settings;
+/// the child's process env does not. The value is the instance's own, else
+/// `inherit` (the CLI's word for unset), so such a subagent runs the session's
+/// current model. A model named in the call or in the agent's definition
+/// still wins. No other instance env is copied: argv is visible to other
+/// processes.
+fn session_settings(instance: &ClaudeCodeInstance) -> String {
+    let subagent_model = instance
+        .env
+        .get(SUBAGENT_MODEL_ENV)
+        .map_or("inherit", String::as_str);
+    serde_json::json!({
+        "deniedMcpServers": [{"serverName": "claude-peers"}],
+        "env": {SUBAGENT_MODEL_ENV: subagent_model},
+    })
+    .to_string()
+}
 
 /// Claude Code 2.1 offers its todo tools only to models on its legacy list, so
 /// a Claude 5 session can have none. Keep native TodoWrite compatible alongside
@@ -166,8 +178,13 @@ pub fn mcp_config(spec: &SpawnSpec) -> Option<String> {
     Some(serde_json::json!({ "mcpServers": servers }).to_string())
 }
 
+/// [`build_instance_argv`] for an instance that sets no env of its own.
+pub fn build_argv(spec: &SpawnSpec) -> Vec<String> {
+    build_instance_argv(spec, &ClaudeCodeInstance::default())
+}
+
 /// Build the exact argv (without the binary) for the persistent child.
-pub fn build_argv(spec: &SpawnSpec, instance: &ClaudeCodeInstance) -> Vec<String> {
+pub fn build_instance_argv(spec: &SpawnSpec, instance: &ClaudeCodeInstance) -> Vec<String> {
     let mut argv: Vec<String> = [
         "--output-format",
         "stream-json",
@@ -260,17 +277,7 @@ pub fn build_argv(spec: &SpawnSpec, instance: &ClaudeCodeInstance) -> Vec<String
         .any(|arg| arg == "--settings" || arg.starts_with("--settings="))
     {
         argv.push("--settings".into());
-        // Only the instance's own env counts as a choice: an inherited value is
-        // most often the settings env of the Claude Code pane that started jcode.
-        let own_subagent_model = instance.env.contains_key(SUBAGENT_MODEL_ENV);
-        argv.push(
-            if own_subagent_model {
-                DENY_CLAUDE_PEERS_SETTINGS
-            } else {
-                SESSION_SETTINGS
-            }
-            .into(),
-        );
+        argv.push(session_settings(instance));
     }
 
     if let Some(config) = mcp_config(spec) {
