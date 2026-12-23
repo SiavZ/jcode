@@ -43,6 +43,13 @@
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/streaming_commit.rs
 // ├── crates/jcode-tui/src/tui/app/tests/swarm_plan_reset_tests.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image/anchored_items.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image/geometry.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image/payloads.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image/prewarm.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image/sections.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_message_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/draw.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/image_paths.rs

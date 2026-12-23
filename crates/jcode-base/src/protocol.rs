@@ -139,9 +139,11 @@
 // ├── ./crates/jcode-tui/src/tui/{backend_planning_tests.rs, backend_protocol_io.rs, backend_screen.rs, backend_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/{cloud_latency.rs, cloud_latency_tests.rs, dialog.rs, dialog_ask.rs, dialog_ask_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/{dialog_rewind.rs, dialog_rewind_tests.rs, dialog_tasks.rs, dialog_tasks_tests.rs, jarvis.rs}
-// ├── ./crates/jcode-tui/src/tui/{panel_state.rs} ./crates/jcode-tui/src/tui/backend/{controls.rs, conversation.rs}
-// ├── ./crates/jcode-tui/src/tui/backend/{settings.rs, soft_interrupts.rs, startup_accounts.rs, startup_accounts_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs}
+// ├── ./crates/jcode-tui/src/tui/{panel_state.rs, ui_prepare.rs} ./crates/jcode-tui/src/tui/backend/{controls.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{conversation.rs, settings.rs, soft_interrupts.rs, startup_accounts.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{startup_accounts_tests.rs, startup_connection.rs, writer.rs}
 // ├── ./crates/jcode-tui/src/tui/backend/tests/{controls.rs, frames.rs} ./crates/jcode-tui/src/tui/dialog/{answers.rs}
-// └── ./crates/jcode-voice/src/{dictation.rs, dictation_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{swarm_message.rs} ./crates/jcode-tui/src/tui/ui_prepare/{body_builder.rs}
+// ├── ./crates/jcode-voice/src/{dictation.rs, dictation_tests.rs} ./src/cli/{commands.rs, commands_json_output.rs}
+// └── ./src/cli/commands/{json_output_usage_tests.rs, live_session.rs, server_control.rs}
 pub use jcode_protocol::*;

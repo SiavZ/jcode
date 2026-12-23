@@ -338,6 +338,7 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker/transcript_search/tests/{selection.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{onboarding.rs, ranking.rs, scrolling.rs}
 // ├── ./crates/jcode-tui/src/tui/terminal_events/{background.rs} ./crates/jcode-tui/src/tui/test_harness/{bundle.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{system_message_tests.rs, system_notice.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{cache_equivalence_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs} ./crates/jcode-tui/src/{video_export.rs}
 // ├── ./crates/jcode-voice/examples/{voice_recorder.rs, voice_startup_profile.rs}
@@ -346,8 +347,13 @@
 // ├── ./crates/jcode-voice/src/continuous/tests/{live.rs} ./crates/jcode-voice/src/dictation/{window.rs}
 // ├── ./crates/jcode-voice/src/global/{hotkey.rs, session.rs} ./crates/jcode-voice/src/speech/{http.rs}
 // ├── ./crates/jcode-voice/src/speech/http/{tests.rs} ./src/cli/cloud_move/{handoff.rs}
-// ├── ./src/cli/commands/tests/{session_routing.rs} ./src/cli/dispatch/{server_lifecycle.rs}
-// └── ./src/cli/dispatch/server_lifecycle/{spawn.rs}
+// ├── ./src/cli/commands/cloud_sessions/{config.rs, jade_helper.rs, sync.rs} ./src/cli/commands/menubar/{helper_process.rs}
+// ├── ./src/cli/commands/menubar/{sandbox.rs} ./src/cli/commands/provider_setup/{tests.rs}
+// ├── ./src/cli/commands/{run_mcp_wait.rs, todo_followup.rs} ./src/cli/commands/tests/{auth_test_planning.rs}
+// ├── ./src/cli/commands/tests/{auto_poke_followups.rs, fixtures.rs, session_routing.rs} ./src/cli/{dispatch.rs}
+// ├── ./src/cli/{dispatch_tests.rs} ./src/cli/dispatch/{default_launch.rs, provider_commands.rs, server_commands.rs}
+// ├── ./src/cli/dispatch/{server_lifecycle.rs, serverless_launch.rs} ./src/cli/dispatch/server_lifecycle/{spawn.rs}
+// └── ./src/cli/dispatch/tests/{server_lifecycle.rs}
 #![deny(unsafe_code)]
 //! In-process environment overlay.
 //!

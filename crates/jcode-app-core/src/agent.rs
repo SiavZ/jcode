@@ -171,7 +171,10 @@
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{turn_handoff.rs}
 // ├── ./crates/jcode-app-core/src/tool/{creation_policy_tests.rs, skill_generation_tests.rs}
 // ├── ./crates/jcode-app-core/src/tool/tests/{mcp_collision.rs, sdk.rs}
-// └── ./crates/jcode-tui/src/tui/app/remote/server_events/{terminal.rs} ./src/cli/commands/tests/{session_routing.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{terminal.rs} ./src/cli/{commands.rs, commands_json_output.rs}
+// ├── ./src/cli/commands/{json_output_usage_tests.rs, run_agent.rs, run_ndjson.rs}
+// ├── ./src/cli/commands/tests/{background_completions.rs, one_shot_sessions.rs, session_routing.rs}
+// └── ./src/cli/dispatch/{command_dispatch.rs}
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 #[cfg(test)]
 mod cache_monitor_tests;

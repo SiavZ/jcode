@@ -73,7 +73,8 @@
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/tests/mcp_stdio_collision_integration.rs
 // ├── crates/jcode-tui/src/tui/app/prelude.rs
-// └── crates/jcode-tui/src/tui/app/turn_fields.rs
+// ├── crates/jcode-tui/src/tui/app/turn_fields.rs
+// └── src/cli/commands/run_mcp_wait.rs
 //! MCP (Model Context Protocol) client implementation
 //!
 //! Connects to MCP servers via JSON-RPC over stdio, Streamable HTTP, or legacy

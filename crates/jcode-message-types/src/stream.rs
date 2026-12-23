@@ -28,7 +28,11 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_activation.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
 // ├── crates/jcode-tui/src/tui/app/turn/events.rs
-// └── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/app/turn/response.rs
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
+// ├── crates/jcode-tui/src/tui/ui_input/status_labels.rs
+// └── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 use crate::cache::{self, CacheWriteTtls};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]

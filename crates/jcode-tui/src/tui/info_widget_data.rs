@@ -59,7 +59,13 @@
 // ├── crates/jcode-tui/src/tui/info_widget_timeline.rs
 // ├── crates/jcode-tui/src/tui/info_widget_usage.rs
 // ├── crates/jcode-tui/src/tui/info_widget_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/info_dock.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/row_layout.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
 // ├── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_status.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/cloud_directories.rs
 // └── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
 use super::snapshots::*;

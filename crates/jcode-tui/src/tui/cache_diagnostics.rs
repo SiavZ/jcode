@@ -7,7 +7,8 @@
 // crates/jcode-tui/src/tui/cache_diagnostics.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime_turn_stats.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/tests.rs
+// ├── crates/jcode-tui/src/tui/tests.rs
+// └── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 //! Conservative provider-aware prompt-cache diagnostics.
 use super::*;
 

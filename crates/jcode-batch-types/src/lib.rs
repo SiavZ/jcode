@@ -11,6 +11,8 @@
 // ├── crates/jcode-protocol/src/wire/events/stream_events.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/ui_input/batch_progress.rs
+// ├── crates/jcode-tui/src/tui/ui_input/batch_progress_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
 // └── crates/jcode-tui/src/tui/ui_tests/prepare/frame_layout.rs
 #![deny(unsafe_code)]

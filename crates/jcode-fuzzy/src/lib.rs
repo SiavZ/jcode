@@ -18,7 +18,8 @@
 // ├── crates/jcode-tui/src/tui/session_picker/transcript_search/paths.rs
 // ├── crates/jcode-tui/src/tui/session_picker/transcript_search/scan.rs
 // ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/matching.rs
-// └── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// ├── crates/jcode-tui/src/tui/session_picker/transcript_search/word_scores.rs
+// └── crates/jcode-tui/src/tui/ui_inline_interactive/labels.rs
 //! Small typo-resistant fuzzy matcher shared by jcode's terminal and desktop UIs.
 //!
 //! The matcher combines subsequence matching with a bounded number of

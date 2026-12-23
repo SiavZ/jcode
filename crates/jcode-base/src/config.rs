@@ -217,9 +217,28 @@
 // ├── ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs} ./crates/jcode-tui/src/tui/app/voice_input/{preview.rs}
 // ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./crates/jcode-tui/src/tui/{info_widget_tips.rs, jarvis.rs, keybind.rs}
 // ├── ./crates/jcode-tui/src/tui/{markdown.rs, panel_state.rs, redraw_schedule.rs, render_state.rs, theme_detect.rs}
-// ├── ./crates/jcode-tui/src/tui/keybind/{toggles.rs} ./crates/jcode-tui/src/tui/ui_pinned/{render.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs} ./crates/jcode-voice/src/{dictation.rs}
-// └── ./crates/jcode-voice/src/nari/{prompt.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_animations.rs, ui_messages_tool_rendering.rs, ui_prepare.rs, ui_viewport.rs}
+// ├── ./crates/jcode-tui/src/tui/keybind/{toggles.rs} ./crates/jcode-tui/src/tui/ui/{body_cache.rs, full_prep_cache.rs}
+// ├── ./crates/jcode-tui/src/tui/ui/draw_frame/{info_dock.rs, pane_layout.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_memory_estimates/{diagnostic_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{assistant_message.rs, assistant_message_tests.rs, background_task.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{background_task_tests.rs, edit_tool_diff_tests.rs, inline_diff_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{message_kinds.rs, overnight.rs, scheduled_run_tests.rs, swarm_message.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{swarm_message_tests.rs, system_message.rs, system_message_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{system_row_tests.rs, todo_assessment_update_tests.rs, todo_card.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_card_tests.rs, todo_completion.rs, todo_completion_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_dependency_tests.rs, todo_items.rs, todo_outcome_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_tool_output_tests.rs, tool_batch_children.rs, tool_card_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{tool_failure_row_tests.rs, tool_render_tests.rs, tool_row_tests.rs, usage.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{usage_card_tests.rs, usage_provider_card.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_pinned/{render.rs} ./crates/jcode-tui/src/tui/ui_prepare/{aux_memo.rs, body_builder.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_prepare/{body_cached.rs, frame_compose.rs, history_preview.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs} ./crates/jcode-tui/src/tui/ui_viewport/{chrome.rs, images.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_viewport/{pinned_todo_areas.rs} ./crates/jcode-voice/src/{dictation.rs}
+// ├── ./crates/jcode-voice/src/nari/{prompt.rs} ./src/cli/commands/menubar/{helper_process.rs} ./src/cli/commands/{pair.rs}
+// ├── ./src/cli/commands/{provider_setup.rs, todo_followup.rs} ./src/cli/commands/provider_setup/{toml_edit.rs}
+// ├── ./src/cli/{dispatch.rs} ./src/cli/dispatch/{default_launch.rs, serverless_launch.rs}
+// └── ./src/cli/dispatch/tests/{model_selection.rs}
 //! Configuration file support for jcode
 //!
 //! Config is loaded from `~/.jcode/config.toml` (or `$JCODE_HOME/config.toml`)

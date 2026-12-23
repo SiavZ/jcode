@@ -10,7 +10,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui-markdown/src/markdown_wrap.rs
 // ├── crates/jcode-tui-markdown/src/display_helpers.rs
-// └── crates/jcode-tui-markdown/src/lib.rs
+// ├── crates/jcode-tui-markdown/src/lib.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/wrapping.rs
 use jcode_tui_workspace::color_support::rgb;
 use ratatui::prelude::*;
 use unicode_width::UnicodeWidthChar;

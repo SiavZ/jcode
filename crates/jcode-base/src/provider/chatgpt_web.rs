@@ -39,7 +39,8 @@
 // ├── crates/jcode-provider-openai-runtime/src/openai_tests/web_catalog_review.rs
 // ├── crates/jcode-provider-openai-runtime/src/provider_setup.rs
 // ├── crates/jcode-provider-openai-runtime/tests/chatgpt_web_live.rs
-// └── crates/jcode-tui/src/tui/app/helpers/chatgpt_web_efforts.rs
+// ├── crates/jcode-tui/src/tui/app/helpers/chatgpt_web_efforts.rs
+// └── src/cli/commands/browser.rs
 //! ChatGPT browser model catalog. Discovery never sends a message.
 
 use anyhow::{Context, Result};

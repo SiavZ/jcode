@@ -17,7 +17,9 @@
 // ├── crates/jcode-tui-markdown/src/markdown_tests/cases/wrapping_currency.rs
 // ├── crates/jcode-tui-markdown/src/render_state/code.rs
 // ├── crates/jcode-tui-markdown/tests/highlight_backend_probe.rs
-// └── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/capture.rs
+// └── crates/jcode-tui/src/tui/ui/idle_caches.rs
 use super::*;
 
 // Syntax highlighting resources (loaded once)

@@ -69,7 +69,8 @@
 // ├── crates/jcode-app-core/src/tool/remote_exec/worker/local.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
 // ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
-// └── crates/jcode-app-core/src/tool/remote_exec_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_tests.rs
+// └── src/cli/dispatch/server_commands.rs
 //! Remote execution seam: run workspace tools in a separate execution
 //! environment while the agent runtime (model loop, session state, hooks,
 //! telemetry, context guard) stays where it is.

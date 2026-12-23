@@ -19,6 +19,7 @@
 // ├── crates/jcode-telemetry-core/src/oauth_account/tests.rs
 // ├── crates/jcode-telemetry-core/src/tests/account_consent.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_activity.rs
+// ├── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 // └── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
 //! OAuth identity delivery is separate from events and never accepts tokens.
 use serde_json::{Value, json};

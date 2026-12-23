@@ -8,7 +8,21 @@
 // Inbound consuming file tree:
 // crates/jcode-tui-messages/src/cache.rs
 // ├── crates/jcode-tui-messages/src/lib.rs
-// └── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/session_picker/benchmark_matrix.rs
+// ├── crates/jcode-tui/src/tui/ui/idle_caches.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/assistant_message.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/background_progress.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/background_task.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/overnight.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/scheduled.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_await.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_message.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_notification.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/system_message.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/system_notice.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/todo_assessment_updates.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/todo_card.rs
+// └── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
 use crate::DisplayMessage;
 use jcode_config_types::{DiagramDisplayMode, DiffDisplayMode, LatexRenderingMode};
 use ratatui::layout::Alignment;

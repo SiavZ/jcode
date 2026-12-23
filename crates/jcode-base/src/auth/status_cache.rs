@@ -32,7 +32,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
-// └── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/header_cache.rs
 use super::status_probes::{AuthProbeMode, build_auth_status_uncached};
 use super::{AuthState, AuthStatus, env_truthy, running_in_test_harness};
 use std::time::Instant;

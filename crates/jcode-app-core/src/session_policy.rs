@@ -7,6 +7,7 @@
 // crates/jcode-app-core/src/session_policy.rs
 // ├── crates/jcode-app-core/src/lib.rs
 // ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── src/cli/dispatch.rs
 // ├── verification/kani/check.py
 // └── verification/kani/session_policy.rs
 //! Pure session safety decisions shared by production and formal harnesses.

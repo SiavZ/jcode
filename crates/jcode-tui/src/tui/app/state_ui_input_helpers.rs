@@ -94,7 +94,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
-// └── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// └── crates/jcode-tui/src/tui/ui_overlays/help/commands.rs
 #[path = "state_ui_input_helpers_onboarding_state.rs"]
 mod onboarding_state;
 

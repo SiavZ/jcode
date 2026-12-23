@@ -37,6 +37,7 @@
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/preview_metadata.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
 // └── crates/jcode-tui/src/tui/ui_tests/cloud_directories.rs
 //! Independent, read-only git snapshots for a local TUI attached over SSH.
 //! No render-time process or network I/O. Each source owns one bounded worker

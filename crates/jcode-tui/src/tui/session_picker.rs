@@ -147,8 +147,10 @@
 // ├── crates/jcode-tui/src/tui/session_picker_tests/startup_benchmarks.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests/visibility.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/todo_completion.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
-// └── crates/jcode-tui/src/tui/ui_tests/resume_parity.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/resume_parity.rs
+// └── src/cli/commands/live_session.rs
 //! Interactive session picker with preview
 //!
 //! Shows the selected conversation as a full-screen canvas with a compact

@@ -43,7 +43,8 @@
 // ├── crates/jcode-tui/src/tui/info_widget_startup_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_state.rs
 // ├── crates/jcode-tui/src/tui/info_widget_swarm_tests.rs
-// └── crates/jcode-tui/src/tui/info_widget_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tests.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/row_layout.rs
 use super::cache_render::render_kv_cache_widget;
 use super::commits::render_commits_widget;
 use super::frame::{self, Framed};

@@ -35,7 +35,9 @@
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
 // ├── crates/jcode-tui/src/tui/terminal_modes.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/redraw_cadence.rs
-// └── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/preview_redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/tail_scroll.rs
 mod platform;
 use platform::{detect_load, detect_memory, detect_terminal, detect_wsl};
 

@@ -27,7 +27,8 @@
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/preview_keys.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_browser.rs
 // ├── crates/jcode-tui/src/tui/app/tests/model_browser/model_provider_scope.rs
-// └── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/model_routes_ui.rs
+// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/model_routes_ui.rs
+// └── crates/jcode-tui/src/tui/ui_inline_interactive/model_suggestions.rs
 use super::*;
 
 /// Split a model-picker filter into `@provider` scopes and free search text.

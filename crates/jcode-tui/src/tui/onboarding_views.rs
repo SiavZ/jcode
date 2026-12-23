@@ -24,7 +24,12 @@
 // ├── crates/jcode-tui/src/tui/app/voice_input/preview.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/panel_state.rs
-// └── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/transcript_pane.rs
+// ├── crates/jcode-tui/src/tui/ui_input/composer_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_onboarding/import_list.rs
+// ├── crates/jcode-tui/src/tui/ui_onboarding/pills.rs
+// └── crates/jcode-tui/src/tui/ui_onboarding/serverless.rs
 /// Live voice input shown inside the composer: a waveform row above the
 /// prompt and the in-progress transcript as ghost text after the cursor.
 #[derive(Debug, Clone, PartialEq)]

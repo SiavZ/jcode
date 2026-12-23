@@ -21,7 +21,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_01/part_01/diagram_layout.rs
 // ├── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
 // ├── crates/jcode-tui/src/tui/layout_utils.rs
-// └── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// └── crates/jcode-tui/src/tui/ui_input/composer_rendering.rs
 pub use jcode_tui_visual_debug::{
     FrameCapture, FrameCaptureBuilder, ImageRegionCapture, InfoWidgetCapture, InfoWidgetSummary,
     LayoutCapture, MarginsCapture, MessageCapture, RectCapture, RenderTimingCapture, RenderedText,

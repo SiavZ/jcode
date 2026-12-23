@@ -36,6 +36,7 @@
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
 // ├── crates/jcode-tui/src/tui/tests.rs
 // ├── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui/src/tui/ui_input/notification_spans.rs
 // └── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
 use super::*;
 

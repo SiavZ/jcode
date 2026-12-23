@@ -23,7 +23,13 @@
 //! └── src/cli/provider_init.rs
 //! Inbound consuming file tree:
 //! src/cli/dispatch/server_lifecycle.rs
-//! └── src/cli/dispatch/server_lifecycle/spawn.rs
+//! ├── src/cli/dispatch.rs
+//! ├── src/cli/dispatch/api_bridge.rs
+//! ├── src/cli/dispatch/command_dispatch.rs
+//! ├── src/cli/dispatch/default_launch.rs
+//! ├── src/cli/dispatch/server_commands.rs
+//! ├── src/cli/dispatch/server_lifecycle/spawn.rs
+//! └── src/cli/dispatch/serverless_launch.rs
 use super::*;
 
 mod spawn;

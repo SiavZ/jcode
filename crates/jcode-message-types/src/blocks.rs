@@ -83,6 +83,13 @@
 // ├── crates/jcode-tui/src/tui/session_picker/loading_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/transcript_search/tests/selection.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image_tests/anchors.rs
+// ├── crates/jcode-tui/src/tui/ui_input/batch_progress_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/inline_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/tool_batch_children.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/tool_inline_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
+// ├── crates/jcode-tui/src/tui/ui_messages_tool_rendering.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/codemode_preview.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/expanded_diff.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare/reasoning_history.rs

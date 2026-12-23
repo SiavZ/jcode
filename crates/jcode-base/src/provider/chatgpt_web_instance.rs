@@ -28,7 +28,8 @@
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/page.rs
 // ├── crates/jcode-provider-openai-runtime/src/chatgpt_web/turn.rs
-// └── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// ├── crates/jcode-provider-openai-runtime/src/openai_catalog_prefetch.rs
+// └── src/cli/commands/browser.rs
 //! Private, invisible Chrome instance for ChatGPT web turns.
 //!
 //! Prompts never run in the user's own browser. jcode keeps a dedicated

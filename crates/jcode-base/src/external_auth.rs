@@ -39,7 +39,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_golden/golden_screens.rs
-// └── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// └── src/cli/dispatch/login_command.rs
 //! External-auth-source review and auto-import flow.
 //!
 //! Discovers credentials left behind by other tools (Claude Code, Codex,

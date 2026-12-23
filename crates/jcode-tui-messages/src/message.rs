@@ -12,15 +12,16 @@
 // crates/jcode-tui-messages/src/message.rs
 // ├── ./crates/jcode-tui-messages/src/{cache.rs, jarvis.rs, lib.rs} ./crates/jcode-tui-messages/src/message/{rendered.rs}
 // ├── ./crates/jcode-tui-messages/src/message/{tests.rs} ./crates/jcode-tui/src/tui/{app.rs, core.rs, mod.rs}
-// ├── ./crates/jcode-tui/src/tui/{session_picker.rs} ./crates/jcode-tui/src/tui/app/{agent_profiles.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{auth_account_commands.rs, auth_account_picker.rs, auth_account_picker_input.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{auth_account_picker_workflow.rs, auth_antigravity_cli.rs, auth_claude_cli.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{auth_progress.rs, auth_provider_settings.rs, auth_subscription_status.rs, catchup.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands.rs, commands_cloud.rs, commands_cloud_completion.rs, commands_cloud_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands_colors.rs, commands_compact.rs, commands_desktop.rs, commands_feedback.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands_improve.rs, commands_manual_subagent.rs, commands_overnight.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands_plan.rs, commands_remote.rs, commands_review.rs, conversation_state.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{debug_bench.rs, debug_dm_fixture.rs, dialog_actions.rs, hotkey_feedback.rs, input.rs}
+// ├── ./crates/jcode-tui/src/tui/{session_picker.rs, ui_messages_tool_rendering.rs, ui_prepare.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{agent_profiles.rs, auth_account_commands.rs, auth_account_picker.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_account_picker_input.rs, auth_account_picker_workflow.rs, auth_antigravity_cli.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli.rs, auth_progress.rs, auth_provider_settings.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_subscription_status.rs, catchup.rs, commands.rs, commands_cloud.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_cloud_completion.rs, commands_cloud_tests.rs, commands_colors.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_compact.rs, commands_desktop.rs, commands_feedback.rs, commands_improve.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_manual_subagent.rs, commands_overnight.rs, commands_plan.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_remote.rs, commands_review.rs, conversation_state.rs, debug_bench.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{debug_dm_fixture.rs, dialog_actions.rs, hotkey_feedback.rs, input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{input_helpers_01.rs, jarvis.rs, jarvis_listen.rs, local.rs, model_context.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{model_context_commands.rs, model_context_compaction_retry.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{model_context_countdown.rs, model_context_failover_notices.rs}
@@ -118,11 +119,25 @@
 // ├── ./crates/jcode-tui/src/tui/app/window_account/{remote.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{live_chrome_parity_tests.rs, performance_tests.rs, preview_render.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{preview_state.rs, session_view.rs}
-// ├── ./crates/jcode-tui/src/tui/session_picker_tests/{resume_canvas.rs} ./crates/jcode-tui/src/tui/ui_tests/{agent_footer.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/{codemode_preview.rs, compact_agent_dms.rs, expanded_diff.rs, info_dock.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/{inline_picker.rs, palette_topology.rs, prepare.rs, prepare_additional_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/{prepare_error_tests.rs, release_screenshots.rs, resume_parity.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/{todo_blocker_notes.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker_tests/{resume_canvas.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image/{anchor_buckets.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image_tests/{anchors.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{assistant_message.rs, assistant_message_tests.rs, background_task.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{background_task_tests.rs, edit_tool_diff_tests.rs, inline_diff_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{message_kinds.rs, overnight.rs, scheduled.rs, scheduled_run_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{swarm_message.rs, swarm_message_tests.rs, swarm_notification.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{system_message.rs, system_message_tests.rs, system_notice.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{system_row_tests.rs, todo_assessment_update_tests.rs, todo_card.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_card_tests.rs, todo_completion.rs, todo_completion_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_dependency_tests.rs, todo_outcome_tests.rs, todo_tool_output_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{tool_batch_children.rs, tool_card_tests.rs, tool_failure_row_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{tool_memory_cards.rs, tool_render_tests.rs, tool_row_tests.rs, usage.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{usage_card_tests.rs} ./crates/jcode-tui/src/tui/ui_prepare/{body_builder.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_prepare/{body_incremental.rs, history_preview.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{agent_footer.rs, codemode_preview.rs, compact_agent_dms.rs, expanded_diff.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{info_dock.rs, inline_picker.rs, palette_topology.rs, prepare.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{prepare_additional_tests.rs, prepare_error_tests.rs, release_screenshots.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{resume_parity.rs, todo_blocker_notes.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{cache_equivalence_tests.rs, image_regions.rs, redraw_cadence.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{reload_render.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{batch_tools.rs, frame_layout.rs, reasoning_history.rs, swarm.rs}

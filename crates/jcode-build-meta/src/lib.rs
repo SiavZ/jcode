@@ -44,7 +44,9 @@
 // ├── crates/jcode-tui/src/tui/app/support.rs
 // ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
-// └── crates/jcode-tui/src/tui/app/update_sim/progress.rs
+// ├── crates/jcode-tui/src/tui/app/update_sim/progress.rs
+// ├── src/cli/args.rs
+// └── src/cli/commands/report_info.rs
 //! Build and runtime version metadata for jcode.
 //!
 //! The build script (`build.rs`) computes git- and version-derived values and

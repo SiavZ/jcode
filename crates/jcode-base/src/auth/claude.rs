@@ -87,7 +87,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{command_catalog.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{window_accounts_local.rs}
-// └── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs} ./src/cli/dispatch/{server_lifecycle.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs} ./src/cli/args/tests/{account_pins.rs}
+// └── ./src/cli/dispatch/{login_command.rs, server_lifecycle.rs}
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

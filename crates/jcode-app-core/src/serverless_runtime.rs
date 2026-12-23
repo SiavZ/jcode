@@ -50,7 +50,8 @@
 //! ├── crates/jcode-app-core/src/serverless_runtime/rolling_handoff_tests.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/route_restore_tests.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime_tests.rs
-//! └── crates/jcode-app-core/src/tool/communicate/transport.rs
+//! ├── crates/jcode-app-core/src/tool/communicate/transport.rs
+//! └── src/cli/dispatch/server_commands.rs
 //! Wires `jcode_serverless::gateway::ServerlessGateway` to the real `Agent`
 //! loop and reverse-connected `remote_exec` workers.
 //!

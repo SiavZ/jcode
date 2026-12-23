@@ -63,6 +63,9 @@
 // ├── crates/jcode-tui/src/tui/session_picker/progressive_preview.rs
 // ├── crates/jcode-tui/src/tui/session_picker/progressive_preview_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_message.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/todo_items.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/usage_provider_card.rs
 // └── crates/jcode-tui/tests/cloud_widget_api.rs
 //!
 //! Supports multiple widget types with priority ordering and side preferences.

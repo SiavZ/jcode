@@ -10,7 +10,8 @@
 // ├── crates/jcode-tui/src/tui/app/debug_bench/scroll.rs
 // ├── crates/jcode-tui/src/tui/app/navigation/mouse.rs
 // ├── crates/jcode-tui/src/tui/app/navigation_trace.rs
-// └── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// └── crates/jcode-tui/src/tui/ui_input/cursor_movement.rs
 use super::visual_debug::RectCapture;
 pub(crate) use jcode_tui_render::layout::{parse_area_spec, point_in_rect, rect_contains};
 use ratatui::layout::Rect;

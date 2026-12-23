@@ -14,7 +14,8 @@
 // ├── crates/jcode-tui/src/tui/app/prompt_history_switch.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_clear.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
-// └── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
+// ├── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/pane_layout.rs
 use super::ACTIVE_DIAGRAMS_MAX;
 use crate::DiagramInfo;
 use std::sync::{LazyLock, Mutex};

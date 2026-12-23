@@ -315,10 +315,14 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker/loading/tests/{opencode.rs, search.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/transcript_search/tests/{selection.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{ranking.rs, scrolling.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/{cloud_directories.rs, prepare.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{tests.rs} ./crates/jcode-tui/src/tui/ui_tests/{cloud_directories.rs, prepare.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{reasoning_history.rs, thinking.rs} ./crates/jcode-voice/src/{dictation.rs}
-// ├── ./crates/jcode-voice/src/{dictation_tests.rs} ./crates/jcode-voice/src/dictation/{clients.rs}
-// └── ./src/cli/commands/tests/{session_routing.rs}
+// ├── ./crates/jcode-voice/src/{dictation_tests.rs} ./crates/jcode-voice/src/dictation/{clients.rs} ./src/cli/{commands.rs}
+// ├── ./src/cli/{dispatch_tests.rs} ./src/cli/commands/cloud_sessions/{config.rs, sync.rs}
+// ├── ./src/cli/commands/menubar/{sandbox.rs} ./src/cli/commands/{provider_setup.rs, todo_followup.rs}
+// ├── ./src/cli/commands/provider_setup/{tests.rs} ./src/cli/commands/tests/{auth_test_planning.rs, auto_poke_followups.rs}
+// ├── ./src/cli/commands/tests/{background_completions.rs, one_shot_sessions.rs, run_dependencies.rs, session_routing.rs}
+// └── ./src/cli/commands/todo_followup/{todo_state.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
 #![cfg_attr(test, allow(clippy::items_after_test_module))]
 
 pub use jcode_storage::*;

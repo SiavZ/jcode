@@ -22,7 +22,8 @@
 // ├── crates/jcode-tui-mermaid/src/kitty_viewport_leak_tests.rs
 // ├── crates/jcode-tui-mermaid/src/lib.rs
 // ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
-// └── crates/jcode-tui-mermaid/src/mermaid_tests/part_02.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_tests/part_02.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/images.rs
 use super::*;
 
 /// Cheap cache probe for the inline fit state: returns the placement triple

@@ -142,8 +142,8 @@
 // ├── ./crates/jcode-provider-doctor/src/{live_provider_probes_tool_replay.rs}
 // ├── ./crates/jcode-provider-gemini-runtime/src/{history_tests.rs} ./crates/jcode-tui/src/tui/{app.rs, core.rs}
 // ├── ./crates/jcode-tui/src/tui/{dialog_tasks.rs, memory_profile.rs, mod.rs, mod_helpers_01.rs, render_state.rs}
-// ├── ./crates/jcode-tui/src/tui/app/auth/{auth_copilot_tests.rs} ./crates/jcode-tui/src/tui/app/{commands.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands_cloud_tests.rs, commands_compact_tests.rs, commands_improve.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_messages_tool_rendering.rs} ./crates/jcode-tui/src/tui/app/auth/{auth_copilot_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands.rs, commands_cloud_tests.rs, commands_compact_tests.rs, commands_improve.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{commands_manual_subagent.rs, commands_metadata_tests.rs, commands_overnight.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{commands_review.rs, commands_review_clone_tests.rs, commands_tests.rs, debug_script.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_tests.rs, jarvis_listen.rs, local.rs, observe.rs, prelude.rs}
@@ -181,7 +181,13 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/rewind_checkpoint/{assistant_checkpoints.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_01/{git_widgets.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_01/{part_02.rs} ./crates/jcode-tui/src/tui/app/turn/{response.rs}
-// └── ./crates/jcode-tui/src/tui/backend/{debug_events.rs} ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{debug_events.rs} ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{background_progress.rs, background_task.rs, edit_tool_diff_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{inline_diff_tests.rs, scheduled_run_tests.rs, swarm_notification.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_assessment_update_tests.rs, todo_tool_output_tests.rs, tool_card_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{tool_failure_row_tests.rs, tool_render_tests.rs, tool_row_tests.rs}
+// ├── ./src/cli/commands/{json_output_usage_tests.rs, run_agent.rs} ./src/cli/commands/tests/{background_completions.rs}
+// └── ./src/cli/commands/tests/{one_shot_sessions.rs} ./src/cli/{commands_json_output.rs, commands_tests.rs}
 use jcode_background_types::{
     BackgroundTaskCompleted, BackgroundTaskProgressEvent, BackgroundTaskStatus,
 };

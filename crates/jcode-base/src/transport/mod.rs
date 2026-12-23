@@ -86,7 +86,8 @@
 // ├── crates/jcode-voice/src/dictation.rs
 // ├── src/cli/acp/control_dispatch_tests.rs
 // ├── src/cli/acp/control_edge_tests.rs
-// └── src/cli/acp/control_tests.rs
+// ├── src/cli/acp/control_tests.rs
+// └── src/cli/dispatch/tests/server_lifecycle.rs
 //! Local IPC transport.
 //!
 //! Re-exported from `jcode-transport`, which owns the implementation so the

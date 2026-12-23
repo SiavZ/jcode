@@ -9,7 +9,13 @@
 // crates/jcode-tui-visual-debug/src/capture.rs
 // ├── crates/jcode-tui-visual-debug/src/lib.rs
 // ├── crates/jcode-tui-visual-debug/src/normalize.rs
-// └── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/capture.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/chrome_rows.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/pane_layout.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
+// ├── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// └── crates/jcode-tui/src/tui/ui_input/composer_rendering.rs
 use ratatui::layout::Rect;
 use serde::Serialize;
 use serde_json::Value;

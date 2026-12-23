@@ -231,12 +231,20 @@
 // ├── ./crates/jcode-tui/src/tui/{app_kv_cache_summary.rs, backend_cloud.rs, backend_protocol_io.rs, backend_screen.rs}
 // ├── ./crates/jcode-tui/src/tui/{cloud_git.rs, cloud_git_stderr.rs, cloud_latency.rs, cloud_status.rs, connection.rs}
 // ├── ./crates/jcode-tui/src/tui/{focus_carryover.rs, herdr.rs, justrust_status.rs, keybind.rs, markdown.rs, mermaid.rs}
-// ├── ./crates/jcode-tui/src/tui/{screenshot.rs, terminal_modes.rs, terminal_setup.rs, theme_detect.rs, window_visibility.rs}
-// ├── ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs} ./crates/jcode-tui/src/tui/dialog/{task_output.rs}
-// ├── ./crates/jcode-tui/src/tui/terminal_events/{background.rs, report.rs} ./crates/jcode-voice/src/{command_capture.rs}
-// ├── ./crates/jcode-voice/src/{continuous.rs, continuous_capture_loop.rs, dictation.rs, speech.rs}
+// ├── ./crates/jcode-tui/src/tui/{screenshot.rs, terminal_modes.rs, terminal_setup.rs, theme_detect.rs, ui_frame_metrics.rs}
+// ├── ./crates/jcode-tui/src/tui/{window_visibility.rs} ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs}
+// ├── ./crates/jcode-tui/src/tui/dialog/{task_output.rs} ./crates/jcode-tui/src/tui/terminal_events/{background.rs, report.rs}
+// ├── ./crates/jcode-tui/src/tui/ui/draw_frame/{capture.rs} ./crates/jcode-tui/src/tui/ui_frame_metrics/{draw_calls.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_frame_metrics/{flicker.rs} ./crates/jcode-tui/src/tui/ui_messages/{swarm_await.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{swarm_notification.rs, todo_completion.rs, usage_provider_card.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{usage_report.rs} ./crates/jcode-tui/src/tui/ui_prepare/{body_builder.rs}
+// ├── ./crates/jcode-voice/src/{command_capture.rs, continuous.rs, continuous_capture_loop.rs, dictation.rs, speech.rs}
 // ├── ./crates/jcode-voice/src/dictation/{clients.rs, window.rs} ./crates/jcode-voice/src/global/{hotkey.rs}
-// └── ./src/cli/dispatch/{server_lifecycle.rs} ./src/cli/dispatch/server_lifecycle/{spawn.rs}
+// ├── ./src/cli/commands/menubar/{macos.rs} ./src/cli/commands/provider_setup/{toml_edit.rs}
+// ├── ./src/cli/commands/{run_mcp_wait.rs, server_control.rs, todo_followup.rs}
+// ├── ./src/cli/commands/todo_followup/{gate_review.rs, todo_state.rs} ./src/cli/{dispatch.rs}
+// ├── ./src/cli/dispatch/{default_launch.rs, server_commands.rs, server_lifecycle.rs, serverless_launch.rs}
+// └── ./src/cli/dispatch/server_lifecycle/{spawn.rs}
 //! Logging infrastructure for jcode
 //!
 //! Logs to ~/.jcode/logs/ with automatic rotation

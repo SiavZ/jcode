@@ -52,7 +52,8 @@
 // ├── crates/jcode-tui/src/tui/app/turn_fields.rs
 // ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
-// └── crates/jcode-tui/src/tui/session_picker/loading_scope_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_scope_tests.rs
+// └── crates/jcode-tui/src/tui/ui_onboarding.rs
 //! First-run onboarding flow state machine.
 //!
 //! After the user logs in / imports credentials on a fresh install, we walk

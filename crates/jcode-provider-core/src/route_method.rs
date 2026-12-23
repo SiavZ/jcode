@@ -24,7 +24,8 @@
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// └── crates/jcode-tui/src/tui/ui_inline_interactive/labels.rs
 use crate::{ActiveProvider, oauth_account_label, parse_provider_hint};
 
 /// Typed view of [`crate::ModelRoute::api_method`].

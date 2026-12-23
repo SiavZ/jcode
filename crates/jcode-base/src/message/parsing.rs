@@ -9,7 +9,9 @@
 // crates/jcode-base/src/message/parsing.rs
 // ├── crates/jcode-base/src/message.rs
 // ├── crates/jcode-base/src/message/tests/notifications.rs
-// └── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/background_progress.rs
+// └── crates/jcode-tui/src/tui/ui_messages/background_task.rs
 use super::redaction::compile_static_regex;
 use regex::Regex;
 use std::sync::OnceLock;

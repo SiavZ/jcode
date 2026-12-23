@@ -7,7 +7,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui-anim/src/lib.rs
 // ├── crates/jcode-tui-anim/examples/bench_anim.rs
-// └── crates/jcode-tui-anim/src/tests.rs
+// ├── crates/jcode-tui-anim/src/tests.rs
+// └── crates/jcode-tui/src/tui/ui_animations.rs
 //! Pure, dependency-free math kernels for the TUI idle animations.
 //!
 //! This crate intentionally contains only hot, self-contained numeric code

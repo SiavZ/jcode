@@ -15,7 +15,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/app/runtime_types.rs
 // ├── ./crates/jcode-tui/src/tui/{app.rs, panel_state.rs, redraw_schedule.rs, render_state.rs, sync_wait_ratio.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{commands.rs, commands_cloud.rs, commands_cloud_completion.rs, commands_improve.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui_input_status_rendering.rs} ./crates/jcode-tui/src/tui/app/{commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_cloud.rs, commands_cloud_completion.rs, commands_improve.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{commands_overnight.rs, copy_badge_state.rs, debug_bench.rs, input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{input_helpers_01.rs, local.rs, model_context_compaction_retry.rs, navigation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{navigation_trace.rs, onboarding_sim.rs, remote.rs, remote_followups.rs}
@@ -87,8 +88,9 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{wheel_routing.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{pinned_layout.rs, todo_hit_testing.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/{preview_render.rs, session_view.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{redraw_cadence.rs} ./crates/jcode-tui/src/tui/ui_tests/{codemode_preview.rs}
-// └── ./crates/jcode-tui/src/tui/ui_tests/{info_dock.rs, prepare_additional_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_input/{composer_mode.rs} ./crates/jcode-tui/src/tui/ui_tests/basic/{redraw_cadence.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/{codemode_preview.rs, info_dock.rs, prepare_additional_tests.rs}
+// └── ./crates/jcode-tui/src/tui/ui_viewport/{badges.rs}
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

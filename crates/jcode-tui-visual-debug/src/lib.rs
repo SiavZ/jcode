@@ -10,6 +10,8 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui-visual-debug/src/lib.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/capture.rs
 // └── crates/jcode-tui/src/tui/visual_debug.rs
 //! Visual Debug Infrastructure
 //!

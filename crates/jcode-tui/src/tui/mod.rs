@@ -122,7 +122,12 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{background_rows.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/window_accounts_local/{account_preview.rs}
 // ├── ./crates/jcode-tui/src/tui/app/timed_loop/{commands.rs} ./crates/jcode-tui/src/tui/app/todo_completion/{report.rs}
-// └── ./crates/jcode-tui/src/tui/ui_pinned/{draw.rs} ./crates/jcode-tui/src/tui/{ui_pinned_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/{ui.rs, ui_frame_metrics.rs, ui_pinned_selection.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_frame_metrics/{flicker.rs, perf_stats.rs, resources.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_memory_estimates/{payload_sizes.rs} ./crates/jcode-tui/src/tui/ui_overlays/{help.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_pinned/{draw.rs} ./crates/jcode-tui/src/tui/ui_prepare/{aux_memo.rs, body_builder.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_prepare/{body_cached.rs, body_incremental.rs, body_prepended.rs}
+// └── ./crates/jcode-tui/src/tui/ui_viewport/{pinned_todo_areas.rs} ./src/cli/dispatch/{command_dispatch.rs}
 #[path = "mod_picker_memory.rs"]
 mod picker_memory;
 

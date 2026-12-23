@@ -17,7 +17,14 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/part_02.rs
 // ├── crates/jcode-tui/src/tui/info_widget_edited_paths.rs
 // ├── crates/jcode-tui/src/tui/remote_diff.rs
-// └── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/background_task.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/todo_payload.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/tool_batch_children.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/tool_inline_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_messages_tool_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
 #![deny(unsafe_code)]
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 

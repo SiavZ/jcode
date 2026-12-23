@@ -17,6 +17,7 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget.rs
 // ├── crates/jcode-tui/src/tui/info_widget_model.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/info_dock.rs
 // └── crates/jcode-tui/src/tui/ui_tests/info_dock.rs
 //! Docked info column: the info box as a fixed panel on the right of the chat.
 //!

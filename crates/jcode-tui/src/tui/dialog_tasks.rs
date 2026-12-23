@@ -17,6 +17,7 @@
 // ├── crates/jcode-tui/src/tui/dialog/navigation.rs
 // ├── crates/jcode-tui/src/tui/dialog/views.rs
 // ├── crates/jcode-tui/src/tui/dialog_tasks_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 // └── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
 //! Claude Code's background tasks dialog (`/tasks`, or ↓ on the footer pill):
 //! running shells and spawned agents, recently finished ones, a detail page

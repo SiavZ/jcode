@@ -56,6 +56,8 @@
 // ├── crates/jcode-tui/src/tui/info_widget_swarm_members.rs
 // ├── crates/jcode-tui/src/tui/info_widget_swarm_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_input/live_status.rs
+// ├── crates/jcode-tui/src/tui/ui_input/status_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/agent_footer.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/prepare.rs
 // └── crates/jcode-tui/src/tui/ui_tests/prepare/swarm.rs

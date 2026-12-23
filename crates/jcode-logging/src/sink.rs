@@ -48,7 +48,9 @@
 // ├── crates/jcode-tui/src/tui/session_picker/transcript_search/token_cache.rs
 // ├── crates/jcode-tui/src/tui/session_picker/transcript_search/warmup.rs
 // ├── crates/jcode-tui/src/tui/session_picker/transcript_search_shard_search.rs
-// └── crates/jcode-tui/src/tui/session_picker_presence.rs
+// ├── crates/jcode-tui/src/tui/session_picker_presence.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image/prewarm.rs
+// └── crates/jcode-tui/src/tui/ui_inline_image/prewarm_failures.rs
 use super::context::context_prefix;
 use chrono::Local;
 use std::fs::{self, File, OpenOptions};

@@ -76,7 +76,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/subscription_routes.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/cache.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory.rs
-// └── crates/jcode-voice/src/lib.rs
+// ├── crates/jcode-voice/src/lib.rs
+// ├── src/cli/dispatch/server_commands.rs
+// └── src/cli/dispatch/serverless_launch.rs
 use crate::provider_catalog;
 
 pub const JCODE_API_KEY_ENV: &str = "JCODE_API_KEY";

@@ -38,7 +38,12 @@
 // ├── crates/jcode-tui/src/tui/core.rs
 // ├── crates/jcode-tui/src/tui/memory_profile.rs
 // ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
-// └── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_message.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_message_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_notification.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/system_message.rs
+// └── crates/jcode-tui/src/tui/ui_messages/system_row_tests.rs
 #![deny(unsafe_code)]
 mod anchor;
 mod cache;

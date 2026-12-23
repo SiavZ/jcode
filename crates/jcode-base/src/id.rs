@@ -69,5 +69,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_01.rs
-// └── crates/jcode-voice/src/dictation/clients.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/swarm_notification.rs
+// ├── crates/jcode-voice/src/dictation/clients.rs
+// └── src/cli/commands/menubar.rs
 pub use jcode_core::id::*;

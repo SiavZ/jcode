@@ -7,7 +7,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-env/src/directories.rs
-// └── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── crates/jcode-tui/src/tui/ui_frame_metrics/flicker.rs
 use super::overlay::overlay_path;
 
 /// Overlay-aware `dirs::home_dir`.

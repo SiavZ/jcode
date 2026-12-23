@@ -8,7 +8,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/usage/model/openai.rs
-// └── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-base/src/usage/model.rs
+// ├── crates/jcode-tui/src/tui/ui_input/notification_area.rs
+// └── crates/jcode-tui/src/tui/ui_input/notification_tests.rs
 use crate::usage::display::{reset_timestamp_passed, usage_reset_passed};
 use crate::usage::{
     CACHE_DURATION, ERROR_BACKOFF, RATE_LIMIT_BACKOFF, TRANSPORT_ERROR_BACKOFF,

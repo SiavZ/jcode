@@ -6,7 +6,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/redraw_schedule/reasons.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule.rs
-// └── crates/jcode-tui/src/tui/redraw_schedule/tests.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/tests.rs
+// └── crates/jcode-tui/src/tui/ui_animations.rs
 /// Last reason a periodic tick demanded a full frame instead of the cheap
 /// animation-only repaint, surfaced through `draw-stats`.
 ///

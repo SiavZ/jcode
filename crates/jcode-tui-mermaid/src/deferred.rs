@@ -17,7 +17,12 @@
 // ├── crates/jcode-tui-mermaid/src/lib.rs
 // ├── crates/jcode-tui-mermaid/src/mermaid_debug.rs
 // ├── crates/jcode-tui-mermaid/src/mermaid_tests/part_02.rs
-// └── crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/session_picker/performance.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_cached.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_incremental.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
 use super::*;
 use crate::diagram_cache::cached_width_satisfies;
 

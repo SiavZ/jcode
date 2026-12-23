@@ -66,7 +66,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
 // ├── crates/jcode-tui/src/video_export.rs
 // ├── crates/jcode-voice/src/dictation.rs
-// └── src/cli/cloud_move/handoff.rs
+// ├── src/cli/cloud_move/handoff.rs
+// └── src/cli/commands/server_control.rs
 use std::path::Path;
 
 #[cfg(target_os = "macos")]

@@ -16,7 +16,8 @@
 // ├── crates/jcode-base/src/auth/validation.rs
 // ├── crates/jcode-base/src/live_tests/roster.rs
 // ├── crates/jcode-provider-doctor/src/provider_e2e.rs
-// └── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// └── src/cli/commands/report_info/auth_status.rs
 use crate::auth::{AuthRefreshSupport, AuthState, ProviderAuthAssessment};
 use crate::provider_catalog::{LoginProviderAuthKind, LoginProviderDescriptor};
 

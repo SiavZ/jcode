@@ -74,7 +74,10 @@
 // ├── crates/jcode-tui/src/tui/app/jarvis_status.rs
 // ├── crates/jcode-tui/src/tui/app/terminal_liveness.rs
 // ├── crates/jcode-tui/src/tui/cloud_git.rs
-// └── crates/jcode-tui/src/tui/cloud_git_stderr.rs
+// ├── crates/jcode-tui/src/tui/cloud_git_stderr.rs
+// ├── src/cli/commands/menubar/helper_process.rs
+// ├── src/cli/commands/menubar/macos.rs
+// └── src/cli/commands/menubar/sandbox.rs
 //! Platform layer for jcode.
 //!
 //! Every raw OS call that needs `unsafe` belongs in this crate, behind a safe

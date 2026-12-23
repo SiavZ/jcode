@@ -27,7 +27,9 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_panels_apply.rs
 // ├── crates/jcode-tui/src/tui/memory_profile.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/capture.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/pane_layout.rs
 use super::*;
 
 #[cfg(feature = "dev-bins")]

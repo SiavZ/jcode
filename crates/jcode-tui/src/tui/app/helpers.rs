@@ -94,7 +94,9 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state_snapshot_policy.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
 // ├── crates/jcode-tui/src/tui/info_widget_commits.rs
-// └── crates/jcode-tui/src/tui/info_widget_git_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_git_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
+// └── crates/jcode-tui/src/tui/ui_input/overscroll_tests.rs
 #![cfg_attr(test, allow(clippy::items_after_test_module))]
 
 mod chatgpt_web_efforts;

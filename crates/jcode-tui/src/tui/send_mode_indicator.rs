@@ -9,7 +9,9 @@
 // └── external: ratatui [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/send_mode_indicator.rs
-// └── none
+// ├── crates/jcode-tui/src/tui/ui_input.rs
+// ├── crates/jcode-tui/src/tui/ui_input/composer_metrics.rs
+// └── crates/jcode-tui/src/tui/ui_input/composer_rendering.rs
 // Purpose: Implement send mode indicator behavior for Jcode.
 use super::*;
 

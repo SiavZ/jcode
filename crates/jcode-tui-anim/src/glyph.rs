@@ -5,7 +5,9 @@
 // └── none
 // Inbound consuming file tree:
 // crates/jcode-tui-anim/src/glyph.rs
-// └── crates/jcode-tui-anim/src/lib.rs
+// ├── crates/jcode-tui-anim/src/lib.rs
+// ├── crates/jcode-tui/src/tui/ui_animations.rs
+// └── crates/jcode-tui/src/tui/ui_animations/tests.rs
 pub fn shape_char_3x3(pattern: u16, brightness: f32) -> char {
     if pattern == 0 {
         return ' ';

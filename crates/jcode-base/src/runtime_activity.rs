@@ -70,7 +70,8 @@
 // ├── crates/jcode-base/src/compaction/summary_generation.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/runtime_activity/spawning.rs
-// └── crates/jcode-base/src/runtime_activity/tests.rs
+// ├── crates/jcode-base/src/runtime_activity/tests.rs
+// └── src/cli/commands/run_agent.rs
 //! Atomic runtime admission for idle upgrades and scoped session transfers.
 //!
 //! Unknown ownership is deliberately global. Scoped transfer reservations never

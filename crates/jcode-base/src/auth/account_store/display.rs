@@ -18,7 +18,8 @@
 // ├── crates/jcode-base/src/usage/tests.rs
 // ├── crates/jcode-tui/src/tui/app/helpers.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// └── crates/jcode-tui/src/tui/ui_inline_interactive/labels.rs
 /// Mask an email for display, e.g. `jeremy@example.com` -> `j***y@example.com`.
 pub fn mask_email(email: &str) -> String {
     let trimmed = email.trim();

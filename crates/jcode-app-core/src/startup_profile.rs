@@ -8,8 +8,11 @@
 // crates/jcode-app-core/src/startup_profile.rs
 // ├── crates/jcode-app-core/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// ├── src/cli/dispatch.rs
+// ├── src/cli/dispatch/default_launch.rs
 // ├── src/cli/dispatch/server_lifecycle.rs
-// └── src/cli/dispatch/server_lifecycle/spawn.rs
+// ├── src/cli/dispatch/server_lifecycle/spawn.rs
+// └── src/cli/dispatch/serverless_launch.rs
 use std::sync::Mutex;
 use std::time::Instant;
 

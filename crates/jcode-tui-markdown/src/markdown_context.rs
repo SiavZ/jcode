@@ -26,6 +26,11 @@
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests/scrolling.rs
 // ├── crates/jcode-tui/src/tui/session_picker_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_incremental.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_prepended.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/history_preview.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
 // └── crates/jcode-tui/src/tui/ui_tests/prepare/batch_tools.rs
 use crate::{DiagramDisplayMode, MarkdownSpacingMode, mermaid};
 use std::cell::Cell;

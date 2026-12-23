@@ -23,6 +23,8 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/ui_pinned.rs
 // ├── crates/jcode-tui/src/tui/mod_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui/idle_caches.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/cache_memory.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/cache_tests.rs
 // ├── crates/jcode-tui/src/tui/ui_pinned/draw.rs

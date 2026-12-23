@@ -16,7 +16,8 @@
 // ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs
-// └── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/app/turn_memory.rs
+// └── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 use super::*;
 use crate::memory_types::PipelineState;
 use std::sync::Mutex;

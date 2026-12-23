@@ -101,7 +101,9 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/voice_input/{voice_history.rs} ./crates/jcode-tui/src/tui/app/turn/{execute.rs}
 // ├── ./crates/jcode-tui/src/tui/app/update_sim/{progress.rs} ./crates/jcode-tui/src/tui/{cloud_git.rs, cloud_status.rs}
-// └── ./crates/jcode-tui/src/tui/{mermaid.rs, render_state.rs}
+// ├── ./crates/jcode-tui/src/tui/{mermaid.rs, render_state.rs} ./crates/jcode-tui/src/tui/ui_inline_image/{payloads.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image/{prewarm.rs} ./src/cli/commands/{run_agent.rs}
+// └── ./src/cli/commands/tests/{run_dependencies.rs} ./src/cli/commands/todo_followup/{todo_state.rs}
 mod payloads;
 pub use payloads::*;
 

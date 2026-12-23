@@ -13,7 +13,9 @@
 // ├── crates/jcode-tui-markdown/src/render_state.rs
 // ├── crates/jcode-tui-markdown/src/render_state/blocks.rs
 // ├── crates/jcode-tui-markdown/src/render_state/code.rs
-// └── crates/jcode-tui-markdown/src/render_state/inline.rs
+// ├── crates/jcode-tui-markdown/src/render_state/inline.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
 use super::*;
 
 pub(super) fn flush_current_line_with_alignment(

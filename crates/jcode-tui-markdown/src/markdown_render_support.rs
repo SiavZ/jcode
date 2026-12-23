@@ -22,7 +22,8 @@
 // ├── crates/jcode-tui-markdown/src/render_core_adapter_tests.rs
 // ├── crates/jcode-tui-markdown/src/render_state/blocks.rs
 // ├── crates/jcode-tui-markdown/src/render_state/code.rs
-// └── crates/jcode-tui-markdown/src/spacing.rs
+// ├── crates/jcode-tui-markdown/src/spacing.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
 use super::*;
 
 pub(super) fn line_plain_text(line: &Line<'_>) -> String {

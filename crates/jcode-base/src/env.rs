@@ -198,5 +198,10 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{login_activation.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{test_environment.rs}
-// └── ./crates/jcode-tui/src/tui/{focus_carryover.rs} ./crates/jcode-voice/src/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/{focus_carryover.rs} ./crates/jcode-tui/src/tui/ui_messages/{system_message_tests.rs}
+// ├── ./crates/jcode-voice/src/{tests.rs} ./src/cli/commands/provider_setup/{tests.rs}
+// ├── ./src/cli/commands/report_info/{tests.rs} ./src/cli/commands/tests/{auth_test_planning.rs, auto_poke_followups.rs}
+// ├── ./src/cli/commands/tests/{background_completions.rs, fixtures.rs, one_shot_sessions.rs} ./src/cli/{dispatch.rs}
+// ├── ./src/cli/{dispatch_tests.rs} ./src/cli/dispatch/{api_bridge.rs, default_launch.rs, server_commands.rs}
+// └── ./src/cli/dispatch/tests/{server_lifecycle.rs}
 pub use jcode_core::env::*;

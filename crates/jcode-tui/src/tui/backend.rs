@@ -145,7 +145,8 @@
 // ├── ./crates/jcode-tui/src/tui/backend/{startup_connection.rs, writer.rs}
 // ├── ./crates/jcode-tui/src/tui/backend/tests/{controls.rs, frames.rs} ./crates/jcode-tui/src/tui/{backend_accounts.rs}
 // ├── ./crates/jcode-tui/src/tui/{backend_auth.rs, backend_cloud.rs, backend_planning.rs, backend_planning_tests.rs}
-// └── ./crates/jcode-tui/src/tui/{backend_poll_policy.rs, backend_protocol_io.rs, backend_screen.rs, backend_tests.rs, mod.rs}
+// ├── ./crates/jcode-tui/src/tui/{backend_poll_policy.rs, backend_protocol_io.rs, backend_screen.rs, backend_tests.rs, mod.rs}
+// └── ./src/cli/{dispatch.rs}
 //! Backend abstraction for TUI runtime transports.
 //!
 //! This module provides a unified interface for message processing across

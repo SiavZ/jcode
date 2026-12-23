@@ -41,6 +41,7 @@
 // ├── crates/jcode-tui/src/tui/keybind/tests.rs
 // ├── crates/jcode-tui/src/tui/keybind/toggles.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_overlays/help/keys.rs
 // └── crates/jcode-tui/src/tui/ui_pinned/draw.rs
 use crate::config::config;
 use crossterm::event::{KeyCode, KeyModifiers};

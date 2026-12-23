@@ -27,7 +27,8 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_panels_apply.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
 // ├── crates/jcode-tui/src/tui/ui_tests/basic/cache_equivalence_tests.rs
-// └── crates/jcode-tui/src/tui/ui_tests/diagrams/part_02.rs
+// ├── crates/jcode-tui/src/tui/ui_tests/diagrams/part_02.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/line_effects.rs
 use super::*;
 
 use crate::protocol::*;

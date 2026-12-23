@@ -78,6 +78,15 @@
 // ├── crates/jcode-tui/src/tui/panel_state.rs
 // ├── crates/jcode-tui/src/tui/session_picker/session_view.rs
 // ├── crates/jcode-tui/src/tui/tui_text_filter.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive/account_entries.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive/hints.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive/labels.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive/model_suggestions.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive/picker_columns.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive/picker_rows.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive/profile_sources.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive_tests/hints.rs
 // └── crates/jcode-tui/src/tui/ui_tests/inline_picker.rs
 mod schema;
 pub use schema::{InlineInteractiveLayout, InlineInteractiveSchema, PickerKind};

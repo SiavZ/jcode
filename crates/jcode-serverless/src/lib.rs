@@ -59,7 +59,8 @@
 // ├── crates/jcode-serverless/src/gateway/turns_tests.rs
 // ├── crates/jcode-serverless/src/gateway/usage.rs
 // ├── crates/jcode-serverless/src/gateway/usage_snapshot.rs
-// └── crates/jcode-serverless/src/gateway/usage_tests.rs
+// ├── crates/jcode-serverless/src/gateway/usage_tests.rs
+// └── src/cli/dispatch/server_commands.rs
 #![deny(unsafe_code)]
 //! Unified local-first and multi-tenant serverless primitives for Jcode.
 //!

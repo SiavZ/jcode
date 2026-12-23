@@ -15,7 +15,8 @@
 // ├── crates/jcode-tui-mermaid/src/kitty_viewport_leak_tests.rs
 // ├── crates/jcode-tui-mermaid/src/lib.rs
 // ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
-// └── crates/jcode-tui/src/tui/session_picker/standalone.rs
+// ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
+// └── crates/jcode-tui/src/tui/ui/idle_caches.rs
 use super::*;
 
 /// Take terminal control sequences that delete Kitty image allocations evicted

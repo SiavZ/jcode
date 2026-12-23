@@ -37,7 +37,8 @@
 // ├── crates/jcode-base/src/usage/disk_cache.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
 // ├── crates/jcode-tui/src/tui/app/commands_auto_poke_errors.rs
-// └── crates/jcode-tui/src/tui/app/onboarding_flow_control/readiness.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/readiness.rs
+// └── src/cli/commands/report_info/auth_status.rs
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::PathBuf;

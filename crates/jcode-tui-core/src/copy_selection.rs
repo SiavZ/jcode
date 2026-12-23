@@ -17,7 +17,17 @@
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_01/selection_text.rs
 // ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_hit_testing.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_presentation.rs
+// ├── crates/jcode-tui/src/tui/ui/click_targets.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_queries.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_selection/frame_chrome.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_selection/tests.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_snapshots.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_viewport.rs
+// ├── crates/jcode-tui/src/tui/ui_input/composer_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_overlays.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/line_effects.rs
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopySelectionPane {
     Chat,

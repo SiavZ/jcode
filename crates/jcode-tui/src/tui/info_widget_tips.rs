@@ -14,7 +14,8 @@
 // crates/jcode-tui/src/tui/info_widget_tips.rs
 // ├── crates/jcode-tui/src/tui/info_widget.rs
 // ├── crates/jcode-tui/src/tui/info_widget_content.rs
-// └── crates/jcode-tui/src/tui/info_widget_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_tests.rs
+// └── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 // ---------------------------------------------------------------------------
 // Tips widget - rotating helpful tips and keyboard shortcuts
 // ---------------------------------------------------------------------------

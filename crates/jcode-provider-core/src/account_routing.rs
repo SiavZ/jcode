@@ -6,7 +6,8 @@
 // └── external: serde_json [test]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/account_routing.rs
-// └── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── crates/jcode-tui/src/tui/ui_inline_interactive/labels.rs
 //! Credential-free account routing shared by local and serverless runtimes.
 //!
 //! Membership is an explicit input. Sorting must never enroll a manual account

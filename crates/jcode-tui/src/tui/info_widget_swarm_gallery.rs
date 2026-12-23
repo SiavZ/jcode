@@ -17,7 +17,8 @@
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
 // ├── crates/jcode-tui/src/tui/info_widget.rs
-// └── crates/jcode-tui/src/tui/info_widget_swarm_gallery_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_swarm_gallery_tests.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/transcript_pane.rs
 pub(crate) use super::swarm_members::members_to_gallery;
 use super::swarm_members::{member_icon, member_label};
 use crate::protocol::SwarmMemberStatus;

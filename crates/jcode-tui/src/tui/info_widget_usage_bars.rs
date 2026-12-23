@@ -12,7 +12,9 @@
 // ├── crates/jcode-tui/src/tui/info_widget_content.rs
 // ├── crates/jcode-tui/src/tui/info_widget_identity.rs
 // ├── crates/jcode-tui/src/tui/info_widget_usage.rs
-// └── crates/jcode-tui/src/tui/info_widget_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/info_widget_usage_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_layout.rs
+// └── crates/jcode-tui/src/tui/ui_messages/usage_provider_card.rs
 use crate::tui::color_support::rgb;
 use ratatui::prelude::*;
 use unicode_width::UnicodeWidthStr;

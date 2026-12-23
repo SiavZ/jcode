@@ -22,7 +22,14 @@
 // ├── crates/jcode-tui/src/tui/info_widget_startup_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_state.rs
 // ├── crates/jcode-tui/src/tui/info_widget_tests.rs
-// └── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/capture.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/transcript_pane.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
+// ├── crates/jcode-tui/src/tui/ui_debug_capture.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/badges.rs
+// ├── crates/jcode-tui/src/tui/ui_viewport/chrome.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/visible_transcript.rs
 use crate::tui::info_widget::WidgetPlacement;
 
 /// Persistent memory of where a widget lives, so it can hold a fixed screen slot

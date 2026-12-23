@@ -70,7 +70,8 @@
 // ├── ./crates/jcode-provider-openai-runtime/src/{openai_credentials_tests.rs}
 // ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{stream_runtime_tests.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/{muse_native_tests.rs}
-// └── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs} ./crates/jcode-voice/src/{tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs} ./crates/jcode-voice/src/{tests.rs}
+// └── ./src/cli/args/tests/{account_pins.rs} ./src/cli/commands/report_info/{tests.rs}
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 

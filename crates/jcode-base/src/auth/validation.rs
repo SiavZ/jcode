@@ -22,7 +22,8 @@
 // ├── crates/jcode-base/src/auth/tests/provider_status.rs
 // ├── crates/jcode-tui/src/tui/app/auth/providers.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
-// └── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_picker/account_center.rs
+// └── src/cli/commands/report_info/auth_status.rs
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::PathBuf;

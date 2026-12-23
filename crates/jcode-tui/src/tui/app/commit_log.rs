@@ -18,7 +18,8 @@
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_navigation.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/window_fields.rs
-// └── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// └── crates/jcode-tui/src/tui/ui_overlays.rs
 //! Commit log overlay (default Alt+G): a scrollable `git log` of the project
 //! the session is working in.
 

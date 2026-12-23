@@ -16,7 +16,11 @@
 // ├── crates/jcode-tui/src/tui/app/remote/disconnected.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
-// └── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/session_picker/search_input.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_image/anchor_buckets.rs
+// ├── crates/jcode-tui/src/tui/ui_input/composer_rendering.rs
+// ├── crates/jcode-tui/src/tui/ui_input/cursor_movement.rs
+// └── crates/jcode-tui/src/tui/ui_input/input_wrapping.rs
 //! Shared TUI state and logic used across TUI runtime paths.
 //!
 //! This module contains the common display state, input handling,

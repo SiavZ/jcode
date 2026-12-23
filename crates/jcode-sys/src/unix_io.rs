@@ -13,6 +13,7 @@
 // ├── crates/jcode-sys/src/lib.rs
 // ├── crates/jcode-sys/src/linux.rs
 // ├── crates/jcode-sys/src/linux/evdev.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics/resources.rs
 // ├── crates/jcode-voice/src/global/hotkey.rs
 // ├── crates/jcode-voice/src/global/hotkey/tests/fixtures.rs
 // ├── crates/jcode-voice/src/timing.rs

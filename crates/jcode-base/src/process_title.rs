@@ -20,7 +20,8 @@
 // ├── crates/jcode-app-core/src/session_launch.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
-// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
+// └── src/cli/commands/menubar.rs
 const LINUX_PROCESS_TITLE_LIMIT: usize = 15;
 #[cfg(target_os = "linux")]
 const KILLALL_PROCESS_NAME: &str = "jcode";

@@ -80,6 +80,8 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{inventory.rs, live_presence.rs, loading_and_benchmarks.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{onboarding.rs, ranking.rs, refresh_keys.rs, resume_canvas.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker_tests/{scrolling.rs, search_keys.rs, search_refresh.rs, visibility.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image/{anchored_items.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_image_tests/{anchors.rs}
 // ├── ./crates/jcode-tui/src/tui/ui_tests/basic/{image_regions.rs}
 // └── ./crates/jcode-tui/src/tui/ui_tests/{preview_redraw_schedule.rs, resume_parity.rs}
 #![cfg_attr(not(test), deny(unsafe_code))]

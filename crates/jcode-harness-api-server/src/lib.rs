@@ -30,7 +30,8 @@
 // ├── crates/jcode-harness-api-server/src/fragmented_reply_tests.rs
 // ├── crates/jcode-harness-api-server/src/public_acceptance_tests.rs
 // ├── crates/jcode-harness-api-server/src/runtime_command_compat_tests.rs
-// └── crates/jcode-harness-api-server/src/stdio_tests.rs
+// ├── crates/jcode-harness-api-server/src/stdio_tests.rs
+// └── src/cli/dispatch/api_bridge.rs
 //! Harness API bridge: exposes the stable versioned harness API on its own
 //! Unix socket and translates to the internal (legacy) jcode protocol.
 //!

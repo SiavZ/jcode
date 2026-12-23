@@ -9,7 +9,8 @@
 // crates/jcode-tui-messages/src/anchor.rs
 // ├── crates/jcode-tui-messages/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_paging.rs
-// └── crates/jcode-tui/src/tui/app/tui_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/tail_scroll.rs
 //! Content-coordinate viewport anchors.
 //!
 //! A viewport scroll position stored as a wrapped line index means something

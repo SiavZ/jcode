@@ -10,7 +10,12 @@
 // crates/jcode-tui-render/src/memory_tiles.rs
 // ├── crates/jcode-tui-render/src/lib.rs
 // ├── crates/jcode-tui-render/src/memory_tiles/grid.rs
-// └── crates/jcode-tui-render/src/swarm_tiles.rs
+// ├── crates/jcode-tui-render/src/swarm_tiles.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/background_task.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/plain_output.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/scheduled.rs
+// ├── crates/jcode-tui/src/tui/ui_messages/todo_card_details.rs
+// └── crates/jcode-tui/src/tui/ui_messages/tool_memory_cards.rs
 use chrono::{DateTime, Utc};
 use ratatui::prelude::*;
 

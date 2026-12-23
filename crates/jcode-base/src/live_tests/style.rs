@@ -6,7 +6,8 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/live_tests/style.rs
 // ├── crates/jcode-base/src/live_tests.rs
-// └── crates/jcode-base/src/live_tests/coverage_tests.rs
+// ├── crates/jcode-base/src/live_tests/coverage_tests.rs
+// └── crates/jcode-tui/src/tui/ui_overlays.rs
 pub fn colorize_provider_test_coverage_output(output: &str) -> String {
     output
         .lines()

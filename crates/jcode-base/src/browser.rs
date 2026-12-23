@@ -50,7 +50,8 @@
 // ├── crates/jcode-base/src/browser_update.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/provider/chatgpt_web_instance/session.rs
-// └── crates/jcode-companion/src/server.rs
+// ├── crates/jcode-companion/src/server.rs
+// └── src/cli/commands/browser.rs
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 

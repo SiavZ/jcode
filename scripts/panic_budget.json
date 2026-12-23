@@ -1,5 +1,5 @@
 {
-  "total": 162,
+  "total": 161,
   "tracked_files": {
     "crates/jcode-app-core/examples/tool_projection_probe.rs": 1,
     "crates/jcode-app-core/src/agent/conversation_reset.rs": 1,
@@ -56,16 +56,15 @@
     "crates/jcode-tui/src/tui/app/auth_remote/onboarding.rs": 1,
     "crates/jcode-tui/src/tui/app/auth_remote/picker.rs": 1,
     "crates/jcode-tui/src/tui/app/auth_remote/start.rs": 4,
-    "crates/jcode-tui/src/tui/app/commands_cloud.rs": 1,
     "crates/jcode-tui/src/tui/app/input/terminal_reports.rs": 1,
     "crates/jcode-tui/src/tui/app/onboarding_flow.rs": 1,
     "crates/jcode-tui/src/tui/app/usage_reset.rs": 1,
-    "crates/jcode-tui/src/tui/ui_inline_interactive.rs": 1,
+    "crates/jcode-tui/src/tui/ui_inline_interactive/model_suggestions.rs": 1,
     "crates/jcode-voice/src/speech.rs": 1,
     "src/bin/memory_recall_bench.rs": 14,
     "src/cli/acp/session_configuration.rs": 1,
     "src/cli/cloud_managed.rs": 1,
-    "src/cli/commands/menubar.rs": 1,
+    "src/cli/commands/menubar/macos.rs": 1,
     "src/cli/login/device_login.rs": 6,
     "src/cli/ssh.rs": 1,
     "src/cli/tui_launch.rs": 1

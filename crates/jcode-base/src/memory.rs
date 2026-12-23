@@ -64,7 +64,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/injections.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/stream.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests.rs
-// └── crates/jcode-tui/src/tui/app/turn_memory.rs
+// ├── crates/jcode-tui/src/tui/app/turn_memory.rs
+// └── src/cli/commands.rs
 //! Memory system for cross-session learning
 //!
 //! Provides persistent memory that survives across sessions, organized by:

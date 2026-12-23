@@ -7,7 +7,8 @@
 // crates/jcode-tui-mermaid/src/geometry.rs
 // ├── crates/jcode-tui-mermaid/src/lib.rs
 // ├── crates/jcode-tui-mermaid/src/mermaid_content.rs
-// └── crates/jcode-tui-mermaid/src/mermaid_tests/layout.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_tests/layout.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/transcript_prep.rs
 use super::*;
 
 /// Minimum placeholder height for an inline-fit image or diagram.

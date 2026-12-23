@@ -132,7 +132,10 @@
 // ├── crates/jcode-tui/src/tui/app/tasks_dialog_stop.rs
 // ├── crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_01.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── src/cli/commands/tests/run_dependencies.rs
+// ├── src/cli/commands/todo_followup.rs
+// └── src/cli/commands/todo_followup/todo_state.rs
 //! Background task execution manager
 //!
 //! Allows tools to run in the background and notify the agent when complete.

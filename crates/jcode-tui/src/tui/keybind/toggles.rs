@@ -12,7 +12,8 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
 // ├── crates/jcode-tui/src/tui/app/window_fields.rs
 // ├── crates/jcode-tui/src/tui/keybind.rs
-// └── crates/jcode-tui/src/tui/keybind/tests.rs
+// ├── crates/jcode-tui/src/tui/keybind/tests.rs
+// └── crates/jcode-tui/src/tui/ui_overlays/help/keys.rs
 use super::*;
 
 /// A single configurable toggle binding plus, when the binding is `alt+<letter>`,

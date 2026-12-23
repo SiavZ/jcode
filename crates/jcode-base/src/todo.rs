@@ -76,7 +76,15 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{pinned_layout.rs, todo_snapshots.rs}
 // ├── ./crates/jcode-tui/src/tui/app/todo_completion/{report.rs} ./crates/jcode-tui/src/tui/app/todos_view/{payload.rs}
-// └── ./crates/jcode-tui/src/tui/session_picker/loading/tests/{native.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker/loading/tests/{native.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_assessment_update_tests.rs, todo_assessment_updates.rs, todo_card.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_card_details.rs, todo_card_status.rs, todo_card_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_completion.rs, todo_dependency_tests.rs, todo_items.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_outcome_tests.rs, todo_palette.rs, todo_payload.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_messages/{todo_tool_output_tests.rs} ./src/cli/commands/{run_agent.rs, run_ndjson.rs}
+// ├── ./src/cli/commands/{run_output.rs, todo_followup.rs} ./src/cli/commands/tests/{auto_poke_followups.rs, fixtures.rs}
+// ├── ./src/cli/commands/tests/{one_shot_sessions.rs, run_dependencies.rs} ./src/cli/commands/todo_followup/{gate_review.rs}
+// └── ./src/cli/commands/todo_followup/{todo_state.rs} ./src/cli/{commands_tests.rs}
 //! Todo persistence plus a re-export of the shared pure policy in
 //! `jcode-todo-policy`, so existing `crate::todo::*` callers are unchanged.
 

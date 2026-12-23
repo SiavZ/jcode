@@ -15,7 +15,8 @@
 // ├── crates/jcode-tui-markdown/src/lib.rs
 // ├── crates/jcode-tui-markdown/src/markdown_latex_image_tests.rs
 // ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
-// └── crates/jcode-tui-markdown/src/markdown_tests/cases/latex_streaming.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/latex_streaming.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/images.rs
 use ratatui::prelude::{Line, Modifier, Span, Style};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};

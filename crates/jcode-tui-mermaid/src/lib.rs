@@ -103,6 +103,7 @@
 // ├── crates/jcode-tui/src/tui/info_widget_layout_merge_tests.rs
 // ├── crates/jcode-tui/src/tui/info_widget_render.rs
 // ├── crates/jcode-tui/src/tui/mermaid.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame/pane_layout.rs
 // └── crates/jcode-tui/src/tui/ui_tests/diagrams/part_02.rs
 #![deny(unsafe_code)]
 //! Mermaid diagram rendering for terminal display

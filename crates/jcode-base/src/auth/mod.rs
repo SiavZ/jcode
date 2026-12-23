@@ -103,7 +103,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{out_of_credit_tests.rs, part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{test_environment.rs}
 // ├── ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs, render_state.rs}
-// └── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/dispatch/{server_lifecycle.rs}
+// ├── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/commands/report_info/{auth_status.rs, tests.rs}
+// └── ./src/cli/{commands_tests.rs, dispatch.rs} ./src/cli/dispatch/{default_launch.rs, login_command.rs, server_lifecycle.rs}
 pub mod account_control;
 pub mod account_pins;
 pub mod account_pool;

@@ -25,7 +25,8 @@
 // ├── crates/jcode-tui/src/tui/info_widget_tips.rs
 // ├── crates/jcode-tui/src/tui/keybind.rs
 // ├── crates/jcode-tui/src/tui/keybind/tests.rs
-// └── crates/jcode-tui/src/tui/keybind/toggles.rs
+// ├── crates/jcode-tui/src/tui/keybind/toggles.rs
+// └── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 use crossterm::event::{KeyCode, KeyModifiers};
 
 pub const LINE_SCROLL_AMOUNT: i32 = 3;

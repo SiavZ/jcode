@@ -32,7 +32,8 @@
 // ├── crates/jcode-base/src/browser_tests/launch.rs
 // ├── crates/jcode-base/src/browser_tests/probes.rs
 // ├── crates/jcode-base/src/browser_update.rs
-// └── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── src/cli/commands/browser.rs
 //! Detect which browser the user actually uses so the browser bridge can be
 //! installed into it (Firefox, Chromium-family browsers, or Safari).
 //!

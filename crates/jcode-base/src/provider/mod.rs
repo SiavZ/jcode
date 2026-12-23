@@ -272,7 +272,9 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{out_of_credit_tests.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_02/{failover_recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/{app_helpers_01.rs, app_kv_cache_summary.rs, backend_tests.rs, status_rows.rs}
-// └── ./crates/jcode-tui/src/tui/backend/{controls.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./src/cli/{args.rs, commands_json_output.rs, commands_tests.rs}
+// ├── ./src/cli/{dispatch.rs} ./src/cli/commands/{run_agent.rs, run_ndjson.rs, run_output.rs}
+// └── ./src/cli/commands/tests/{provider_listing.rs} ./src/cli/dispatch/{default_launch.rs}
 mod accessors;
 pub(crate) mod account_failover;
 mod account_selection;

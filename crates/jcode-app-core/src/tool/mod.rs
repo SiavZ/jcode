@@ -206,7 +206,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{provider_fixtures.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_02/{credential_fallback.rs, picker_providers.rs}
-// └── ./src/cli/commands/tests/{session_routing.rs}
+// ├── ./src/cli/commands/{run_mcp_wait.rs} ./src/cli/commands/tests/{session_routing.rs} ./src/cli/{commands_tests.rs}
+// └── ./src/cli/dispatch/{command_dispatch.rs}
 pub(crate) const BACKGROUND_WAIT_GUIDANCE: &str = "Meanwhile, work on anything that does not depend on its result. Do not start a second copy or change inputs it is still using.";
 /// What a backgrounded task's reply tells the model about its completion.
 pub(crate) fn background_delivery_notice(wake: bool) -> &'static str {

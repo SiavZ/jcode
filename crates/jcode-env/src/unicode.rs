@@ -21,7 +21,10 @@
 // ├── crates/jcode-app-core/src/tool/websearch/custom.rs
 // ├── crates/jcode-app-core/src/tool/websearch_kagi.rs
 // ├── crates/jcode-env/src/lib.rs
-// └── crates/jcode-env/src/tests.rs
+// ├── crates/jcode-env/src/tests.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics.rs
+// ├── crates/jcode-tui/src/tui/ui_frame_metrics/flicker.rs
+// └── crates/jcode-tui/src/tui/ui_onboarding/pills.rs
 use super::overlay::{var_os, vars_os};
 use std::env::VarError;
 use std::ffi::OsStr;

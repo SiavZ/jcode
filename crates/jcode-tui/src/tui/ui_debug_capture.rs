@@ -10,7 +10,8 @@
 // └── external: ratatui [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/ui_debug_capture.rs
-// └── none
+// ├── crates/jcode-tui/src/tui/ui.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/widget_pass.rs
 use super::info_widget;
 use super::visual_debug::{InfoWidgetSummary, WidgetPlacementCapture};
 use ratatui::prelude::Rect;

@@ -21,7 +21,9 @@
 //! ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
 //! ├── crates/jcode-base/src/gateway/lifecycle_tests.rs
 //! ├── crates/jcode-base/src/gateway_tests.rs
-//! └── crates/jcode-base/src/lib.rs
+//! ├── crates/jcode-base/src/lib.rs
+//! ├── src/cli/commands.rs
+//! └── src/cli/commands/pair.rs
 use crate::logging;
 use anyhow::Result;
 use std::{net::SocketAddr, sync::Arc};

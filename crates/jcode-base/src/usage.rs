@@ -118,7 +118,9 @@
 // ├── crates/jcode-tui/src/tui/app/tests/remote_header_hint_facts.rs
 // ├── crates/jcode-tui/src/tui/backend/startup_connection.rs
 // ├── crates/jcode-tui/src/tui/backend_tests.rs
-// └── crates/jcode-tui/src/tui/panel_state.rs
+// ├── crates/jcode-tui/src/tui/panel_state.rs
+// ├── src/cli/commands/report_info/tests.rs
+// └── src/cli/commands/report_info/usage.rs
 //! Subscription usage tracking.
 //!
 //! Fetches usage information from Anthropic's OAuth usage endpoint and OpenAI's ChatGPT wham/usage endpoint.

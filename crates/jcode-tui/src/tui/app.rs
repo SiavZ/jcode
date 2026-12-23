@@ -304,8 +304,8 @@
 // ├── ./crates/jcode-tui/src/tui/app/voice_input/{preview.rs} ./crates/jcode-tui/src/tui/app/window_account/{failover.rs}
 // ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs, remote.rs} ./crates/jcode-tui/src/tui/{app_cache_prefix.rs}
 // ├── ./crates/jcode-tui/src/tui/{app_helpers_01.rs, app_kv_cache_summary.rs, mod.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_tests/{prepare.rs} ./crates/jcode-tui/src/tui/ui_tests/prepare/{frame_layout.rs}
-// └── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs} ./src/cli/cloud_move/{handoff.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_inline_interactive/{model_suggestions.rs} ./crates/jcode-tui/src/tui/ui_tests/{prepare.rs}
+// └── ./crates/jcode-tui/src/tui/ui_tests/prepare/{frame_layout.rs, thinking.rs} ./src/cli/cloud_move/{handoff.rs}
 #[path = "app_cache_prefix.rs"]
 mod cache_prefix;
 

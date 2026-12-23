@@ -228,8 +228,11 @@
 // ├── ./crates/jcode-tui/src/tui/session_picker/{preview_load.rs, preview_telemetry_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/cloud_preview/{projection_tests.rs, tests.rs}
 // ├── ./crates/jcode-tui/src/tui/session_picker/loading/{native.rs}
-// ├── ./crates/jcode-tui/src/tui/session_picker_tests/{ranking.rs} ./crates/jcode-tui/src/{video_export.rs}
-// └── ./src/cli/commands/tests/{session_routing.rs}
+// ├── ./crates/jcode-tui/src/tui/session_picker_tests/{ranking.rs} ./crates/jcode-tui/src/tui/ui_prepare/{body_incremental.rs}
+// ├── ./crates/jcode-tui/src/{video_export.rs} ./src/cli/{commands.rs, dispatch.rs} ./src/cli/commands/{live_session.rs}
+// ├── ./src/cli/commands/{menubar.rs} ./src/cli/commands/menubar/{macos.rs}
+// ├── ./src/cli/commands/tests/{background_completions.rs, one_shot_sessions.rs, session_routing.rs}
+// └── ./src/cli/dispatch/{default_launch.rs, server_commands.rs} ./src/cli/dispatch/tests/{server_lifecycle.rs}
 //! Canonical session records, identity, history and focused lifecycle modules.
 //!
 //! Inbound tree: Agent, TUI and storage adapters -> Session and session modules.

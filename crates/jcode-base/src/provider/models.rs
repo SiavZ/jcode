@@ -74,7 +74,8 @@
 // ├── crates/jcode-tui/src/tui/app/model_context_budget.rs
 // ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_02/failover_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_identity.rs
+// └── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
 //! Purpose: native model catalogs, capability caches, and route availability.
 //! Inbound: provider runtimes, picker listings, and structured model routes.
 //! Outbound: endpoint-scoped services, catalog HTTP fetchers, and disk snapshots.

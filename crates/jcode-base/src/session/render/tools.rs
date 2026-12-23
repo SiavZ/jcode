@@ -16,7 +16,8 @@
 // ├── crates/jcode-base/src/session/render/image_context_original.rs
 // ├── crates/jcode-base/src/session/render/user_input.rs
 // ├── crates/jcode-base/src/session_tests/cases/display_roles.rs
-// └── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
+// └── crates/jcode-tui/src/tui/ui_inline_image/anchor_buckets.rs
 use super::*;
 
 pub(super) fn image_source_for_message(role: Role, tool: Option<&ToolCall>) -> RenderedImageSource {

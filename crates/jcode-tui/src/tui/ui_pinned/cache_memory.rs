@@ -9,6 +9,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/ui_pinned/cache_memory.rs
+// ├── crates/jcode-tui/src/tui/ui_memory_estimates.rs
 // └── crates/jcode-tui/src/tui/ui_pinned.rs
 use super::*;
 

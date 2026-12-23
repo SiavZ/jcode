@@ -45,6 +45,10 @@
 // ├── crates/jcode-tui/src/tui/connection.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule.rs
 // ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// ├── src/cli/commands/report_info.rs
+// ├── src/cli/commands/server_control.rs
+// ├── src/cli/dispatch.rs
+// ├── src/cli/dispatch/default_launch.rs
 // └── src/cli/dispatch/server_lifecycle/spawn.rs
 pub use jcode_build_support::{
     AuthGateFailed, BinaryChoice, BinaryVersionReport, BuildInfo, BuildManifest, CanaryStatus,

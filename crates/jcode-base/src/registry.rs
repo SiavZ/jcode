@@ -23,7 +23,9 @@
 // ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_session.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading_helpers_01.rs
-// └── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/session_picker/loading_tests_additional_tests.rs
+// ├── src/cli/commands/server_control.rs
+// └── src/cli/dispatch/default_launch.rs
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 //! Server registry for multi-server architecture

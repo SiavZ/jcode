@@ -26,7 +26,8 @@
 // ├── crates/jcode-build-support/src/tests/activation.rs
 // ├── crates/jcode-build-support/src/tests/reload.rs
 // ├── crates/jcode-build-support/src/version_gc.rs
-// └── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
+// └── crates/jcode-tui/src/tui/ui_input_status_rendering.rs
 use super::{MigrationContext, binary_name};
 use anyhow::Result;
 use jcode_storage as storage;

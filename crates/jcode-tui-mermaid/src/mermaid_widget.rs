@@ -17,7 +17,8 @@
 // crates/jcode-tui-mermaid/src/mermaid_widget.rs
 // ├── crates/jcode-tui-mermaid/src/debug.rs
 // ├── crates/jcode-tui-mermaid/src/lib.rs
-// └── crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
+// ├── crates/jcode-tui-mermaid/src/mermaid_kitty_classic_tests.rs
+// └── crates/jcode-tui/src/tui/ui_viewport/images.rs
 use super::*;
 
 /// Render an image at the given area using ratatui-image

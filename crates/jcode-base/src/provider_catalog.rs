@@ -79,7 +79,9 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{login_and_usage.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/{model_completion.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{cerebras_login.rs, login_preview.rs}
-// └── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/dispatch/{server_lifecycle.rs}
+// ├── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/commands/{provider_setup.rs}
+// ├── ./src/cli/commands/report_info/{auth_status.rs, providers.rs, tests.rs} ./src/cli/commands/tests/{auth_test_planning.rs}
+// └── ./src/cli/{dispatch.rs} ./src/cli/dispatch/{server_lifecycle.rs}
 pub use jcode_provider_env::{
     load_api_key_from_env_or_config, load_env_value_from_config_file,
     load_env_value_from_env_or_config, register_api_key_fallback_resolver,

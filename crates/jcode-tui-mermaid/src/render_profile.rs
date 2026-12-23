@@ -14,7 +14,10 @@
 // ├── crates/jcode-tui-mermaid/src/mermaid_tests/layout.rs
 // ├── crates/jcode-tui-mermaid/src/mermaid_tests/part_02.rs
 // ├── crates/jcode-tui-mermaid/src/render_files.rs
-// └── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// ├── crates/jcode-tui-mermaid/src/render_pipeline.rs
+// ├── crates/jcode-tui/src/tui/ui/draw_frame.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/body_cached.rs
 use std::cell::Cell;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

@@ -188,8 +188,10 @@
 // ├── ./crates/jcode-tui/src/tui/app/remote/{session_persistence.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{ssh_remote.rs} ./crates/jcode-tui/src/tui/backend/{startup_connection.rs}
-// ├── ./crates/jcode-tui/src/tui/{backend_tests.rs} ./src/cli/dispatch/{server_lifecycle.rs}
-// └── ./src/cli/dispatch/server_lifecycle/{spawn.rs}
+// ├── ./crates/jcode-tui/src/tui/{backend_tests.rs} ./src/cli/commands/{live_session.rs, server_control.rs, todo_followup.rs}
+// ├── ./src/cli/{dispatch.rs} ./src/cli/dispatch/{default_launch.rs, server_commands.rs, server_lifecycle.rs}
+// ├── ./src/cli/dispatch/{serverless_launch.rs} ./src/cli/dispatch/server_lifecycle/{spawn.rs}
+// └── ./src/cli/dispatch/tests/{server_lifecycle.rs}
 mod account_startup;
 mod account_usage;
 mod available_models_cache;

@@ -28,7 +28,8 @@
 // ├── crates/jcode-tui-mermaid/tests/layout_cache_cross_width_parity.rs
 // ├── crates/jcode-tui-mermaid/tests/layout_cache_memory_probe.rs
 // ├── crates/jcode-tui-mermaid/tests/layout_cache_pixel_parity.rs
-// └── crates/jcode-tui-mermaid/tests/layout_cache_resize_probe.rs
+// ├── crates/jcode-tui-mermaid/tests/layout_cache_resize_probe.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/capture.rs
 use super::*;
 
 pub fn debug_stats() -> MermaidDebugStats {

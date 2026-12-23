@@ -91,7 +91,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/onboarding_flow/{import_recovery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs, part_02.rs}
 // ├── ./crates/jcode-tui/src/tui/app/window_account/{local.rs} ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs}
-// └── ./src/cli/dispatch/{server_lifecycle.rs}
+// └── ./src/cli/args/tests/{account_pins.rs} ./src/cli/dispatch/{login_command.rs, server_lifecycle.rs}
 use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};

@@ -22,7 +22,8 @@
 // ├── crates/jcode-base/src/browser_safari/actions.rs
 // ├── crates/jcode-base/src/browser_safari/navigation_tests.rs
 // ├── crates/jcode-base/src/browser_safari/tests.rs
-// └── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/lib.rs
+// └── src/cli/commands/browser.rs
 //! Native Safari scripting without an extension or Xcode.
 //! Only dedicated single-tab windows created by this process are targetable.
 //! Existing user pages are never marked or adopted. Native window identity,

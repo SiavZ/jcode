@@ -77,7 +77,10 @@
 // ├── crates/jcode-app-core/src/session_rebuild.rs
 // ├── crates/jcode-tui/src/tui/app/commands_desktop.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
-// └── src/cli/dispatch/server_lifecycle/spawn.rs
+// ├── src/cli/dispatch.rs
+// ├── src/cli/dispatch/server_commands.rs
+// ├── src/cli/dispatch/server_lifecycle/spawn.rs
+// └── src/cli/dispatch/serverless_launch.rs
 //! SSH-free HTTPS client for connecting any Jcode account user to the shared
 //! multi-tenant `ServerlessGateway` (`jcode --serverless`).
 //!

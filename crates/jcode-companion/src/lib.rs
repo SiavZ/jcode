@@ -10,7 +10,7 @@
 // └── crates/jcode-companion/src/voice.rs
 // Inbound consuming file tree:
 // crates/jcode-companion/src/lib.rs
-// └── none
+// └── src/cli/commands/live_session.rs
 #![deny(unsafe_code)]
 //! `jcode companion`: the per-login helper for desktop-only effects.
 //!

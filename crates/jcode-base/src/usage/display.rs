@@ -22,7 +22,9 @@
 // ├── crates/jcode-base/src/usage/tests_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_usage_cards.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/failover.rs
-// └── crates/jcode-tui/src/tui/info_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/info_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/ui_input/notification_area.rs
+// └── crates/jcode-tui/src/tui/ui_input/notification_tests.rs
 use super::{PROVIDER_USAGE_CACHE_TTL, ProviderUsage, RATE_LIMIT_BACKOFF};
 use std::time::Instant;
 

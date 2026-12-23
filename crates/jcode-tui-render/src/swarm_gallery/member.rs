@@ -22,7 +22,8 @@
 // ├── crates/jcode-tui-render/tests/swarm_gallery_fuzz_audit.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_inline_swarm.rs
-// └── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget.rs
+// └── crates/jcode-tui/src/tui/ui/draw_frame/transcript_pane.rs
 use jcode_tui_style::color::rgb;
 use ratatui::prelude::Color;
 

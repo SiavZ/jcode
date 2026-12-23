@@ -990,15 +990,16 @@
       "role": "semantic palette storage and resolution",
       "build_identity": "jcode-tui-style",
       "reusable": true,
-      "purpose": "Define role keys and defaults, parse overrides and resolve colors against the active palette.",
+      "purpose": "Store one color per role, parse overrides and resolve colors against the active palette.",
       "invariants": "Keep native role colors stable and match explicit overrides in RGB or indexed space before theme adaptation.",
-      "public_api": ["Role", "ALL_ROLES", "Palette", "parse_hex", "to_hex", "set_palette", "palette", "role_color", "remap_named_with", "role_for_rendered", "Role::key", "Role::from_key", "Role::default_rgb", "Role::is_background", "Palette::rgb", "Palette::color", "Palette::is_overridden", "Palette::set", "Palette::has_overrides", "Palette::from_pairs"],
+      "public_api": ["Role", "ALL_ROLES", "Palette", "parse_hex", "to_hex", "set_palette", "palette", "role_color", "remap_named_with", "role_for_rendered", "Palette::rgb", "Palette::color", "Palette::is_overridden", "Palette::set", "Palette::has_overrides", "Palette::from_pairs"],
       "tests": ["crates/jcode-tui-style/src/palette/tests.rs", "crates/jcode-tui-style/src/palette/buffer_tests.rs", "crates/jcode-tui-style/src/palette/light_theme_interaction.rs", "crates/jcode-tui-style/src/palette/named_colors.rs", "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs", "crates/jcode-tui-style/src/theme_mode/tests.rs"],
       "registrations": ["src/lib.rs pub mod palette"],
       "outbound": [
         {"target": "crates/jcode-tui-style/src/color.rs", "kind": "static", "usage": "runtime", "evidence": "rgb, indexed_to_rgb and rgb_to_xterm256 for native and configured role colors"},
         {"target": "crates/jcode-tui-style/src/harmony/oklab.rs", "kind": "static", "usage": "runtime", "evidence": "role_for_rendered uses Oklab::from_rgb and distance to classify rendered colors"},
         {"target": "external: ratatui", "kind": "static", "usage": "runtime", "evidence": "Color matching for named, indexed, RGB and reset values"},
+        {"target": "crates/jcode-tui-style/src/palette/role.rs", "kind": "static", "usage": "runtime", "evidence": "mod role with public re-exports of Role and ALL_ROLES, which index the Palette entries"},
         {"target": "crates/jcode-tui-style/src/palette/buffer_tests.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod buffer_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod default_palette_is_frozen", "relation": "module-declaration"},
         {"target": "crates/jcode-tui-style/src/palette/light_theme_interaction.rs", "kind": "declaration", "usage": "test", "evidence": "#[cfg(test)] mod light_theme_interaction", "relation": "module-declaration"},
@@ -1076,6 +1077,19 @@
         {"target": "crates/jcode-tui-style/src/palette.rs", "kind": "static", "usage": "test", "evidence": "remap_named_with on a configured Palette"},
         {"target": "external: ratatui", "kind": "static", "usage": "test", "evidence": "Named Color variants and Reset"}
       ]
+    },
+    "crates/jcode-tui-style/src/palette/role.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "semantic color roles",
+      "build_identity": "jcode-tui-style",
+      "reusable": true,
+      "purpose": "Name the semantic color roles and give each its config key and built-in default color.",
+      "invariants": "List every role once in ALL_ROLES in declaration order and keep each default equal to the historical hard-coded color.",
+      "public_api": ["Role", "ALL_ROLES", "Role::key", "Role::from_key", "Role::default_rgb", "Role::is_background"],
+      "tests": ["crates/jcode-tui-style/src/palette/tests.rs", "crates/jcode-tui-style/src/palette/default_palette_is_frozen.rs"],
+      "registrations": ["src/palette.rs mod role"],
+      "outbound": []
     },
     "crates/jcode-tui-style/src/palette/tests.rs": {
       "owner": "phase08-client-providers",

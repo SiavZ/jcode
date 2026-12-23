@@ -51,7 +51,8 @@
 // ├── crates/jcode-voice/src/resample.rs
 // ├── crates/jcode-voice/src/streaming_capture.rs
 // ├── crates/jcode-voice/src/streaming_capture/tests.rs
-// └── crates/jcode-voice/src/tests.rs
+// ├── crates/jcode-voice/src/tests.rs
+// └── src/cli/commands/live_session.rs
 #![deny(unsafe_code)]
 //! Native Nari streaming and subscription-backed WAV transcription.
 //!

@@ -11,7 +11,8 @@
 // ├── crates/jcode-tui-markdown/src/lib.rs
 // ├── crates/jcode-tui-markdown/src/markdown_render_full.rs
 // ├── crates/jcode-tui-markdown/src/markdown_render_support.rs
-// └── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
+// ├── crates/jcode-tui-markdown/src/markdown_tests/cases/rendering.rs
+// └── crates/jcode-tui/src/tui/ui/copy_selection.rs
 //! Registries that map text-rendered math (Unicode fallback) back to the LaTeX
 //! source it came from, so copying rendered math yields LaTeX instead of the
 //! terminal-friendly approximation that is displayed.

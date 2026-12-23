@@ -7,7 +7,19 @@
 // crates/jcode-tui-messages/src/wrapped_line_map.rs
 // ├── crates/jcode-tui-messages/src/anchor.rs
 // ├── crates/jcode-tui-messages/src/lib.rs
-// └── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_selection/tests.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_snapshots.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_viewport.rs
+// ├── crates/jcode-tui/src/tui/ui_input/input_wrapping.rs
+// ├── crates/jcode-tui/src/tui/ui_memory_estimates.rs
+// ├── crates/jcode-tui/src/tui/ui_memory_estimates/diagnostic_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_memory_estimates/payload_sizes.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_incremental.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/prompt_lines.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/streaming.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/wrapping.rs
 #[derive(Clone, Copy, Debug)]
 pub struct WrappedLineMap {
     pub raw_line: usize,

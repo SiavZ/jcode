@@ -8,7 +8,9 @@
 // Inbound consuming file tree:
 // crates/jcode-tui/src/tui/session_facts.rs
 // ├── crates/jcode-tui/src/tui/info_widget_identity.rs
-// └── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/mod.rs
+// ├── crates/jcode-tui/src/tui/ui_input/overscroll_facts.rs
+// └── crates/jcode-tui/src/tui/ui_input/overscroll_status.rs
 //! Centralized session "facts" formatting.
 //!
 //! Several surfaces (info widgets, the overscroll status line, and the compact

@@ -18,7 +18,12 @@
 // ├── crates/jcode-tui-markdown/src/render_state.rs
 // ├── crates/jcode-tui-markdown/src/render_state/inline.rs
 // ├── crates/jcode-tui-markdown/src/spacing.rs
-// └── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_selection.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_selection/tests.rs
+// ├── crates/jcode-tui/src/tui/ui_memory_estimates/payload_sizes.rs
+// ├── crates/jcode-tui/src/tui/ui_prepare/body_builder.rs
+// └── crates/jcode-tui/src/tui/ui_prepare/wrapping.rs
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize)]

@@ -28,7 +28,8 @@
 // ├── crates/jcode-base/src/terminal_launch.rs
 // ├── crates/jcode-companion/src/server.rs
 // ├── crates/jcode-companion/src/server/terminal.rs
-// └── crates/jcode-companion/src/server/tests.rs
+// ├── crates/jcode-companion/src/server/tests.rs
+// └── src/cli/commands/live_session.rs
 //! Client for `jcode companion`, the per-login helper that owns desktop-only
 //! actions: opening URLs and files, spawning terminal windows, the lid-close
 //! override and global voice.

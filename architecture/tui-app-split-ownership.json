@@ -4736,10 +4736,10 @@
           "evidence": "crate::id::new_memorable_session_id"
         },
         {
-          "target": "crates/jcode-tui/src/tui/ui_overlays.rs",
+          "target": "crates/jcode-tui/src/tui/ui_overlays/help/commands.rs",
           "kind": "include",
           "usage": "test",
-          "evidence": "include_str!(\"../../ui_overlays.rs\") help_entry literals"
+          "evidence": "include_str!(\"../../ui_overlays/help/commands.rs\") help_entry literals"
         },
         {
           "target": "external: std",

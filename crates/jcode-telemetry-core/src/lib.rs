@@ -112,7 +112,8 @@
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
 // ├── crates/jcode-tui/src/tui/app/tests/onboarding_flow_telemetry.rs
-// └── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
+// └── src/cli/commands/todo_followup/gate_review.rs
 #![deny(unsafe_code)]
 use jcode_logging as logging;
 use jcode_storage as storage;
