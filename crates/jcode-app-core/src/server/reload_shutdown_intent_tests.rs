@@ -43,19 +43,28 @@ fn shutdown_intents_cover_only_live_uncancelled_attached_turns() -> anyhow::Resu
     let (mut headless, _headless_client) = attached("sigterm-headless", "running");
     headless.is_headless = true;
     let detached = member("sigterm-detached", "running");
+    // Its prompt is parked on the closed save gate: nothing on disk to continue.
+    let (unsaved, _unsaved_client) = attached("sigterm-unsaved", "running");
 
     let stop = InterruptSignal::new();
     stop.fire();
-    let _turns = [
+    let turns = [
         ("sigterm-live", InterruptSignal::new()),
         ("sigterm-cancelled", stop),
         ("sigterm-parked", InterruptSignal::new()),
         ("sigterm-headless", InterruptSignal::new()),
         ("sigterm-detached", InterruptSignal::new()),
-    ]
-    .map(|(id, signal)| crate::turn_cancel_registry::register_active_turn(id, signal));
+        ("sigterm-unsaved", InterruptSignal::new()),
+    ];
+    let _streaming = (turns.each_ref()).map(|(id, _)| {
+        (*id != "sigterm-unsaved").then(|| crate::storage::StreamingGuard::new(*id))
+    });
+    let _turns =
+        turns.map(|(id, signal)| crate::turn_cancel_registry::register_active_turn(id, signal));
 
-    let members = [live, completed, idle, cancelled, parked, headless, detached];
+    let members = [
+        live, completed, idle, cancelled, parked, headless, detached, unsaved,
+    ];
     assert_eq!(
         reload_recovery::shutdown::persist_shutdown_intents(&members),
         1

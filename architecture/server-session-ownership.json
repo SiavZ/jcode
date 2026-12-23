@@ -97,6 +97,7 @@
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests.rs", "kind": "static", "usage": "test", "evidence": "Shared fixture scope for IsolatedReloadRecoveryEnv, turn_payload"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs", "kind": "declaration", "usage": "test", "evidence": "mod continuations", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs", "kind": "declaration", "usage": "test", "evidence": "mod reattach", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs", "kind": "declaration", "usage": "test", "evidence": "mod shutdown_recovery", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs", "kind": "static", "usage": "test", "evidence": "SystemPromptSocketFixture::with_provider"},
         {"target": "crates/jcode-app-core/src/server/debug/clients.rs", "kind": "static", "usage": "test", "evidence": "ClientConnectionInfo, ClientDebugState"},
         {"target": "crates/jcode-app-core/src/server/file_touch_service.rs", "kind": "static", "usage": "test", "evidence": "FileTouchService"},
@@ -2045,6 +2046,36 @@
         {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json!"},
         {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, Duration, Ordering"},
         {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test, time::timeout"}
+      ]
+    },
+    "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "shutdown recovery socket tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check who may continue a turn that a daemon SIGTERM cut: a second client, a forwarded provider wake and a prompt that was never saved.",
+      "invariants": "A cut turn is continued at most once, and finished work is never continued.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs"],
+      "registrations": ["client_lifecycle_daemon_continuation_socket_tests.rs mod shutdown_recovery"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "test", "evidence": "SessionAgents"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs", "kind": "static", "usage": "test", "evidence": "ContinuationProvider, daemon_connections and ordered history barriers"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs", "kind": "static", "usage": "test", "evidence": "IsolatedReloadRecoveryEnv"},
+        {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "test", "evidence": "persist_intent, ReloadRecoveryRole, has_pending_for_session"},
+        {"target": "crates/jcode-app-core/src/server/reload_recovery_shutdown.rs", "kind": "static", "usage": "test", "evidence": "reload_recovery::shutdown::persist_shutdown_intents, SHUTDOWN_REASON"},
+        {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "test", "evidence": "crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message, ReloadRecoveryDirective"},
+        {"target": "crates/jcode-app-core/src/turn_cancel_registry.rs", "kind": "static", "usage": "test", "evidence": "crate::turn_cancel_registry::has_active_turn"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "session::Session::load, session::drain_saves_for_shutdown"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "storage::lock_test_env"},
+        {"target": "crates/jcode-base/src/transport/mod.rs", "kind": "static", "usage": "test", "evidence": "transport::ReadHalf, transport::WriteHalf"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os, jcode_env::command"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_message_types::PROVIDER_WAKE_MESSAGE"},
+        {"target": "crates/jcode-protocol/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ServerEvent"},
+        {"target": "external: serde_json", "kind": "macro", "usage": "test", "evidence": "json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Arc, Duration, Ordering, process::exit"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test, runtime::Runtime, time::sleep"}
       ]
     },
     "crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs": {

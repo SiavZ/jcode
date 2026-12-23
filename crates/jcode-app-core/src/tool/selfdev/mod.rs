@@ -42,6 +42,7 @@
 // ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
 // ├── crates/jcode-app-core/src/server/client_resume_all.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
 // ├── crates/jcode-app-core/src/server/client_state_tests/recovery.rs

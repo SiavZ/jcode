@@ -1,0 +1,235 @@
+// Purpose: Check who may continue a turn that a daemon SIGTERM cut: a second client, a forwarded provider wake and a prompt that was never saved.
+// Invariants: A cut turn is continued at most once, and finished work is never continued.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-protocol/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+use super::*;
+use crate::server::reload_recovery as store;
+
+fn continuation() -> String {
+    crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message()
+}
+
+/// What the previous daemon's SIGTERM handler leaves for a cut turn.
+fn owe_continuation(session_id: &str) {
+    store::persist_intent(
+        "shutdown-1",
+        session_id,
+        store::ReloadRecoveryRole::InterruptedPeer,
+        crate::tool::selfdev::ReloadRecoveryDirective {
+            reconnect_notice: None,
+            continuation_message: continuation(),
+        },
+        store::shutdown::SHUTDOWN_REASON,
+    )
+    .unwrap();
+}
+
+/// The end of request `id`: `None` for Done, or its error.
+async fn ending(
+    reader: &mut BufReader<crate::transport::ReadHalf>,
+    request: u64,
+) -> Option<String> {
+    loop {
+        match receive(reader).await {
+            ServerEvent::Done { id } if id == request => return None,
+            ServerEvent::Error { id, message, .. } if id == request => return Some(message),
+            _ => {}
+        }
+    }
+}
+
+async fn prompted_session(
+    reader: &mut BufReader<crate::transport::ReadHalf>,
+    writer: &mut crate::transport::WriteHalf,
+    home: &std::path::Path,
+) -> String {
+    send(
+        writer,
+        json!({"type":"subscribe", "id":1, "working_dir":home}),
+    )
+    .await;
+    let sid = receive_session_id(reader).await;
+    send(
+        writer,
+        json!({"type":"message", "id":2, "content":"first prompt"}),
+    )
+    .await;
+    assert_eq!(ending(reader, 2).await, None);
+    sid
+}
+
+/// Two clients got the same directive. The second is told "busy" while the
+/// first one's continuation runs. The ACP bridge waits on that answer and asks
+/// again: then it must be a replay, not a second turn.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn second_client_continuation_starts_nothing_during_or_after_the_first() {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let provider = ContinuationProvider::default();
+    let connect = daemon_connections(provider.clone(), SessionAgents::default());
+    let (_first, mut reader, mut writer) = connect();
+    let sid = prompted_session(&mut reader, &mut writer, home._home.path()).await;
+    owe_continuation(&sid);
+    let (_second, mut peer, mut peer_writer) = connect();
+    send(
+        &mut peer_writer,
+        json!({"type":"subscribe", "id":1, "target_session_id":sid, "client_has_local_history":true}),
+    )
+    .await;
+    assert_eq!(receive_session_id(&mut peer).await, sid);
+
+    let resume = |id: u64| json!({"type":"message", "id":id, "content":"", "system_reminder":continuation()});
+    send(&mut writer, resume(3)).await;
+    provider.continuation_started.notified().await;
+    send(&mut peer_writer, resume(4)).await;
+    let busy = ending(&mut peer, 4)
+        .await
+        .expect("the first turn still runs");
+    assert!(busy.contains("session is busy"), "{busy}");
+    provider.release_continuation.notify_one();
+    assert_eq!(ending(&mut reader, 3).await, None);
+    send(&mut peer_writer, resume(5)).await;
+    assert_eq!(ending(&mut peer, 5).await, None);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2, "one continuation");
+}
+
+/// A provider wake that a client forwards before it continues the cut turn is
+/// not the client moving on. A stale one never becomes a turn at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn forwarded_wake_leaves_the_owed_continuation_pending() {
+    let _lock = crate::storage::lock_test_env();
+    for live_wakes in [false, true] {
+        let home = IsolatedReloadRecoveryEnv::new();
+        let provider = ContinuationProvider {
+            live_wakes,
+            ..Default::default()
+        };
+        provider.release_continuation.notify_one();
+        let connect = daemon_connections(provider.clone(), SessionAgents::default());
+        let (_client, mut reader, mut writer) = connect();
+        let sid = prompted_session(&mut reader, &mut writer, home._home.path()).await;
+        owe_continuation(&sid);
+
+        let wake = format!("{} (wake t1)", jcode_message_types::PROVIDER_WAKE_MESSAGE);
+        send(
+            &mut writer,
+            json!({"type":"message", "id":3, "content":wake}),
+        )
+        .await;
+        assert_eq!(ending(&mut reader, 3).await, None);
+        let calls = 1 + usize::from(live_wakes);
+        assert_eq!(provider.calls.load(Ordering::SeqCst), calls);
+        assert!(
+            store::has_pending_for_session(&sid),
+            "wake retired the continuation, live_wakes={live_wakes}"
+        );
+        send(
+            &mut writer,
+            json!({"type":"message", "id":4, "content":"", "system_reminder":continuation()}),
+        )
+        .await;
+        assert_eq!(ending(&mut reader, 4).await, None);
+        assert_eq!(provider.calls.load(Ordering::SeqCst), calls + 1);
+    }
+}
+
+/// SIGTERM closes the save gate, then a prompt is accepted. It never reaches
+/// the disk, so the next daemon must not continue the finished work before it.
+#[test]
+fn prompt_accepted_after_the_save_gate_closed_leaves_no_intent() {
+    const CHILD: &str = "JCODE_UNSAVED_PROMPT_CHILD";
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    // The closed gate is process-global, as in a dying daemon: use a child.
+    if let Some(home) = jcode_env::var_os(CHILD).map(std::path::PathBuf::from) {
+        runtime().block_on(async {
+            let members = Arc::new(RwLock::new(HashMap::new()));
+            let provider = ContinuationProvider::default();
+            let (_task, mut reader, mut writer) = daemon_connections_with_state(
+                provider,
+                SessionAgents::default(),
+                Default::default(),
+                members.clone(),
+            )();
+            let sid = prompted_session(&mut reader, &mut writer, &home).await;
+            history_after_terminal(&mut reader, &mut writer).await;
+            assert!(crate::session::drain_saves_for_shutdown(
+                Duration::from_secs(5)
+            ));
+            send(
+                &mut writer,
+                json!({"type":"message", "id":4, "content":"second prompt"}),
+            )
+            .await;
+            while !crate::turn_cancel_registry::has_active_turn(&sid) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            store::shutdown::persist_shutdown_intents(members.read().await.values());
+            std::fs::write(home.join("sid"), sid).unwrap();
+            // The parked save never returns.
+            std::process::exit(0);
+        });
+    }
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let test = std::thread::current().name().unwrap().to_owned();
+    let child = jcode_env::command(std::env::current_exe().unwrap())
+        .args([&test, "--exact", "--nocapture", "--test-threads=1"])
+        .env(CHILD, home._home.path())
+        .output()
+        .unwrap();
+    assert!(
+        child.status.success(),
+        "{}",
+        String::from_utf8_lossy(&child.stderr)
+    );
+    let sid = std::fs::read_to_string(home._home.path().join("sid")).unwrap();
+    let saved = format!(
+        "{:?}",
+        crate::session::Session::load(&sid).unwrap().messages
+    );
+    assert!(saved.contains("first prompt") && !saved.contains("second prompt"));
+
+    runtime().block_on(async {
+        let provider = ContinuationProvider::default();
+        let connect = daemon_connections(provider.clone(), SessionAgents::default());
+        let (_client, mut reader, mut writer) = connect();
+        send(
+            &mut writer,
+            json!({"type":"subscribe", "id":5, "target_session_id":sid}),
+        )
+        .await;
+        assert_eq!(receive_session_id(&mut reader).await, sid);
+        send(&mut writer, json!({"type":"get_history", "id":6})).await;
+        loop {
+            if let ServerEvent::History {
+                id: 6,
+                was_interrupted,
+                reload_recovery,
+                ..
+            } = receive(&mut reader).await
+            {
+                assert_eq!(reload_recovery, None, "the finished work is offered again");
+                assert_ne!(was_interrupted, Some(true));
+                break;
+            }
+        }
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    });
+}

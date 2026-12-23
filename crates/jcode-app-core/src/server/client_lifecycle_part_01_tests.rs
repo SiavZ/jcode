@@ -50,6 +50,7 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/runtime_usage.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/sdk_callbacks.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/stream_coalescing.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_wake_tests.rs

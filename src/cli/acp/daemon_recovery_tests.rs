@@ -299,3 +299,131 @@ async fn prompt_reconnects_again_when_the_continuation_finds_the_daemon_gone() {
 async fn prompt_a_reloading_daemon_rejected_fails_without_being_sent_again() {
     prompt_across_a_reload(0, false).await;
 }
+
+/// SIGTERM cut the turn. The next daemon offers the recovery to every client
+/// and another one's continuation holds the agent, so ours is refused as busy.
+async fn losing_continuation(daemon_stops_again: bool) -> (Vec<Value>, Result<()>, String) {
+    let _env = crate::storage::lock_test_env();
+    let _restore = RestoreSocket(jcode_env::var_os("JCODE_SOCKET"));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("reload.sock");
+    let listener = tokio::net::UnixListener::bind(&path).unwrap();
+    crate::env::set_var("JCODE_SOCKET", &path);
+    let stream = crate::server::connect_socket(&path).await.unwrap();
+    let (reader, writer) = stream.into_split();
+    let (old, _) = listener.accept().await.unwrap();
+    let session = Arc::new(
+        DaemonSession::new("fixture".into(), reader, writer, 1)
+            .with_working_dir(dir.path().to_path_buf()),
+    );
+    let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+    let (output, mut capture) = tokio::io::duplex(1 << 20);
+    runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
+    let sessions = runtime.sessions.clone();
+    (sessions.lock().await).insert("fixture".into(), session.clone());
+    session.prompt_running.store(true, Ordering::SeqCst);
+    let prompt = tokio::spawn(async move {
+        let text = "send the invoice".into();
+        (runtime.run_prompt(json!(1), session, text, vec![], None)).await
+    });
+    let mut old = BufReader::new(old);
+    let mut line = String::new();
+    old.read_line(&mut line).await.unwrap();
+    assert!(line.contains("send the invoice"), "{line}");
+    drop(old);
+
+    let sent = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let daemon = tokio::spawn({
+        let sent = sent.clone();
+        async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (read, mut write) = stream.into_split();
+                let mut read = BufReader::new(read);
+                loop {
+                    let mut line = String::new();
+                    if read.read_line(&mut line).await.unwrap() == 0 {
+                        break;
+                    }
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let id = request["id"].clone();
+                    let mut sent = sent.lock().await;
+                    let reply = match request["type"].as_str().unwrap() {
+                        "subscribe" => {
+                            let recovery = sent.is_empty().then(|| json!({"continuation_message":
+                                crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message()}));
+                            send_line(
+                                &mut write,
+                                json!({"type":"history","id":1,"session_id":"fixture",
+                                "messages":[{"role":"user","content":"send the invoice"}],
+                                "reload_recovery":recovery}),
+                            )
+                            .await;
+                            json!({"type":"done","id":1})
+                        }
+                        "get_model_catalog" => {
+                            json!({"type":"history","id":id,"session_id":"fixture","messages":[]})
+                        }
+                        "set_tool_approval" => {
+                            json!({"type":"error","id":0,"message":"unsupported"})
+                        }
+                        "message" => {
+                            sent.push(request);
+                            if sent.len() == 1 {
+                                send_line(&mut write, json!({"type":"error","id":id,"retry_after_secs":1,"message":
+                                    "Cannot handle message while the session is busy. Try again after the current turn finishes."})).await;
+                                if daemon_stops_again {
+                                    break;
+                                }
+                                json!({"type":"text_delta","text":"invoice sent"})
+                            } else {
+                                json!({"type":"done","id":id})
+                            }
+                        }
+                        _ => json!({"type":"done","id":id}),
+                    };
+                    send_line(&mut write, reply).await;
+                }
+            }
+        }
+    });
+    let ended = tokio::time::timeout(Duration::from_secs(20), prompt)
+        .await
+        .expect("the losing prompt never ended")
+        .unwrap();
+    daemon.abort();
+    let mut shown = String::new();
+    sessions.lock().await.clear();
+    let read = tokio::io::AsyncReadExt::read_to_string(&mut capture, &mut shown);
+    let _ = tokio::time::timeout(Duration::from_secs(1), read).await;
+    let sent = std::mem::take(&mut *sent.lock().await);
+    (sent, ended.map(|_| ()), shown)
+}
+
+/// The losing prompt asks again with the same continuation, never with its
+/// own text, and shows the winner's turn until the daemon ends the replay.
+#[tokio::test]
+async fn busy_continuation_never_resends_the_original_prompt() {
+    let (sent, ended, shown) = losing_continuation(false).await;
+    ended.unwrap();
+    assert_eq!(sent.len(), 2);
+    for request in &sent {
+        assert_eq!(request["content"], "", "the prompt runs a second time");
+        assert_eq!(
+            request["system_reminder"],
+            crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message()
+        );
+    }
+    assert!(shown.contains("invoice sent"), "{shown}");
+    assert!(shown.contains("end_turn"), "{shown}");
+}
+
+/// The daemon stops again while the losing prompt waits, and the one after it
+/// has nothing to resume: an honest error, no message.
+#[tokio::test]
+async fn losing_continuation_sends_nothing_after_another_daemon_stop() {
+    let (sent, ended, _) = losing_continuation(true).await;
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let error = format!("{:#}", ended.unwrap_err());
+    assert!(error.contains("no interrupted turn"), "{error}");
+}

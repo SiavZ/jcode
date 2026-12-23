@@ -338,11 +338,14 @@ async fn start_processing_turn(
         return None;
     }
 
-    if let Err(error) = super::super::reload_recovery::shutdown::settle_on_accepted_message(
-        client_session_id,
-        message.system_reminder.as_deref(),
-        "client_message_accepted",
-    ) {
+    // A wake is the provider's own follow-up: the client still owes the cut turn.
+    if !wake
+        && let Err(error) = super::super::reload_recovery::shutdown::settle_on_accepted_message(
+            client_session_id,
+            message.system_reminder.as_deref(),
+            "client_message_accepted",
+        )
+    {
         crate::logging::warn(&format!(
             "Failed to settle reload recovery intent for accepted message session={} id={}: {}",
             client_session_id, id, error

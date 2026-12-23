@@ -689,9 +689,9 @@
       "build_identity": "jcode-app-core",
       "reusable": true,
       "purpose": "Record attached turns cut by a daemon exit and settle their intents when a client message is accepted.",
-      "invariants": "Only a registered, uncancelled turn of an attached client gets an intent, and an intent never outlives the turn it stands for.",
+      "invariants": "Only a registered, uncancelled turn of an attached client whose prompt is saved gets an intent, and an intent never outlives the turn it stands for.",
       "public_api": ["persist_shutdown_intents", "record_cut_turns", "settle_on_accepted_message", "retire_on_replaced_transcript", "SHUTDOWN_REASON"],
-      "tests": ["crates/jcode-app-core/src/server/client_checkpoint_assistant_tests.rs", "crates/jcode-app-core/src/server/client_checkpoint_tests.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs", "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs"],
+      "tests": ["crates/jcode-app-core/src/server/client_checkpoint_assistant_tests.rs", "crates/jcode-app-core/src/server/client_checkpoint_tests.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs", "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs"],
       "registrations": ["reload_recovery.rs mod shutdown"],
       "outbound": [
         {"target": "crates/jcode-app-core/src/server/live_turn.rs", "kind": "static", "usage": "runtime", "evidence": "crate::server::live_turn::member_accepts_automatic_turn"},
@@ -700,6 +700,7 @@
         {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "runtime", "evidence": "crate::tool::selfdev::ReloadContext, ReloadRecoveryDirective"},
         {"target": "crates/jcode-app-core/src/turn_cancel_registry.rs", "kind": "static", "usage": "runtime", "evidence": "crate::turn_cancel_registry::has_active_turn, crate::turn_cancel_registry::active_turn_signals"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::warn, crate::logging::info"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session::streaming_session_ids"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::process::id"}
       ]

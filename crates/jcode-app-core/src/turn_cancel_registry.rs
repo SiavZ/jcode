@@ -24,6 +24,7 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/interrupt_failures.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/profile_validation.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests_additional_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
 // ├── crates/jcode-app-core/src/server/client_session_tests/reload_signals.rs

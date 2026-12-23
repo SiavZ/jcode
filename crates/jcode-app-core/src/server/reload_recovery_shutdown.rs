@@ -1,5 +1,5 @@
 // Purpose: Record attached turns cut by a daemon exit and settle their intents when a client message is accepted.
-// Invariants: Only a registered, uncancelled turn of an attached client gets an intent, and an intent never outlives the turn it stands for.
+// Invariants: Only a registered, uncancelled turn of an attached client whose prompt is saved gets an intent, and an intent never outlives the turn it stands for.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
@@ -8,6 +8,7 @@
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-app-core/src/turn_cancel_registry.rs
 // ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
 // ├── external: anyhow [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
@@ -15,6 +16,7 @@
 // ├── crates/jcode-app-core/src/server/client_checkpoint.rs
 // ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
 // ├── crates/jcode-app-core/src/server/client_processing.rs
 // ├── crates/jcode-app-core/src/server/lifecycle.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
@@ -37,6 +39,9 @@ fn exit_cuts_attached_turn(member: &crate::server::SwarmMember) -> bool {
             .iter()
             .any(|signal| signal.is_set())
         && crate::server::live_turn::member_accepts_automatic_turn(member)
+        // Set after the turn saved its prompt. An unsaved prompt must not
+        // make the next daemon continue the finished work before it.
+        && crate::session::streaming_session_ids().contains(&member.session_id)
 }
 
 /// Record the attached turns this exit cuts, so the next daemon lets each

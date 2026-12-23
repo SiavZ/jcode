@@ -63,8 +63,8 @@
 //! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{agent_profile.rs, agent_task.rs, continuations.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, interrupt_failures.rs, mcp_controls.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{profile_validation.rs, provisional_session.rs, reattach.rs}
-//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{runtime_usage.rs, sdk_callbacks.rs, socket_turns.rs}
-//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{stream_coalescing.rs, system_prompt.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{runtime_usage.rs, sdk_callbacks.rs, shutdown_recovery.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{socket_turns.rs, stream_coalescing.rs, system_prompt.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, reload_request.rs, restore.rs, resume.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_session/{subscribe.rs}
 //! ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, reload_signals.rs}

@@ -153,7 +153,7 @@
 // ├── ./crates/jcode-app-core/src/server/{runtime.rs, session_lifecycle.rs, session_manager.rs, startup_recovery_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{startup_tests.rs, tests.rs, usage_limit_resume_tests.rs, worker_reaper.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs, sdk_callbacks.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{socket_turns.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, socket_turns.rs, system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, restore.rs, resume.rs, subscribe.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{concurrency.rs}
 // ├── ./crates/jcode-app-core/src/server/client_state/{history.rs, live_history.rs}

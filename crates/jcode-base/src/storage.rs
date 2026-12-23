@@ -73,7 +73,7 @@
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{mcp_controls.rs, profile_validation.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{provisional_session.rs, reattach.rs, runtime_usage.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{session_metadata.rs, session_services.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{stream_coalescing.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, stream_coalescing.rs, system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, readiness.rs, reload.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{reload_signals.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{attach_without_local_history.rs}

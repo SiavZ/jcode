@@ -57,7 +57,7 @@
 // ├── ./crates/jcode-app-core/src/server/{swarm_spawn_profile_tests.rs, swarm_tests.rs, t3_delivery_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{t3_thread_post.rs, tests.rs, usage_limit_resume_restore_tests.rs, util.rs}
 // ├── ./crates/jcode-app-core/src/server/{window_closure_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs, shutdown_recovery.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{subscribe.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, reload.rs, reload_signals.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{resume.rs, working_dir.rs}
