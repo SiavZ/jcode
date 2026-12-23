@@ -1,3 +1,19 @@
+// Purpose: Capture active sessions and launch saved sessions after restart or recent crashes.
+// Invariants: Respect the crash age limit and retain per-session launch outcomes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/restart_snapshot.rs
+// ├── crates/jcode-app-core/src/restart_snapshot_tests.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/restart_snapshot.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// └── crates/jcode-app-core/src/restart_snapshot_tests.rs
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

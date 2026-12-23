@@ -1,3 +1,37 @@
+// Purpose: Build runtime context, focus existing terminals and launch resumed or self-development sessions.
+// Invariants: Preserve explicit runtime settings, the connected socket and provider choice across terminal launches.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_launch.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/session_launch/runtime_context_tests.rs
+// ├── crates/jcode-app-core/src/session_launch/windows.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/process_title.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/registry.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: terminal focus hook [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_launch.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/restart_snapshot.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-app-core/src/session_launch/runtime_context_tests.rs
+// ├── crates/jcode-app-core/src/session_launch/windows.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/launch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_panel_key_tests.rs
+// ├── crates/jcode-tui/src/tui/app/swarm_terminal_command.rs
+// └── crates/jcode-tui/src/tui/app/tui_state_panel.rs
 //! Launching jcode sessions in new terminal windows.
 //!
 //! These helpers spawn a fresh `jcode` process (resume or self-dev) inside a

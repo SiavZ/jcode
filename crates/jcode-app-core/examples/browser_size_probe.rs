@@ -1,3 +1,12 @@
+// Purpose: Measure allocation traffic and thread CPU for browser JSON size estimates.
+// Invariants: Use the same values for counting and serialization, excluding fixture construction.
+// Outbound module/file tree:
+// crates/jcode-app-core/examples/browser_size_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Run with `justrust run --release -p jcode-app-core --example browser_size_probe`.
 //! Measures serialization CPU and allocation traffic, not process RSS.
 use jcode_app_core::process_memory::estimate_json_bytes;

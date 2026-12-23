@@ -1,3 +1,28 @@
+// Purpose: Track session waits and wake listeners when user input arrives.
+// Invariants: Scope notifications by session and remove only the guard’s own wait.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/wait_registry.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/wait_registry.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests/dispatch.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests/interruption.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/state/interrupts.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests/status.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/interleaves.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/conversation_part_01.rs
+// ├── crates/jcode-app-core/src/tool/bg/tests.rs
+// ├── crates/jcode-app-core/src/tool/bg/wait.rs
+// └── crates/jcode-app-core/src/tool/bg_delivery_tests.rs
 //! Ephemeral foreground blocking waits, independent of the agent mutex.
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

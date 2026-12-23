@@ -1,3 +1,15 @@
+// Purpose: Exercise pending errors, suppression, retry deduplication, iOS thresholds and explicit resume delivery.
+// Invariants: Recovery cancels only the matching error and explicit handoff preserves its session target.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/mobile_push_tests.rs
+// ├── crates/jcode-app-core/src/mobile_push.rs
+// ├── crates/jcode-app-core/src/mobile_push/delivery.rs
+// ├── crates/jcode-app-core/src/mobile_push_summary.rs
+// ├── crates/jcode-app-core/src/mobile_push_tests/payload_tests.rs
+// ├── external: regex [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Mobile push payload, suppression, and explicit handoff regression tests.
 #[test]
 fn resumed_turn_cancels_pending_failure_push() {

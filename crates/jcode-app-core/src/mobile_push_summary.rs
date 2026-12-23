@@ -1,3 +1,18 @@
+// Purpose: Reduce Markdown, errors and wake messages to short plain-text notification summaries.
+// Invariants: Strip markup and code blocks, preserve actionable questions and tolerate invalid cached patterns.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/mobile_push_summary.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: regex [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/mobile_push_summary.rs
+// ├── crates/jcode-app-core/src/mobile_push.rs
+// └── crates/jcode-app-core/src/mobile_push_tests.rs
 //! Plain-text summaries and truncation for mobile push payloads.
 
 pub(super) fn cached_regex(

@@ -1,3 +1,32 @@
+// Purpose: Queue notification envelopes and route activation back to the originating terminal.
+// Invariants: Validate terminal identifiers, publish complete inbox files atomically and reap spawned helper processes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/notifications.rs
+// ├── crates/jcode-app-core/src/notifications/desktop.rs
+// ├── crates/jcode-app-core/src/notifications/dispatch.rs
+// ├── crates/jcode-app-core/src/notifications_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/safety.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-notify-email/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: macOS notification broker [runtime]
+// ├── external: macOS open [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── tests/support/notification_reaping.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/notifications.rs
+// ├── crates/jcode-app-core/src/ambient/runner.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/notifications/desktop.rs
+// ├── crates/jcode-app-core/src/notifications/dispatch.rs
+// ├── crates/jcode-app-core/src/notifications_tests.rs
+// └── crates/jcode-tui/src/tui/app/turn_notify.rs
 //! Notification dispatcher for ambient mode.
 //!
 //! Sends notifications via:

@@ -1,3 +1,14 @@
+// Purpose: Check consent, error counts and serialized session telemetry in the retained test source.
+// Invariants: Serialize environment changes with the shared storage lock and leave the detached suite unregistered.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/telemetry_tests.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use crate::storage::lock_test_env;
 

@@ -1,3 +1,14 @@
+// Purpose: Exercise private and remote cycle text, notification priority and macOS terminal attribution.
+// Invariants: Keep sensitive summaries out of safe bodies and escape untrusted AppleScript values.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/notifications_tests.rs
+// ├── crates/jcode-app-core/src/notifications.rs
+// ├── crates/jcode-app-core/src/notifications/desktop.rs
+// ├── crates/jcode-app-core/src/notifications/dispatch.rs
+// ├── crates/jcode-base/src/safety.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: chrono [test]
+// └── external: serde_json [test]
 use super::*;
 
 /// A bare `display notification` is attributed to Script Editor, so

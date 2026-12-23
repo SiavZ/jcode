@@ -1,3 +1,16 @@
+// Purpose: Exercise state transitions, queue ordering, targeted delivery and ambient lock release.
+// Invariants: Persist remaining schedules and remove only the ready items selected for delivery.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/ambient_tests.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// ├── crates/jcode-app-core/src/ambient/persistence.rs
+// ├── crates/jcode-app-core/src/ambient_tests/prompt.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: rand [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use chrono::Duration;
 

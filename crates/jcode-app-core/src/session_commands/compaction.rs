@@ -17,8 +17,10 @@
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/session_commands/compaction.rs
+//! ├── crates/jcode-app-core/src/session_commands/compaction_outcome_tests.rs
 //! ├── crates/jcode-app-core/src/session_commands/compaction_tests.rs
-//! └── crates/jcode-app-core/src/session_commands/mod.rs
+//! ├── crates/jcode-app-core/src/session_commands/mod.rs
+//! └── crates/jcode-tui/src/tui/app/commands_compact.rs
 
 use super::services::{admit, error};
 use super::*;

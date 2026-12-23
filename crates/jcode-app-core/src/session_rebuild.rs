@@ -1,3 +1,25 @@
+// Purpose: Build, test and install a local release for immediate restart or background client reload.
+// Invariants: Publish readiness only after installation succeeds and carry the session ID and runtime mode into restart.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: cargo [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_host.rs
+// └── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, ExitStatus};

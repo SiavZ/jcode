@@ -1,3 +1,49 @@
+// Purpose: Track all live interrupt signals for each session across client reconnects and renames.
+// Invariants: Remove only the matching registration and reset its signal after the last guard leaves.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry/remote.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-app-core/src/agent/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint.rs
+// ├── crates/jcode-app-core/src/server/client_interrupt.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_cancel_resume_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_controls.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_disconnect.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/interrupt_failures.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/profile_validation.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload_signals.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// ├── crates/jcode-app-core/src/server/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_snapshots.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_loops/followups.rs
+// ├── crates/jcode-app-core/src/server/session_reload_signals.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_cascade_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/publication.rs
+// ├── crates/jcode-app-core/src/server/swarm_publication_replacement_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_turn_cancel.rs
+// ├── crates/jcode-app-core/src/serverless_client/cancellation.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff/lookup_tests.rs
+// └── crates/jcode-app-core/src/serverless_client/handoff/resume_tests.rs
 //! Process-global registry of cancel signals for actively running turns.
 //!
 //! Why this exists (issue #428): a cancel (Esc) is delivered through whatever

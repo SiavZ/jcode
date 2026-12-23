@@ -1,4 +1,13 @@
-//! Purpose: Explicit user cancellation for remotely owned turns.
+// Purpose: Route explicit session stops to registered remote turn callbacks.
+// Invariants: Guard cleanup never issues a stop and follows the registration across a rename.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/turn_cancel_registry/remote.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/turn_cancel_registry/remote.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// └── crates/jcode-app-core/src/turn_cancel_registry.rs
+//! Explicit user cancellation for remotely owned turns.
 //!
 //! Connection loss and dropping a request are deliberately not cancellation.
 //! Callbacks must capture a unique remote turn token, never merely a session ID,

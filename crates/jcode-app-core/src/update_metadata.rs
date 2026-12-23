@@ -1,16 +1,41 @@
+// Purpose: Persist check timestamps, shared backoff and installation duration estimates.
+// Invariants: Keep automatic checks spaced apart and retain the independent release and source durations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_metadata.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/update_metadata.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/checks.rs
+// ├── crates/jcode-app-core/src/update/install.rs
+// ├── crates/jcode-app-core/src/update_rate_limit.rs
+// └── crates/jcode-app-core/src/update_tests.rs
 //! On-disk state shared by every jcode process that checks for updates.
 //!
 //! Update checks are cheap but rate limited, and several jcode processes can run
 //! on one machine at once, so the cadence and backoff state live in a single
 //! metadata file rather than per-process memory.
 
-use super::UPDATE_CHECK_INTERVAL;
 use crate::storage;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
+
+/// Minimum gap between *automatic* update checks.
+///
+/// Every automatic check costs one or two unauthenticated `api.github.com`
+/// requests, which share a 60 req/hour per-IP bucket with everything else on
+/// the machine (and everything behind the same NAT). A 60s gap meant a user
+/// who opens jcode a few dozen times an hour exhausted the bucket and then saw
+/// spurious 403s. Half an hour is far below any realistic release cadence and
+/// keeps automatic checks to at most a couple of requests per hour.
+const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateMetadata {

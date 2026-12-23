@@ -18,8 +18,10 @@
 //! ├── crates/jcode-app-core/src/ambient.rs
 //! ├── crates/jcode-app-core/src/ambient/delivery.rs
 //! ├── crates/jcode-app-core/src/ambient/delivery_tests.rs
+//! ├── crates/jcode-app-core/src/ambient/directives.rs
 //! ├── crates/jcode-app-core/src/ambient/manager.rs
-//! └── crates/jcode-app-core/src/ambient/queue_transaction_tests.rs
+//! ├── crates/jcode-app-core/src/ambient/queue_transaction_tests.rs
+//! └── crates/jcode-app-core/src/ambient_tests.rs
 use anyhow::Result;
 use chrono::Utc;
 use std::path::PathBuf;

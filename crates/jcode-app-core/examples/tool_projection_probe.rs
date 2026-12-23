@@ -1,3 +1,15 @@
+// Purpose: Measure searchable tool JSON against the original serialization path.
+// Invariants: Compare exact bytes and alternate the order of timed samples.
+// Outbound module/file tree:
+// crates/jcode-app-core/examples/tool_projection_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! Tool JSON-only frozen baseline versus production, alternating thread CPU samples.
 //! Run: justrust run --release -p jcode-app-core --example tool_projection_probe
 use jcode_message_types::ContentBlock;

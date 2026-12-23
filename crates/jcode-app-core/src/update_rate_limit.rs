@@ -1,3 +1,20 @@
+// Purpose: Recognize GitHub throttling and persist the next allowed check.
+// Invariants: Bound retry delays and distinguish quota responses from unrelated failures.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_rate_limit.rs
+// ├── crates/jcode-app-core/src/update_metadata.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-update-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/update_rate_limit.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/checks.rs
+// ├── crates/jcode-app-core/src/update_dev_guard.rs
+// ├── crates/jcode-app-core/src/update_preview.rs
+// └── crates/jcode-app-core/src/update_stable.rs
 //! GitHub API rate-limit detection and shared backoff for update checks.
 //!
 //! Unauthenticated `api.github.com` requests share a 60 req/hour per-IP bucket

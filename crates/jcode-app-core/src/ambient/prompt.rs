@@ -1,3 +1,15 @@
+// Purpose: Compose cycle instructions from memory health, pending directives, recent sessions and scheduled work.
+// Invariants: Return the directives used by the prompt for later consumption and preserve target-specific scheduling context.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/ambient/prompt.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// ├── crates/jcode-app-core/src/ambient/directives.rs
+// ├── crates/jcode-app-core/src/ambient/prompt/observations.rs
+// └── external: chrono [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/ambient/prompt.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// └── crates/jcode-app-core/src/ambient/prompt/observations.rs
 use chrono::{DateTime, Utc};
 
 use super::{AmbientState, Priority, ScheduleTarget, ScheduledItem, UserDirective};

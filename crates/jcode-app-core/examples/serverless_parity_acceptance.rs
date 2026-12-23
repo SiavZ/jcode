@@ -1,4 +1,25 @@
-//! Purpose: Explicit release acceptance probe. Uses the caller's account only for the
+// Purpose: Run a signed-in gateway turn and check its local execution result.
+// Invariants: Isolate the workspace and session home after bootstrap and keep credentials out of output.
+// Outbound module/file tree:
+// crates/jcode-app-core/examples/serverless_parity_acceptance.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/bootstrap.rs
+// ├── crates/jcode-app-core/src/serverless_client/gateway_provider.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: serverless gateway [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [runtime]
+// ├── external: tokio [runtime]
+// ├── external: tokio_rustls [runtime]
+// └── external: uuid [runtime]
+//! Explicit release acceptance probe. Uses the caller's account only for the
 //! bootstrap import, then confines tool execution and synthetic session state
 //! to a dedicated temporary home/workspace. Never prints grants or credentials.
 use anyhow::{Context, Result};

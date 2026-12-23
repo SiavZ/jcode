@@ -1,3 +1,54 @@
+// Purpose: Resolve saved pins, defaults and inherited accounts and produce client account snapshots.
+// Invariants: Prefer authoritative runtime state and keep presentation fallback separate from credential selection.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-app-core/src/session_account_routes.rs
+// ├── crates/jcode-app-core/src/session_accounts/metadata_tests.rs
+// ├── crates/jcode-app-core/src/session_accounts/migrate_pin_identity_tests.rs
+// ├── crates/jcode-app-core/src/session_accounts/pin_updates.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-app-core/src/agent/provider/accounts.rs
+// ├── crates/jcode-app-core/src/agent/session_lease_check.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/identity.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/overnight/supervisor.rs
+// ├── crates/jcode-app-core/src/server/account_startup_choice.rs
+// ├── crates/jcode-app-core/src/server/client_state/catalog.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// ├── crates/jcode-app-core/src/server/client_state/live_history.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/provider_control/accounts.rs
+// ├── crates/jcode-app-core/src/server/provider_control_replacement.rs
+// ├── crates/jcode-app-core/src/server/spawn_model_selection.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/session_account_routes.rs
+// ├── crates/jcode-app-core/src/session_accounts/metadata_tests.rs
+// ├── crates/jcode-app-core/src/session_accounts/migrate_pin_identity_tests.rs
+// ├── crates/jcode-app-core/src/session_accounts/pin_updates.rs
+// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
+// ├── crates/jcode-tui/src/tui/app/auth_claude_cli.rs
+// ├── crates/jcode-tui/src/tui/app/usage_limit_notice.rs
+// ├── crates/jcode-tui/src/tui/app/window_account.rs
+// └── crates/jcode-tui/src/tui/app/window_account/local.rs
 //! Per-session account helpers shared by the agent and the server.
 //!
 //! A session pins one stored account per provider family (see

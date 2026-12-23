@@ -1,14 +1,13 @@
-//! Purpose: Verify /compact focus reaches the native and text summary requests as user text, focus bounds, status-block data on success, refusal reasons, the Busy lock outcome and mode round trips.
-//! Invariants: Fake providers never reach the network; summary-running tests use the isolated JCODE_HOME and JCODE_TEST_SESSION helper.
-//! Outbound module/file tree:
-//! crates/jcode-app-core/src/session_commands/compaction_outcome_tests.rs
-//! ├── crates/jcode-app-core/src/session_commands/compaction.rs
-//! ├── crates/jcode-app-core/src/session_commands/compaction_tests.rs
-//! ├── crates/jcode-base/src/message.rs
-//! ├── external: serde_json [test]
-//! ├── external: std [test]
-//! └── external: tokio [test]
-
+// Purpose: Check focus propagation, bounded input, busy locks, status fields and compaction mode changes.
+// Invariants: Keep focus in user text and retain refusal details and budget information on failure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_commands/compaction_outcome_tests.rs
+// ├── crates/jcode-app-core/src/session_commands/compaction.rs
+// ├── crates/jcode-app-core/src/session_commands/compaction_tests.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

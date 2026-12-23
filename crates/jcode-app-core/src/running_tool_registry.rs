@@ -1,3 +1,16 @@
+// Purpose: Expose each session’s currently running tool to observers.
+// Invariants: A dropped older guard must leave the newer tool registration intact.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/running_tool_registry.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/running_tool_registry.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/tool_round.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_turn_controls.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// └── crates/jcode-app-core/src/tool/remote_exec/worker/local.rs
 //! Process-global record of the tool call each session is currently waiting on.
 //!
 //! `background_tool` must tell the caller whether there was anything to move

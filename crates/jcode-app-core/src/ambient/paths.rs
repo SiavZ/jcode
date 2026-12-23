@@ -1,3 +1,17 @@
+// Purpose: Resolve ambient state, schedule, lock and transcript locations under Jcode storage.
+// Invariants: Create the ambient and transcript directories as needed and propagate filesystem errors.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/ambient/paths.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/ambient/paths.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// ├── crates/jcode-app-core/src/ambient/directives.rs
+// ├── crates/jcode-app-core/src/ambient/manager.rs
+// ├── crates/jcode-app-core/src/ambient/persistence.rs
+// └── crates/jcode-app-core/src/ambient/workflow_mirror.rs
 use anyhow::Result;
 use std::path::PathBuf;
 

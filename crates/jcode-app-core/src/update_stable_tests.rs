@@ -1,3 +1,10 @@
+// Purpose: Exercise fallback when a release or checksum listing is incomplete.
+// Invariants: Never downgrade while looking for an installable asset.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_stable_tests.rs
+// ├── crates/jcode-app-core/src/update_stable.rs
+// ├── external: anyhow [test]
+// └── external: serde_json [test]
 use super::*;
 
 fn release(tag: &str, with_asset: bool, with_sums: bool) -> serde_json::Value {

@@ -1,3 +1,11 @@
+// Purpose: Check transcript, memory, input shell and protocol enum serialization.
+// Invariants: Preserve wire names and message contents through decoding.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/protocol_tests/misc_events.rs
+// ├── crates/jcode-app-core/src/protocol_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// └── external: serde_json [test]
 #[test]
 fn test_transcript_request_roundtrip() -> Result<()> {
     let req = Request::Transcript {

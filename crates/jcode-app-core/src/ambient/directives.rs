@@ -1,3 +1,20 @@
+// Purpose: Persist incoming directives and track consumption of the selected pending entries.
+// Invariants: Serialize journal changes under the path lock and preserve entries received after the pending snapshot.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/ambient/directives.rs
+// ├── crates/jcode-app-core/src/ambient/paths.rs
+// ├── crates/jcode-app-core/src/ambient/persistence.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: rand [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/ambient/directives.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// └── crates/jcode-app-core/src/ambient/prompt.rs
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

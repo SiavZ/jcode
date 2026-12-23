@@ -1,3 +1,12 @@
+// Purpose: Verify preview tag syntax, precedence and explicit channel selection.
+// Invariants: Reject incomplete builds and preserve commit identity across version metadata.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_preview_tests.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/install.rs
+// ├── crates/jcode-app-core/src/update_preview.rs
+// ├── external: reqwest [test]
+// └── external: serde_json [test]
 use super::*;
 
 fn preview_fixture_with_published_at(tag: &str, published_at: &str) -> PreviewRelease {

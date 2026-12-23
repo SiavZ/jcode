@@ -1,3 +1,12 @@
+// Purpose: Exercise session history, interruption, authorization and side panel events.
+// Invariants: Accept omitted provider hints and preserve typed payloads through JSON.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/protocol_tests/core_events.rs
+// ├── crates/jcode-app-core/src/protocol_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// └── external: serde_json [test]
 #[test]
 fn test_request_roundtrip() -> Result<()> {
     let req = Request::Message {

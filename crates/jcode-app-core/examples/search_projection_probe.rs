@@ -1,3 +1,15 @@
+// Purpose: Compare the production search projection with its frozen text oracle.
+// Invariants: Check fixture parity before timing and include destruction of projected values.
+// Outbound module/file tree:
+// crates/jcode-app-core/examples/search_projection_probe.rs
+// ├── crates/jcode-alloc-counter/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_legacy.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// └── external: std [runtime]
 //! `justrust run --release -p jcode-app-core --example search_projection_probe`
 //! Actual Linux thread CPU, cumulative allocation traffic, not RSS.
 //! Hosted optimized 16-round alternating probe, 2026-11-18: small 50 -> 24 ns,

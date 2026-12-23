@@ -1,4 +1,19 @@
-// Purpose: Detect Termux (Android) and patch glibc ELF interpreters for release updates.
+// Purpose: Select and apply the installed Termux glibc interpreter to supported Linux builds.
+// Invariants: Skip unrelated platforms and surface missing loaders or patch failures.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_termux.rs
+// ├── crates/jcode-app-core/src/update_termux_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: patchelf [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/update_termux.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/checks.rs
+// ├── crates/jcode-app-core/src/update/install.rs
+// └── crates/jcode-app-core/src/update_termux_tests.rs
 //! Termux (Android) support for release updates: detection matching
 //! scripts/install.sh and glibc ELF interpreter patching.
 

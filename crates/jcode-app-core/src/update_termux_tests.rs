@@ -1,3 +1,8 @@
+// Purpose: Check install environment signals and architecture-specific loader names.
+// Invariants: Only supported Linux architectures receive interpreter paths.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_termux_tests.rs
+// └── crates/jcode-app-core/src/update_termux.rs
 use super::*;
 
 #[test]

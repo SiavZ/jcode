@@ -1,3 +1,22 @@
+// Purpose: Apply resume policy to other clients and plan Niri workspace and column moves.
+// Invariants: Avoid moving ambiguous windows and focus adjacent or floating windows without changing their layout.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_window.rs
+// ├── crates/jcode-app-core/src/session_window/tests.rs
+// ├── crates/jcode-base/src/client_focus.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [runtime]
+// ├── external: niri [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_window.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/session_window/tests.rs
+// └── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
 //! Acting on a session that another local client window already shows.
 //!
 //! Resume consults `display.resume_open_elsewhere` before attaching: `move`

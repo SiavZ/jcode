@@ -1,3 +1,14 @@
+// Purpose: Serve loopback push responses to exercise connection reuse, reply interpretation, cancellation and timeouts.
+// Invariants: Apply the send deadline through body reads and distinguish explicit handoff failures from automatic delivery outcomes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/mobile_push_http_tests.rs
+// ├── crates/jcode-app-core/src/mobile_push.rs
+// ├── crates/jcode-app-core/src/mobile_push/delivery.rs
+// ├── crates/jcode-app-core/src/mobile_push/payload.rs
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use std::sync::{
     Arc,

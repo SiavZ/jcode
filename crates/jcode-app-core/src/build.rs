@@ -1,3 +1,51 @@
+// Purpose: Expose build and activation operations and filter self-development release candidates.
+// Invariants: Exclude resumed debug sessions even after the test environment disappears.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec/diagnostics.rs
+// ├── crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/server/newest_reload_candidate_integration_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_exec_target.rs
+// ├── crates/jcode-app-core/src/server/util.rs
+// ├── crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-app-core/src/tool/bash_environment.rs
+// ├── crates/jcode-app-core/src/tool/bridge_reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_execution.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_lock.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_queue.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/logs.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_manifest_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_target.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/setup.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/status.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/checks.rs
+// ├── crates/jcode-app-core/src/update/install.rs
+// ├── crates/jcode-app-core/src/update_dev_guard.rs
+// ├── crates/jcode-app-core/src/update_tests.rs
+// ├── crates/jcode-tui/src/tui/app/binary_watch.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds/migration.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/release_history.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_03/startup_update_progress.rs
+// ├── crates/jcode-tui/src/tui/app/tests_input_scroll.rs
+// ├── crates/jcode-tui/src/tui/app/update_rehearsal.rs
+// ├── crates/jcode-tui/src/tui/connection.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule.rs
+// ├── crates/jcode-tui/src/tui/redraw_schedule/cadence.rs
+// └── src/cli/dispatch/server_lifecycle/spawn.rs
 pub use jcode_build_support::{
     AuthGateFailed, BinaryChoice, BinaryVersionReport, BuildInfo, BuildManifest, CanaryStatus,
     CrashInfo, DEFAULT_KEEP_VERSIONS, DevBinarySourceMetadata, KEEP_VERSIONS_ENV, MigrationContext,

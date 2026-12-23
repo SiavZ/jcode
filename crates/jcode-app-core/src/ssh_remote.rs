@@ -1,3 +1,20 @@
+// Purpose: Store remote profiles and manage reusable SSH control connections.
+// Invariants: Normalize destinations and quote shell values before opening a control terminal.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/ssh_remote.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: ssh [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/ssh_remote.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// └── crates/jcode-tui/src/tui/app/commands/ssh.rs
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

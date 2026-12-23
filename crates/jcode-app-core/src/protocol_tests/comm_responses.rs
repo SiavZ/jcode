@@ -1,3 +1,10 @@
+// Purpose: Check task, plan, membership and session response wire formats.
+// Invariants: Preserve graph status, summaries and optional member details.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/protocol_tests/comm_responses.rs
+// ├── crates/jcode-app-core/src/protocol_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// └── external: serde_json [test]
 #[test]
 fn test_swarm_plan_event_roundtrip_with_summary() -> Result<()> {
     let event = ServerEvent::SwarmPlan {

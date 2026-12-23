@@ -1,3 +1,12 @@
+// Purpose: Describe shell and background task Markdown in the unregistered application-core source retained alongside base message handling.
+// Invariants: Escape nested code fences and distinguish superseded, failed, running and completed tasks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/message_notifications.rs
+// ├── crates/jcode-background-types/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: regex [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
 use super::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -1,3 +1,35 @@
+// Purpose: Define serializable timeline entries and convert them to delayed server and replay events.
+// Invariants: Clamp initial idle time and preserve tool identifiers, receipt data and swarm state across conversion.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/replay.rs
+// ├── crates/jcode-app-core/src/replay/export.rs
+// ├── crates/jcode-app-core/src/replay/loading.rs
+// ├── crates/jcode-app-core/src/replay/tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/plan.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/replay.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/replay/export.rs
+// ├── crates/jcode-app-core/src/replay/loading.rs
+// ├── crates/jcode-app-core/src/replay/tests.rs
+// ├── crates/jcode-app-core/src/replay/tests/receipts.rs
+// ├── crates/jcode-tui/src/bin/replay_frames.rs
+// ├── crates/jcode-tui/src/tui/app/replay.rs
+// ├── crates/jcode-tui/src/tui/app/replay/events.rs
+// ├── crates/jcode-tui/src/tui/app/replay/tests.rs
+// ├── crates/jcode-tui/src/tui/app/replay_export.rs
+// ├── crates/jcode-tui/src/tui/app/replay_export_tests.rs
+// ├── crates/jcode-tui/src/tui/app/replay_live.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell/execution.rs
+// └── crates/jcode-tui/src/video_export.rs
 use crate::message::{ContentBlock, Role};
 use crate::protocol::{ServerEvent, UsagePricingStatus};
 use crate::session::{Session, StoredReplayEventKind};

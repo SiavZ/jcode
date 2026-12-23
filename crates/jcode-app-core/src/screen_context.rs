@@ -1,3 +1,20 @@
+// Purpose: Retain the latest leased screen metadata and format bounded request context.
+// Invariants: Expire stale observations and remove only the departing connection’s leases.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/screen_context.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/screen_context.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent_tests/prompt_state.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_controls.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// └── crates/jcode-tui/src/tui/backend_screen.rs
 //! Passive, connection-owned screen metadata. This module has no inference,
 //! transcript, cancellation, desktop capture, or speech dependencies.
 use crate::protocol::{SCREEN_LEASE_MS, SCREEN_MIN_UPDATE_MS, ScreenContextAction, ScreenSnapshot};

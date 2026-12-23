@@ -1,9 +1,46 @@
+// Purpose: Collect machine and Git state and turn overnight events and task cards into review artifacts.
+// Invariants: Tolerate unavailable probes and skip malformed event lines while propagating write failures.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/overnight.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/overnight/manifest.rs
+// ├── crates/jcode-app-core/src/overnight/preflight.rs
+// ├── crates/jcode-app-core/src/overnight/run_control.rs
+// ├── crates/jcode-app-core/src/overnight/supervisor.rs
+// ├── crates/jcode-app-core/src/overnight/tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-overnight-core/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: git [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/overnight.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/overnight/manifest.rs
+// ├── crates/jcode-app-core/src/overnight/preflight.rs
+// ├── crates/jcode-app-core/src/overnight/run_control.rs
+// ├── crates/jcode-app-core/src/overnight/supervisor.rs
+// ├── crates/jcode-app-core/src/overnight/tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight/schedule.rs
+// ├── crates/jcode-tui/src/tui/app/commands_overnight/tests.rs
+// ├── crates/jcode-tui/src/tui/app/state_ui_messages_overnight.rs
+// └── crates/jcode-tui/src/tui/app/timed_loop/commands.rs
 use crate::agent::Agent;
 use crate::provider::Provider;
 use crate::session::{Session, SessionStatus};
 use crate::storage;
 use crate::tool::Registry;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use chrono::{Duration as ChronoDuration, Utc};
 use serde_json::{Value, json};
 #[cfg(unix)]
@@ -29,11 +66,14 @@ pub use jcode_overnight_core::{
 };
 mod manifest;
 mod preflight;
+mod run_control;
 mod supervisor;
 pub use manifest::{
     latest_manifest, load_manifest, manifest_path, overnight_root_dir, record_event, run_dir,
     runs_dir, save_manifest,
 };
+use run_control::mark_completed;
+pub use run_control::{cancel_latest_run, latest_progress_card_content};
 pub use supervisor::{OvernightLaunch, OvernightStartOptions, start_overnight_run};
 
 pub fn gather_resource_snapshot(working_dir: Option<&Path>) -> ResourceSnapshot {
@@ -222,28 +262,6 @@ fn run_git(dir: &Path, args: &[&str]) -> std::result::Result<String, String> {
     }
 }
 
-pub fn cancel_latest_run() -> Result<OvernightManifest> {
-    let mut manifest = latest_manifest()?.context("No overnight runs found")?;
-    if matches!(
-        manifest.status,
-        OvernightRunStatus::Completed | OvernightRunStatus::Failed
-    ) {
-        return Ok(manifest);
-    }
-    manifest.status = OvernightRunStatus::CancelRequested;
-    manifest.cancel_requested_at = Some(Utc::now());
-    save_manifest(&manifest)?;
-    record_event(
-        &manifest,
-        "cancel_requested",
-        "User requested overnight cancellation".to_string(),
-        json!({}),
-        true,
-    )?;
-    render_review_html(&manifest)?;
-    Ok(manifest)
-}
-
 pub fn read_events(manifest: &OvernightManifest) -> Result<Vec<OvernightEvent>> {
     if !manifest.events_path.exists() {
         return Ok(Vec::new());
@@ -310,12 +328,6 @@ pub fn format_progress_card_content(manifest: &OvernightManifest) -> Result<Stri
     Ok(serde_json::to_string(&build_progress_card(manifest))?)
 }
 
-pub fn latest_progress_card_content() -> Result<Option<String>> {
-    latest_manifest()?
-        .map(|manifest| format_progress_card_content(&manifest))
-        .transpose()
-}
-
 pub fn build_progress_card(manifest: &OvernightManifest) -> OvernightProgressCard {
     let events = read_events(manifest).unwrap_or_default();
     let preflight = read_preflight(manifest);
@@ -334,27 +346,6 @@ fn read_preflight(manifest: &OvernightManifest) -> Option<OvernightPreflight> {
         return None;
     }
     storage::read_json(&manifest.preflight_path).ok()
-}
-
-fn mark_completed(
-    manifest: &OvernightManifest,
-    status: OvernightRunStatus,
-    summary: &str,
-) -> Result<()> {
-    let mut updated = load_manifest(&manifest.run_id).unwrap_or_else(|_| manifest.clone());
-    updated.status = status;
-    updated.completed_at = Some(Utc::now());
-    updated.last_activity_at = Utc::now();
-    save_manifest(&updated)?;
-    record_event(
-        &updated,
-        "run_completed",
-        summary.to_string(),
-        json!({ "status": updated.status.label() }),
-        true,
-    )?;
-    render_review_html(&updated)?;
-    Ok(())
 }
 
 pub fn format_status_markdown(manifest: &OvernightManifest) -> String {

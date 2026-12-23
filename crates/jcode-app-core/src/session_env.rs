@@ -1,3 +1,61 @@
+// Purpose: Hold tool environment overrides, terminal context, MCP configuration and bounded T3 host settings.
+// Invariants: Validate before replacing stored values and exclude host identity from child inheritance.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/session_http.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/agent/handoff_deadline_cleanup_tests.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/background_task_event_tests.rs
+// ├── crates/jcode-app-core/src/server/background_tasks.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_02_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_response_capability.rs
+// ├── crates/jcode-app-core/src/server/client_session/attachment.rs
+// ├── crates/jcode-app-core/src/server/client_session/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
+// ├── crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/visible.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/headless_live_turn_tests.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
+// ├── crates/jcode-app-core/src/server/jade_relay/delivery.rs
+// ├── crates/jcode-app-core/src/server/live_turn/execution.rs
+// ├── crates/jcode-app-core/src/server/session_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
+// ├── crates/jcode-app-core/src/server/session_transfer_snapshot_clone_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests.rs
+// ├── crates/jcode-app-core/src/server/t3_delivery_tests.rs
+// ├── crates/jcode-app-core/src/server/t3_thread_post.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-app-core/src/tool/ambient/schedule_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/client_identity.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/session_environment.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-app-core/src/tool/session_http/selection.rs
+// ├── crates/jcode-app-core/src/tool/session_http_tests.rs
+// ├── crates/jcode-app-core/src/tool/tests_part_05.rs
+// └── crates/jcode-app-core/src/tool/websearch/custom/tests.rs
 //! Ephemeral per-session overrides for tool subprocesses.
 //!
 //! These values may be credentials. Never log or persist this registry. Each

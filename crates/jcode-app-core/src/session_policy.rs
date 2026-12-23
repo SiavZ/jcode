@@ -1,4 +1,15 @@
-//! Purpose: Pure session safety decisions shared by production and formal harnesses.
+// Purpose: Decide runtime flags, lazy serverless defaults and saved-account mismatch handling.
+// Invariants: Explicit startup choices bypass default loading and local account checks keep the remote BYOK exception.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_policy.rs
+// └── none
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_policy.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── verification/kani/check.py
+// └── verification/kani/session_policy.rs
+//! Pure session safety decisions shared by production and formal harnesses.
 //!
 //! Keep this module dependency-free so Kani can compile the actual production
 //! functions without replacing the provider, filesystem, or async runtime.

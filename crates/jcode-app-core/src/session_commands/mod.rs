@@ -13,9 +13,14 @@
 //! └── crates/jcode-protocol/src/command/mod.rs
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/session_commands/mod.rs
+//! ├── crates/jcode-app-core/src/agent/compaction.rs
+//! ├── crates/jcode-app-core/src/agent/compaction_context_limit_tests.rs
 //! ├── crates/jcode-app-core/src/agent/metadata_commands.rs
+//! ├── crates/jcode-app-core/src/agent/runtime_recovery.rs
+//! ├── crates/jcode-app-core/src/agent_tests/native_agent_route/serverless_relay.rs
 //! ├── crates/jcode-app-core/src/agent_tests/native_compaction.rs
 //! ├── crates/jcode-app-core/src/lib.rs
+//! ├── crates/jcode-app-core/src/server/client_compaction.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
 //! ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_services.rs
 //! ├── crates/jcode-app-core/src/server/session_metadata.rs
@@ -23,7 +28,8 @@
 //! ├── crates/jcode-app-core/src/session_commands/metadata.rs
 //! ├── crates/jcode-app-core/src/session_commands/service_tests.rs
 //! ├── crates/jcode-app-core/src/session_commands/services.rs
-//! └── crates/jcode-app-core/src/session_commands/tests.rs
+//! ├── crates/jcode-app-core/src/session_commands/tests.rs
+//! └── crates/jcode-tui/src/tui/app/commands_compact.rs
 
 mod compaction;
 mod destination;

@@ -1,3 +1,13 @@
+// Purpose: Compute reset-aware display snapshots, cache freshness and quota labels.
+// Invariants: Clear expired windows and preserve hard-limit state for current periods.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/usage_display.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/usage_display.rs
+// └── none
 use super::{
     OpenAIUsageData, PROVIDER_USAGE_CACHE_TTL, ProviderUsage, RATE_LIMIT_BACKOFF, UsageData,
 };

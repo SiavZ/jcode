@@ -1,3 +1,15 @@
+// Purpose: Collect startup marks and report elapsed time between phases.
+// Invariants: Use monotonic timing and return a coherent snapshot of the recorded marks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/startup_profile.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/startup_profile.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/run_shell_remote_execution.rs
+// ├── src/cli/dispatch/server_lifecycle.rs
+// └── src/cli/dispatch/server_lifecycle/spawn.rs
 use std::sync::Mutex;
 use std::time::Instant;
 

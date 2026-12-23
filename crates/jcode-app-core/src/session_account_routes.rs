@@ -1,3 +1,26 @@
+// Purpose: Verify bound accounts and update saved route labels after an identity-preserving rename.
+// Invariants: Reject mismatched saved accounts unless the resolved identity or matching Claude CLI instance serves the route.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_account_routes.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_account_routes.rs
+// └── crates/jcode-app-core/src/session_accounts.rs
 use super::*;
 
 pub(crate) fn ensure_bound_account_route(provider: &dyn Provider, session: &Session) -> Result<()> {

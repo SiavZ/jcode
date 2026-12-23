@@ -1,3 +1,36 @@
+// Purpose: Expose the channel registry and deliver notifications through the Jade relay.
+// Invariants: Keep ambient Jade polling disabled so the server owns inbound prompts. Correlate explicit replies by sequence.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/channel.rs
+// ├── crates/jcode-app-core/src/ambient_runner.rs
+// ├── crates/jcode-app-core/src/channel/discord.rs
+// ├── crates/jcode-app-core/src/channel/registry.rs
+// ├── crates/jcode-app-core/src/channel/telegram.rs
+// ├── crates/jcode-app-core/src/channel/tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/safety.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-notify-email/src/lib.rs
+// ├── external: Jade relay [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/channel.rs
+// ├── crates/jcode-app-core/src/ambient/runner.rs
+// ├── crates/jcode-app-core/src/channel/discord.rs
+// ├── crates/jcode-app-core/src/channel/registry.rs
+// ├── crates/jcode-app-core/src/channel/telegram.rs
+// ├── crates/jcode-app-core/src/channel/tests.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/notifications/dispatch.rs
+// └── crates/jcode-app-core/src/tool/ambient/channel.rs
 use crate::ambient_runner::AmbientRunnerHandle;
 use crate::config::SafetyConfig;
 use crate::logging;

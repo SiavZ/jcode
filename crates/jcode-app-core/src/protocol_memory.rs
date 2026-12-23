@@ -1,3 +1,12 @@
+// Purpose: Describe memory pipeline snapshots retained from the application protocol.
+// Invariants: Preserve snake case states and optional activity data in this unregistered copy.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/protocol_memory.rs
+// ├── crates/jcode-base/src/protocol.rs
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/protocol_memory.rs
+// └── none
 use super::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

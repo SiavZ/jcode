@@ -1,3 +1,18 @@
+// Purpose: Manage mission objectives, progress checkpoints, status and continuation reminders.
+// Invariants: Reject blank objectives and escape mission text before inclusion in XML reminders.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/mission.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/mission.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/input.rs
+// └── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

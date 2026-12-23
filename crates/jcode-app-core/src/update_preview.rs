@@ -1,3 +1,25 @@
+// Purpose: Select complete preview releases and handle explicit stable channel changes.
+// Invariants: Exclude drafts and missing assets and preserve development ancestry checks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_preview.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update_dev_guard.rs
+// ├── crates/jcode-app-core/src/update_preview_tests.rs
+// ├── crates/jcode-app-core/src/update_rate_limit.rs
+// ├── crates/jcode-app-core/src/update_stable.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-update-core/src/lib.rs
+// ├── external: GitHub API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// └── external: serde [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/update_preview.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/checks.rs
+// ├── crates/jcode-app-core/src/update/install.rs
+// └── crates/jcode-app-core/src/update_preview_tests.rs
 //! Opt-in preview discovery and explicit release-channel selection.
 
 use super::*;

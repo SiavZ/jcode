@@ -1,4 +1,23 @@
-// Purpose: Verify account slot tests behavior for Jcode.
+// Purpose: Check API key precedence, OAuth expiry and account slot ordering.
+// Invariants: Protect process settings with the test lock and keep API slots distinct from OAuth labels.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/account_slot_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_manifest.rs
+// ├── crates/jcode-app-core/src/serverless_client_helpers_01.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: chrono [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 fn assert_openai_upload(expected: &[(&str, &str, &str)]) {

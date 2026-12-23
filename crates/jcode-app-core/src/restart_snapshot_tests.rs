@@ -1,3 +1,16 @@
+// Purpose: Check active-session capture, persistence and crash restore arming.
+// Invariants: Restore the original home after each isolated snapshot fixture.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/restart_snapshot_tests.rs
+// ├── crates/jcode-app-core/src/restart_snapshot.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::{
     AUTO_RESTORE_CRASH_MAX_AGE_HOURS, arm_auto_restore_from_recent_crashes,
     capture_current_snapshot, clear_snapshot, load_snapshot, save_current_snapshot,

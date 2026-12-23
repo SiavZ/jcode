@@ -15,7 +15,8 @@
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/ambient/scheduler.rs
 //! ├── crates/jcode-app-core/src/ambient.rs
-//! └── crates/jcode-app-core/src/ambient/scheduler_tests.rs
+//! ├── crates/jcode-app-core/src/ambient/scheduler_tests.rs
+//! └── crates/jcode-app-core/src/ambient_scheduler.rs
 //! Adaptive usage calculator for ambient mode scheduling.
 //!
 //! Tracks per-call token usage (user vs ambient), maintains a rolling usage log,

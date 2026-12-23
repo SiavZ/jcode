@@ -1,3 +1,8 @@
+// Purpose: Check authenticated latest-release discovery against GitHub.
+// Invariants: Keep the network probe ignored by default and require a nonempty tag.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_github_auth_tests.rs
+// └── crates/jcode-app-core/src/update.rs
 use super::*;
 
 #[test]

@@ -1,3 +1,36 @@
+// Purpose: Coordinate push eligibility, cancellation, repeat suppression, device backoff and origin labels.
+// Invariants: Only the current pending error can complete and cancellation stays scoped to its session.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/mobile_push.rs
+// ├── crates/jcode-app-core/src/mobile_push/delivery.rs
+// ├── crates/jcode-app-core/src/mobile_push/payload.rs
+// ├── crates/jcode-app-core/src/mobile_push_http_tests.rs
+// ├── crates/jcode-app-core/src/mobile_push_summary.rs
+// ├── crates/jcode-app-core/src/mobile_push_tests.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/mobile_push.rs
+// ├── crates/jcode-app-core/src/agents_status.rs
+// ├── crates/jcode-app-core/src/agents_status/worker.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/mobile_push/delivery.rs
+// ├── crates/jcode-app-core/src/mobile_push/payload.rs
+// ├── crates/jcode-app-core/src/mobile_push_http_tests.rs
+// ├── crates/jcode-app-core/src/mobile_push_tests.rs
+// ├── crates/jcode-app-core/src/server/background_wake.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_admission.rs
+// ├── crates/jcode-app-core/src/server/client_turn_runner.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// └── crates/jcode-tui/src/tui/app/commands_cloud/execution.rs
 //! Fire-and-forget mobile push notifications through the Jcode API.
 //!
 //! Contract: `~/jcode-mobile/docs/PUSH.md`. The server POSTs

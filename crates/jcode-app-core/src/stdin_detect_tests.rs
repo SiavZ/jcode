@@ -1,3 +1,10 @@
+// Purpose: Exercise process input detection with controlled subprocesses.
+// Invariants: Distinguish an actual read from a sleeping process and clean up spawned children.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/stdin_detect_tests.rs
+// ├── crates/jcode-base/src/stdin_detect.rs
+// ├── crates/jcode-env/src/lib.rs
+// └── external: std [test]
 use super::*;
 use std::process::{Command, Stdio};
 

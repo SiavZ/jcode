@@ -1,4 +1,9 @@
-// Purpose: Verify grant cache tests behavior for Jcode.
+// Purpose: Check grant freshness and credential fingerprint changes using synthetic exchanges.
+// Invariants: Reject near-expiry grants and grants associated with a different credential fingerprint.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/grant_cache_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// └── external: std [test]
 use super::*;
 
 fn ex(expires_in: u64) -> GrantExchange {

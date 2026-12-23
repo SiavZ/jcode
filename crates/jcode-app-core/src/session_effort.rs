@@ -1,3 +1,17 @@
+// Purpose: Publish the latest reasoning effort for each session outside the agent mutex.
+// Invariants: Allow reads during active turns and remove stale entries when effort clears or the session ends.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/session_effort.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/session_effort.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/clear.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/admission.rs
+// └── crates/jcode-app-core/src/server/headless.rs
 //! Process-global, deadlock-free registry of each session's current reasoning
 //! effort.
 //!

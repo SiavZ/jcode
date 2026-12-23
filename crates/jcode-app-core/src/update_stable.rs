@@ -1,3 +1,23 @@
+// Purpose: Find the newest applicable stable build with a published platform checksum.
+// Invariants: Bound pagination and skip drafts, prereleases and older versions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/update_stable.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update_dev_guard.rs
+// ├── crates/jcode-app-core/src/update_rate_limit.rs
+// ├── crates/jcode-app-core/src/update_stable_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-update-core/src/lib.rs
+// ├── external: GitHub API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/update_stable.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update_preview.rs
+// └── crates/jcode-app-core/src/update_stable_tests.rs
 //! Stable release selection that tolerates asynchronous asset publication.
 //!
 //! Release assets are uploaded per platform after the release is published, so
@@ -6,6 +26,18 @@
 //! stable release that is fully installable here. Never downgrade.
 
 use super::*;
+
+/// Dev display versions include a commit-count offset, not release precedence.
+/// Use the base version to reject older releases, then verify that installing
+/// a newer release would not discard commits from the running development build.
+fn release_is_update(release: &GitHubRelease) -> Result<bool> {
+    release_is_update_with(
+        &release.tag_name,
+        current_update_semver(),
+        is_release_build(),
+        || update_dev_guard::should_install_release(&release.tag_name),
+    )
+}
 
 #[derive(serde::Deserialize)]
 pub(super) struct ListedRelease {
