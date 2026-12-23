@@ -169,13 +169,8 @@ fn park_wake(provider: &Arc<ClaudeProvider>) -> (String, ResumeState) {
     (id, state)
 }
 
-struct Attached {
-    events: mpsc::UnboundedReceiver<ServerEvent>,
-    agent: Arc<Mutex<Agent>>,
-}
-
 /// A client's fresh connection attaches `id`, as `session/load` over ACP does.
-async fn attach(server: &Server, id: &str) -> Attached {
+async fn attach(server: &Server, id: &str) -> mpsc::UnboundedReceiver<ServerEvent> {
     let connection = format!("conn-{}", uuid::Uuid::new_v4());
     let provider = server.provider.clone();
     let mut registry = Registry::new(provider.clone()).await;
@@ -214,7 +209,7 @@ async fn attach(server: &Server, id: &str) -> Attached {
     let (writer, mut peer) = test_writer().unwrap();
     // The history overfills the socket buffer when no client reads it.
     tokio::spawn(async move { tokio::io::copy(&mut peer, &mut tokio::io::sink()).await });
-    let agent = handle_resume_session(
+    handle_resume_session(
         44,
         id.into(),
         false,
@@ -267,7 +262,7 @@ async fn attach(server: &Server, id: &str) -> Attached {
     for event in held {
         event_tx.send(event).unwrap();
     }
-    Attached { events, agent }
+    events
 }
 
 async fn next(events: &mut mpsc::UnboundedReceiver<ServerEvent>) -> ServerEvent {
@@ -327,7 +322,7 @@ fn parked_wake_resumes_once_after_restart_and_reattach() {
         assert_eq!(calls.calls(), 1, "startup alone replays nothing");
 
         let mut first = attach(&server, &session).await;
-        assert!(server_owned_limit(&mut first.events).await);
+        assert!(server_owned_limit(&mut first).await);
         // A second client of the live session must not start a second runner.
         let _second = attach(&server, &session).await;
         let restored = usage_limit_resume::pending_state(&session)
@@ -339,7 +334,7 @@ fn parked_wake_resumes_once_after_restart_and_reattach() {
         pass(RESET - Duration::from_secs(300)).await;
         assert_eq!(calls.calls(), 1, "never before the recorded reset");
         assert!(
-            !server_owned_limit(&mut first.events).await,
+            !server_owned_limit(&mut first).await,
             "the retry ends the turn"
         );
         pass(3 * DAY).await;
@@ -369,9 +364,9 @@ fn retry_announces_its_turn_before_its_output() {
     let (id, _) = park_wake(&provider);
     daemon(&provider, move |server| async move {
         let mut client = attach(&server, &id).await;
-        assert!(server_owned_limit(&mut client.events).await);
+        assert!(server_owned_limit(&mut client).await);
         let announced = loop {
-            match next(&mut client.events).await {
+            match next(&mut client).await {
                 ServerEvent::TurnStarted { identity } => break identity,
                 ServerEvent::TurnEvent { event, .. } => {
                     assert!(
@@ -385,7 +380,7 @@ fn retry_announces_its_turn_before_its_output() {
         loop {
             if let ServerEvent::TurnEvent {
                 identity, event, ..
-            } = next(&mut client.events).await
+            } = next(&mut client).await
                 && matches!(*event, ServerEvent::TextDelta { .. })
             {
                 assert_eq!(identity, announced);
@@ -403,11 +398,8 @@ fn second_restart_keeps_the_charged_budget() {
     let session = id.clone();
     daemon(&provider, move |server| async move {
         let mut client = attach(&server, &session).await;
-        assert!(server_owned_limit(&mut client.events).await);
-        assert!(
-            server_owned_limit(&mut client.events).await,
-            "limited again"
-        );
+        assert!(server_owned_limit(&mut client).await);
+        assert!(server_owned_limit(&mut client).await, "limited again");
     });
     assert_eq!(provider.calls(), 2);
     let state = usage_limit_resume::pending_state(&id).unwrap().unwrap();
@@ -415,52 +407,14 @@ fn second_restart_keeps_the_charged_budget() {
     let calls = provider.clone();
     daemon(&provider, move |server| async move {
         let mut client = attach(&server, &id).await;
-        assert!(server_owned_limit(&mut client.events).await);
-        assert!(!server_owned_limit(&mut client.events).await);
+        assert!(server_owned_limit(&mut client).await);
+        assert!(!server_owned_limit(&mut client).await);
         pass(3 * DAY).await;
         assert_eq!(calls.calls(), 3);
     });
 }
 
-#[test]
-fn stop_and_new_message_after_reattach_replace_the_restored_wait() {
-    for stop in [true, false] {
-        let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
-        let provider = ClaudeProvider::new(1);
-        let (id, _) = park_wake(&provider);
-        let calls = provider.clone();
-        daemon(&provider, move |server| async move {
-            let mut client = attach(&server, &id).await;
-            assert!(server_owned_limit(&mut client.events).await);
-            let expected = if stop {
-                swarm::cancel_session_turn(&id).await;
-                1
-            } else {
-                // What `client_lifecycle_turns` does for a user message.
-                let _replacement = usage_limit_resume::cancel_pending_resume_for_replacement(&id)
-                    .expect("the message replaces the wait");
-                let release = client.agent.lock().await.turn_release_signal();
-                let lease = tokio::time::timeout(Duration::from_secs(5), release.claim())
-                    .await
-                    .expect("the restored turn lets go at once")
-                    .unwrap();
-                drop(lease);
-                let (events, _rx) = mpsc::unbounded_channel();
-                client
-                    .agent
-                    .lock()
-                    .await
-                    .run_once_streaming_mpsc("a new message", vec![], None, events)
-                    .await
-                    .unwrap();
-                2
-            };
-            pass(3 * DAY).await;
-            assert_eq!(calls.calls(), expected, "stop={stop}");
-            assert!(!usage_limit_resume::has_pending_resume(&id));
-        });
-    }
-}
-
+#[path = "parked_wait_ownership.rs"]
+mod ownership;
 #[path = "parked_wait_refusals.rs"]
 mod refusals;
