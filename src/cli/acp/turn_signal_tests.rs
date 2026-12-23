@@ -2,6 +2,7 @@
 //! Invariants: Protocol fixtures use private streams; no daemon, provider or T3 is contacted.
 //! Outbound module/file tree:
 //! src/cli/acp/turn_signal_tests.rs
+//! ├── src/cli/acp/turn_hold_tests.rs
 //! ├── src/cli/acp/turn_signal.rs
 //! └── src/cli/acp/wake_relay_tests.rs
 //! Inbound consuming file tree:
@@ -220,71 +221,6 @@ async fn a_prompts_turn_ends_before_its_response() {
     .await;
 }
 
-/// The daemon resumes a parked turn under the same identity with no
-/// `turn_started`. T3 tracks another task, so only a wake prompt shows it.
-#[tokio::test]
-async fn a_parked_turn_waits_and_its_resume_is_shown_once() {
-    let (runtime, session, mut daemon, mut write, mut output, mut thread) = hosted(true).await;
-    opt_in(&runtime);
-    emit(&mut write, task_started()).await;
-    emit(&mut write, started(3)).await;
-    let first = posted(&mut thread).await;
-    expect(&mut output, &["running 3"]).await;
-    let task = prompt(&runtime, &session, &t3_prompt(&first));
-    emit(&mut write, scoped(3, text("Half."))).await;
-    emit(&mut write, parked(3)).await;
-    task.await.unwrap().unwrap();
-    expect(&mut output, &["text Half.", "waiting 3", "response error"]).await;
-    silent(&mut output, QUIET).await;
-    assert!(thread.try_recv().is_err(), "a wait alone starts nothing");
-
-    emit(&mut write, scoped(3, text("Other half."))).await;
-    let second = posted(&mut thread).await;
-    expect(&mut output, &["running 3"]).await;
-    let task = prompt(&runtime, &session, &t3_prompt(&second));
-    expect(&mut output, &["text Other half."]).await;
-    emit(&mut write, done(3)).await;
-    task.await.unwrap().unwrap();
-    expect(&mut output, &["ended 3", "response end_turn"]).await;
-    assert!(thread.try_recv().is_err(), "the resume was posted twice");
-    no_daemon_request(&mut daemon).await;
-}
-
-#[tokio::test]
-async fn a_held_turn_ends_after_its_replay() {
-    let (runtime, session, _daemon, mut write, mut output, mut thread) = hosted(true).await;
-    opt_in(&runtime);
-    emit(&mut write, task_started()).await;
-    emit(&mut write, started(3)).await;
-    let message = posted(&mut thread).await;
-    emit(&mut write, scoped(3, text("Woken."))).await;
-    emit(&mut write, done(3)).await;
-    expect(&mut output, &["running 3"]).await;
-    silent(&mut output, QUIET).await;
-    let task = prompt(&runtime, &session, &t3_prompt(&message));
-    task.await.unwrap().unwrap();
-    expect(
-        &mut output,
-        &["text Woken.", "ended 3", "response end_turn"],
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn a_held_turn_no_prompt_takes_still_ends_and_keeps_its_output() {
-    let (runtime, session, _daemon, mut write, mut output, mut thread) = hosted(true).await;
-    opt_in(&runtime);
-    emit(&mut write, task_started()).await;
-    emit(&mut write, started(3)).await;
-    let message = posted(&mut thread).await;
-    emit(&mut write, scoped(3, text("Woken."))).await;
-    emit(&mut write, done(3)).await;
-    expect(&mut output, &["running 3", "ended 3"]).await;
-    let task = prompt(&runtime, &session, &t3_prompt(&message));
-    task.await.unwrap().unwrap();
-    expect(&mut output, &["text Woken.", "response end_turn"]).await;
-}
-
 async fn cancel(runtime: &AcpRuntime) {
     runtime
         .handle_session_cancel(JsonRpcMessage {
@@ -486,3 +422,6 @@ fn a_replaced_runtime_and_an_ended_turn_never_reopen() {
         assert_eq!(signals(late), 0);
     }
 }
+
+#[path = "turn_hold_tests.rs"]
+mod turn_hold_tests;

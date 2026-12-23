@@ -353,7 +353,7 @@ impl AcpRuntime {
                 if !self.is_attached(&session).await {
                     return Ok(());
                 }
-                if !self.hold_turn_end(&session, &event) {
+                if !self.hold_turn_signal(&session, &event) {
                     self.write_turn_signal(&session, &event).await?;
                 }
                 continue;

@@ -84,11 +84,15 @@ impl AcpRuntime {
             wake.events.push(event);
             return None;
         }
-        let (ServerEvent::TurnStarted { .. }, Some(post)) = (&event, &self.wake_poster) else {
+        let (ServerEvent::TurnStarted { identity }, Some(post)) = (&event, &self.wake_poster)
+        else {
             return Some(event);
         };
-        if self.ext_enabled(jcode_ext::BACKGROUND_TASKS) && !session.ext.reports_running_task() {
-            // T3's post-settle continuation shows it; see the module docs.
+        if session.open_turn().as_ref() == Some(identity)
+            || self.ext_enabled(jcode_ext::BACKGROUND_TASKS) && !session.ext.reports_running_task()
+        {
+            // T3 already shows this turn (it resumed), or its post-settle
+            // continuation will; see the module docs.
             return Some(event);
         }
         let Some(marker) = post_wake(post).await else {
@@ -184,13 +188,15 @@ impl AcpRuntime {
         });
     }
 
-    /// The end of a turn whose output is held for a wake prompt follows that
-    /// output. If no prompt takes the wake in `ADOPT_WAIT` the end goes out
-    /// alone, so the client does not keep the turn open forever.
-    pub(super) fn hold_turn_end(&self, session: &Arc<DaemonSession>, signal: &ServerEvent) -> bool {
-        if !turn_signal::is_end_signal(signal) {
-            return false;
-        }
+    /// Reports of a turn held for a wake prompt wait with its output: T3 starts
+    /// no queued prompt while a reported turn holds a run open. A turn reported
+    /// before it was held (for an approval) still ends without that prompt
+    /// after `ADOPT_WAIT`; the end of an unreported one writes nothing.
+    pub(super) fn hold_turn_signal(
+        &self,
+        session: &Arc<DaemonSession>,
+        signal: &ServerEvent,
+    ) -> bool {
         match session
             .wake
             .lock()
@@ -199,6 +205,9 @@ impl AcpRuntime {
         {
             Some(wake) => wake.events.push(signal.clone()),
             None => return false,
+        }
+        if !turn_signal::is_end_signal(signal) {
+            return true;
         }
         let (runtime, session) = (self.clone(), Arc::clone(session));
         tokio::spawn(async move {
@@ -210,7 +219,7 @@ impl AcpRuntime {
                 .as_mut()
                 .map_or_else(Vec::new, |wake| {
                     wake.events
-                        .extract_if(.., |event| turn_signal::is_signal(event))
+                        .extract_if(.., |event| turn_signal::is_end_signal(event))
                         .collect()
                 });
             for end in ends {

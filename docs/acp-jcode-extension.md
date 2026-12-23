@@ -570,9 +570,14 @@ can wait for minutes on one tool or model call.
   than the current one unless it is `running` or `waiting` for a new turn.
 - After a daemon restart jcode reattaches and sends what changed. If it cannot
   reattach, it reports the open turn `ended`.
-- While a turn is held for a wake prompt, its `running` and `waiting` go out at
-  once. Its `ended` follows the replayed output, or goes out alone if no prompt
-  takes the wake within 30 seconds.
+- A turn reported `running` or `waiting` streams. A turn held for a wake prompt
+  is not reported until a prompt claims it: its states then come with the
+  replayed output. If no prompt claims it, it is never reported.
+- A turn that streamed before it waited streams again when it resumes, with no
+  wake, also while a background task runs.
+- One reported turn can still be held: when the client answers that it cannot
+  show a tool approval, or leaves it open for 30 seconds with no prompt open.
+  Its `ended` then goes out without the wake prompt after 30 seconds.
 - With this extension, `session/cancel` with no prompt open cancels the turn
   last reported open, and leaves a newer turn alone.
 

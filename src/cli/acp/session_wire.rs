@@ -279,12 +279,12 @@ impl DaemonSession {
         }
     }
 
-    /// The next queued event, if it is a turn signal.
-    pub(super) fn pop_turn_signal(&self) -> Option<ServerEvent> {
+    /// The next queued event, if it ends a turn.
+    pub(super) fn pop_turn_end(&self) -> Option<ServerEvent> {
         self.deferred
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .pop_front_if(|event| turn_signal::is_signal(event))
+            .pop_front_if(|event| turn_signal::is_end_signal(event))
     }
 
     fn pop_deferred(&self) -> Option<ServerEvent> {

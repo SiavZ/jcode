@@ -89,7 +89,8 @@ impl TurnTracker {
     }
 
     /// One wire frame as the events its reader sees: the unwrapped event with
-    /// its signals. An end follows the event, everything else precedes it.
+    /// its signals. An end follows the event, and a start its `TurnStarted`, so
+    /// `hold_for_wake` decides before `running` goes out. Others precede it.
     pub(super) fn frame(&mut self, event: ServerEvent) -> Vec<ServerEvent> {
         let was_waiting = matches!(self.last, Some((_, TurnState::Waiting(_))));
         let change = match &event {
@@ -118,9 +119,10 @@ impl TurnTracker {
             Some((turn, state)) => self.advance(turn, *state),
             None => vec![],
         };
-        // Only the end of this event's own turn waits for the event.
+        // Only this event's own turn waits for the event.
         let after = before.pop_if(|(turn, state)| {
-            *state == TurnState::Ended && change.as_ref().is_some_and(|(own, _)| own == turn)
+            (*state == TurnState::Ended || matches!(event, ServerEvent::TurnStarted { .. }))
+                && change.as_ref().is_some_and(|(own, _)| own == turn)
         });
         let resumed = before
             .last()
@@ -128,8 +130,8 @@ impl TurnTracker {
             .map(|(turn, _)| turn.clone())
             .filter(|_| matches!(event, ServerEvent::TurnEvent { .. }));
         let mut events: Vec<_> = before.into_iter().map(signal).collect();
-        // The daemon announces a turn once. Announce its resume here, so
-        // `hold_for_wake` shows the rest of it like a turn that just started.
+        // The daemon announces a turn once. Announce its resume here: a client
+        // without turn reports closed its run and needs a wake to see the rest.
         events.extend(resumed.map(|identity| ServerEvent::TurnStarted { identity }));
         events.push(super::super::commands::unwrap_turn_event(event));
         events.extend(after.map(signal));
@@ -293,10 +295,10 @@ impl AcpRuntime {
         self.write_ext_notes(notes).await
     }
 
-    /// The signals queued right behind a prompt's last event, so the end of its
-    /// turn reaches the client before its response.
+    /// The end queued right behind a prompt's last event, so it reaches the
+    /// client before the response. A resume queued next is not the prompt's.
     pub(super) async fn flush_turn_signals(&self, session: &DaemonSession) {
-        while let Some(signal) = session.pop_turn_signal() {
+        while let Some(signal) = session.pop_turn_end() {
             if let Err(error) = self.write_turn_signal(session, &signal).await {
                 crate::logging::warn(&format!("ACP turn state not written: {error:#}"));
             }
