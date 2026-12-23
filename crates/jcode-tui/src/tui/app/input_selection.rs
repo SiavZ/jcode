@@ -190,10 +190,24 @@ impl App {
         Some(removed)
     }
 
+    /// Refuse to put a masked API key on the clipboard, like a password field.
+    /// Same rule as the composer mask in `ui_input/composer_rendering.rs`.
+    pub(in crate::tui::app) fn refuse_masked_input_copy(&mut self) -> bool {
+        let masked = crate::tui::TuiState::login_input_is_secret(self)
+            && !self.input.trim_start().starts_with('/');
+        if masked {
+            self.set_status_notice("Copy is off while the API key is hidden");
+        }
+        masked
+    }
+
     fn copy_input_selection(&mut self) -> bool {
         let Some(text) = self.input_selection_text() else {
             return false;
         };
+        if self.refuse_masked_input_copy() {
+            return true;
+        }
         if super::copy_to_clipboard(&text) {
             self.set_status_notice("Copied selection");
         } else {
@@ -206,6 +220,9 @@ impl App {
         let Some(text) = self.input_selection_text() else {
             return false;
         };
+        if self.refuse_masked_input_copy() {
+            return true;
+        }
         if !super::copy_to_clipboard(&text) {
             self.set_status_notice("Failed to copy selection");
             return true;

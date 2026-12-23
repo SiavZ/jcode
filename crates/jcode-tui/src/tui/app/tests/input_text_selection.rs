@@ -179,6 +179,33 @@ fn test_input_ctrl_c_with_selection_copies_without_clearing_or_quitting() {
 }
 
 #[test]
+fn test_masked_api_key_is_never_copied_or_cut_from_the_composer() {
+    let clipboard = CapturedClipboard::new();
+    let mut app = create_test_app();
+    app.start_auto_api_key_login();
+    app.input = "hidden value".to_string();
+    app.cursor_pos = app.input.len();
+
+    // Copy a selection, cut it, then cut the whole line with nothing selected.
+    app.set_input_selection(0, 6);
+    app.handle_key(KeyCode::Char('c'), KeyModifiers::CONTROL)
+        .unwrap();
+    app.handle_key(KeyCode::Char('x'), KeyModifiers::CONTROL)
+        .unwrap();
+    app.clear_input_selection();
+    app.handle_key(KeyCode::Char('x'), KeyModifiers::CONTROL)
+        .unwrap();
+
+    // The capture starts empty and nothing was written to it.
+    assert_eq!(clipboard.text().as_deref(), Some(""));
+    assert_eq!(app.input, "hidden value");
+    assert_eq!(
+        app.status_notice(),
+        Some("Copy is off while the API key is hidden".to_string())
+    );
+}
+
+#[test]
 fn test_input_ctrl_c_without_selection_still_clears_input() {
     let mut app = create_test_app();
     app.input = "draft".to_string();

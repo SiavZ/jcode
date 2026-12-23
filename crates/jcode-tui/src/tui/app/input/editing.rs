@@ -53,7 +53,7 @@ pub(in crate::tui::app) fn cut_input_line_to_clipboard_with<F>(
 where
     F: FnMut(&str) -> bool,
 {
-    if app.input.is_empty() {
+    if app.input.is_empty() || app.refuse_masked_input_copy() {
         return false;
     }
 
