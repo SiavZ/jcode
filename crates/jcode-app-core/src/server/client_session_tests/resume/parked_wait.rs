@@ -361,6 +361,40 @@ fn parked_wake_resumes_once_after_restart_and_reattach() {
     });
 }
 
+/// Clients end a turn at its limit error, so the retry has to announce itself.
+#[test]
+fn retry_announces_its_turn_before_its_output() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let provider = ClaudeProvider::new(1);
+    let (id, _) = park_wake(&provider);
+    daemon(&provider, move |server| async move {
+        let mut client = attach(&server, &id).await;
+        assert!(server_owned_limit(&mut client.events).await);
+        let announced = loop {
+            match next(&mut client.events).await {
+                ServerEvent::TurnStarted { identity } => break identity,
+                ServerEvent::TurnEvent { event, .. } => {
+                    assert!(
+                        !matches!(*event, ServerEvent::TextDelta { .. }),
+                        "{event:?}"
+                    );
+                }
+                _ => {}
+            }
+        };
+        loop {
+            if let ServerEvent::TurnEvent {
+                identity, event, ..
+            } = next(&mut client.events).await
+                && matches!(*event, ServerEvent::TextDelta { .. })
+            {
+                assert_eq!(identity, announced);
+                break;
+            }
+        }
+    });
+}
+
 #[test]
 fn second_restart_keeps_the_charged_budget() {
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();

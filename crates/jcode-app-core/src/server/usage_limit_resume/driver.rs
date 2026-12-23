@@ -349,6 +349,18 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         {
             return ResumeOutcome::Superseded;
         }
+        // The parked error ended this turn for attached clients, and one that
+        // attached since never saw it start. Announce the retry under the same
+        // identity so they show its output.
+        if let Some(lease) = turn_lease
+            && event_tx
+                .send(ServerEvent::TurnStarted {
+                    identity: lease.identity().clone(),
+                })
+                .is_err()
+        {
+            crate::logging::debug("Turn events closed before the resumed turn was announced");
+        }
         let start_message_index = guard.message_count();
         let signal = guard.graceful_shutdown_signal();
         let turn = async {
