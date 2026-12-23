@@ -2,11 +2,10 @@
 // Invariants: Preserve both correlation IDs, frame context replies once and reject native execution through its matching variant.
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/agent_transport/exec.rs
-// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport/endpoint.rs
 // ├── crates/jcode-provider-cursor-runtime/src/wire.rs
-// └── external: tokio [runtime]
+// └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-cursor-runtime/src/agent_transport/exec.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs

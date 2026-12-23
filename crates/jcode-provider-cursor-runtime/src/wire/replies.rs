@@ -2,6 +2,7 @@
 // Invariants: Keep response fields specific to each operation and set the compression flag only for compressed bytes.
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/wire/replies.rs
+// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs
 // ├── external: anyhow [runtime]

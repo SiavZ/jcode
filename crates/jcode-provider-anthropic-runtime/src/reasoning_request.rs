@@ -5,6 +5,7 @@
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/effort.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/tenant.rs
 // ├── crates/jcode-provider-anthropic/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // └── external: serde_json [runtime]
@@ -18,6 +19,7 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/messages.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/request_repair.rs
 // └── crates/jcode-provider-anthropic-runtime/src/transport.rs
 //! Request details shared by models with mandatory, conversation-bound thinking.
 use super::AnthropicProvider;

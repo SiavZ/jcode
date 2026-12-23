@@ -23,6 +23,7 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/oauth_preflight.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/request_repair.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_types.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_utf8_chunk_tests.rs
@@ -45,6 +46,7 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-anthropic-runtime/src/lib.rs
 // ├── crates/jcode-app-core/src/agent_tests/session_accounts/api_routes.rs
+// ├── crates/jcode-app-core/src/serverless_runtime_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/account_binding_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/account_failover_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/account_failover_tests/wire.rs
@@ -77,7 +79,9 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/oauth_preflight.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/request_repair.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/tenant.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/tenant_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
@@ -124,6 +128,7 @@ use transport::{anthropic_status_error, parse_sse_event, stream_response, tag_us
 mod tenant_tests;
 
 mod reasoning_request;
+mod request_repair;
 mod tenant;
 mod usage_recording;
 use usage_recording::format_reset_duration;

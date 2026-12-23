@@ -2,6 +2,7 @@
 // Invariants: Require a oneof payload and retain unknown variants and MCP precheck response numbers.
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/wire/inbound.rs
+// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs
 // ├── external: anyhow [runtime]
 // └── external: serde_json [runtime]

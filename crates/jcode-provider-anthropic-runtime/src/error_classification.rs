@@ -16,6 +16,7 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/request_repair.rs
 // └── crates/jcode-provider-anthropic-runtime/src/transport.rs
 //! Classify Anthropic failures and choose safe model fallbacks.
 

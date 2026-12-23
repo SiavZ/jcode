@@ -1,8 +1,9 @@
 // Purpose: Dispatch a native tool result to the receiver registered for its stream UUID.
-// Invariants: Release the route lock before asynchronous delivery and remove the registration when its guard drops.
+// Invariants: Use nonblocking delivery under the route lock and remove failed routes and dropped registrations.
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/multiplexer.rs
 // ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-cursor-runtime/src/multiplexer.rs
@@ -38,9 +39,8 @@ impl ToolResultMultiplexer {
     pub fn dispatch(&self, result: NativeToolResult) -> Result<()> {
         let stream_uuid = result
             .request_id
-            .split(':')
-            .next()
-            .unwrap_or_default()
+            .split_once(':')
+            .map_or(result.request_id.as_str(), |(stream, _)| stream)
             .to_owned();
         let mut routes = self.routes.lock().unwrap_or_else(|err| err.into_inner());
         let sender = routes

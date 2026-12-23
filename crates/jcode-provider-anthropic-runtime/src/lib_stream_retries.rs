@@ -5,10 +5,10 @@
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/error_classification.rs
-// ├── crates/jcode-provider-anthropic-runtime/src/instance.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/request_repair.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
@@ -25,6 +25,7 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/messages.rs
 // └── crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs
+use super::request_repair::{host_model_fallback, repair_host_reasoning, repair_tenant_request};
 #[cfg(test)]
 use super::transport::AnthropicSendFailure;
 use super::transport::{
@@ -33,47 +34,6 @@ use super::transport::{
 };
 use super::*;
 use jcode_provider_core::request_compression::CompressionMode;
-
-/// Repair only a rejected HTTP request. Each repair removes an unsupported
-/// field or replay block, or uses the single allowed replacement model. Never
-/// put an upstream error body in a status message or the host's logs.
-fn repair_tenant_request(
-    error: &anyhow::Error,
-    request: &mut ApiRequest,
-    model: &mut String,
-    is_oauth: bool,
-    allow_model_fallback: bool,
-    settings: &reasoning_request::RetrySettings,
-) -> Option<String> {
-    let message = error.to_string().to_ascii_lowercase();
-    let status = jcode_provider_core::transport::native_http_status(&message)?;
-    if is_oauth_auth_error(&message) || (status != 429 && is_account_limit_error(&message)) {
-        return None;
-    }
-    if status == 400 {
-        if is_reasoning_unsupported_error(&message)
-            && reasoning_request::recover_rejected_reasoning(request, model, is_oauth)
-        {
-            return Some(
-                "Anthropic rejected optional reasoning fields, retrying without them".into(),
-            );
-        }
-        if jcode_provider_anthropic::is_invalid_native_replay_error(&message)
-            && jcode_provider_anthropic::downgrade_native_replay(&mut request.messages)
-        {
-            return Some("Anthropic rejected search history, retrying with text summaries".into());
-        }
-    }
-    if !allow_model_fallback {
-        return None;
-    }
-    let fallback = tenant_model_replacement(model, status, &message, is_oauth)?;
-    settings.reshape(request, &fallback, is_oauth);
-    *model = fallback;
-    Some(format!(
-        "Anthropic default model unavailable, trying {model}"
-    ))
-}
 
 #[expect(
     clippy::too_many_arguments,
@@ -344,35 +304,11 @@ pub(super) async fn run_stream_with_retries(
                     }
                 }
 
-                // Model not found (e.g. a retired or renamed model id): the
-                // server rejects the request up front with a 404 before any
-                // output streams. Transparently fall back to the *best* available
-                // model so the in-flight request still completes instead of
-                // hard-failing, and persist the switch so later turns reuse the
-                // working model. The fallback honors any server "Please use X"
-                // recommendation, then the curated flagship-first quality order,
-                // and never downgrades to a cheaper tier when a stronger model is
-                // available (see `anthropic_fallback_model`).
-                if !direct_transport.tenant
-                    && is_model_not_found_error(&error_str)
-                    && !saw_output
-                    && let Some(fallback) = anthropic_fallback_model(&tried_models, &error_str)
+                if !saw_output
+                    && let Some((fallback, detail)) =
+                        host_model_fallback(&model_name, &tried_models, is_oauth, &error_str, &e)
                 {
-                    jcode_base::logging::warn(&format!(
-                        "Anthropic model '{}' is not available ({}); retrying with fallback '{}'",
-                        model_name, e, fallback
-                    ));
-                    // Surface the substitution so the user is not silently moved
-                    // to a different model than they selected.
-                    let _ = tx
-                        .send(Ok(StreamEvent::StatusDetail {
-                            detail: format!(
-                                "⚠ '{}' is unavailable; falling back to '{}'",
-                                strip_1m_suffix(&model_name),
-                                strip_1m_suffix(&fallback)
-                            ),
-                        }))
-                        .await;
+                    let _ = tx.send(Ok(StreamEvent::StatusDetail { detail })).await;
                     retry_settings.reshape(&mut request, &fallback, is_oauth);
                     *model_state
                         .write()
@@ -383,55 +319,8 @@ pub(super) async fn run_stream_with_retries(
                     continue;
                 }
 
-                // Anthropic OAuth can reject Fable with a model-scoped weekly
-                // quota error before the usage cache observes the exhausted
-                // window. This is terminal for Fable, not a transient 429.
-                if !direct_transport.tenant
-                    && is_oauth
-                    && !saw_output
-                    && is_fable_scoped_limit_error(&model_name, &error_str)
-                    && let Some(fallback) =
-                        AnthropicProvider::best_available_opus_model(&model_name)
-                {
-                    jcode_base::logging::warn(&format!(
-                        "Anthropic Fable weekly quota is exhausted ({}); retrying with '{}'",
-                        e, fallback
-                    ));
-                    let _ = tx
-                        .send(Ok(StreamEvent::StatusDetail {
-                            detail: format!(
-                                "⚠ '{}' weekly limit reached; switching to '{}'",
-                                strip_1m_suffix(&model_name),
-                                strip_1m_suffix(&fallback)
-                            ),
-                        }))
-                        .await;
-                    retry_settings.reshape(&mut request, &fallback, is_oauth);
-                    *model_state
-                        .write()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = fallback.clone();
-                    tried_models.push(fallback.clone());
-                    model_name = fallback;
-                    last_error = Some(e);
-                    continue;
-                }
-
-                // Reasoning request rejected (e.g. a model listed with effort or
-                // thinking capabilities that the live API does not actually
-                // accept: "adaptive thinking is not supported on this model" or
-                // "This model does not support the effort parameter."). Self-heal
-                // once by stripping optional reasoning fields. Always-on models
-                // only drop effort, preserving summarized adaptive thinking and
-                // binding controls. If those fields are rejected too, surface
-                // the error rather than silently changing conversation semantics.
-                if (request.thinking.is_some() || request.output_config.is_some())
-                    && !saw_output
-                    && is_reasoning_unsupported_error(&error_str)
-                    && reasoning_request::recover_rejected_reasoning(
-                        &mut request,
-                        &model_name,
-                        is_oauth,
-                    )
+                if !saw_output
+                    && repair_host_reasoning(&mut request, &model_name, is_oauth, &error_str)
                 {
                     jcode_base::logging::warn(&format!(
                         "Anthropic model '{}' rejected the reasoning request ({}); retrying with compatible reasoning fields",

@@ -40,7 +40,9 @@ impl CopilotApiProvider {
         tx: mpsc::Sender<Result<StreamEvent>>,
     ) {
         use jcode_message_types::ConnectionPhase;
-        use jcode_provider_core::attempt_tracker::while_consumer_open;
+        use jcode_provider_core::attempt_tracker::{
+            retry_backoff_delay, wait_to_retry, while_consumer_open,
+        };
 
         if while_consumer_open(&tx, self.wait_for_init())
             .await
@@ -48,13 +50,15 @@ impl CopilotApiProvider {
         {
             return;
         }
+        let report_error = async |error| {
+            if tx.send(Err(error)).await.is_err() {
+                jcode_base::logging::debug("Copilot stream receiver closed before error delivery");
+            }
+        };
         // A concurrent catalog refresh or picker change must not relabel the
         // outgoing payload or attribute a rejection to the wrong model.
         let Some(model) = body["model"].as_str() else {
-            drop(
-                tx.send(Err(anyhow::anyhow!("Missing Copilot request model")))
-                    .await,
-            );
+            report_error(anyhow::anyhow!("Missing Copilot request model")).await;
             return;
         };
         let initiator = if is_user_initiated { "user" } else { "agent" };
@@ -64,46 +68,34 @@ impl CopilotApiProvider {
         let mut last_error: Option<anyhow::Error> = None;
         let mut attempted_auth_refresh = false;
 
-        let report_error = async |error| {
-            if tx.send(Err(error)).await.is_err() {
-                jcode_base::logging::debug("Copilot stream receiver closed before error delivery");
-            }
-        };
         for attempt in 0..MAX_RETRIES {
             if tx.is_closed() {
                 return;
             }
             if attempt > 0 {
-                let delay = jcode_provider_core::attempt_tracker::retry_backoff_delay(
-                    attempt,
-                    RETRY_BASE_DELAY_MS,
-                );
+                let delay = retry_backoff_delay(attempt, RETRY_BASE_DELAY_MS);
                 jcode_base::logging::info(&format!(
                     "Retrying Copilot API request (attempt {}/{}) after {}ms",
                     attempt + 1,
                     MAX_RETRIES,
                     delay.as_millis()
                 ));
+                let phase = ConnectionPhase::Retrying {
+                    attempt: attempt + 1,
+                    max: MAX_RETRIES,
+                };
                 if tx
-                    .send(Ok(StreamEvent::ConnectionPhase {
-                        phase: ConnectionPhase::Retrying {
-                            attempt: attempt + 1,
-                            max: MAX_RETRIES,
-                        },
-                    }))
+                    .send(Ok(StreamEvent::ConnectionPhase { phase }))
                     .await
                     .is_err()
+                    || !wait_to_retry(&tx, delay).await
                 {
-                    return;
-                }
-                if !jcode_provider_core::attempt_tracker::wait_to_retry(&tx, delay).await {
                     return;
                 }
             }
 
             jcode_base::logging::info(&format!(
-                "Copilot request: X-Initiator={} model={}",
-                initiator, model
+                "Copilot request: X-Initiator={initiator} model={model}"
             ));
 
             let bearer_token = match self.get_bearer_token().await {
@@ -158,15 +150,15 @@ impl CopilotApiProvider {
                     // transport cause (e.g. TLS BadRecordMac) is visible to the
                     // retry classifier.
                     let error_str = format!("{e:#}").to_lowercase();
+                    let error = anyhow::anyhow!("Copilot API request failed: {e}");
                     if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
                         jcode_base::logging::info(&format!(
-                            "Transient Copilot error, will retry: {}",
-                            e
+                            "Transient Copilot error, will retry: {e}"
                         ));
-                        last_error = Some(anyhow::anyhow!("Copilot API request failed: {}", e));
+                        last_error = Some(error);
                         continue;
                     }
-                    report_error(anyhow::anyhow!("Copilot API request failed: {}", e)).await;
+                    report_error(error).await;
                     return;
                 }
             };
@@ -195,48 +187,32 @@ impl CopilotApiProvider {
                     last_error = Some(anyhow::anyhow!("Copilot auth error (HTTP {})", status));
                     continue;
                 }
-                let error_str =
-                    format!("Copilot API error (HTTP {}): {}", status, body_text).to_lowercase();
+                let message = format!("Copilot API error (HTTP {status}): {body_text}");
+                let error_str = message.to_lowercase();
+                let error = anyhow::Error::msg(message);
                 if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
                     jcode_base::logging::info(&format!(
-                        "Retryable Copilot HTTP error: {}",
-                        error_str
+                        "Retryable Copilot HTTP error: {error_str}"
                     ));
-                    last_error = Some(anyhow::anyhow!(
-                        "Copilot API error (HTTP {}): {}",
-                        status,
-                        body_text
-                    ));
+                    last_error = Some(error);
                     continue;
                 }
-                report_error(anyhow::anyhow!(
-                    "Copilot API error (HTTP {}): {}",
-                    status,
-                    body_text
-                ))
-                .await;
+                report_error(error).await;
                 return;
             }
 
-            // Send connection type event
-            if tx
-                .send(Ok(StreamEvent::ConnectionType {
-                    connection: format!("copilot-api ({})", model),
-                }))
-                .await
-                .is_err()
-            {
-                return;
-            }
-            if tx
-                .send(Ok(StreamEvent::ServingRoute {
+            for event in [
+                StreamEvent::ConnectionType {
+                    connection: format!("copilot-api ({model})"),
+                },
+                StreamEvent::ServingRoute {
                     model: model.to_owned(),
                     auth_method: jcode_provider_core::ServingAuth::Oauth,
-                }))
-                .await
-                .is_err()
-            {
-                return;
+                },
+            ] {
+                if tx.send(Ok(event)).await.is_err() {
+                    return;
+                }
             }
 
             // Track whether this attempt streams replay-visible output so a
@@ -264,17 +240,13 @@ impl CopilotApiProvider {
                     return;
                 }
                 Err(e) => {
-                    let Some(saw_output) = attempt_guard
-                        .finish_checked(&tx, Some(&format!("{e:#}")))
-                        .await
+                    // Keep the full cause chain for both the rollback guard and retry classifier.
+                    let cause = format!("{e:#}");
+                    let Some(saw_output) = attempt_guard.finish_checked(&tx, Some(&cause)).await
                     else {
                         return;
                     };
-                    // Full anyhow chain ({:#}) so a `.context(...)`-wrapped
-                    // transport cause (e.g. TLS BadRecordMac) is visible to the
-                    // retry classifier.
-                    let error_str = format!("{e:#}").to_lowercase();
-                    if is_retryable_error(&error_str) && attempt + 1 < MAX_RETRIES {
+                    if is_retryable_error(&cause.to_lowercase()) && attempt + 1 < MAX_RETRIES {
                         if saw_output {
                             // Partial output already reached the consumer; tell
                             // it to discard the partial attempt so the retried
@@ -285,14 +257,11 @@ impl CopilotApiProvider {
                                 MAX_RETRIES,
                                 e
                             ));
-                            if tx
-                                .send(Ok(StreamEvent::RetryRollback {
-                                    attempt: attempt + 2,
-                                    max: MAX_RETRIES,
-                                }))
-                                .await
-                                .is_err()
-                            {
+                            let rollback = StreamEvent::RetryRollback {
+                                attempt: attempt + 2,
+                                max: MAX_RETRIES,
+                            };
+                            if tx.send(Ok(rollback)).await.is_err() {
                                 return;
                             }
                         } else {
@@ -315,9 +284,7 @@ impl CopilotApiProvider {
         // All retries exhausted
         if let Some(e) = last_error {
             report_error(anyhow::anyhow!(
-                "Copilot: failed after {} retries: {}",
-                MAX_RETRIES,
-                e
+                "Copilot: failed after {MAX_RETRIES} retries: {e}"
             ))
             .await;
         }
@@ -346,7 +313,11 @@ impl CopilotApiProvider {
                 ),
             };
             if matches!(event, StreamEvent::Error { .. }) {
-                drop(tx.send(Ok(event)).await);
+                if tx.send(Ok(event)).await.is_err() {
+                    jcode_base::logging::debug(
+                        "Copilot receiver closed before stream error delivery",
+                    );
+                }
                 return Ok(());
             }
             if let StreamEvent::TokenUsage {

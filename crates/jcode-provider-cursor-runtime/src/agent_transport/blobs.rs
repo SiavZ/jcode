@@ -3,7 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/agent_transport/blobs.rs
 // ├── crates/jcode-provider-cursor-runtime/src/wire.rs
-// └── external: tokio [runtime]
+// └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-cursor-runtime/src/agent_transport/blobs.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs

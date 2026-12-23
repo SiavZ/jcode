@@ -1,5 +1,5 @@
 // Purpose: Encode and scan wire fields and convert JSON values and MCP argument maps.
-// Invariants: Enforce value limits and fall back to text decoding for noncanonical argument values.
+// Invariants: Reject incomplete executable fields and enforce value limits before falling back to compatible text arguments.
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs
 // ├── external: anyhow [runtime]
@@ -110,7 +110,11 @@ fn read_field<'a>(buf: &mut &'a [u8]) -> Option<PbWireField<'a>> {
         1 => (0, 8, rest),
         2 => {
             let (len, rest) = read_varint(rest)?;
-            (0, usize::try_from(len).ok()?, rest)
+            // Check the wire length before narrowing it on 32-bit hosts.
+            if len > rest.len() as u64 {
+                return None;
+            }
+            (0, len as usize, rest)
         }
         5 => (0, 4, rest),
         _ => return None,
@@ -137,6 +141,15 @@ pub fn checked_fields(mut buf: &[u8]) -> Result<Vec<PbWireField<'_>>> {
         fields.push(read_field(&mut buf).context("Invalid or truncated Cursor protobuf field")?);
     }
     Ok(fields)
+}
+
+#[test]
+fn oversized_field_length_cannot_wrap_to_a_short_payload() {
+    let mut bytes = field_varint(1, 7);
+    bytes.push(0x12);
+    encode_varint(1 << 32, &mut bytes);
+    assert!(checked_fields(&bytes).is_err());
+    assert_eq!(iter_fields(&bytes).count(), 1);
 }
 
 // --------------------------------------------------------------------------

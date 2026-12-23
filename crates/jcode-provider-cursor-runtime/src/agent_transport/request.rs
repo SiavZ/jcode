@@ -1,12 +1,11 @@
-// Purpose: Resolve catalog model variants, advertise the routed prompt and drive the paced request stream.
-// Invariants: Use the same tool aliases in prompt and schema, encode speed separately and keep heartbeats running until shutdown.
+// Purpose: Resolve catalog model variants and encode the routed prompt, initial request and heartbeat frames.
+// Invariants: Use the same tool aliases in prompt and schema, encode speed separately and send only the run request up front.
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/agent_transport/request.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-cursor-runtime/src/wire.rs
-// ├── external: bytes [runtime]
-// ├── external: h2 [runtime]
-// ├── external: tokio [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-cursor-runtime/src/agent_transport/request.rs

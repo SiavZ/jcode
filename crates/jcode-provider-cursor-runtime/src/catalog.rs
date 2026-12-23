@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-provider-cursor-runtime/src/catalog.rs
 // ├── crates/jcode-base/src/auth/cursor.rs
+// ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/provider/cursor.rs
 // ├── crates/jcode-base/src/util.rs
 // ├── crates/jcode-provider-cursor-runtime/src/agent_transport.rs

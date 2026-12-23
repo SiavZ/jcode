@@ -1,3 +1,17 @@
+// Purpose: Resolve tenant reasoning effort, prompt cache lifetime and stream idle timeout independently of host settings.
+// Invariants: Use provider defaults for tenant requests and avoid reading the host configuration or changing its account order.
+// Outbound module/file tree:
+// crates/jcode-provider-anthropic-runtime/src/tenant.rs
+// ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/effort.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-provider-anthropic-runtime/src/tenant.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/messages.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// └── crates/jcode-provider-anthropic-runtime/src/transport.rs
 //! Tenant request policy is independent of host configuration. Even reading the
 //! global config can reconcile the host's saved account order on reload.
 use super::*;
