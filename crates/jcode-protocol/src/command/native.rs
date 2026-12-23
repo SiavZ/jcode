@@ -11,6 +11,7 @@
 //! ├── crates/jcode-protocol/src/command/mod.rs
 //! ├── crates/jcode-protocol/src/command/native/entries.rs
 //! ├── crates/jcode-protocol/src/command/native/tests.rs
+//! ├── crates/jcode-tui/src/tui/app/command_registry_tests.rs
 //! ├── crates/jcode-tui/src/tui/app/completion_candidates.rs
 //! ├── crates/jcode-tui/src/tui/app/state_ui_input_helpers.rs
 //! └── crates/jcode-tui/src/tui/app/tests/identity.rs

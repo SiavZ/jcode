@@ -5444,12 +5444,14 @@
       "role": "model and route selection controls",
       "build_identity": "jcode-app-core",
       "reusable": false,
-      "purpose": "Apply set_model and set_route requests to a session agent and decide whether an automatic failover source belongs to the auto-switch pool.",
-      "invariants": "Automatic route switches need countdown consent, window failover policy and pool membership on both ends, and busy agents change after their lock frees.",
+      "purpose": "Apply model and route changes under the session lock and defer busy requests until the agent is available.",
+      "invariants": "Recheck automatic consent and window policy before switching. Preserve the transcript only when reapplying the same Claude Code instance.",
       "public_api": [
         "automatic_failover_source_is_pool_member",
         "handle_set_model",
-        "handle_set_route"
+        "handle_set_route",
+        "apply_set_model",
+        "apply_set_route"
       ],
       "tests": [
         "crates/jcode-app-core/src/server/provider_control_busy_tests.rs",
@@ -5471,31 +5473,13 @@
           "target": "crates/jcode-app-core/src/server/turn_failover.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "window_allows_failover_to"
+          "evidence": "window_allows_failover_to and apply_automatic_switch"
         },
         {
           "target": "crates/jcode-provider-core/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "ModelRouteApiMethod, ResolvedCredential, AutomaticFailoverEligibility and oauth_account_label"
-        },
-        {
-          "target": "crates/jcode-base/src/auth/account_pool.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "AccountPool::load, account_key and default_member"
-        },
-        {
-          "target": "crates/jcode-base/src/auth/claude.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "list_accounts for Claude pool routing"
-        },
-        {
-          "target": "crates/jcode-base/src/auth/codex.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "list_accounts for OpenAI pool routing"
+          "evidence": "RuntimeKey::ClaudeCode"
         },
         {
           "target": "crates/jcode-base/src/config.rs",
@@ -5507,25 +5491,38 @@
           "target": "crates/jcode-base/src/logging.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "event_info and warn"
+          "evidence": "event_info for model and route requests"
         },
         {
           "target": "crates/jcode-base/src/provider/mod.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "AccountProviderKind, RouteSelection and MultiProvider::is_failover_route_pool_approved"
-        },
-        {
-          "target": "crates/jcode-base/src/provider_catalog.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "login_providers and LoginProviderAuthKind::ApiKey"
+          "evidence": "AccountProviderKind::ClaudeCode and RouteSelection"
         },
         {
           "target": "external: anyhow",
           "kind": "static",
           "usage": "runtime",
           "evidence": "auto-switch cancellation error"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/provider_control/routes/source.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod source and automatic_failover_source_is_pool_member re-export",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Arc::clone"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Mutex and mpsc::UnboundedSender"
         }
       ]
     },
@@ -6719,6 +6716,82 @@
           "kind": "static",
           "usage": "test",
           "evidence": "process::id for ancestry"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/server/provider_control/routes/source.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "source account consent",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Check automatic failover pool membership for a live native credential or a relay route.",
+      "invariants": "Match resolved credentials and account labels. Never infer relay consent from a local login or an ambiguous excluded account.",
+      "public_api": [
+        "automatic_failover_source_is_pool_member"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/server/gateway_consent_tests.rs",
+        "crates/jcode-app-core/src/server/provider_control_busy_tests/failover.rs",
+        "crates/jcode-app-core/src/server/turn_failover/tests.rs"
+      ],
+      "registrations": [
+        "routes.rs mod source"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/auth/account_pool.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "AccountPool::load, account_key and default_member"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/claude.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "list_accounts for Claude pool routing"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/codex.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "list_accounts for OpenAI pool routing"
+        },
+        {
+          "target": "crates/jcode-base/src/provider_catalog.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "login_providers and LoginProviderAuthKind::ApiKey"
+        },
+        {
+          "target": "crates/jcode-app-core/src/agent.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Agent::provider_handle and session_route_api_method"
+        },
+        {
+          "target": "crates/jcode-base/src/provider/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Provider and AccountProviderKind"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "AuthRoute, ResolvedCredential, oauth_account_label and route_pool_key"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn on failed credential inventory"
+        },
+        {
+          "target": "external: std",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Vec::new"
         }
       ]
     }

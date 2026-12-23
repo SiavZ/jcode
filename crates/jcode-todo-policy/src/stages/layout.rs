@@ -6,6 +6,14 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-todo-policy/src/stages/layout.rs
+// ├── crates/jcode-app-core/src/server/comm_plan/proposal.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/resync.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo_lane_dependency_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_name_tests.rs
 // ├── crates/jcode-todo-policy/src/followup.rs
 // ├── crates/jcode-todo-policy/src/lane_dependency_tests.rs
 // ├── crates/jcode-todo-policy/src/stages.rs

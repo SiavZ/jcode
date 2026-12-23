@@ -5,6 +5,31 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-protocol/src/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_await/status.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
+// ├── crates/jcode-app-core/src/server/comm_control/handoff.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_cache_freshness.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_reload_final.rs
+// ├── crates/jcode-app-core/src/server/comm_plan_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
+// ├── crates/jcode-app-core/src/server/swarm_cascade_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_labels.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_status_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_tests/backups.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog_tests.rs
 // ├── crates/jcode-protocol/src/comm_format.rs
 // ├── crates/jcode-protocol/src/comm_format/members.rs
 // ├── crates/jcode-protocol/src/lib.rs

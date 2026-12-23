@@ -75,14 +75,35 @@
       "purpose": "Forward a single attempt in order and track visible output that requires rollback before a replay.",
       "invariants": "Finishing drains the forwarder. Dropping the guard aborts it and status-only events do not count as output.",
       "public_api": ["AttemptGuard", "AttemptGuard::finish", "track_attempt_output", "retry_backoff_delay"],
-      "tests": ["crates/jcode-provider-core/src/attempt_tracker.rs"],
+      "tests": ["crates/jcode-provider-core/src/attempt_tracker/tests.rs"],
       "registrations": ["crates/jcode-provider-core/src/lib.rs"],
       "outbound": [
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent visibility and ConnectionPhase fixtures"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result stream items"},
         {"target": "external: rand", "kind": "static", "usage": "runtime", "evidence": "retry_backoff_delay jitter"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Arc, AtomicBool and Duration"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc channel, select!, spawn and JoinHandle"}
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc channel, select!, spawn and JoinHandle"},
+        {"target": "crates/jcode-provider-core/src/attempt_tracker/tests.rs", "kind": "declaration", "usage": "test", "evidence": "cfg(test) mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-provider-core/src/attempt_tracker/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "attempt tracking tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Test replay visibility, ordered forwarding and cancellation of one tracked attempt.",
+      "invariants": "Cancellation tests fail after a bounded wait instead of hanging.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/attempt_tracker/tests.rs"],
+      "registrations": ["attempt_tracker.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/attempt_tracker.rs", "kind": "static", "usage": "test", "evidence": "track_attempt_output, stream_event_is_replay_visible and retry_backoff_delay"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "StreamEvent and ConnectionPhase fixtures"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "stream error items"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "event payload fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "test runtime, timeout and pin"}
       ]
     },
     "crates/jcode-provider-core/src/auth_mode.rs": {
@@ -958,7 +979,7 @@
       "purpose": "Parse Retry-After headers and JSON delay hints and carry deadlines on provider errors.",
       "invariants": "In-request waits are capped at sixty seconds. Raw body seconds remain available to longer-lived scheduling policy.",
       "public_api": ["MAX_RETRY_AFTER", "retry_after", "retry_after_body_delay", "retry_after_body_seconds", "retry_after_body", "RetryAfter", "RetryAfter::from_duration", "RetryAfter::after", "RetryAfter::remaining", "error_with_retry_after", "retry_after_from_error", "retry_delay"],
-      "tests": ["crates/jcode-provider-core/src/retry_after.rs"],
+      "tests": ["crates/jcode-provider-core/src/retry_after/tests.rs"],
       "registrations": ["crates/jcode-provider-core/src/lib.rs"],
       "outbound": [
         {"target": "crates/jcode-provider-core/src/attempt_tracker.rs", "kind": "static", "usage": "runtime", "evidence": "retry_backoff_delay fallback"},
@@ -966,7 +987,27 @@
         {"target": "external: httpdate", "kind": "static", "usage": "runtime", "evidence": "parse_http_date"},
         {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "HeaderMap and RETRY_AFTER"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Deserializer and nested values"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "fmt, Instant, SystemTime and Duration"}
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "fmt, Instant, SystemTime and Duration"},
+        {"target": "crates/jcode-provider-core/src/retry_after/tests.rs", "kind": "declaration", "usage": "test", "evidence": "cfg(test) mod tests", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-provider-core/src/retry_after/tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "retry hint tests",
+      "build_identity": "jcode-provider-core",
+      "reusable": false,
+      "purpose": "Test parsing, bounding and carrying of provider retry delay hints.",
+      "invariants": "Tests inject the clock or fixed hints and never sleep.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-core/src/retry_after/tests.rs"],
+      "registrations": ["retry_after.rs mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-provider-core/src/retry_after.rs", "kind": "static", "usage": "test", "evidence": "header and body parsing, RetryAfter and retry_delay"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "error context"},
+        {"target": "external: httpdate", "kind": "static", "usage": "test", "evidence": "fmt_http_date"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "HeaderMap, HeaderValue and RETRY_AFTER"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration and SystemTime"}
       ]
     },
     "crates/jcode-provider-core/src/route_labels.rs": {

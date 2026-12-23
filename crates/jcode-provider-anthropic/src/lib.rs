@@ -41,6 +41,7 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/native_web_search_sse_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/oauth_preflight.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/request_repair.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/usage_recording.rs
 // ├── crates/jcode-provider-anthropic/src/cache_markers.rs

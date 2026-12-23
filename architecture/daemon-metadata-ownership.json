@@ -18,7 +18,7 @@
       "purpose": "Project Agent transcript and provider status and restore its persisted provider route.",
       "invariants": "Assistant output previews exclude tool and private reasoning blocks; metadata mutation remains in a narrow child adapter.",
       "public_api": ["Agent status and transcript projections", "restore_session_model_from_session"],
-      "tests": ["crates/jcode-app-core/src/agent/status.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs"], "registrations": ["agent.rs mod status"],
+      "tests": ["crates/jcode-app-core/src/agent/status/output_tail_tests.rs", "crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs"], "registrations": ["agent.rs mod status"],
       "outbound": [
         {"target":"crates/jcode-app-core/src/agent/metadata_commands.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"path metadata_commands.rs mod metadata_commands"},
         {"target":"crates/jcode-app-core/src/agent.rs","kind":"static","usage":"runtime","evidence":"super imports Agent, StoredMessage and shared provider types"},
@@ -30,7 +30,25 @@
         {"target":"crates/jcode-message-types/src/lib.rs","kind":"static","usage":"runtime","evidence":"Role and ContentBlock matching through parent imports"},
         {"target":"crates/jcode-swarm-core/src/lib.rs","kind":"static","usage":"runtime","evidence":"normalize_completion_report and report size constant"},
         {"target":"crates/jcode-provider-core/src/lib.rs","kind":"static","usage":"runtime","evidence":"CredentialMode and ResolvedCredential"},
-        {"target":"external: serde_json","kind":"static","usage":"test","evidence":"inline transcript fixture serialization"}
+        {"target":"crates/jcode-app-core/src/agent/status/output_tail_tests.rs","kind":"declaration","usage":"test","evidence":"cfg(test) mod output_tail_tests","relation":"module-declaration"}
+      ]
+    },
+    "crates/jcode-app-core/src/agent/status/output_tail_tests.rs": {
+      "owner": "application-agent",
+      "kind": "first-party",
+      "role": "completion tail tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Test which assistant text the automatic completion tail includes.",
+      "invariants": "Tool activity, private reasoning and earlier responses never appear in the tail.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/agent/status/output_tail_tests.rs"],
+      "registrations": ["status.rs mod output_tail_tests"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/agent/status.rs", "kind": "static", "usage": "test", "evidence": "assistant_output_tail_after"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "StoredMessage fixtures"},
+        {"target": "crates/jcode-swarm-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "MAX_SWARM_COMPLETION_REPORT_CHARS"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "inline transcript fixture serialization"}
       ]
     },
     "crates/jcode-app-core/src/server/session_metadata.rs": {

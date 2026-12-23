@@ -25,8 +25,12 @@
 // crates/jcode-voice/src/lib.rs
 // ├── crates/jcode-companion/src/voice.rs
 // ├── crates/jcode-companion/src/voice/capture.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
 // ├── crates/jcode-tui/src/tui/app/jarvis_listen/tests.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_status.rs
 // ├── crates/jcode-voice/examples/nari_pcm.rs
 // ├── crates/jcode-voice/examples/voice_recorder.rs
 // ├── crates/jcode-voice/examples/voice_startup_profile.rs

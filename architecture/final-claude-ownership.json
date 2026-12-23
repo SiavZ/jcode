@@ -602,7 +602,8 @@
         {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::Client, reqwest::header"},
         {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "uuid::Uuid"},
         {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "futures::StreamExt"},
-        {"target": "external: async_trait", "kind": "macro", "usage": "runtime", "evidence": "async_trait::async_trait"}
+        {"target": "external: async_trait", "kind": "macro", "usage": "runtime", "evidence": "async_trait::async_trait"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/request_repair.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod request_repair", "relation": "module-declaration"}
       ]
     },
     "crates/jcode-provider-anthropic-runtime/src/lib_stream_retries.rs": {
@@ -614,25 +615,25 @@
       "purpose": "Coordinate stream attempts, credential changes, compression fallback and bounded recovery.",
       "invariants": "Track emitted output before retrying and keep each attempt tied to its account and model.",
       "public_api": [],
-      "tests": ["crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs", "crates/jcode-provider-anthropic-runtime/src/account_failover_tests.rs", "crates/jcode-provider-anthropic-runtime/src/anthropic_tests/quota.rs"],
+      "tests": ["crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs", "crates/jcode-provider-anthropic-runtime/src/account_failover_tests.rs", "crates/jcode-provider-anthropic-runtime/src/anthropic_tests/quota.rs", "crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs"],
       "registrations": ["lib.rs mod stream_retries"],
       "outbound": [
         {"target": "crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod transport_retry_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-provider-anthropic-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiRequest"},
-        {"target": "crates/jcode-provider-anthropic-runtime/src/transport.rs", "kind": "static", "usage": "runtime", "evidence": "attempt_client"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "DirectTransportConfig and CachedCredentials"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/transport.rs", "kind": "static", "usage": "runtime", "evidence": "attempt_client, stream_response, sleep_until_retry_or_credential_swap and HTTP/1 retry helpers"},
         {"target": "crates/jcode-provider-anthropic-runtime/src/usage_recording.rs", "kind": "static", "usage": "runtime", "evidence": "credential_label"},
-        {"target": "crates/jcode-provider-anthropic-runtime/src/error_classification.rs", "kind": "static", "usage": "runtime", "evidence": "should_retry_recoverable_rate_limit"},
-        {"target": "crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs", "kind": "static", "usage": "runtime", "evidence": "resolve_oauth_access_token"},
-        {"target": "crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs", "kind": "static", "usage": "runtime", "evidence": "recover_rejected_reasoning"},
-        {"target": "crates/jcode-provider-anthropic-runtime/src/instance.rs", "kind": "static", "usage": "runtime", "evidence": "best_available_opus_model"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/error_classification.rs", "kind": "static", "usage": "runtime", "evidence": "should_retry_transient, should_retry_recoverable_rate_limit and terminal_error"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/oauth_credentials.rs", "kind": "static", "usage": "runtime", "evidence": "resolve_oauth_access_token and force_refresh_oauth_token"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs", "kind": "static", "usage": "runtime", "evidence": "RetrySettings::reshape after model substitution"},
         {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::logging::info, jcode_base::provider::request_compression_mode, jcode_base::logging::warn"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_message_types::ConnectionPhase::Retrying, jcode_message_types::ConnectionPhase::Authenticating, StreamEvent"},
         {"target": "crates/jcode-provider-anthropic/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_provider_anthropic::is_invalid_native_replay_error, jcode_provider_anthropic::downgrade_native_replay, ApiRequest"},
-        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_provider_core::request_compression::CompressionMode, jcode_provider_core::retry_after::retry_delay, jcode_provider_core::attempt_tracker::track_attempt_output, jcode_provider_core::failover::is_definitive_usage_exhaustion, jcode_provider_core::retry_after::retry_after_from_error, jcode_provider_core::is_transient_transport_error"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "attempt_tracker::while_consumer_open, track_attempt_output, retry_after, CompressionMode and failover::is_definitive_usage_exhaustion"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync::RwLock, std::time::Instant, std::time::Duration::ZERO, std::time::Instant::now, Arc"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc, RwLock"},
         {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "Client"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::anyhow, Result, anyhow!"}
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::anyhow, Result, anyhow!"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/request_repair.rs", "kind": "static", "usage": "runtime", "evidence": "repair_tenant_request, host_model_fallback and repair_host_reasoning before replay"}
       ]
     },
     "crates/jcode-provider-anthropic-runtime/src/message_cases_1_tests.rs": {
@@ -687,7 +688,8 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::spawn, mpsc"},
         {"target": "external: tokio_stream", "kind": "static", "usage": "runtime", "evidence": "ReceiverStream"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result"},
-        {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "Uuid"}
+        {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "Uuid"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/tenant.rs", "kind": "static", "usage": "runtime", "evidence": "request_cache_ttl_1h for the outgoing request"}
       ]
     },
     "crates/jcode-provider-anthropic-runtime/src/native_web_search.rs": {
@@ -839,7 +841,30 @@
         {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::config::config, jcode_base::prompt::swarm_root_reasoning_effort"},
         {"target": "crates/jcode-provider-anthropic/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiRequest, ApiThinking"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_provider_core::anthropic::anthropic_thinking_always_on, jcode_provider_core::anthropic::anthropic_max_output_tokens, strip_1m_suffix"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::json, serde_json::to_value"}
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::json, serde_json::to_value"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/tenant.rs", "kind": "static", "usage": "runtime", "evidence": "request_reasoning_effort when building or reshaping requests"}
+      ]
+    },
+    "crates/jcode-provider-anthropic-runtime/src/request_repair.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "rejected Messages request recovery",
+      "build_identity": "jcode-provider-anthropic-runtime",
+      "reusable": true,
+      "purpose": "Choose host model substitutions and repair unsupported reasoning or tenant search replay after rejection.",
+      "invariants": "Keep tenant credentials and explicit model pins intact. Never expose a tenant error body in a status message or log.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs", "crates/jcode-provider-anthropic-runtime/src/anthropic_tests.rs", "crates/jcode-provider-anthropic-runtime/src/account_failover_tests.rs", "crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs"],
+      "registrations": ["lib.rs mod request_repair"],
+      "outbound": [
+        {"target": "crates/jcode-provider-anthropic-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AnthropicProvider and request types imported from the runtime root"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/error_classification.rs", "kind": "static", "usage": "runtime", "evidence": "tenant_model_replacement, anthropic_fallback_model and rejection classifiers"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/instance.rs", "kind": "static", "usage": "runtime", "evidence": "AnthropicProvider::best_available_opus_model for scoped Fable limits"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs", "kind": "static", "usage": "runtime", "evidence": "RetrySettings::reshape and recover_rejected_reasoning"},
+        {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "logging::warn for host model substitutions"},
+        {"target": "crates/jcode-provider-anthropic/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ApiRequest, is_invalid_native_replay_error and downgrade_native_replay"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "transport::native_http_status and anthropic_strip_1m_suffix"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Error for the failed attempt"}
       ]
     },
     "crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs": {
@@ -896,28 +921,64 @@
         {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_base::util::Utf8StreamDecoder::new"}
       ]
     },
+    "crates/jcode-provider-anthropic-runtime/src/tenant.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "tenant request defaults",
+      "build_identity": "jcode-provider-anthropic-runtime",
+      "reusable": true,
+      "purpose": "Resolve tenant reasoning effort, prompt cache lifetime and stream idle timeout independently of host settings.",
+      "invariants": "Use provider defaults for tenant requests and avoid reading the host configuration or changing its account order.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs", "crates/jcode-provider-anthropic-runtime/src/tenant_tests.rs", "crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs"],
+      "registrations": ["lib.rs mod tenant"],
+      "outbound": [
+        {"target": "crates/jcode-provider-anthropic-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AnthropicProvider and DirectTransportConfig"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/effort.rs", "kind": "static", "usage": "runtime", "evidence": "stored_reasoning_effort"},
+        {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ProviderConfig defaults, is_cache_ttl_1h and host stream_idle_timeout"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "LazyLock and Duration::from_secs"}
+      ]
+    },
     "crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
       "role": "tenant credential isolation regressions",
       "build_identity": "jcode-provider-anthropic-runtime",
       "reusable": false,
-      "purpose": "Verify immutable tenant snapshots, future models, native content and rejected requests.",
-      "invariants": "Keep host account state isolated from tenant forks and failed tenant OAuth.",
+      "purpose": "Verify tenant credentials, native content, request repairs and model selection over loopback HTTP.",
+      "invariants": "Never refresh host credentials for a tenant, replay accepted requests or commit a failed model substitution.",
       "public_api": [],
       "tests": ["crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs"],
       "registrations": ["lib.rs mod tenant_native_tests"],
       "outbound": [
         {"target": "crates/jcode-provider-anthropic-runtime/src/instance.rs", "kind": "static", "usage": "test", "evidence": "new_tenant"},
-        {"target": "crates/jcode-provider-anthropic-runtime/src/provider.rs", "kind": "static", "usage": "test", "evidence": "fork"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/provider.rs", "kind": "static", "usage": "test", "evidence": "complete, complete_split, fork and model selection"},
         {"target": "crates/jcode-provider-anthropic-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "AnthropicProvider"},
         {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_base::provider::external::TenantNativeProviderSpec, jcode_base::storage::lock_test_env"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message, ToolDefinition, StreamEvent"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::vars_os"},
-        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::Value, serde_json::from_slice, serde_json::from_value, serde_json::json, Value"},
-        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::io, std::time::Duration, std::thread::JoinHandle, std::net::TcpListener::bind, std::thread::spawn, Duration"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "from_value and json! for message and tool fixtures"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration::from_secs for response deadlines"},
         {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test, tokio::time::timeout"},
-        {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "futures::StreamExt, futures::future::join_all, StreamExt"}
+        {"target": "external: futures", "kind": "static", "usage": "test", "evidence": "StreamExt for reading completion events"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/tenant_native_tests/wire.rs", "kind": "static", "usage": "test", "evidence": "mod wire and wire::mock for scripted Messages responses"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "DEFAULT_CLAUDE_MODEL and recovery::{TurnStop, turn_stop}"}
+      ]
+    },
+    "crates/jcode-provider-anthropic-runtime/src/tenant_native_tests/wire.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "tenant loopback HTTP fixture",
+      "build_identity": "jcode-provider-anthropic-runtime",
+      "reusable": true,
+      "purpose": "Serve a fixed sequence of Messages responses and capture request headers and JSON bodies on a loopback socket.",
+      "invariants": "Read the complete Content-Length before replying and return requests to the test in acceptance order.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs"],
+      "registrations": ["tenant_native_tests.rs mod wire"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "TcpListener, Read, Write, Duration and thread::spawn"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "Value and from_slice for captured request bodies"}
       ]
     },
     "crates/jcode-provider-anthropic-runtime/src/tenant_tests.rs": {
@@ -971,7 +1032,8 @@
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::time::sleep, tokio::time::Instant::now, tokio::select, tokio::time::sleep_until, tokio::time::timeout, RwLock"},
         {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::StatusCode, reqwest::StatusCode::TOO_MANY_REQUESTS, HeaderMap, Client"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Error, anyhow::Error::new"},
-        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::Utc::now, chrono::Duration::seconds"}
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::Utc::now, chrono::Duration::seconds"},
+        {"target": "crates/jcode-provider-anthropic-runtime/src/tenant.rs", "kind": "static", "usage": "runtime", "evidence": "DirectTransportConfig::stream_idle_timeout"}
       ]
     },
     "crates/jcode-provider-anthropic-runtime/src/transport_retry_tests.rs": {

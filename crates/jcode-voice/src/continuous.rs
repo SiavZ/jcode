@@ -20,6 +20,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-voice/src/continuous.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/history_control.rs
 // ├── crates/jcode-tui/src/tui/app/jarvis_listen/poll.rs
 // ├── crates/jcode-tui/src/tui/app/jarvis_listen/tests.rs
 // ├── crates/jcode-voice/src/continuous/gate.rs

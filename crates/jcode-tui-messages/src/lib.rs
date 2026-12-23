@@ -15,6 +15,7 @@
 // ├── crates/jcode-tui/src/tui/app/auth_progress.rs
 // ├── crates/jcode-tui/src/tui/app/cache_baseline.rs
 // ├── crates/jcode-tui/src/tui/app/cache_misses.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_listen/dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/pending_actions.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/injections.rs
@@ -26,6 +27,7 @@
 // ├── crates/jcode-tui/src/tui/app/remote_notifications_presentation.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/swarm_delivery.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_setup_command.rs
 // ├── crates/jcode-tui/src/tui/app/tests/oauth_login_progress.rs
 // ├── crates/jcode-tui/src/tui/app/tests/resize_anchor.rs
 // ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_02/part_02/image_clicks.rs

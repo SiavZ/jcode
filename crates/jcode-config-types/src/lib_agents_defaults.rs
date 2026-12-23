@@ -5,6 +5,20 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-config-types/src/lib_agents_defaults.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_effort_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/worker_revive.rs
+// ├── crates/jcode-app-core/src/tool/communicate/dispatch.rs
 // ├── crates/jcode-config-types/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_inline_swarm.rs
 // └── crates/jcode-tui/src/tui/app/tui_state_inline_swarm_tests.rs

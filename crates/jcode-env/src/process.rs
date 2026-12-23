@@ -7,6 +7,13 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-env/src/process.rs
+// ├── crates/jcode-app-core/src/tool/browser/bridge.rs
+// ├── crates/jcode-app-core/src/tool/browser_user_browser_tests.rs
+// ├── crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-app-core/src/tool/computer/screen.rs
+// ├── crates/jcode-app-core/src/tool/computer/setup.rs
+// ├── crates/jcode-app-core/src/tool/computer/sys.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/process.rs
 // ├── crates/jcode-env/src/lib.rs
 // └── crates/jcode-env/src/tests.rs
 use super::overlay::overlay_entries;

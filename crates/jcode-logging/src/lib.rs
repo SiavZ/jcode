@@ -12,6 +12,7 @@
 // ├── crates/jcode-base/src/logging.rs
 // ├── crates/jcode-base/src/power_inhibit/windows.rs
 // ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/runtime_activity/spawning.rs
 // ├── crates/jcode-logging/tests/watchdog_idle_probe.rs
 // ├── crates/jcode-logging/tests/watchdog_stall_probe.rs
 // ├── crates/jcode-provider-anthropic/src/cache_markers.rs

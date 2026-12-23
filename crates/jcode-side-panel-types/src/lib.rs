@@ -8,6 +8,7 @@
 // ├── crates/jcode-base/src/artifacts/migration.rs
 // ├── crates/jcode-base/src/side_panel.rs
 // ├── crates/jcode-base/src/side_panel/document.rs
+// ├── crates/jcode-base/src/side_panel/status.rs
 // ├── crates/jcode-base/src/side_panel_tests.rs
 // ├── crates/jcode-harness-api/src/events.rs
 // ├── crates/jcode-harness-api/src/harness_api_tests/session_frames.rs

@@ -8,6 +8,8 @@
 // ├── crates/jcode-base/src/provider_catalog.rs
 // ├── crates/jcode-base/src/util.rs
 // ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-doctor/src/doctor_spend.rs
+// ├── crates/jcode-provider-doctor/src/live_provider_probes/direct_usage.rs
 // ├── external: OpenAI-compatible models and chat completions [runtime]
 // ├── external: anyhow [runtime]
 // ├── external: reqwest [runtime]

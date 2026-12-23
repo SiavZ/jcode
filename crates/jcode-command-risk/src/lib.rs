@@ -10,6 +10,7 @@
 // Inbound consuming file tree:
 // crates/jcode-command-risk/src/lib.rs
 // ├── crates/jcode-app-core/src/tool/apply_patch.rs
+// ├── crates/jcode-app-core/src/tool/bash_destructive_gate.rs
 // ├── crates/jcode-command-risk/src/assess_tests.rs
 // ├── crates/jcode-command-risk/src/assess_tests/shell.rs
 // └── crates/jcode-command-risk/src/gate_tests.rs

@@ -15,8 +15,10 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-productivity-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
 // ├── crates/jcode-productivity-core/examples/run.rs
-// └── crates/jcode-productivity-core/src/tests.rs
+// ├── crates/jcode-productivity-core/src/tests.rs
+// └── crates/jcode-tui/src/tui/app/productivity.rs
 //! Productivity report generation for jcode.
 //!
 //! Scans local session transcripts (with an incremental cache), computes

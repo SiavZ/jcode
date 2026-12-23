@@ -1,0 +1,984 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-app-core/src/account_slot_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "credential upload tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check API key precedence, OAuth expiry and account slot ordering.",
+      "invariants": "Protect process settings with the test lock and keep API slots distinct from OAuth labels.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/account_slot_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/serverless_client.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/serverless_client/routing_catalog.rs", "kind": "static", "usage": "test", "evidence": "routing_catalog::initial_selection"},
+        {"target": "crates/jcode-app-core/src/serverless_client/routing_manifest.rs", "kind": "static", "usage": "test", "evidence": "routing_manifest::collect"},
+        {"target": "crates/jcode-app-core/src/serverless_client_helpers_01.rs", "kind": "static", "usage": "test", "evidence": "collect_local_byok_upload,append_slot"},
+        {"target": "crates/jcode-base/src/auth/account_pool.rs", "kind": "static", "usage": "test", "evidence": "crate::auth::account_pool"},
+        {"target": "crates/jcode-base/src/auth/codex.rs", "kind": "static", "usage": "test", "evidence": "crate::auth::codex"},
+        {"target": "crates/jcode-base/src/auth/test_sandbox.rs", "kind": "static", "usage": "test", "evidence": "crate::auth::test_sandbox"},
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env::set_var"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::lock_test_env"},
+        {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "test", "evidence": "crate::usage::record_anthropic_response_limits"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::EnvVarGuard"},
+        {"target": "crates/jcode-serverless/src/gateway.rs", "kind": "static", "usage": "test", "evidence": "jcode_serverless::gateway"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "reqwest::header"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "HashMap"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-app-core/src/build.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "build support exports",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Expose build and activation operations and filter self-development release candidates.",
+      "invariants": "Exclude resumed debug sessions even after the test environment disappears.",
+      "public_api": ["selfdev_release_candidate", "AuthGateFailed", "BinaryChoice", "BinaryVersionReport", "BuildInfo", "BuildManifest", "CanaryStatus", "CrashInfo", "DEFAULT_KEEP_VERSIONS", "DevBinarySourceMetadata", "KEEP_VERSIONS_ENV", "MigrationContext", "PendingActivation", "PreparedBuildChannel", "PruneReport", "PublishedBuild", "SELFDEV_CARGO_PROFILE", "SelfDevBuildCommand", "SelfDevBuildTarget", "SharedServerRepair", "SourceState", "advance_shared_server_if_tracking_stable", "binary_name", "binary_stem", "build_log_path", "build_progress_path", "builds_dir", "canary_binary_path", "clear_build_progress", "clear_migration_context", "client_update_candidate", "complete_pending_activation_for_session", "current_binary_build_time_string", "current_binary_built_at", "current_binary_path", "current_build_info", "current_git_diff", "current_git_hash", "current_git_hash_full", "current_source_state", "current_version_file", "ensure_source_state_matches", "find_dev_binary", "find_repo_in_ancestors", "get_commit_message", "get_repo_dir", "install_binary_at_version", "install_local_release", "install_version", "is_dynamic_loader_path", "is_jcode_repo", "is_working_tree_dirty", "keep_versions_setting", "launcher_binary_path", "launcher_dir", "load_migration_context", "manifest_path", "migration_context_path", "preferred_reload_candidate", "promote_version_to_shared_server", "prune_old_versions", "prune_old_versions_after_install", "prune_old_versions_on_idle", "publish_local_current_build", "publish_local_current_build_for_source", "publish_prepared_build", "read_build_progress", "read_current_version", "read_shared_server_version", "read_stable_version", "release_binary_path", "repair_stale_shared_server_channel", "repo_build_version", "repo_scope_key", "resolve_binary_payload", "rollback_pending_activation_for_session", "run_auth_regression_gate_for_source", "run_prune_builds_command", "run_selfdev_build", "save_migration_context", "selfdev_binary_path", "selfdev_build_command", "selfdev_build_command_for_target", "shared_server_binary_path", "shared_server_tracks_stable", "shared_server_update_candidate", "shared_server_version_file", "smoke_test_binary", "smoke_test_server_binary", "stable_binary_path", "stable_version_file", "update_canary_symlink", "update_current_symlink", "update_launcher_symlink_to_current", "update_launcher_symlink_to_stable", "update_shared_server_symlink", "update_stable_symlink", "version_binary_path", "version_matches_installed_channel", "worktree_scope_key", "write_build_progress", "write_current_dev_binary_source_metadata", "write_dev_binary_source_metadata", "LinuxReleaseStatus", "SelfDevRelease", "dispatch_linux_prerelease", "is_selfdev_test_session", "linux_prerelease_candidate", "linux_release_status_path", "read_linux_release_status", "read_linux_release_status_from"],
+      "tests": ["crates/jcode-app-core/src/update_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session::Session"},
+        {"target": "crates/jcode-build-support/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_build_support imports"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path"}
+      ]
+    },
+    "crates/jcode-app-core/examples/browser_size_probe.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "JSON size benchmark",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Measure allocation traffic and thread CPU for browser JSON size estimates.",
+      "invariants": "Use the same values for counting and serialization, excluding fixture construction.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["jcode-app-core example browser_size_probe"],
+      "outbound": [
+        {"target": "crates/jcode-alloc-counter/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_alloc_counter::CountingAllocator"},
+        {"target": "crates/jcode-base/src/process_memory.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_app_core::process_memory::estimate_json_bytes"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_sys::thread_cpu_time"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json imports"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::hint"}
+      ]
+    },
+    "crates/jcode-app-core/examples/search_projection_probe.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "session search benchmark",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Compare the production search projection with its frozen text oracle.",
+      "invariants": "Check fixture parity before timing and include destruction of projected values.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["jcode-app-core example search_projection_probe"],
+      "outbound": [
+        {"target": "crates/jcode-alloc-counter/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_alloc_counter::CountingAllocator"},
+        {"target": "crates/jcode-app-core/src/tool/session_search/searchable_text.rs", "kind": "static", "usage": "runtime", "evidence": "projection::searchable_message_text"},
+        {"target": "crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs", "kind": "static", "usage": "runtime", "evidence": "fixtures::cases"},
+        {"target": "crates/jcode-app-core/src/tool/session_search/searchable_text_legacy.rs", "kind": "static", "usage": "runtime", "evidence": "oracle::legacy"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_message_types::ContentBlock"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_session_types::StoredMessage"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_sys::thread_cpu_time"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::hint"}
+      ]
+    },
+    "crates/jcode-app-core/examples/serverless_deploy_probe.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "authenticated deployment probe",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise the Anthropic grant exchange against a supplied gateway.",
+      "invariants": "Require a URL and report only the number of imported credential slots.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["jcode-app-core example serverless_deploy_probe"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/serverless_client.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_app_core::serverless_client::bootstrap_serverless_tui_env"},
+        {"target": "crates/jcode-app-core/src/serverless_client/bootstrap.rs", "kind": "static", "usage": "runtime", "evidence": "bootstrap_serverless_tui_env"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
+        {"target": "external: serverless gateway", "kind": "host-service", "usage": "runtime", "evidence": "bootstrap_serverless_tui_env"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::env"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::main"}
+      ]
+    },
+    "crates/jcode-app-core/examples/serverless_parity_acceptance.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "hosted tool acceptance probe",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Run a signed-in gateway turn and check its local execution result.",
+      "invariants": "Isolate the workspace and session home after bootstrap and keep credentials out of output.",
+      "public_api": [],
+      "tests": [],
+      "registrations": ["jcode-app-core example serverless_parity_acceptance"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/serverless_client.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_app_core::serverless_client::bootstrap_serverless_tui_env"},
+        {"target": "crates/jcode-app-core/src/serverless_client/bootstrap.rs", "kind": "static", "usage": "runtime", "evidence": "bootstrap_serverless_tui_env"},
+        {"target": "crates/jcode-app-core/src/serverless_client/gateway_provider.rs", "kind": "static", "usage": "runtime", "evidence": "complete"},
+        {"target": "crates/jcode-app-core/src/serverless_client/inference.rs", "kind": "static", "usage": "runtime", "evidence": "from_env"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_app_core::message::Message"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_app_core::provider::Provider"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::set_var"},
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_provider_core::RouteSelection"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow imports"},
+        {"target": "external: futures", "kind": "static", "usage": "runtime", "evidence": "futures::StreamExt"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::json"},
+        {"target": "external: serverless gateway", "kind": "host-service", "usage": "runtime", "evidence": "signed-in hosted completion"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::env"},
+        {"target": "external: tempfile", "kind": "static", "usage": "runtime", "evidence": "tempfile::Builder"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::main"},
+        {"target": "external: tokio_rustls", "kind": "static", "usage": "runtime", "evidence": "tokio_rustls::rustls"},
+        {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "uuid::Uuid"}
+      ]
+    },
+    "crates/jcode-app-core/examples/tool_projection_probe.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "tool message benchmark",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Measure searchable tool JSON against the original serialization path.",
+      "invariants": "Compare exact bytes and alternate the order of timed samples.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/examples/tool_projection_probe.rs"],
+      "registrations": ["jcode-app-core example tool_projection_probe"],
+      "outbound": [
+        {"target": "crates/jcode-alloc-counter/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_alloc_counter::CountingAllocator"},
+        {"target": "crates/jcode-app-core/src/tool/session_search/searchable_text.rs", "kind": "static", "usage": "runtime", "evidence": "projection::searchable_message_text"},
+        {"target": "crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs", "kind": "static", "usage": "runtime", "evidence": "fixtures::message"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_message_types::ContentBlock"},
+        {"target": "crates/jcode-session-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_session_types::StoredMessage"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_sys::thread_cpu_time"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json imports"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::borrow"}
+      ]
+    },
+    "crates/jcode-app-core/src/perf.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "performance policy",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Choose rendering and animation behavior from measured or synthetic system profiles.",
+      "invariants": "Cache the detected profile once and respect explicit display overrides.",
+      "public_api": ["PerformanceTier", "label", "badge", "animations_enabled", "idle_animation_enabled", "prompt_entry_animation_enabled", "SystemProfile", "SyntheticSystemProfile", "TuiPerfPolicy", "load_ratio", "memory_pressure", "is_windows_terminal", "is_windows_terminal_family", "is_wsl_windows_terminal", "profile", "pin_full_profile_for_tests", "synthetic_profile", "tui_policy", "tui_policy_for", "init_background"],
+      "tests": ["crates/jcode-app-core/src/perf/tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/perf/platform.rs", "kind": "static", "usage": "runtime", "evidence": "detect_wsl,detect_terminal,detect_load,detect_memory"},
+        {"target": "crates/jcode-app-core/src/perf/tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config::config"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync"}
+      ]
+    },
+    "crates/jcode-app-core/src/perf/platform.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "platform resource probes",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Read terminal, WSL, CPU load and memory observations on supported platforms.",
+      "invariants": "Represent unavailable measurements as unknown and preserve platform-specific units.",
+      "public_api": ["detect_wsl", "detect_terminal", "detect_load", "detect_memory"],
+      "tests": [],
+      "registrations": ["crates/jcode-app-core/src/perf.rs"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::debug"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var"},
+        {"target": "crates/jcode-sys/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_sys::loadavg_1m"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::fs"}
+      ]
+    },
+    "crates/jcode-app-core/src/perf/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "performance policy tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise resource thresholds, terminal penalties and synthetic rendering policies.",
+      "invariants": "Check tier effects on both animation gates and independent refresh intervals.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/perf/tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/perf.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/perf.rs", "kind": "static", "usage": "test", "evidence": "compute_tier,tui_policy_for"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config::DisplayConfig"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_memory.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "legacy memory wire types",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Describe memory pipeline snapshots retained from the application protocol.",
+      "invariants": "Preserve snake case states and optional activity data in this unregistered copy.",
+      "public_api": ["MemoryStateSnapshot", "MemoryStepStatusSnapshot", "MemoryStepResultSnapshot", "MemoryPipelineSnapshot", "MemoryActivitySnapshot"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "Memory protocol types"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "Serialize and Deserialize derives"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "legacy wire fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Collect request and event decoding fixtures from before the protocol crate split.",
+      "invariants": "Preserve the original JSON decoders and keep the detached suite outside the application build.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/protocol_tests/comm_requests.rs", "crates/jcode-app-core/src/protocol_tests/comm_responses.rs", "crates/jcode-app-core/src/protocol_tests/core_events.rs", "crates/jcode-app-core/src/protocol_tests/misc_events.rs", "crates/jcode-app-core/src/protocol_tests/randomized.rs", "crates/jcode-app-core/src/protocol_tests/task_requests.rs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/protocol_tests/comm_requests.rs", "kind": "include", "usage": "test", "evidence": "include! comm_requests.rs"},
+        {"target": "crates/jcode-app-core/src/protocol_tests/comm_responses.rs", "kind": "include", "usage": "test", "evidence": "include! comm_responses.rs"},
+        {"target": "crates/jcode-app-core/src/protocol_tests/core_events.rs", "kind": "include", "usage": "test", "evidence": "include! core_events.rs"},
+        {"target": "crates/jcode-app-core/src/protocol_tests/misc_events.rs", "kind": "include", "usage": "test", "evidence": "include! misc_events.rs"},
+        {"target": "crates/jcode-app-core/src/protocol_tests/randomized.rs", "kind": "include", "usage": "test", "evidence": "include! randomized.rs"},
+        {"target": "crates/jcode-app-core/src/protocol_tests/task_requests.rs", "kind": "declaration", "usage": "test", "evidence": "mod task_requests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "Request and ServerEvent wire fixtures"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "fallible operations via parent imports"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_str"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_tests/comm_requests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "coordination request fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Round-trip proposal, stdin, reporting and member wait messages.",
+      "invariants": "Preserve omitted wait options and legacy stdin fields.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/protocol_tests/comm_requests.rs"],
+      "registrations": ["crates/jcode-app-core/src/protocol_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/protocol_tests.rs", "kind": "static", "usage": "test", "evidence": "request and event JSON test helpers"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "Request and ServerEvent wire fixtures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_string"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_tests/comm_responses.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "coordination response fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check task, plan, membership and session response wire formats.",
+      "invariants": "Preserve graph status, summaries and optional member details.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/protocol_tests/comm_responses.rs"],
+      "registrations": ["crates/jcode-app-core/src/protocol_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/protocol_tests.rs", "kind": "static", "usage": "test", "evidence": "request and event JSON test helpers"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "Request and ServerEvent wire fixtures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_string"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_tests/core_events.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "core protocol fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise session history, interruption, authorization and side panel events.",
+      "invariants": "Accept omitted provider hints and preserve typed payloads through JSON.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/protocol_tests/core_events.rs"],
+      "registrations": ["crates/jcode-app-core/src/protocol_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/protocol_tests.rs", "kind": "static", "usage": "test", "evidence": "request and event JSON test helpers"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "test", "evidence": "crate::config::CompactionMode"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "Request and ServerEvent wire fixtures"},
+        {"target": "crates/jcode-base/src/side_panel.rs", "kind": "static", "usage": "test", "evidence": "crate::side_panel::SidePanelSnapshot"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_string"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_tests/misc_events.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "auxiliary event fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check transcript, memory, input shell and protocol enum serialization.",
+      "invariants": "Preserve wire names and message contents through decoding.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/protocol_tests/misc_events.rs"],
+      "registrations": ["crates/jcode-app-core/src/protocol_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/protocol_tests.rs", "kind": "static", "usage": "test", "evidence": "request and event JSON test helpers"},
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "test", "evidence": "crate::message::InputShellResult"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "Request and ServerEvent wire fixtures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_string"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_tests/randomized.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "randomized protocol fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Generate request samples and check resumed client synchronization flags.",
+      "invariants": "Retain request identity and optional flags through JSON round trips.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/protocol_tests/randomized.rs"],
+      "registrations": ["crates/jcode-app-core/src/protocol_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/protocol_tests.rs", "kind": "static", "usage": "test", "evidence": "request and event JSON test helpers"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "Request and ServerEvent wire fixtures"},
+        {"target": "external: rand", "kind": "static", "usage": "test", "evidence": "rand imports"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_string"}
+      ]
+    },
+    "crates/jcode-app-core/src/protocol_tests/task_requests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "task command fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise assignment, spawn, stop, model listing and reload requests.",
+      "invariants": "Preserve omitted and null model fields and the legacy force default.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/protocol_tests/task_requests.rs"],
+      "registrations": ["crates/jcode-app-core/src/protocol_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/protocol_tests.rs", "kind": "static", "usage": "test", "evidence": "request and event JSON test helpers"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "test", "evidence": "Request and ServerEvent wire fixtures"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "fallible operations via parent imports"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_string"}
+      ]
+    },
+    "crates/jcode-app-core/src/restart_snapshot.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "restart recovery",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Capture active sessions and launch saved sessions after restart or recent crashes.",
+      "invariants": "Respect the crash age limit and retain per-session launch outcomes.",
+      "public_api": ["RestartSnapshot", "RestartSnapshotSession", "RestoreLaunchOutcome", "RestoreSnapshotResult", "snapshot_path", "save_current_snapshot", "write_snapshot", "load_snapshot", "clear_snapshot", "set_auto_restore_on_next_start", "arm_auto_restore_from_recent_crashes", "capture_current_snapshot", "restore_snapshot", "restore_command_display"],
+      "tests": ["crates/jcode-app-core/src/restart_snapshot_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/restart_snapshot_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod restart_snapshot_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/session_launch.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session_launch::SessionSpawnContext"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "runtime", "evidence": "crate::session::find_recent_crashed_sessions"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage::jcode_dir"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono imports"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serde imports"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections"}
+      ]
+    },
+    "crates/jcode-app-core/src/restart_snapshot_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "restart storage tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check active-session capture, persistence and crash restore arming.",
+      "invariants": "Restore the original home after each isolated snapshot fixture.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/restart_snapshot_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/restart_snapshot.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/restart_snapshot.rs", "kind": "static", "usage": "test", "evidence": "capture_current_snapshot"},
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env::set_var"},
+        {"target": "crates/jcode-base/src/session.rs", "kind": "static", "usage": "test", "evidence": "crate::session::Session"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "anyhow::Result"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::ffi"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir"}
+      ]
+    },
+    "crates/jcode-app-core/src/running_tool_registry.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "tool lifetime tracking",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Expose each session’s currently running tool to observers.",
+      "invariants": "A dropped older guard must leave the newer tool registration intact.",
+      "public_api": ["RunningTool", "RunningToolGuard", "register", "current"],
+      "tests": ["crates/jcode-app-core/src/running_tool_registry.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap"}
+      ]
+    },
+    "crates/jcode-app-core/src/screen_context.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "passive screen observations",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Retain the latest leased screen metadata and format bounded request context.",
+      "invariants": "Expire stale observations and remove only the departing connection’s leases.",
+      "public_api": ["now_ms", "apply", "latest", "remove_owner", "remove_session", "dynamic_prompt"],
+      "tests": ["crates/jcode-app-core/src/screen_context.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/tool/sdk.rs", "kind": "static", "usage": "test", "evidence": "crate::tool::sdk"},
+        {"target": "crates/jcode-base/src/protocol.rs", "kind": "static", "usage": "runtime", "evidence": "crate::protocol"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "fallible operations via parent imports"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap"}
+      ]
+    },
+    "crates/jcode-app-core/src/served_account_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "served account label tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check which vault keys can identify a served OAuth account.",
+      "invariants": "Reject API key slots, empty labels and unsupported providers.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/served_account_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/serverless_client.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/serverless_client/live_relay.rs", "kind": "static", "usage": "test", "evidence": "served_oauth_label"}
+      ]
+    },
+    "crates/jcode-app-core/src/setup_hints.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "setup guidance exports",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Expose setup hints through the application crate.",
+      "invariants": "Keep the shared setup crate as the sole implementation.",
+      "public_api": ["jcode_setup_hints::*"],
+      "tests": [],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-setup-hints/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_setup_hints imports"}
+      ]
+    },
+    "crates/jcode-app-core/src/startup_profile.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "startup timing",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Collect startup marks and report elapsed time between phases.",
+      "invariants": "Use monotonic timing and return a coherent snapshot of the recorded marks.",
+      "public_api": ["StartupProfile", "init", "mark", "report", "report_to_log"],
+      "tests": [],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::sync"}
+      ]
+    },
+    "crates/jcode-app-core/src/telemetry_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "legacy telemetry fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check consent, error counts and serialized session telemetry in the retained test source.",
+      "invariants": "Serialize environment changes with the shared storage lock and leave the detached suite unregistered.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/telemetry_tests.rs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env::set_var"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os"},
+        {"target": "crates/jcode-telemetry-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Telemetry persistence tests"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::to_value"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::sync"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir"}
+      ]
+    },
+    "crates/jcode-app-core/src/turn_cancel_registry.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "active turn cancellation",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Track all live interrupt signals for each session across client reconnects and renames.",
+      "invariants": "Remove only the matching registration and reset its signal after the last guard leaves.",
+      "public_api": ["remote", "ActiveTurnGuard", "register_active_turn", "active_turn_signals", "active_session_ids", "rename_active_turns", "has_active_turn"],
+      "tests": ["crates/jcode-app-core/src/serverless_client/handoff/lookup_tests.rs", "crates/jcode-app-core/src/serverless_client/handoff/resume_tests.rs", "crates/jcode-app-core/src/turn_cancel_registry.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_agent_runtime::InterruptSignal"},
+        {"target": "crates/jcode-app-core/src/turn_cancel_registry/remote.rs", "kind": "static", "usage": "runtime", "evidence": "remote::rename"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap"}
+      ]
+    },
+    "crates/jcode-app-core/src/turn_cancel_registry/remote.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "remote stop callbacks",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Route explicit session stops to registered remote turn callbacks.",
+      "invariants": "Guard cleanup never issues a stop and follows the registration across a rename.",
+      "public_api": ["RemoteCancelGuard", "register", "fire", "rename"],
+      "tests": ["crates/jcode-app-core/src/turn_cancel_registry/remote.rs"],
+      "registrations": ["crates/jcode-app-core/src/turn_cancel_registry.rs"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap"}
+      ]
+    },
+    "crates/jcode-app-core/src/update.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "release discovery and exports",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Resolve GitHub releases, source revisions and installable platform assets.",
+      "invariants": "Honor endpoint overrides only in a sandbox and require full commit identifiers.",
+      "public_api": ["is_release_build", "should_auto_update", "run_git_pull_ff_only", "UPDATE_RELEASE_URL_OVERRIDE_ENV", "fetch_latest_release_blocking", "DownloadProgress", "GIT_PULL_DIVERGED_SUMMARY", "GitHubAsset", "GitHubRelease", "PreparedUpdate", "UpdateCheckResult", "UpdateEstimate", "format_download_progress_bar", "summarize_update_error", "summary_is_divergence", "UpdateMetadata", "RATE_LIMIT_ERROR_PREFIX", "is_rate_limit_error", "fetch_latest_preview_blocking", "check_and_maybe_update", "prepare_update_blocking", "prepare_update_with_channel_blocking", "spawn_background_session_update", "spawn_background_session_update_with_channel", "download_and_install_blocking_with_progress", "install_prepared_update_blocking"],
+      "tests": ["crates/jcode-app-core/src/update/download_tests.rs", "crates/jcode-app-core/src/update_github_auth_tests.rs", "crates/jcode-app-core/src/update_preview_tests.rs", "crates/jcode-app-core/src/update_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/build.rs", "kind": "static", "usage": "runtime", "evidence": "crate::build"},
+        {"target": "crates/jcode-app-core/src/update/checks.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod checks", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update/install.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod install", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_dev_guard.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod update_dev_guard", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_github_auth_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod github_auth_tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_metadata.rs", "kind": "static", "usage": "runtime", "evidence": "UpdateMetadata::load"},
+        {"target": "crates/jcode-app-core/src/update_preview.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod update_preview", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_rate_limit.rs", "kind": "static", "usage": "runtime", "evidence": "rate_limit_error,clear_rate_limit_backoff"},
+        {"target": "crates/jcode-app-core/src/update_stable.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod update_stable", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_termux.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod update_termux", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/github.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::github::github_public_api_token"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage"},
+        {"target": "crates/jcode-build-meta/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_build_meta::is_release_build"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var"},
+        {"target": "crates/jcode-update-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_update_core imports"},
+        {"target": "external: GitHub API", "kind": "host-service", "usage": "runtime", "evidence": "latest releases and commit SHA requests"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow imports"},
+        {"target": "external: git", "kind": "host-service", "usage": "runtime", "evidence": "ff-only pull and repository detection"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::blocking"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::Value"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::fs"}
+      ]
+    },
+    "crates/jcode-app-core/src/update/checks.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "update orchestration",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Choose a channel, estimate work and publish update status to sessions.",
+      "invariants": "Check-only discovery must leave checkouts and installed channels untouched.",
+      "public_api": ["prepare_source_commit", "prepare_update_blocking", "prepare_update_with_channel_blocking", "spawn_background_session_update", "spawn_background_session_update_with_channel", "check_and_maybe_update", "finish_update_check"],
+      "tests": ["crates/jcode-app-core/src/update_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/build.rs", "kind": "static", "usage": "runtime", "evidence": "release_binary_path,repair_stale_shared_server_channel"},
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "runtime", "evidence": "latest_main_sha_blocking,source_build_repo_dir"},
+        {"target": "crates/jcode-app-core/src/update/install.rs", "kind": "static", "usage": "runtime", "evidence": "install_prepared_update_blocking"},
+        {"target": "crates/jcode-app-core/src/update_metadata.rs", "kind": "static", "usage": "runtime", "evidence": "UpdateMetadata::load"},
+        {"target": "crates/jcode-app-core/src/update_preview.rs", "kind": "static", "usage": "runtime", "evidence": "prepare_preview_update_blocking,prepare_stable_update_blocking"},
+        {"target": "crates/jcode-app-core/src/update_rate_limit.rs", "kind": "static", "usage": "runtime", "evidence": "is_rate_limit_error"},
+        {"target": "crates/jcode-app-core/src/update_termux.rs", "kind": "static", "usage": "runtime", "evidence": "running_on_termux"},
+        {"target": "crates/jcode-base/src/bus.rs", "kind": "static", "usage": "runtime", "evidence": "crate::bus"},
+        {"target": "crates/jcode-base/src/config.rs", "kind": "static", "usage": "runtime", "evidence": "crate::config::UpdateChannel"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "crates/jcode-build-meta/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_build_meta::git_hash"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::command"},
+        {"target": "crates/jcode-update-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "estimate_source_update_duration,PreparedUpdate"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "fallible operations via parent imports"},
+        {"target": "external: cargo", "kind": "host-service", "usage": "runtime", "evidence": "check toolchain availability"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::thread"}
+      ]
+    },
+    "crates/jcode-app-core/src/update/download_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "transfer recovery tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Simulate truncated downloads and resumed HTTP ranges with local listeners.",
+      "invariants": "Keep reported progress monotonic across disconnects even without a size hint.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/update/download_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "test", "evidence": "DOWNLOAD_MAX_ATTEMPTS"},
+        {"target": "crates/jcode-app-core/src/update/install.rs", "kind": "static", "usage": "test", "evidence": "download_asset_with_resume"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "reqwest::header"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::io"}
+      ]
+    },
+    "crates/jcode-app-core/src/update/install.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "update installation",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Resume asset downloads and install verified releases or pinned source builds.",
+      "invariants": "Check source identity and the authentication gate before publication and require preview checksums.",
+      "public_api": ["verify_asset_checksum_if_available", "install_prepared_update_blocking", "install_main_source_update_blocking", "download_asset_with_resume", "download_and_install_blocking_with_progress", "install_release_payload"],
+      "tests": ["crates/jcode-app-core/src/update/download_tests.rs", "crates/jcode-app-core/src/update_preview_tests.rs", "crates/jcode-app-core/src/update_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/build.rs", "kind": "static", "usage": "runtime", "evidence": "current_git_hash_full,is_working_tree_dirty"},
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "runtime", "evidence": "platform_asset,checksum_asset,publish_update_channels"},
+        {"target": "crates/jcode-app-core/src/update_metadata.rs", "kind": "static", "usage": "runtime", "evidence": "record_release_update_duration,record_source_update_duration"},
+        {"target": "crates/jcode-app-core/src/update_preview.rs", "kind": "static", "usage": "runtime", "evidence": "is_prerelease_tag"},
+        {"target": "crates/jcode-app-core/src/update_termux.rs", "kind": "static", "usage": "runtime", "evidence": "patch_termux_interpreter_if_needed"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "crates/jcode-build-support/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_build_support::run_auth_regression_gate"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::command"},
+        {"target": "crates/jcode-update-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "GitHubAsset,PreparedUpdate,verify_asset_checksum_text"},
+        {"target": "external: GitHub", "kind": "host-service", "usage": "runtime", "evidence": "release artifacts, checksums and source clone"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "fallible operations via parent imports"},
+        {"target": "external: cargo", "kind": "host-service", "usage": "runtime", "evidence": "build the pinned source release"},
+        {"target": "external: flate2", "kind": "static", "usage": "runtime", "evidence": "flate2::read"},
+        {"target": "external: git", "kind": "host-service", "usage": "runtime", "evidence": "clone a source checkout"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::blocking"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "PathBuf"},
+        {"target": "external: tar", "kind": "static", "usage": "runtime", "evidence": "tar::Archive"},
+        {"target": "external: tempfile", "kind": "static", "usage": "runtime", "evidence": "tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_dev_guard.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "development ancestry checks",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Decide whether installing a release would discard development commits.",
+      "invariants": "Compare the embedded revision and fail closed when ancestry is unproven.",
+      "public_api": ["should_install_release"],
+      "tests": ["crates/jcode-app-core/src/update_dev_guard_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/build.rs", "kind": "static", "usage": "runtime", "evidence": "crate::build::get_repo_dir"},
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "runtime", "evidence": "github_api_request,GITHUB_REPO,UPDATE_CHECK_TIMEOUT"},
+        {"target": "crates/jcode-app-core/src/update_dev_guard_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_rate_limit.rs", "kind": "static", "usage": "runtime", "evidence": "rate_limit_error"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "crates/jcode-build-meta/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_build_meta::git_hash"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::command"},
+        {"target": "external: GitHub API", "kind": "host-service", "usage": "runtime", "evidence": "compare source commits"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow imports"},
+        {"target": "external: git", "kind": "host-service", "usage": "runtime", "evidence": "local comparison"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::blocking"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::Value"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_dev_guard_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "ancestry test repositories",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise local histories and mocked GitHub comparison responses.",
+      "invariants": "Distinguish the compiled revision from checkout HEAD and reject unverifiable comparisons.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/update_dev_guard_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update_dev_guard.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update_dev_guard.rs", "kind": "static", "usage": "test", "evidence": "should_install_release_with,comparison_decision"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "fallible operations via parent imports"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "reqwest::blocking"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::json"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_github_auth_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "live release smoke test",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check authenticated latest-release discovery against GitHub.",
+      "invariants": "Keep the network probe ignored by default and require a nonempty tag.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/update_github_auth_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "test", "evidence": "fetch_latest_release_blocking"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_metadata.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "update history storage",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Persist check timestamps, shared backoff and installation duration estimates.",
+      "invariants": "Keep automatic checks spaced apart and retain the independent release and source durations.",
+      "public_api": ["UpdateMetadata", "load", "save", "should_check", "rate_limited_backoff_remaining", "metadata_path", "record_release_update_duration", "record_source_update_duration"],
+      "tests": ["crates/jcode-app-core/src/update_metadata.rs", "crates/jcode-app-core/src/update_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "crate::storage"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "fallible operations via parent imports"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serde imports"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::from_str"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "PathBuf"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_preview.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "preview channel policy",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Select complete preview releases and handle explicit stable channel changes.",
+      "invariants": "Exclude drafts and missing assets and preserve development ancestry checks.",
+      "public_api": ["selfdev_prerelease_sha", "semver_preview_version", "is_prerelease_tag", "fetch_latest_preview_blocking", "prepare_preview_update_blocking", "prepare_stable_update_blocking"],
+      "tests": ["crates/jcode-app-core/src/update_preview_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "runtime", "evidence": "github_api_request,prepare_release_update"},
+        {"target": "crates/jcode-app-core/src/update_dev_guard.rs", "kind": "static", "usage": "runtime", "evidence": "update_dev_guard::should_install_release"},
+        {"target": "crates/jcode-app-core/src/update_preview_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update_rate_limit.rs", "kind": "static", "usage": "runtime", "evidence": "rate_limit_error,clear_rate_limit_backoff"},
+        {"target": "crates/jcode-app-core/src/update_stable.rs", "kind": "static", "usage": "runtime", "evidence": "update_stable::find_stable_update_with"},
+        {"target": "crates/jcode-build-meta/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_build_meta::git_hash"},
+        {"target": "crates/jcode-update-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "GitHubRelease,PreparedUpdate"},
+        {"target": "external: GitHub API", "kind": "host-service", "usage": "runtime", "evidence": "preview releases"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "fallible operations via parent imports"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::DateTime"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::blocking"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serde::Deserialize"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_preview_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "preview selection tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify preview tag syntax, precedence and explicit channel selection.",
+      "invariants": "Reject incomplete builds and preserve commit identity across version metadata.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/update_preview_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update_preview.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "test", "evidence": "release_is_update_with"},
+        {"target": "crates/jcode-app-core/src/update/install.rs", "kind": "static", "usage": "test", "evidence": "verify_asset_checksum_if_available"},
+        {"target": "crates/jcode-app-core/src/update_preview.rs", "kind": "static", "usage": "test", "evidence": "preview_release_is_update_with"},
+        {"target": "external: reqwest", "kind": "static", "usage": "test", "evidence": "reqwest::blocking"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_value"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_rate_limit.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "GitHub quota handling",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Recognize GitHub throttling and persist the next allowed check.",
+      "invariants": "Bound retry delays and distinguish quota responses from unrelated failures.",
+      "public_api": ["RATE_LIMIT_BACKOFF_FALLBACK", "RATE_LIMIT_BACKOFF_MAX", "RATE_LIMIT_ERROR_PREFIX", "rate_limit_error", "clear_rate_limit_backoff", "is_rate_limit_error"],
+      "tests": ["crates/jcode-app-core/src/update_rate_limit.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update_metadata.rs", "kind": "static", "usage": "runtime", "evidence": "UpdateMetadata"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::warn"},
+        {"target": "crates/jcode-update-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_update_core::format_duration_estimate"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Error"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::blocking"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_stable.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "stable release selection",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Find the newest applicable stable build with a published platform checksum.",
+      "invariants": "Bound pagination and skip drafts, prereleases and older versions.",
+      "public_api": ["ListedRelease", "select_installable_stable", "find_stable_update_blocking", "find_stable_update_with"],
+      "tests": ["crates/jcode-app-core/src/update_stable_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "runtime", "evidence": "fetch_latest_release_blocking,platform_asset,checksum_asset"},
+        {"target": "crates/jcode-app-core/src/update_dev_guard.rs", "kind": "static", "usage": "runtime", "evidence": "update_dev_guard::should_install_release"},
+        {"target": "crates/jcode-app-core/src/update_rate_limit.rs", "kind": "static", "usage": "runtime", "evidence": "rate_limit_error"},
+        {"target": "crates/jcode-app-core/src/update_stable_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "crates/jcode-update-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_update_core::parse_sha256sums"},
+        {"target": "external: GitHub API", "kind": "host-service", "usage": "runtime", "evidence": "stable release listing"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "fallible operations via parent imports"},
+        {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "reqwest::blocking"},
+        {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serde::Deserialize"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::cmp"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_stable_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "stable publication tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise fallback when a release or checksum listing is incomplete.",
+      "invariants": "Never downgrade while looking for an installable asset.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/update_stable_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update_stable.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update_stable.rs", "kind": "static", "usage": "test", "evidence": "select_installable_stable"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "fallible operations via parent imports"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::Value"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_termux.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Termux loader patching",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Select and apply the installed Termux glibc interpreter to supported Linux builds.",
+      "invariants": "Skip unrelated platforms and surface missing loaders or patch failures.",
+      "public_api": ["patch_termux_interpreter_if_needed", "running_on_termux"],
+      "tests": ["crates/jcode-app-core/src/update_termux_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update_termux_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::info"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::command"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
+        {"target": "external: patchelf", "kind": "host-service", "usage": "runtime", "evidence": "set the glibc interpreter on Termux"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_termux_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "Termux detection tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check install environment signals and architecture-specific loader names.",
+      "invariants": "Only supported Linux architectures receive interpreter paths.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/update_termux_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update_termux.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/update_termux.rs", "kind": "static", "usage": "test", "evidence": "termux_glibc_interpreter,is_termux_env"}
+      ]
+    },
+    "crates/jcode-app-core/src/update_tests.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "update safety tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify version checks, digests, source publication and archive conflict handling.",
+      "invariants": "Use isolated build roots and preserve existing payloads when installation fails.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/update/download_tests.rs", "crates/jcode-app-core/src/update_tests.rs"],
+      "registrations": ["crates/jcode-app-core/src/update.rs"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/build.rs", "kind": "static", "usage": "test", "evidence": "install_binary_at_version,version_binary_path"},
+        {"target": "crates/jcode-app-core/src/update.rs", "kind": "static", "usage": "test", "evidence": "release_is_update_with,should_auto_update_with"},
+        {"target": "crates/jcode-app-core/src/update/checks.rs", "kind": "static", "usage": "test", "evidence": "prepare_source_commit,finish_update_check"},
+        {"target": "crates/jcode-app-core/src/update/download_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod downloads", "relation": "module-declaration"},
+        {"target": "crates/jcode-app-core/src/update/install.rs", "kind": "static", "usage": "test", "evidence": "install_main_source_update_blocking,install_release_payload"},
+        {"target": "crates/jcode-app-core/src/update_metadata.rs", "kind": "static", "usage": "test", "evidence": "metadata_path"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::EnvVarGuard"},
+        {"target": "crates/jcode-update-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_update_core::parse_sha256sums"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "fallible operations via parent imports"},
+        {"target": "external: flate2", "kind": "static", "usage": "test", "evidence": "flate2::write"},
+        {"target": "external: git", "kind": "host-service", "usage": "test", "evidence": "prepare a temporary source checkout"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::from_value"},
+        {"target": "external: sha2", "kind": "static", "usage": "test", "evidence": "sha2 imports"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Duration"},
+        {"target": "external: tar", "kind": "static", "usage": "test", "evidence": "tar::Builder"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::tempdir"}
+      ]
+    },
+    "crates/jcode-app-core/src/usage_display.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "legacy usage formatting",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Compute reset-aware display snapshots, cache freshness and quota labels.",
+      "invariants": "Clear expired windows and preserve hard-limit state for current periods.",
+      "public_api": ["reset_timestamp_passed", "display_snapshot", "provider_usage_cache_is_fresh", "format_token_count", "humanize_key", "usage_reset_passed", "format_reset_time", "format_usage_bar"],
+      "tests": [],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "runtime", "evidence": "Usage totals"},
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::DateTime"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time"}
+      ]
+    },
+    "crates/jcode-app-core/src/usage_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "legacy usage display fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check usage defaults, reset boundaries and compact formatting.",
+      "invariants": "Cover synchronous access outside a runtime and reset windows on both sides of expiry.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/usage_tests.rs", "crates/jcode-app-core/src/usage_tests/provider_reports.rs"],
+      "registrations": [],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/usage_tests/provider_reports.rs", "kind": "declaration", "usage": "test", "evidence": "mod provider_reports", "relation": "module-declaration"},
+        {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "test", "evidence": "Usage report fixtures"},
+        {"target": "external: chrono", "kind": "static", "usage": "test", "evidence": "chrono::Utc"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant"}
+      ]
+    },
+    "crates/jcode-app-core/src/usage_tests/provider_reports.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "legacy provider quota fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify report mapping, WHAM windows, hard limits and account alternatives.",
+      "invariants": "Distinguish exhausted accounts from missing reports and unrelated denial flags.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/usage_tests/provider_reports.rs"],
+      "registrations": ["crates/jcode-app-core/src/usage_tests.rs"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/usage.rs", "kind": "static", "usage": "test", "evidence": "Provider report fixtures"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "serde_json::Map"}
+      ]
+    },
+    "crates/jcode-app-core/src/wait_registry.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "foreground wait coordination",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Track session waits and wake listeners when user input arrives.",
+      "invariants": "Scope notifications by session and remove only the guard’s own wait.",
+      "public_api": ["subscribe_changes", "session_ids", "notify_user_input", "user_input_arrived", "WaitGuard", "register", "current"],
+      "tests": ["crates/jcode-app-core/src/serverless_client/handoff_tests.rs", "crates/jcode-app-core/src/serverless_runtime/conversation_part_01.rs", "crates/jcode-app-core/src/wait_registry.rs"],
+      "registrations": ["crates/jcode-app-core/src/lib.rs"],
+      "outbound": [
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "HashMap"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync"}
+      ]
+    }
+  }
+}

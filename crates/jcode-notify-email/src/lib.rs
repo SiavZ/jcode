@@ -11,8 +11,10 @@
 // └── external: mail-parser [runtime]
 // Inbound consuming file tree:
 // crates/jcode-notify-email/src/lib.rs
+// ├── crates/jcode-app-core/src/channel.rs
 // ├── crates/jcode-app-core/src/channel/discord.rs
-// └── crates/jcode-app-core/src/channel/telegram.rs
+// ├── crates/jcode-app-core/src/channel/telegram.rs
+// └── crates/jcode-app-core/src/notifications.rs
 #![deny(unsafe_code)]
 use anyhow::Result;
 

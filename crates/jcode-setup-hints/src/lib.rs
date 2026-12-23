@@ -30,6 +30,7 @@
 // └── external: toml [runtime]
 // Inbound consuming file tree:
 // crates/jcode-setup-hints/src/lib.rs
+// ├── crates/jcode-app-core/src/setup_hints.rs
 // ├── crates/jcode-setup-hints/src/cli_launch_hints.rs
 // ├── crates/jcode-setup-hints/src/cli_launch_hints/shortcut.rs
 // ├── crates/jcode-setup-hints/src/cli_launch_hints/tests.rs

@@ -67,7 +67,8 @@
 // ├── crates/jcode-tui-usage-overlay/src/lib.rs
 // ├── crates/jcode-tui-usage-overlay/src/providers.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_usage.rs
-// └── crates/jcode-tui/src/tui/app/model_context_usage_cards.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_usage_cards.rs
+// └── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 #![deny(unsafe_code)]
 use serde::{Deserialize, Serialize};
 

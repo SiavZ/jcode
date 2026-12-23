@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-terminal-launch/src/candidates.rs
 // ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-terminal-launch/src/command.rs
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-terminal-launch/src/candidates.rs

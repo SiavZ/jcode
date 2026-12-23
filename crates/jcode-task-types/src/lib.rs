@@ -10,7 +10,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-task-types/src/lib.rs
+// ├── crates/jcode-app-core/src/agents_status.rs
 // ├── crates/jcode-app-core/src/agents_status/worker.rs
+// ├── crates/jcode-app-core/src/catchup.rs
 // ├── crates/jcode-app-core/src/mobile_push_tests/payload_tests.rs
 // ├── crates/jcode-base/src/goal.rs
 // ├── crates/jcode-base/src/goal/store.rs

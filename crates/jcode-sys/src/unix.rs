@@ -6,6 +6,11 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-sys/src/unix.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/interrupt_failures.rs
+// ├── crates/jcode-app-core/src/tool/browser_session_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_user_browser_tests.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/host.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/process.rs
 // ├── crates/jcode-base/src/usage/startup_snapshot.rs
 // ├── crates/jcode-desktop-open/src/lib.rs
 // ├── crates/jcode-storage/src/active_pids.rs

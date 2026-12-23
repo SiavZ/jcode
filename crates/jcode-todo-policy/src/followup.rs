@@ -15,6 +15,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-todo-policy/src/followup.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/completion.rs
 // ├── crates/jcode-todo-policy/src/followup_tests.rs
 // ├── crates/jcode-todo-policy/src/followup_tests/delivery.rs
 // ├── crates/jcode-todo-policy/src/followup_tests/handoff.rs

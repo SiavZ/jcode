@@ -6,6 +6,8 @@
 //! └── external: serde_json [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-protocol/src/transport.rs
+//! ├── crates/jcode-app-core/src/server/available_models_cache.rs
+//! ├── crates/jcode-app-core/src/server/available_models_dedup.rs
 //! ├── crates/jcode-protocol/src/lib.rs
 //! ├── crates/jcode-protocol/src/planning_mode_tests.rs
 //! ├── crates/jcode-protocol/src/protocol_tests.rs

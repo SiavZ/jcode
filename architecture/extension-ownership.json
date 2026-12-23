@@ -78,7 +78,26 @@
         {"target":"crates/jcode-base/src/hooks/dispatch.rs","kind":"declaration","usage":"runtime","evidence":"mod dispatch; re-export prepared dispatch and pre-tool gate","relation":"module-declaration"},
         {"target":"crates/jcode-base/src/hooks/identity.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod identity; public immutable worker identity lifecycle reexports"},
         {"target":"crates/jcode-base/src/hooks/payload.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod payload; public bounded common hook payload reexports"},
-        {"target":"crates/jcode-base/src/hooks/feedback.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod feedback; pub use feedback::run_post_tool_feedback preserves existing API"}
+        {"target":"crates/jcode-base/src/hooks/feedback.rs","kind":"declaration","relation":"module-declaration","usage":"runtime","evidence":"mod feedback; pub use feedback::run_post_tool_feedback preserves existing API"},
+        {"target": "crates/jcode-base/src/hooks/gate_verdict.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod gate_verdict", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-base/src/hooks/gate_verdict.rs": {
+      "owner": "phase04-extensions",
+      "kind": "first-party",
+      "role": "gate command output parsing",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Parse the decision, input rewrite and context a gate command prints.",
+      "invariants": "Output that is not a JSON object is ignored; an ask decision blocks; reasons and context stay within their byte limits.",
+      "public_api": ["CommandVerdict", "parse_gate_stdout"],
+      "tests": ["crates/jcode-base/src/hooks_tests.rs"],
+      "registrations": ["hooks.rs mod gate_verdict"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/hooks.rs", "kind": "static", "usage": "runtime", "evidence": "GATE_CONTEXT_LIMIT"},
+        {"target": "crates/jcode-base/src/hooks/context.rs", "kind": "static", "usage": "runtime", "evidence": "BLOCK_REASON_LIMIT and truncate_bytes"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "logging::warn"},
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "from_str and Value"}
       ]
     },
     "crates/jcode-base/src/hooks/plugin_hooks.rs": {

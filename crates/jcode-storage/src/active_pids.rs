@@ -7,6 +7,8 @@
 // └── crates/jcode-sys/src/unix.rs
 // Inbound consuming file tree:
 // crates/jcode-storage/src/active_pids.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/commands.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
 // ├── crates/jcode-storage/src/active_pids/tests.rs
 // ├── crates/jcode-storage/src/lib.rs
 // ├── crates/jcode-tui/src/tui/session_picker.rs

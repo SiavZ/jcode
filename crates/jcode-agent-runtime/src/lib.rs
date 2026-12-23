@@ -7,17 +7,61 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-agent-runtime/src/lib.rs
-// ├── crates/jcode-app-core/src/server/debug_command_exec/tests.rs
-// ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
-// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
-// ├── crates/jcode-app-core/src/tool/bash_tests/foreground.rs
-// ├── crates/jcode-app-core/src/tool/bash_tests/handoff.rs
-// ├── crates/jcode-base/src/background/handoff.rs
-// ├── crates/jcode-base/src/provider/stream_start.rs
-// ├── crates/jcode-base/src/soft_interrupt_store.rs
-// ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
-// ├── crates/jcode-provider-core/src/provider.rs
-// └── crates/jcode-tool-core/src/lib.rs
+// ├── ./crates/jcode-app-core/src/{agent.rs, server.rs, serverless_client.rs, turn_cancel_registry.rs}
+// ├── ./crates/jcode-app-core/src/agent/{handoff_deadline_cleanup_tests.rs, handoff_live_output_tests.rs, idle_hibernation.rs}
+// ├── ./crates/jcode-app-core/src/agent/{interrupts.rs, streaming.rs, tool_handoff.rs, tool_handoff_contract_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/{turn_network_recovery_blocking.rs, turn_network_recovery_mpsc.rs, turn_ownership.rs}
+// ├── ./crates/jcode-app-core/src/agent/{turn_streaming_mpsc_handoff_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests/{dispatch.rs, interruption.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{soft_interrupt_images.rs}
+// ├── ./crates/jcode-app-core/src/server/{background_tasks.rs, background_wake.rs, bus_monitor.rs, client_actions.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_comm_message.rs, client_comm_tests.rs, client_disconnect_cleanup.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_event_control.rs, client_lifecycle_cancel_resume_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_01_tests.rs, client_lifecycle_wake_tests.rs, client_notify.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_processing.rs, client_session.rs, client_session_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_turn_controls.rs, comm_control.rs, comm_plan.rs, debug_command_exec.rs}
+// ├── ./crates/jcode-app-core/src/server/{file_activity.rs, instance.rs, jade_relay.rs, live_context_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{mobile_local.rs, mobile_local_tests.rs, queue_tests.rs, reload.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_shutdown.rs, reload_shutdown_tests.rs, reload_snapshots.rs, reload_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime.rs, runtime_ssh_loops.rs, runtime_upgrade_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_reload_signals.rs, swarm.rs, swarm_cascade_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_completion_tests.rs, swarm_owner_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_publication_replacement_tests.rs, swarm_watchdog.rs}
+// ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_part_01_tests.rs, worker_revive.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, interrupt_failures.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{profile_validation.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, restore.rs, resume.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, reload_signals.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{attach_without_local_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{busy_existing_attach.rs, different_client_attach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{live_events_before_history.rs, multiple_live_attach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{reconnect_takeover_with_history.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{same_client_takeover.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control/{dispatch.rs, handoff.rs, task_control.rs, wake.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_plan/{proposal.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_plan_tests/{delivery.rs}
+// ├── ./crates/jcode-app-core/src/server/debug/{connection.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_command_exec/{commands.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_server_state/{commands.rs, memory.rs}
+// ├── ./crates/jcode-app-core/src/server/headless_live_turn_tests/{release_races.rs, wake_delivery.rs}
+// ├── ./crates/jcode-app-core/src/server/jade_relay/{delivery.rs, listener.rs}
+// ├── ./crates/jcode-app-core/src/server/live_turn/{execution.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops_tests/{interruption.rs}
+// ├── ./crates/jcode-app-core/src/server/state/{control.rs, interrupts.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm/{restart_notice.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_completion_tests/{publication.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/{retry.rs}
+// ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{policy.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{exact_route.rs, gateway_provider.rs, handoff_tests.rs, interleaves.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation.rs, conversation_part_01.rs, swarm.rs, swarm_part_01.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/swarm/{status.rs} ./crates/jcode-app-core/src/tool/{ask_user_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{bash_promoted_tests.rs, bash_tests.rs, browser_fast_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/bash_tests/{client_identity.rs, foreground.rs, handoff.rs, session_environment.rs}
+// ├── ./crates/jcode-app-core/src/tool/browser_fast_tests/{candidates.rs, progress.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{sandbox_tests.rs} ./crates/jcode-app-core/src/tool/remote_exec/{tests.rs}
+// ├── ./crates/jcode-base/src/background/{handoff.rs} ./crates/jcode-base/src/provider/{stream_start.rs}
+// ├── ./crates/jcode-base/src/{soft_interrupt_store.rs, soft_interrupt_store_tests.rs}
+// └── ./crates/jcode-provider-core/src/{provider.rs} ./crates/jcode-tool-core/src/{lib.rs}
 #![deny(unsafe_code)]
 use std::sync::Arc;
 

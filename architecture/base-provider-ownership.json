@@ -535,11 +535,12 @@
         {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "ContentBlock::ToolReference"},
         {"target": "crates/jcode-base/src/provider/accessors.rs", "kind": "static", "usage": "runtime", "evidence": "reconcile_auth_if_provider_missing, active_openrouter_execution_provider"},
         {"target": "crates/jcode-base/src/provider/dispatch_estimation_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod estimation_tests", "relation": "module-declaration"},
-        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "bind_provider_session"},
+        {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "MultiProvider"},
         {"target": "crates/jcode-compaction-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "message_char_count"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ActiveProvider, EventStream"},
         {"target": "external: anyhow", "kind": "macro", "usage": "runtime", "evidence": "anyhow!"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "collections::HashSet"}
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "collections::HashSet"},
+        {"target": "crates/jcode-base/src/provider/multi_provider.rs", "kind": "static", "usage": "runtime", "evidence": "bind_provider_session"}
       ]
     },
     "crates/jcode-base/src/provider/dispatch_estimation_tests.rs": {

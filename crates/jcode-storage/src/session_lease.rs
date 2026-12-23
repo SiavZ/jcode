@@ -10,6 +10,10 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-storage/src/session_lease.rs
+// ├── crates/jcode-app-core/src/server/group_transfer.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/commands.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests/admission.rs
 // ├── crates/jcode-storage/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment/tests.rs

@@ -12,6 +12,14 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-storage/src/persistence.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/commands.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_labels.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_member.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_tests/backups.rs
 // ├── crates/jcode-build-support/src/channels.rs
 // ├── crates/jcode-build-support/src/launcher.rs
 // ├── crates/jcode-build-support/src/lib.rs

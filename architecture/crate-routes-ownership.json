@@ -14,7 +14,7 @@
       "registrations": ["agent_transport.rs mod blobs"],
       "outbound": [
         {"target": "crates/jcode-provider-cursor-runtime/src/wire.rs", "kind": "static", "usage": "runtime", "evidence": "iter_fields, encode_kv_set_blob_ack and encode_kv_get_blob_result"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc::Sender for Connect replies"}
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result propagates send failures and bail! rejects invalid KV requests"}
       ]
     },
     "crates/jcode-provider-cursor-runtime/src/agent_transport/endpoint.rs": {
@@ -44,14 +44,13 @@
       "purpose": "Answer agent execution requests and return MCP calls to the turn loop.",
       "invariants": "Preserve both correlation IDs, frame context replies once and reject native execution through its matching variant.",
       "public_api": [],
-      "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/execution.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/mcp.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
+      "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/execution.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/mcp.rs"],
       "registrations": ["agent_transport.rs mod exec"],
       "outbound": [
-        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn on unsupported execution request fields"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolDefinition schemas and names"},
         {"target": "crates/jcode-provider-cursor-runtime/src/agent_transport/endpoint.rs", "kind": "static", "usage": "runtime", "evidence": "stream_debug for state and allowlist requests"},
         {"target": "crates/jcode-provider-cursor-runtime/src/wire.rs", "kind": "static", "usage": "runtime", "evidence": "ExecServerMessageVariant, native rejection encoders and MCP state responses"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc::Sender for Connect replies"}
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result propagates send failures and bail! rejects unknown execution variants"}
       ]
     },
     "crates/jcode-provider-cursor-runtime/src/agent_transport/request.rs": {
@@ -60,17 +59,16 @@
       "role": "AgentService request writer",
       "build_identity": "jcode-provider-cursor-runtime",
       "reusable": true,
-      "purpose": "Resolve catalog model variants, advertise the routed prompt and drive the paced request stream.",
-      "invariants": "Use the same tool aliases in prompt and schema, encode speed separately and keep heartbeats running until shutdown.",
+      "purpose": "Resolve catalog model variants and encode the routed prompt, initial request and heartbeat frames.",
+      "invariants": "Use the same tool aliases in prompt and schema, encode speed separately and send only the run request up front.",
       "public_api": [],
       "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
       "registrations": ["agent_transport.rs mod request"],
       "outbound": [
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolDefinition schemas and names"},
         {"target": "crates/jcode-provider-cursor-runtime/src/wire.rs", "kind": "static", "usage": "runtime", "evidence": "mcp_wire_aliases, encode_mcp_tools and connect_frame"},
-        {"target": "external: bytes", "kind": "static", "usage": "runtime", "evidence": "Bytes::from on HTTP/2 data frames"},
-        {"target": "external: h2", "kind": "static", "usage": "runtime", "evidence": "SendStream::send_data for requests and heartbeats"},
-        {"target": "external: tokio", "kind": "macro", "usage": "runtime", "evidence": "select! over stream activity and deadlines"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Context on tool advertisement failure in build_run_frames"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "Duration defines HEARTBEAT_INTERVAL"},
         {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "Uuid::new_v4 for stream or request identifiers"}
       ]
     },
@@ -166,6 +164,7 @@
       "registrations": ["lib.rs mod catalog"],
       "outbound": [
         {"target": "crates/jcode-base/src/auth/cursor.rs", "kind": "static", "usage": "runtime", "evidence": "session_id_for_access_token and load_api_key"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "debug reports malformed model IDs and unavailable API keys"},
         {"target": "crates/jcode-base/src/provider/cursor.rs", "kind": "static", "usage": "runtime", "evidence": "AVAILABLE_MODELS fallback entries"},
         {"target": "crates/jcode-base/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "http_error_body on failed catalog requests"},
         {"target": "crates/jcode-provider-cursor-runtime/src/agent_transport.rs", "kind": "static", "usage": "runtime", "evidence": "agent_host and cli_client_version for GetUsableModels"},
@@ -187,7 +186,8 @@
       "tests": [],
       "registrations": ["lib.rs mod command"],
       "outbound": [
-        {"target": "crates/jcode-base/src/auth/cursor.rs", "kind": "static", "usage": "runtime", "evidence": "resolve_direct_tokens, error_indicates_not_logged_in and refresh_resolved_tokens"},
+        {"target": "crates/jcode-base/src/auth/cursor.rs", "kind": "static", "usage": "runtime", "evidence": "resolve_direct_tokens and refresh_resolved_tokens after PreAcceptanceAuth"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "warn on failed or timed out first-turn catalog requests"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "StreamEvent delivery and ToolDefinition inputs"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "NativeToolResult routed by request ID"},
         {"target": "crates/jcode-provider-cursor-runtime/src/agent_transport.rs", "kind": "static", "usage": "runtime", "evidence": "run_agent_turn on initial attempt and after refresh"},
@@ -309,13 +309,14 @@
       "build_identity": "jcode-provider-cursor-runtime",
       "reusable": true,
       "purpose": "Dispatch a native tool result to the receiver registered for its stream UUID.",
-      "invariants": "Release the route lock before asynchronous delivery and remove the registration when its guard drops.",
+      "invariants": "Use nonblocking delivery under the route lock and remove failed routes and dropped registrations.",
       "public_api": ["ToolResultMultiplexer", "new", "register", "dispatch", "StreamGuard"],
-      "tests": ["crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
+      "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
       "registrations": ["lib.rs mod multiplexer"],
       "outbound": [
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "NativeToolResult routed by request ID"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "spawn and mpsc channels for tool results"}
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Context on missing routes and bail! on failed delivery"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc::Sender::try_send delivers a native tool result without spawning a task"}
       ]
     },
     "crates/jcode-provider-cursor-runtime/src/prompt.rs": {
@@ -347,9 +348,10 @@
       "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/execution.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/mcp.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
       "registrations": ["wire.rs mod inbound"],
       "outbound": [
-        {"target": "crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs", "kind": "static", "usage": "runtime", "evidence": "iter_fields and decode_cursor_args_map"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "debug reports malformed precheck identifiers"},
+        {"target": "crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs", "kind": "static", "usage": "runtime", "evidence": "checked_fields, iter_fields and decode_cursor_args_map"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result and error propagation"},
-        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Map and Value in protobuf argument decoding"}
+        {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "Value carries decoded MCP arguments"}
       ]
     },
     "crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs": {
@@ -359,9 +361,9 @@
       "build_identity": "jcode-provider-cursor-runtime",
       "reusable": true,
       "purpose": "Encode and scan wire fields and convert JSON values and MCP argument maps.",
-      "invariants": "Enforce value limits and fall back to text decoding for noncanonical argument values.",
-      "public_api": ["MAX_VALUE_DEPTH", "MAX_VALUE_BYTES", "encode_varint", "field_ld", "field_varint", "field_str", "field_fixed64", "field_bool", "read_varint", "PbWireField", "iter_fields", "encode_google_protobuf_value", "decode_google_protobuf_value", "decode_cursor_args_map"],
-      "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/execution.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/mcp.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
+      "invariants": "Reject incomplete executable fields and enforce value limits before falling back to compatible text arguments.",
+      "public_api": ["MAX_VALUE_DEPTH", "MAX_VALUE_BYTES", "encode_varint", "field_ld", "field_varint", "field_str", "field_fixed64", "field_bool", "read_varint", "PbWireField", "iter_fields", "checked_fields", "encode_google_protobuf_value", "decode_google_protobuf_value", "decode_cursor_args_map"],
+      "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/agent_transport/turn_tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/execution.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/mcp.rs", "crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs"],
       "registrations": ["wire.rs mod protobuf"],
       "outbound": [
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result and error propagation"},
@@ -380,6 +382,7 @@
       "tests": ["crates/jcode-provider-cursor-runtime/src/agent_transport/tests.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests/execution.rs", "crates/jcode-provider-cursor-runtime/src/cursor_tests.rs"],
       "registrations": ["wire.rs mod replies"],
       "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "debug reports a non-Unicode SHELL before the bash fallback"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var reads SHELL in encode_request_context"},
         {"target": "crates/jcode-provider-cursor-runtime/src/wire/protobuf.rs", "kind": "static", "usage": "runtime", "evidence": "field_ld, field_varint and iter_fields for replies and usage"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result and error propagation"},
@@ -673,7 +676,7 @@
       "reusable": true,
       "purpose": "Fetch chat-capable model IDs and verify completion, streamed output and tool arguments over HTTP.",
       "invariants": "Apply host-specific authentication and output caps, normalize Gemini IDs and allow only longer timeout overrides.",
-      "public_api": ["fetch_live_openai_compatible_models", "run_live_openai_compatible_smoke", "run_live_openai_compatible_stream_smoke", "run_live_openai_compatible_tool_smoke"],
+      "public_api": ["fetch_live_openai_compatible_models"],
       "tests": ["crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_cerebras.rs", "crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_opencode.rs", "crates/jcode-provider-doctor/src/lifecycle_driver/tests/live_target.rs", "crates/jcode-provider-doctor/src/live_provider_probes/tests.rs"],
       "registrations": ["live_provider_probes.rs mod compatible"],
       "outbound": [
@@ -683,6 +686,8 @@
         {"target": "crates/jcode-base/src/provider_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "resolve_openai_compatible_profile and apply_openai_compatible_catalog_auth"},
         {"target": "crates/jcode-base/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "truncate_str for failed response diagnostics"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "var reads JCODE_LIVE_SMOKE_TIMEOUT_SECS"},
+        {"target": "crates/jcode-provider-doctor/src/doctor_spend.rs", "kind": "static", "usage": "runtime", "evidence": "Probe records usage for each live check"},
+        {"target": "crates/jcode-provider-doctor/src/live_provider_probes/direct_usage.rs", "kind": "static", "usage": "runtime", "evidence": "Completion and Stream track usage before probe validation"},
         {"target": "external: OpenAI-compatible models and chat completions", "kind": "host-service", "usage": "runtime", "evidence": "resolved api_base for catalog, completion, stream and tool requests"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result and error propagation"},
         {"target": "external: reqwest", "kind": "static", "usage": "runtime", "evidence": "RequestBuilder for host-specific authorization"},
@@ -832,7 +837,7 @@
       "tests": ["crates/jcode-provider-doctor/src/provider_e2e/tests.rs"],
       "registrations": ["provider_e2e.rs mod antigravity"],
       "outbound": [
-        {"target": "crates/jcode-base/src/auth/lifecycle.rs", "kind": "static", "usage": "runtime", "evidence": "normalized_auth_provider_id for runtime identity"},
+        {"target": "crates/jcode-base/src/auth/lifecycle.rs", "kind": "static", "usage": "runtime", "evidence": "provider_display_label for the canonical Antigravity login"},
         {"target": "crates/jcode-base/src/live_tests.rs", "kind": "static", "usage": "runtime", "evidence": "LiveVerificationAuth and checkpoint identifiers"},
         {"target": "crates/jcode-base/src/provider/mod.rs", "kind": "static", "usage": "runtime", "evidence": "Provider trait for native runtime calls"},
         {"target": "crates/jcode-provider-antigravity-runtime/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "AntigravityProvider::new"},

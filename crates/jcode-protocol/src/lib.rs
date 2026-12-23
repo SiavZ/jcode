@@ -29,33 +29,65 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-protocol/src/lib.rs
-//! ├── crates/jcode-app-core/src/ambient/runner_delivery.rs
-//! ├── crates/jcode-app-core/src/ambient/runner_live_delivery_tests.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle.rs
-//! ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
-//! ├── crates/jcode-base/src/protocol.rs
-//! ├── crates/jcode-base/src/provider/tests/account_routing_pool.rs
-//! ├── crates/jcode-base/src/session_telemetry.rs
-//! ├── crates/jcode-protocol/src/protocol_memory.rs
-//! ├── crates/jcode-protocol/src/protocol_tests/history_events.rs
-//! ├── crates/jcode-protocol/src/protocol_tests/misc_events.rs
-//! ├── crates/jcode-protocol/src/wire.rs
-//! ├── crates/jcode-protocol/src/wire/agent_requests.rs
-//! ├── crates/jcode-protocol/src/wire/events/control_events.rs
-//! ├── crates/jcode-protocol/src/wire/events/session_events.rs
-//! ├── crates/jcode-protocol/src/wire/session_requests.rs
-//! ├── crates/jcode-tui/src/tui/app/auth/auth_events.rs
-//! ├── crates/jcode-tui/src/tui/app/auth_claude_cli_control.rs
-//! ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
-//! ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options_tests.rs
-//! ├── crates/jcode-tui/src/tui/app/provider_recovery_status_tests.rs
-//! ├── crates/jcode-tui/src/tui/app/remote/server_events/history/session.rs
-//! ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
-//! ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs
-//! ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_yield.rs
-//! ├── crates/jcode-tui/src/tui/app/tests/input_text_selection/remote_selection.rs
-//! ├── crates/jcode-tui/src/tui/app/voice_input/preview.rs
-//! └── src/cli/commands/tests/session_routing.rs
+//! ├── ./crates/jcode-app-core/src/ambient/{runner_delivery.rs, runner_live_delivery_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{background_notification_tests.rs, background_progress.rs}
+//! ├── ./crates/jcode-app-core/src/server/{background_task_event_tests.rs, background_tasks.rs, background_wake.rs}
+//! ├── ./crates/jcode-app-core/src/server/{background_wake_tests.rs, checkpoint_tool_tests.rs, client_actions.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_actions_metadata_tests.rs, client_actions_part_01_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_actions_part_02_tests.rs, client_actions_part_03_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_actions_resume_tests.rs, client_api.rs, client_checkpoint.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_checkpoint_assistant_tests.rs, client_checkpoint_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_comm_channels.rs, client_comm_context.rs, client_comm_message.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_comm_routing_tests.rs, client_comm_swarms.rs, client_comm_target_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_comm_targets.rs, client_comm_tests.rs, client_compaction.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_completion.rs, client_disconnect_cleanup.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_disconnect_grace_tests.rs, client_event_control.rs, client_input_shell.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_interrupt.rs, client_lifecycle.rs, client_lifecycle_cancel_resume_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_lifecycle_catalog_dedup_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_lifecycle_daemon_continuation_socket_tests.rs, client_lifecycle_logging.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_lifecycle_metadata_tests.rs, client_lifecycle_part_01_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_02_tests.rs, client_lifecycle_part_03_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_04_tests.rs, client_lifecycle_part_05_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_lifecycle_socket_tests.rs, client_lifecycle_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_lifecycle_wake_tests.rs, client_lightweight_control.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_memory_extraction.rs, client_notify.rs, client_processing.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_response_capability_tests.rs, client_response_registry_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_resume_all.rs, client_session.rs, client_session_mcp.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_session_tests.rs, client_settings.rs, client_state.rs, client_state_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_subscribe_context.rs, client_target_attach_tests.rs, client_transfer.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_turn_controls.rs, client_turn_execution.rs, client_turn_runner.rs}
+//! ├── ./crates/jcode-app-core/src/server/{client_writer.rs, connection_metadata.rs, cycle_model.rs, feedback_role_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{gateway_consent_tests.rs, lightweight_member.rs, lightweight_messaging.rs}
+//! ├── ./crates/jcode-app-core/src/server/{lightweight_work.rs, live_wake_tests.rs, mobile_local.rs, mobile_local_tests.rs}
+//! ├── ./crates/jcode-app-core/src/server/{reload_tests.rs, subscription_mcp_rebind.rs, tests.rs, transport_events.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{agent_profile.rs, agent_task.rs, continuations.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, interrupt_failures.rs, mcp_controls.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{profile_validation.rs, provisional_session.rs, reattach.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{runtime_usage.rs, sdk_callbacks.rs, socket_turns.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{stream_coalescing.rs, system_prompt.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, reload_request.rs, restore.rs, resume.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session/{subscribe.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, reload_signals.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{attach_without_local_history.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{busy_existing_attach.rs, different_client_attach.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{live_events_before_history.rs, multiple_live_attach.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{reconnect_takeover_with_history.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{same_client_takeover.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_state/{catalog.rs, history.rs, history_window.rs, live_history.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_state_tests/{account_pins.rs, discovery.rs, history_delta.rs}
+//! ├── ./crates/jcode-app-core/src/server/client_state_tests/{history_snapshot.rs, model_catalog.rs}
+//! ├── ./crates/jcode-base/src/{protocol.rs, session_telemetry.rs}
+//! ├── ./crates/jcode-base/src/provider/tests/{account_routing_pool.rs} ./crates/jcode-protocol/src/{protocol_memory.rs}
+//! ├── ./crates/jcode-protocol/src/{wire.rs} ./crates/jcode-protocol/src/protocol_tests/{history_events.rs, misc_events.rs}
+//! ├── ./crates/jcode-protocol/src/wire/{agent_requests.rs, session_requests.rs}
+//! ├── ./crates/jcode-protocol/src/wire/events/{control_events.rs, session_events.rs}
+//! ├── ./crates/jcode-tui/src/tui/app/auth/{auth_events.rs} ./crates/jcode-tui/src/tui/app/{auth_claude_cli_control.rs}
+//! ├── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs, commands_compact_tests.rs}
+//! ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, provider_recovery_status_tests.rs}
+//! ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{session.rs, transcript.rs}
+//! ├── ./crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/{cache_reports.rs, cache_yield.rs}
+//! ├── ./crates/jcode-tui/src/tui/app/tests/input_text_selection/{remote_selection.rs}
+//! └── ./crates/jcode-tui/src/tui/app/voice_input/{preview.rs} ./src/cli/commands/tests/{session_routing.rs}
 
 use serde::{Deserialize, Serialize};
 

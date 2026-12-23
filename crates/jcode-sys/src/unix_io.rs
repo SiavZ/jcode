@@ -6,6 +6,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-sys/src/unix_io.rs
+// ├── crates/jcode-app-core/src/tool/browser_size_tests.rs
 // ├── crates/jcode-base/src/usage/startup_snapshot_sizing_tests.rs
 // ├── crates/jcode-session-types/src/prelowercased_tokenization_probe.rs
 // ├── crates/jcode-session-types/tests/search_traversals.rs

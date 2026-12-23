@@ -5,6 +5,25 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-protocol/src/notifications.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control/handoff.rs
+// ├── crates/jcode-app-core/src/server/comm_plan.rs
+// ├── crates/jcode-app-core/src/server/comm_plan/proposal.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/coordination.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/admission.rs
+// ├── crates/jcode-app-core/src/server/comm_sync/plan.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm/departure.rs
+// ├── crates/jcode-app-core/src/server/swarm/progress.rs
+// ├── crates/jcode-app-core/src/server/swarm/restart_notice.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests/status.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests/departure.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
 // ├── crates/jcode-protocol/src/lib.rs
 // ├── crates/jcode-protocol/src/protocol_tests/misc_events.rs
 // ├── crates/jcode-protocol/src/wire/events/control_events.rs

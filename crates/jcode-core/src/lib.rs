@@ -15,11 +15,19 @@
 // └── crates/jcode-sys/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-core/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/tools.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
 // ├── crates/jcode-app-core/src/agent/turn_execution/repl.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/events.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/receive.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/response.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/tool_round.rs
+// ├── crates/jcode-app-core/src/agent/turn_network_recovery_blocking.rs
+// ├── crates/jcode-app-core/src/mobile_push.rs
+// ├── crates/jcode-app-core/src/mobile_push_summary.rs
+// ├── crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-app-core/src/tool/mcp_search_output.rs
 // ├── crates/jcode-base/src/auth/test_sandbox.rs
 // ├── crates/jcode-setup-hints/src/windows_setup.rs
 // ├── crates/jcode-telemetry-core/src/onboarding.rs

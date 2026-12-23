@@ -13,6 +13,7 @@
 // Inbound consuming file tree:
 // crates/jcode-protocol/src/wire.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/session_metadata.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
 // ├── crates/jcode-app-core/src/tool/policy/effect_tests.rs
 // ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
 // ├── crates/jcode-protocol/src/lib.rs
@@ -47,7 +48,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend.rs
 // ├── crates/jcode-tui/src/tui/app/tests/credentials_changed_resend/account_switch_retry.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/app/window_account.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/local.rs
 // ├── crates/jcode-tui/src/tui/app/window_account/remote.rs

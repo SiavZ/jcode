@@ -13,6 +13,7 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-schema-dialect/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/communicate_schema_tests.rs
 // ├── crates/jcode-app-core/src/tool/edit_tests.rs
 // ├── crates/jcode-app-core/src/tool/tests_part_05.rs
 // ├── crates/jcode-provider-anthropic/src/lib_tool_schema.rs

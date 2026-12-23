@@ -1291,7 +1291,7 @@
       "purpose": "Update recent active-day counts and infer project characteristics from a bounded workspace walk.",
       "invariants": "Deduplicate UTC days and skip the home directory and its ancestors when profiling a workspace.",
       "public_api": [],
-      "tests": ["crates/jcode-telemetry-core/src/tests.rs"],
+      "tests": ["crates/jcode-telemetry-core/src/tests.rs", "crates/jcode-telemetry-core/src/lib_project_profile.rs"],
       "registrations": ["crates/jcode-telemetry-core/src/lib.rs mod project_profile"],
       "outbound": [
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "home_dir for the project scan boundary"},
@@ -1464,11 +1464,13 @@
       "purpose": "Attach schema version, build channel, repository, CI and Cargo origin to events.",
       "invariants": "Derive envelope fields from the same runtime provenance used by public callers.",
       "public_api": ["RuntimeProvenance", "runtime_provenance"],
-      "tests": ["crates/jcode-telemetry-core/src/tests.rs", "crates/jcode-telemetry-core/src/onboarding_trace.rs"],
+      "tests": ["crates/jcode-telemetry-core/src/tests.rs", "crates/jcode-telemetry-core/src/onboarding_trace.rs", "crates/jcode-telemetry-core/src/provenance.rs"],
       "registrations": ["crates/jcode-telemetry-core/src/lib.rs mod provenance"],
       "outbound": [
         {"target": "crates/jcode-telemetry-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "TELEMETRY_SCHEMA_VERSION"},
-        {"target": "crates/jcode-telemetry-core/src/state_support.rs", "kind": "static", "usage": "runtime", "evidence": "build_channel, is_git_checkout, is_ci and ran_from_cargo"}
+        {"target": "crates/jcode-telemetry-core/src/state_support.rs", "kind": "static", "usage": "runtime", "evidence": "build_channel, is_git_checkout, is_ci and ran_from_cargo"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::process::Command and std::env::current_exe run the provenance test outside the checkout"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "var_os"}
       ]
     },
     "crates/jcode-telemetry-core/src/session.rs": {

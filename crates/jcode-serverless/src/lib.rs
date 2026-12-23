@@ -14,9 +14,24 @@
 // └── external: zeroize [runtime]
 // Inbound consuming file tree:
 // crates/jcode-serverless/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/serverless_client/cancellation.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff/lookup_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff/vault_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client_tests.rs
 // ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/account_verifier.rs
 // ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/conversation_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/routing.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm/status.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_runtime_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
 // ├── crates/jcode-serverless/src/auth_proxy.rs
 // ├── crates/jcode-serverless/src/auth_proxy/grants.rs
 // ├── crates/jcode-serverless/src/auth_proxy/oauth.rs

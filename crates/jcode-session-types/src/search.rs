@@ -7,6 +7,11 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-session-types/src/search.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search/execution.rs
+// ├── crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-app-core/src/tool/session_search_index.rs
+// ├── crates/jcode-app-core/src/tool/session_search_index_normalization_tests.rs
 // ├── crates/jcode-session-types/src/lib.rs
 // ├── crates/jcode-session-types/src/prelowercased_tokenization_probe.rs
 // ├── crates/jcode-session-types/src/prelowercased_tokenization_tests.rs

@@ -31,7 +31,12 @@
 // └── scripts/dev_cargo.sh
 // Inbound consuming file tree:
 // crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-app-core/src/build.rs
 // ├── crates/jcode-app-core/src/server/debug_command_exec/diagnostics.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_manifest_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_target.rs
+// ├── crates/jcode-app-core/src/update/install.rs
 // ├── crates/jcode-build-support/src/overlay_tests.rs
 // ├── crates/jcode-build-support/src/publication/tests.rs
 // ├── crates/jcode-build-support/src/tests.rs

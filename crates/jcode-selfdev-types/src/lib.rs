@@ -10,6 +10,11 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests.rs
+// ├── crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
 // ├── crates/jcode-base/src/prompt/sections.rs
 // ├── crates/jcode-build-support/src/lib.rs
 // ├── crates/jcode-build-support/src/linux_prerelease.rs
@@ -25,6 +30,7 @@
 // ├── crates/jcode-protocol/src/lib.rs
 // ├── crates/jcode-telemetry-core/src/state_support.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
+// ├── crates/jcode-tui/src/tui/app/support.rs
 // ├── crates/jcode-tui/src/tui/connection.rs
 // ├── crates/jcode-tui/src/tui/herdr.rs
 // └── crates/jcode-tui/src/tui/herdr/tests.rs

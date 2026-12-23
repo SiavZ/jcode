@@ -5,6 +5,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-swarm-core/src/channels.rs
+// ├── crates/jcode-app-core/src/server/swarm_channels.rs
 // ├── crates/jcode-swarm-core/src/lib.rs
 // └── crates/jcode-swarm-core/src/tests.rs
 use std::collections::{HashMap, HashSet};

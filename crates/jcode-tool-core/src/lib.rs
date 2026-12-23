@@ -13,27 +13,41 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-tool-core/src/lib.rs
-// ├── crates/jcode-app-core/src/tool/agentgrep/args.rs
-// ├── crates/jcode-app-core/src/tool/agentgrep/context.rs
-// ├── crates/jcode-app-core/src/tool/agentgrep/history.rs
-// ├── crates/jcode-app-core/src/tool/agentgrep/trace.rs
-// ├── crates/jcode-app-core/src/tool/apply_patch/report.rs
-// ├── crates/jcode-app-core/src/tool/batch.rs
-// ├── crates/jcode-app-core/src/tool/batch_tests.rs
-// ├── crates/jcode-app-core/src/tool/large_output.rs
-// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
-// ├── crates/jcode-app-core/src/tool/memory/tests.rs
-// ├── crates/jcode-app-core/src/tool/mod.rs
-// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
-// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
-// ├── crates/jcode-app-core/src/tool/tests_part_04.rs
-// ├── crates/jcode-app-core/src/tool/todo/schema.rs
-// ├── crates/jcode-app-core/src/tool/withheld_identity.rs
-// ├── crates/jcode-app-core/src/tool/withheld_identity_bench.rs
-// ├── crates/jcode-app-core/src/tool/withheld_identity_tests.rs
-// ├── crates/jcode-base/tests/mcp_stdio_collision_integration.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// ├── ./crates/jcode-app-core/src/server/{comm_session_inherited_policy_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/agentgrep/{args.rs, context.rs, history.rs, trace.rs}
+// ├── ./crates/jcode-app-core/src/tool/ambient/{tests.rs} ./crates/jcode-app-core/src/tool/apply_patch/{report.rs}
+// ├── ./crates/jcode-app-core/src/tool/{ask_user.rs, ask_user_tests.rs, bash.rs, bash_destructive_gate.rs, bash_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{batch.rs, batch_tests.rs, bg.rs, bg_delivery_tests.rs, browser.rs, browser_fast.rs}
+// ├── ./crates/jcode-app-core/src/tool/{browser_fast_live_tests.rs, browser_fast_tests.rs, browser_live_1743_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{browser_macos_live_tests.rs, browser_safari.rs, browser_session_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{browser_tests.rs, browser_user_browser_tests.rs, calendar.rs, calendar_http_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{communicate.rs, communicate_tests.rs, conversation_search.rs, desktop_selfdev.rs}
+// ├── ./crates/jcode-app-core/src/tool/{desktop_selfdev_tests.rs, gmail.rs, goal.rs, goal_tests.rs, large_output.rs, mcp.rs}
+// ├── ./crates/jcode-app-core/src/tool/{mcp_ordering_tests.rs, mcp_remote_management_tests.rs, mcp_tests.rs, memory.rs}
+// ├── ./crates/jcode-app-core/src/tool/{mod.rs, registry_lifecycle.rs, registry_lifecycle_tests.rs, registry_mcp.rs}
+// ├── ./crates/jcode-app-core/src/tool/{registry_mcp_ready_tests.rs, registry_touched_paths.rs, remote_exec.rs}
+// ├── ./crates/jcode-app-core/src/tool/{remote_exec_tests.rs, session_http_tests.rs, session_search.rs}
+// ├── ./crates/jcode-app-core/src/tool/{session_search_part_03_tests.rs, tests_part_04.rs, todo.rs, todo_execution_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{todo_name_tests.rs, todo_pause_tests.rs, todo_tests.rs, user_response.rs, webfetch.rs}
+// ├── ./crates/jcode-app-core/src/tool/{websearch.rs, withheld_identity.rs, withheld_identity_bench.rs}
+// ├── ./crates/jcode-app-core/src/tool/{withheld_identity_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/bash_tests/{client_identity.rs, delete_gate.rs}
+// ├── ./crates/jcode-app-core/src/tool/browser/{bridge.rs, dispatch.rs, firefox.rs}
+// ├── ./crates/jcode-app-core/src/tool/browser_fast/{evidence.rs}
+// ├── ./crates/jcode-app-core/src/tool/browser_tests/{targeting.rs} ./crates/jcode-app-core/src/tool/calendar/{actions.rs}
+// ├── ./crates/jcode-app-core/src/tool/communicate/{dispatch.rs} ./crates/jcode-app-core/src/tool/computer/{coverage_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/computer/{mod.rs, schema.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/gmail/{draft_merge_tests.rs} ./crates/jcode-app-core/src/tool/mcp/{dispatch.rs}
+// ├── ./crates/jcode-app-core/src/tool/memory/{tests.rs} ./crates/jcode-app-core/src/tool/policy/{sandbox_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/registry_mcp/{readiness.rs}
+// ├── ./crates/jcode-app-core/src/tool/remote_exec/{connection.rs, worker.rs}
+// ├── ./crates/jcode-app-core/src/tool/remote_exec/worker/{local.rs} ./crates/jcode-app-core/src/tool/selfdev/{build_queue.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/{launch.rs, mod.rs, reload.rs, reload_manifest_tests.rs, setup.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/selfdev/{ui_diff.rs} ./crates/jcode-app-core/src/tool/session_search/{execution.rs}
+// ├── ./crates/jcode-app-core/src/tool/tests/{mcp_collision.rs} ./crates/jcode-app-core/src/tool/todo/{execution.rs}
+// ├── ./crates/jcode-app-core/src/tool/todo/{schema.rs} ./crates/jcode-app-core/src/tool/todo_tests/{completion.rs}
+// ├── ./crates/jcode-base/tests/{mcp_stdio_collision_integration.rs} ./crates/jcode-tui/src/tui/app/{turn.rs}
+// └── ./crates/jcode-tui/src/tui/app/turn/{execute.rs}
 #![deny(unsafe_code)]
 use anyhow::Result;
 use async_trait::async_trait;

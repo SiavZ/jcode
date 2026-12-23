@@ -11,6 +11,26 @@
 // └── crates/jcode-sys/src/windows.rs
 // Inbound consuming file tree:
 // crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-app-core/examples/browser_size_probe.rs
+// ├── crates/jcode-app-core/examples/search_projection_probe.rs
+// ├── crates/jcode-app-core/examples/tool_projection_probe.rs
+// ├── crates/jcode-app-core/src/notifications.rs
+// ├── crates/jcode-app-core/src/overnight.rs
+// ├── crates/jcode-app-core/src/perf/platform.rs
+// ├── crates/jcode-app-core/src/server/debug_server_memory_efficiency_tests.rs
+// ├── crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/lifecycle/shutdown.rs
+// ├── crates/jcode-app-core/src/server/reload_handoff.rs
+// ├── crates/jcode-app-core/src/server/runtime_support.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── crates/jcode-app-core/src/session_window.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bridge_reload.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/build_lock.rs
 // ├── crates/jcode-base/src/auth/account_store.rs
 // ├── crates/jcode-base/src/auth/transfer/cloud/import.rs
@@ -48,8 +68,11 @@
 // ├── crates/jcode-sdk/src/ssh.rs
 // ├── crates/jcode-sdk/src/ssh/tests.rs
 // ├── crates/jcode-sdk/src/ssh_integration_tests.rs
+// ├── crates/jcode-tui/src/tui/app/binary_watch.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/git_watch.rs
+// ├── crates/jcode-tui/src/tui/app/jarvis_status.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_liveness.rs
 // ├── crates/jcode-tui/src/tui/cloud_git.rs
 // └── crates/jcode-tui/src/tui/cloud_git_stderr.rs
 //! Platform layer for jcode.

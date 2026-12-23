@@ -549,6 +549,165 @@
         }
       ]
     },
+    "crates/jcode-tui/src/tui/app/prelude.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "application imports",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Share terminal bindings, event types and common Rust imports across the TUI application modules.",
+      "invariants": "Keep these names private to the application and use the shared terminal event reader.",
+      "public_api": [
+        "crate::tui::keybind::{ CenteredToggleKeys, ModelSwitchKeys, OptionalBinding, ScrollKeys, WorkspaceNavigationKeys, }",
+        "crate::tui::terminal_events::EventStream",
+        "anyhow::Result",
+        "crossterm::event::{ Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind, }",
+        "futures::StreamExt",
+        "ratatui::DefaultTerminal",
+        "std::cell::RefCell",
+        "std::collections::HashSet",
+        "std::hash::{Hash, Hasher}",
+        "std::path::PathBuf",
+        "std::sync::atomic::AtomicBool",
+        "std::sync::{Arc, mpsc}",
+        "std::time::{Duration, Instant}",
+        "tokio::sync::RwLock",
+        "crate::tool::{Registry, ToolContext}",
+        "crate::tool::selfdev::ReloadContext",
+        "crate::bus::{Bus, BusEvent, LoginCompleted, ToolEvent, ToolStatus}",
+        "crate::compaction::CompactionEvent",
+        "crate::config::config",
+        "crate::mcp::McpManager",
+        "crate::message::{ ContentBlock, Message, Role, StreamEvent, TOOL_OUTPUT_MISSING_TEXT, ToolCall, ToolDefinition, }",
+        "crate::provider::Provider",
+        "crate::runtime_memory_log::RuntimeMemoryLogController",
+        "crate::session::{Session, StoredMessage}",
+        "crate::skill::SkillRegistry"
+      ],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/retained_contract_tests.rs",
+        "crates/jcode-tui/src/tui/app/tests.rs"
+      ],
+      "registrations": [
+        "src/tui/app.rs mod prelude"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tui/src/tui/keybind.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ModelSwitchKeys and ScrollKeys"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/terminal_events.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "EventStream"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result"
+        },
+        {
+          "target": "external: crossterm",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crossterm::event"
+        },
+        {
+          "target": "external: futures",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "futures::StreamExt"
+        },
+        {
+          "target": "external: ratatui",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ratatui::DefaultTerminal"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::sync::RwLock"
+        },
+        {
+          "target": "crates/jcode-base/src/id.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::id"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::tool::{Registry, ToolContext}"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::tool::selfdev::ReloadContext"
+        },
+        {
+          "target": "crates/jcode-base/src/bus.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::bus::{Bus, BusEvent, LoginCompleted, ToolEvent, ToolStatus}"
+        },
+        {
+          "target": "crates/jcode-base/src/compaction.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::compaction::CompactionEvent"
+        },
+        {
+          "target": "crates/jcode-base/src/config.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::config::config"
+        },
+        {
+          "target": "crates/jcode-base/src/mcp/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::mcp::McpManager"
+        },
+        {
+          "target": "crates/jcode-base/src/message.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::message::{ ContentBlock, Message, Role, StreamEvent, TOOL_OUTPUT_MISSING_TEXT, ToolCall, ToolDefinition, }"
+        },
+        {
+          "target": "crates/jcode-base/src/provider/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::provider::Provider"
+        },
+        {
+          "target": "crates/jcode-base/src/runtime_memory_log.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::runtime_memory_log::RuntimeMemoryLogController"
+        },
+        {
+          "target": "crates/jcode-base/src/session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::session::{Session, StoredMessage}"
+        },
+        {
+          "target": "crates/jcode-base/src/skill.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "crate::skill::SkillRegistry"
+        }
+      ]
+    },
     "crates/jcode-tui/src/tui/app/runtime_types.rs": {
       "owner": "phase00-crate-jcode-tui",
       "kind": "first-party",
@@ -1306,72 +1465,7 @@
         {"target": "crates/jcode-tui/src/tui/app/inert_provider.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod inert_provider"},
         {"target": "crates/jcode-tui/src/tui/app/experience.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod experience"},
         {"target": "crates/jcode-tui/src/tui/app/client_observation.rs", "kind": "declaration", "relation": "module-declaration", "usage": "runtime", "evidence": "mod client_observation"},
-        {
-          "target": "crates/jcode-app-core/src/tool/mod.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::tool::{Registry, ToolContext}"
-        },
-        {
-          "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::tool::selfdev::ReloadContext"
-        },
-        {
-          "target": "crates/jcode-base/src/bus.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::bus::{Bus, BusEvent, LoginCompleted, ToolEvent, ToolStatus}"
-        },
-        {
-          "target": "crates/jcode-base/src/compaction.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::compaction::CompactionEvent"
-        },
-        {
-          "target": "crates/jcode-base/src/config.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::config::config"
-        },
-        {
-          "target": "crates/jcode-base/src/mcp/mod.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::mcp::McpManager"
-        },
-        {
-          "target": "crates/jcode-base/src/message.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::message::{ ContentBlock, Message, Role, StreamEvent, TOOL_OUTPUT_MISSING_TEXT, ToolCall, ToolDefinition, }"
-        },
-        {
-          "target": "crates/jcode-base/src/provider/mod.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::provider::Provider"
-        },
-        {
-          "target": "crates/jcode-base/src/runtime_memory_log.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::runtime_memory_log::RuntimeMemoryLogController"
-        },
-        {
-          "target": "crates/jcode-base/src/session.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::session::{Session, StoredMessage}"
-        },
-        {
-          "target": "crates/jcode-base/src/skill.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crate::skill::SkillRegistry"
-        },
+        {"target": "crates/jcode-base/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "crate::message::{cache_relevant_message_value, cache_relevant_messages}"},
         {
           "target": "crates/jcode-tui-messages/src/message.rs",
           "kind": "static",
@@ -1820,6 +1914,12 @@
           "relation": "module-declaration"
         },
         {
+          "target": "crates/jcode-tui/src/tui/app/prelude.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod prelude and use prelude::* for event, terminal and shared Rust types"
+        },
+        {
           "target": "crates/jcode-tui/src/tui/app/prompt_history.rs",
           "kind": "declaration",
           "usage": "runtime",
@@ -2231,12 +2331,6 @@
           "evidence": "DisplayMessageRoleExt"
         },
         {
-          "target": "crates/jcode-tui/src/tui/keybind.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "ModelSwitchKeys and ScrollKeys"
-        },
-        {
           "target": "crates/jcode-tui/src/tui/markdown.rs",
           "kind": "static",
           "usage": "runtime",
@@ -2247,42 +2341,6 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "StreamBuffer"
-        },
-        {
-          "target": "crates/jcode-tui/src/tui/terminal_events.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "EventStream"
-        },
-        {
-          "target": "external: anyhow",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "anyhow::Result"
-        },
-        {
-          "target": "external: crossterm",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "crossterm::event"
-        },
-        {
-          "target": "external: futures",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "futures::StreamExt"
-        },
-        {
-          "target": "external: ratatui",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "ratatui::DefaultTerminal"
-        },
-        {
-          "target": "external: tokio",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "tokio::sync::RwLock"
         }
       ]
     },
@@ -6419,9 +6477,15 @@
       "role": "terminal query encoding",
       "build_identity": "jcode-tui",
       "reusable": true,
-      "purpose": "Select the plain or tmux-passthrough form of the background color query.",
+      "purpose": "Define the timing of background color queries and select plain or tmux-passthrough encoding.",
       "invariants": "Probe passthrough once with a deadline and use a plain OSC query when support is unknown.",
       "public_api": [
+        "QUERY_INTERVAL",
+        "UNFOCUSED_QUERY_INTERVAL",
+        "INPUT_IDLE_AFTER",
+        "DISABLED_RECHECK_INTERVAL",
+        "PREFIX_TIMEOUT",
+        "REPORT_TIMEOUT",
         "background_query",
         "tmux_passthrough_enabled"
       ],
@@ -6543,6 +6607,7 @@
       "public_api": [
         "theme_redraw_pending",
         "take_theme_redraw",
+        "request_initial_theme",
         "try_read",
         "EventStream",
         "new"
@@ -6571,7 +6636,7 @@
           "target": "crates/jcode-tui/src/tui/terminal_events/background.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "mod background and background_query and tmux_passthrough_enabled"
+          "evidence": "mod background, query intervals, reply deadlines, background_query and tmux_passthrough_enabled"
         },
         {
           "target": "crates/jcode-tui/src/tui/terminal_events/report.rs",

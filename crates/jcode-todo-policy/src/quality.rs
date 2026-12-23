@@ -5,6 +5,11 @@
 // └── crates/jcode-task-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-todo-policy/src/quality.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo_goals.rs
+// ├── crates/jcode-app-core/src/tool/todo_normalize.rs
+// ├── crates/jcode-app-core/src/tool/todo_pause_tests.rs
 // ├── crates/jcode-todo-policy/src/completion_report.rs
 // ├── crates/jcode-todo-policy/src/digest.rs
 // ├── crates/jcode-todo-policy/src/followup.rs

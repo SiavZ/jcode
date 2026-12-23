@@ -9,6 +9,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-terminal-launch/src/command.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-terminal-launch/src/candidates.rs
 // ├── crates/jcode-terminal-launch/src/lib.rs
 // ├── crates/jcode-terminal-launch/src/lib_spawn_command.rs
 // ├── crates/jcode-terminal-launch/src/lib_tests/part_01.rs

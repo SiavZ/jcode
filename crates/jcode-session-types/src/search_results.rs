@@ -5,6 +5,8 @@
 // └── external: chrono [runtime]
 // Inbound consuming file tree:
 // crates/jcode-session-types/src/search_results.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search_grouping.rs
 // ├── crates/jcode-session-types/src/lib.rs
 // └── crates/jcode-session-types/src/session_search_tests.rs
 use chrono::{DateTime, Utc};

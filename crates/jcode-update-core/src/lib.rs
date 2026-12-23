@@ -10,6 +10,13 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-update-core/src/lib.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/checks.rs
+// ├── crates/jcode-app-core/src/update/install.rs
+// ├── crates/jcode-app-core/src/update_preview.rs
+// ├── crates/jcode-app-core/src/update_rate_limit.rs
+// ├── crates/jcode-app-core/src/update_stable.rs
+// ├── crates/jcode-app-core/src/update_tests.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_maintenance.rs
 // └── crates/jcode-update-core/src/tests.rs
 #![deny(unsafe_code)]

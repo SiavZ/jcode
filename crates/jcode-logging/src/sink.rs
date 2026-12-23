@@ -11,6 +11,15 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-logging/src/sink.rs
+// ├── crates/jcode-app-core/src/tool/browser/bridge.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
+// ├── crates/jcode-app-core/src/tool/browser/output.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/process.rs
+// ├── crates/jcode-app-core/src/tool/webfetch.rs
+// ├── crates/jcode-app-core/src/tool/websearch.rs
+// ├── crates/jcode-app-core/src/tool/websearch/custom.rs
+// ├── crates/jcode-app-core/src/tool/websearch/results.rs
+// ├── crates/jcode-build-support/src/launcher.rs
 // ├── crates/jcode-build-support/src/lib.rs
 // ├── crates/jcode-build-support/src/manifest.rs
 // ├── crates/jcode-build-support/src/prune.rs

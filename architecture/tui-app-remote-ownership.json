@@ -104,7 +104,7 @@
         {"target": "crates/jcode-tui/src/tui/app/local/background.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod background", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/local/background_delivery_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod background_delivery_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/local/events.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod events", "relation": "module-declaration"},
-        {"target": "crates/jcode-tui/src/tui/app/local/usage.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod usage", "relation": "module-declaration"},
+        {"target": "crates/jcode-tui/src/tui/app/local/usage.rs", "kind": "declaration", "usage": "test", "evidence": "cfg(test) mod usage", "relation": "module-declaration"},
         {"target": "crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs", "kind": "static", "usage": "runtime", "evidence": "App::try_recover_payload_too_large_and_retry, App::try_auto_compact_and_retry"},
         {"target": "crates/jcode-tui/src/tui/app/model_context_countdown.rs", "kind": "static", "usage": "runtime", "evidence": "App::maybe_progress_provider_failover_countdown"},
         {"target": "crates/jcode-tui/src/tui/app/model_context_turn_error.rs", "kind": "static", "usage": "runtime", "evidence": "App::handle_turn_error"},
@@ -229,19 +229,19 @@
     "crates/jcode-tui/src/tui/app/local/usage.rs": {
       "owner": "phase00-crate-jcode-tui",
       "kind": "first-party",
-      "role": "call usage settlement",
+      "role": "call usage settlement for accounting tests",
       "build_identity": "jcode-tui",
       "reusable": true,
       "purpose": "Consume one merged provider usage snapshot and update streaming, token, cache and cost state.",
       "invariants": "Take the pending snapshot exactly once and count output-only calls even without cache evidence.",
       "public_api": ["finish_call_usage"],
       "tests": ["crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs"],
-      "registrations": ["local.rs mod usage"],
+      "registrations": ["local.rs cfg(test) mod usage"],
       "outbound": [
-        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_provider_core::SimpleCompletionUsage"},
-        {"target": "crates/jcode-tui/src/tui/app/cache_usage.rs", "kind": "static", "usage": "runtime", "evidence": "App::record_completed_stream_cache_usage, record_completed_stream_cache_usage"},
-        {"target": "crates/jcode-tui/src/tui/app/misc_ui.rs", "kind": "static", "usage": "runtime", "evidence": "App::update_cost_impl"},
-        {"target": "crates/jcode-tui/src/tui/app/turn_fields.rs", "kind": "static", "usage": "runtime", "evidence": "App"}
+        {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_provider_core::SimpleCompletionUsage"},
+        {"target": "crates/jcode-tui/src/tui/app/cache_usage.rs", "kind": "static", "usage": "test", "evidence": "App::record_completed_stream_cache_usage, record_completed_stream_cache_usage"},
+        {"target": "crates/jcode-tui/src/tui/app/misc_ui.rs", "kind": "static", "usage": "test", "evidence": "App::update_cost_impl"},
+        {"target": "crates/jcode-tui/src/tui/app/turn_fields.rs", "kind": "static", "usage": "test", "evidence": "App"}
       ]
     },
     "crates/jcode-tui/src/tui/app/remote.rs": {
@@ -522,7 +522,30 @@
         {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "runtime", "evidence": "RemoteConnection"},
         {"target": "crates/jcode-tui/src/tui/jarvis.rs", "kind": "static", "usage": "runtime", "evidence": "tui::jarvis::always_on"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "Result via parent imports"},
-        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "event::KeyEvent"}
+        {"target": "external: crossterm", "kind": "static", "usage": "runtime", "evidence": "event::KeyEvent"},
+        {"target": "crates/jcode-tui/src/tui/app/remote/input_dispatch/restore.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod restore", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/remote/input_dispatch/restore.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "unsent prompt restoration",
+      "build_identity": "jcode-tui",
+      "reusable": true,
+      "purpose": "Put an unsent prompt back in the composer and its echo back in the transcript.",
+      "invariants": "Restore the draft with its images and pastes, and never add a second copy of a visible echo.",
+      "public_api": ["restore_prepared_remote_input", "restore_undelivered_prepared_input", "history_matches_pending_startup_prompt", "restore_pending_startup_prompt_echo"],
+      "tests": ["crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs", "crates/jcode-tui/src/tui/app/tests/input_image_selection.rs"],
+      "registrations": ["input_dispatch.rs mod restore"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "recovery draft diagnostic"},
+        {"target": "crates/jcode-tui-messages/src/message.rs", "kind": "static", "usage": "runtime", "evidence": "DisplayMessage"},
+        {"target": "crates/jcode-tui/src/tui/app/input.rs", "kind": "static", "usage": "runtime", "evidence": "input::PreparedInput"},
+        {"target": "crates/jcode-tui/src/tui/app/input_images.rs", "kind": "static", "usage": "runtime", "evidence": "App::ensure_input_image_markers"},
+        {"target": "crates/jcode-tui/src/tui/app/prepared_recovery.rs", "kind": "static", "usage": "runtime", "evidence": "App::restore_complete_prepared_draft"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui.rs", "kind": "static", "usage": "runtime", "evidence": "App::display_messages"},
+        {"target": "crates/jcode-tui/src/tui/app/state_ui_messages.rs", "kind": "static", "usage": "runtime", "evidence": "App::push_display_message"},
+        {"target": "crates/jcode-tui/src/tui/app/turn_fields.rs", "kind": "static", "usage": "runtime", "evidence": "App"}
       ]
     },
     "crates/jcode-tui/src/tui/app/remote/input_dispatch/split.rs": {
@@ -1786,7 +1809,8 @@
         {"target": "crates/jcode-tui/src/tui/app/usage_remote_recovery.rs", "kind": "static", "usage": "runtime", "evidence": "App::subscription_usage_route, App::watch_remote_usage_recovery"},
         {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "runtime", "evidence": "RemoteEventState"},
         {"target": "crates/jcode-tui/src/tui/mermaid.rs", "kind": "static", "usage": "runtime", "evidence": "tui::mermaid::clear_streaming_preview_diagram"},
-        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::Utc::now"}
+        {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::Utc::now"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_countdown.rs", "kind": "static", "usage": "runtime", "evidence": "App::stop_hosted_resend, App::stop_turn_resend"}
       ]
     },
     "crates/jcode-tui/src/tui/app/remote/server_events/history.rs": {
@@ -1812,7 +1836,8 @@
         {"target": "crates/jcode-tui/src/tui/app/catchup.rs", "kind": "static", "usage": "runtime", "evidence": "App::maybe_show_catchup_after_history"},
         {"target": "crates/jcode-tui/src/tui/app/cloud_environment.rs", "kind": "static", "usage": "runtime", "evidence": "App::cloud_environment_session_changed"},
         {"target": "crates/jcode-tui/src/tui/app/completion_candidates.rs", "kind": "static", "usage": "runtime", "evidence": "App::invalidate_command_candidates_cache"},
-        {"target": "crates/jcode-tui/src/tui/app/conversation_state/notices.rs", "kind": "static", "usage": "runtime", "evidence": "App::clear_remote_startup_phase, App::set_status_notice, App::clear_remote_history_wait"}, {"target": "crates/jcode-tui/src/tui/app/conversation_state/startup_notice.rs", "kind": "static", "usage": "runtime", "evidence": "App::reapply_pending_startup_notice_if_cleared"},
+        {"target": "crates/jcode-tui/src/tui/app/conversation_state/notices.rs", "kind": "static", "usage": "runtime", "evidence": "App::clear_remote_startup_phase, App::set_status_notice, App::clear_remote_history_wait"},
+        {"target": "crates/jcode-tui/src/tui/app/conversation_state/startup_notice.rs", "kind": "static", "usage": "runtime", "evidence": "App::reapply_pending_startup_notice_if_cleared"},
         {"target": "crates/jcode-tui/src/tui/app/inline_interactive/agent_models.rs", "kind": "static", "usage": "runtime", "evidence": "App::apply_history_agent_settings"},
         {"target": "crates/jcode-tui/src/tui/app/inline_interactive/catalog_refresh.rs", "kind": "static", "usage": "runtime", "evidence": "App::refresh_open_model_picker_after_catalog_update"},
         {"target": "crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "App::replace_remote_model_catalog_snapshot, App::persist_remote_model_catalog_cache"},
@@ -2005,7 +2030,6 @@
         {"target": "crates/jcode-tui/src/tui/app/inline_interactive/remote_catalog.rs", "kind": "static", "usage": "runtime", "evidence": "App::invalidate_model_picker_cache"},
         {"target": "crates/jcode-tui/src/tui/app/model_context.rs", "kind": "static", "usage": "runtime", "evidence": "model_context::model_switch_failure_message"},
         {"target": "crates/jcode-tui/src/tui/app/model_context_budget.rs", "kind": "static", "usage": "runtime", "evidence": "App::update_context_limit_for_model"},
-        {"target": "crates/jcode-tui/src/tui/app/model_context_countdown.rs", "kind": "static", "usage": "runtime", "evidence": "App::confirmed_failover_message"},
         {"target": "crates/jcode-tui/src/tui/app/remote/effort.rs", "kind": "static", "usage": "runtime", "evidence": "App::observe_remote_effort"},
         {"target": "crates/jcode-tui/src/tui/app/remote/input_dispatch.rs", "kind": "static", "usage": "runtime", "evidence": "restore_prepared_remote_input"},
         {"target": "crates/jcode-tui/src/tui/app/remote/retry.rs", "kind": "static", "usage": "runtime", "evidence": "fail_pending_automatic_failover"},
@@ -2016,7 +2040,8 @@
         {"target": "crates/jcode-tui/src/tui/app/usage_limit_notice.rs", "kind": "static", "usage": "runtime", "evidence": "App::resume_after_confirmed_account_change"},
         {"target": "crates/jcode-tui/src/tui/mod.rs", "kind": "static", "usage": "runtime", "evidence": "tui::AccountPickerAction::Switch"},
         {"target": "crates/jcode-tui/src/tui/render_state.rs", "kind": "static", "usage": "runtime", "evidence": "TuiState"},
-        {"target": "crates/jcode-tui/src/tui/ui_prepare.rs", "kind": "static", "usage": "runtime", "evidence": "ui::prepare::invalidate_header_prep_cache"}
+        {"target": "crates/jcode-tui/src/tui/ui_prepare.rs", "kind": "static", "usage": "runtime", "evidence": "ui::prepare::invalidate_header_prep_cache"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_failover_notices.rs", "kind": "static", "usage": "runtime", "evidence": "App::confirm_serverless_account_failover, App::confirmed_failover_message"}
       ]
     },
     "crates/jcode-tui/src/tui/app/remote/server_events/notifications.rs": {
@@ -2292,7 +2317,8 @@
         {"target": "crates/jcode-tui/src/tui/app/retry_policy.rs", "kind": "static", "usage": "runtime", "evidence": "App::clear_pending_remote_retry"},
         {"target": "crates/jcode-tui/src/tui/app/turn_fields.rs", "kind": "static", "usage": "runtime", "evidence": "App"},
         {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "runtime", "evidence": "RemoteEventState"},
-        {"target": "crates/jcode-tui/src/tui/jarvis.rs", "kind": "static", "usage": "runtime", "evidence": "tui::jarvis::enabled"}
+        {"target": "crates/jcode-tui/src/tui/jarvis.rs", "kind": "static", "usage": "runtime", "evidence": "tui::jarvis::enabled"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_failover_notices.rs", "kind": "static", "usage": "runtime", "evidence": "App::HOSTED_QUOTA_NOTICE"}
       ]
     },
     "crates/jcode-tui/src/tui/app/remote/session_persistence.rs": {
@@ -2753,7 +2779,8 @@
         {"target": "crates/jcode-tui/src/tui/app/state_ui_runtime.rs", "kind": "static", "usage": "runtime", "evidence": "App::clear_visible_turn_started"},
         {"target": "crates/jcode-tui/src/tui/app/state_ui_storage_recovery.rs", "kind": "static", "usage": "runtime", "evidence": "App::restore_failover_payload"},
         {"target": "crates/jcode-tui/src/tui/app/turn_fields.rs", "kind": "static", "usage": "runtime", "evidence": "App"},
-        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "runtime", "evidence": "RemoteConnection"}
+        {"target": "crates/jcode-tui/src/tui/backend.rs", "kind": "static", "usage": "runtime", "evidence": "RemoteConnection"},
+        {"target": "crates/jcode-tui/src/tui/app/model_context_failover_notices.rs", "kind": "static", "usage": "runtime", "evidence": "App::finish_account_retry_notice"}
       ]
     },
     "crates/jcode-tui/src/tui/app/remote_header_hint.rs": {

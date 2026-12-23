@@ -4214,6 +4214,7 @@
       ],
       "tests": [
         "crates/jcode-tui/src/tui/app/inline_interactive_model_options_tests.rs",
+        "crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs",
         "crates/jcode-tui/src/tui/app/input/inline_tests.rs",
         "crates/jcode-tui/src/tui/app/tests/agent_profile_commands.rs",
         "crates/jcode-tui/src/tui/app/tests/input_image_provenance.rs",
@@ -4304,6 +4305,13 @@
           "kind": "declaration",
           "usage": "runtime",
           "evidence": "mod clipboard",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod clipboard_paste_tests",
           "relation": "module-declaration"
         },
         {
@@ -4880,6 +4888,7 @@
         "read_clipboard_for_paste_with_files"
       ],
       "tests": [
+        "crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs",
         "crates/jcode-tui/src/tui/app/input/inline_tests.rs"
       ],
       "registrations": [
@@ -4896,7 +4905,7 @@
           "target": "crates/jcode-base/src/bus/payloads.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "ClipboardPasteCompleted, ClipboardPasteContent, ClipboardPasteKind, ClipboardPasteKind and ClipboardPasteContent"
+          "evidence": "ClipboardPasteCompleted, ClipboardPasteContent, ClipboardPasteKind"
         },
         {
           "target": "crates/jcode-base/src/logging.rs",
@@ -4908,7 +4917,7 @@
           "target": "crates/jcode-env/src/lib.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "jcode_env::command, jcode_env::var"
+          "evidence": "jcode_env::command, jcode_env::var, jcode_env::home_dir"
         },
         {
           "target": "crates/jcode-tui/src/tui/app.rs",
@@ -4933,6 +4942,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "clipboard_image and clipboard_image_native"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input/paste_guard.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "paste_guard::has_image_extension"
         },
         {
           "target": "crates/jcode-tui/src/tui/app/state_ui.rs",
@@ -4969,6 +4984,102 @@
           "kind": "host-service",
           "usage": "runtime",
           "evidence": "read_wayland_clipboard_text lists available types and requests text"
+        }
+      ]
+    },
+    "crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs": {
+      "owner": "phase00-crate-jcode-tui",
+      "kind": "first-party",
+      "role": "Remote clipboard completion tests",
+      "build_identity": "jcode-tui",
+      "reusable": false,
+      "purpose": "Check text and PNG paste completion before remote attachment and across session changes.",
+      "invariants": "Accept only the originating client’s paste through first attachment, reject stale results after a switch and preserve newer notices.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs"
+      ],
+      "registrations": [
+        "input.rs mod clipboard_paste_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/bus/payloads.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ClipboardPasteCompleted, ClipboardPasteContent, ClipboardPasteKind"
+        },
+        {
+          "target": "crates/jcode-base/src/protocol.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "crate::protocol::ServerEvent::SessionId"
+        },
+        {
+          "target": "crates/jcode-base/src/storage.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "storage::lock_test_env"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "App, input, pending_images, status_notice"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/commands_dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ssh_test_runs_in_child"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/conversation_state/notices.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_status_notice"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/event_wrappers.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handle_server_event"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input/clipboard.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "active_clipboard_session_id, READING_CLIPBOARD"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input/paste_completion.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "handle_clipboard_paste_completed"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input/paste_guard.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tiny_png_bytes_for_test"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/tui_lifecycle_remote_startup.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "App::new_for_remote"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/backend.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ReplayRemoteState::default"
+        },
+        {
+          "target": "external: base64",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Engine, STANDARD.encode"
         }
       ]
     },
@@ -5216,11 +5327,10 @@
       "role": "Drop promotion",
       "build_identity": "jcode-tui",
       "reusable": true,
-      "purpose": "Convert a complete path-only composer into attachments or normalized paths.",
-      "invariants": "Require the entire list to decode before replacing it with image attachments.",
+      "purpose": "Promote complete typed drops before command and skill routing.",
+      "invariants": "Let the shared path parser handle remaining paths after owned attachment markers.",
       "public_api": [
-        "promote_dropped_images",
-        "attach_dropped_images"
+        "promote_dropped_images"
       ],
       "tests": [
         "crates/jcode-tui/src/tui/app/input/drop_tests.rs",
@@ -5237,40 +5347,10 @@
           "evidence": "App"
         },
         {
-          "target": "crates/jcode-tui/src/tui/app/completion_autocomplete.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "reset_tab_completion"
-        },
-        {
-          "target": "crates/jcode-tui/src/tui/app/conversation_state/notices.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "set_status_notice"
-        },
-        {
           "target": "crates/jcode-tui/src/tui/app/input_dropped_files.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "dropped_image_files, format_dropped_path, parse_dropped_paths"
-        },
-        {
-          "target": "crates/jcode-tui/src/tui/app/input_images/attachment.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "attach_image"
-        },
-        {
-          "target": "crates/jcode-tui/src/tui/app/state_ui_input_undo.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "remember_input_undo_state"
-        },
-        {
-          "target": "external: base64",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "base64::engine"
+          "evidence": "dropped_files::promote_paths"
         }
       ]
     },
@@ -5340,12 +5420,6 @@
           "evidence": "sync_model_picker_preview_from_input"
         },
         {
-          "target": "crates/jcode-tui/src/tui/app/input/drops.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "attach_dropped_images"
-        },
-        {
           "target": "crates/jcode-tui/src/tui/app/input/submission.rs",
           "kind": "static",
           "usage": "runtime",
@@ -5362,6 +5436,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "strip_terminal_control_sequences"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input_dropped_files.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "dropped_files::promote_paths"
         },
         {
           "target": "crates/jcode-tui/src/tui/app/input_images.rs",
@@ -5707,7 +5787,9 @@
       "reusable": false,
       "purpose": "Exercise smart paste classification, path decoding and printable key translation.",
       "invariants": "Use injected readers and isolated files to distinguish clipboard filenames from ordinary text.",
-      "public_api": [],
+      "public_api": [
+        "with_local_env"
+      ],
       "tests": [
         "crates/jcode-tui/src/tui/app/input/inline_tests.rs"
       ],
@@ -5761,7 +5843,13 @@
           "target": "crates/jcode-tui/src/tui/app/input_dropped_files.rs",
           "kind": "static",
           "usage": "test",
-          "evidence": "dropped_image_files, parse_dropped_paths"
+          "evidence": "DroppedFiles::parse, parse_dropped_paths"
+        },
+        {
+          "target": "external: base64",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Engine, STANDARD.encode"
         },
         {
           "target": "external: crossterm",
@@ -6031,14 +6119,14 @@
       "build_identity": "jcode-tui",
       "reusable": true,
       "purpose": "Apply paste completions and expose clipboard and bracketed paste actions.",
-      "invariants": "Ignore results for a different session and use original URL text on failed downloads.",
+      "invariants": "Accept startup paste only for its originating client through first attach, reject stale sessions and preserve URL fallback text.",
       "public_api": [
         "handle_clipboard_paste_completed",
         "paste_from_clipboard",
         "handle_paste"
       ],
       "tests": [
-        "crates/jcode-tui/src/tui/app/input/inline_tests.rs",
+        "crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs",
         "crates/jcode-tui/src/tui/app/input/terminal_control_sequence_tests.rs",
         "crates/jcode-tui/src/tui/app/tests/input_image_selection.rs",
         "crates/jcode-tui/src/tui/app/tests/input_text_selection.rs",
@@ -6076,25 +6164,25 @@
           "target": "crates/jcode-tui/src/tui/app/input/clipboard.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "paste_from_clipboard"
+          "evidence": "active_clipboard_session_id, READING_CLIPBOARD, paste_from_clipboard"
         },
         {
           "target": "crates/jcode-tui/src/tui/app/input/paste_dispatch.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "handle_paste, handle_text_paste"
+          "evidence": "handle_paste, handle_text_paste, DroppedFiles::insert"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input_dropped_files.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "DroppedFiles::parse"
         },
         {
           "target": "crates/jcode-tui/src/tui/app/input_images/attachment.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "attach_image"
-        },
-        {
-          "target": "crates/jcode-tui/src/tui/app/state_ui.rs",
-          "kind": "static",
-          "usage": "runtime",
-          "evidence": "active_client_session_id"
         }
       ]
     },
@@ -6108,7 +6196,8 @@
       "invariants": "Handle SSH paths as text and keep mixed local drops in source order.",
       "public_api": [
         "handle_paste",
-        "handle_text_paste"
+        "handle_text_paste",
+        "DroppedFiles::insert"
       ],
       "tests": [
         "crates/jcode-tui/src/tui/app/input/drop_tests.rs",
@@ -6124,13 +6213,19 @@
           "target": "crates/jcode-base/src/bus/payloads.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "ClipboardPasteContent, ClipboardPasteKind, ClipboardPasteKind and ClipboardPasteContent"
+          "evidence": "ClipboardPasteKind, ClipboardPasteContent"
         },
         {
           "target": "crates/jcode-base/src/logging.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "logging::info"
+        },
+        {
+          "target": "crates/jcode-provider-metadata/src/api_key_detect.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "chat_key_warning"
         },
         {
           "target": "crates/jcode-tui/src/tui/app.rs",
@@ -6178,13 +6273,13 @@
           "target": "crates/jcode-tui/src/tui/app/input/paste_guard.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "load_dropped_image, note_paste"
+          "evidence": "note_paste"
         },
         {
           "target": "crates/jcode-tui/src/tui/app/input_dropped_files.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "format_dropped_path, parse_dropped_paths"
+          "evidence": "DroppedFiles::parse, DroppedFiles::notice, DroppedFiles::parts"
         },
         {
           "target": "crates/jcode-tui/src/tui/app/input_images.rs",
@@ -6205,16 +6300,34 @@
           "evidence": "input_selection"
         },
         {
+          "target": "crates/jcode-tui/src/tui/app/input_submission_limits.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reject_chat_key"
+        },
+        {
           "target": "crates/jcode-tui/src/tui/connection.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "is_ssh_remote"
         },
         {
-          "target": "external: base64",
+          "target": "crates/jcode-tui/src/tui/dialog/answers.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "base64::engine"
+          "evidence": "paste_ask_user"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog/navigation.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "paste_plugin_source"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/dialog_ask.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "is_ask_user"
         }
       ]
     },
@@ -6331,6 +6444,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "has_queued_followups"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input/drops.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "promote_dropped_images"
         },
         {
           "target": "crates/jcode-tui/src/tui/app/input/hooks.rs",
@@ -7677,21 +7796,55 @@
       "role": "Dropped path parsing",
       "build_identity": "jcode-tui",
       "reusable": true,
-      "purpose": "Parse quoted, escaped and file URL drops and format paths for insertion.",
-      "invariants": "Prefer an existing literal filename and never resolve remote SSH paths on the client.",
+      "purpose": "Parse dropped paths, load media and promote typed paths into composer attachments.",
+      "invariants": "Preserve literal paths, skip local probes over SSH and assign markers only to loaded attachments.",
       "public_api": [
-        "format_dropped_path",
-        "dropped_image_files",
-        "parse_dropped_paths"
+        "DroppedFiles",
+        "DroppedFiles::parse",
+        "promote_paths",
+        "parse_dropped_paths",
+        "DroppedFiles::parts",
+        "DroppedFiles::notice"
       ],
       "tests": [
         "crates/jcode-tui/src/tui/app/input/drop_tests.rs",
-        "crates/jcode-tui/src/tui/app/input/inline_tests.rs"
+        "crates/jcode-tui/src/tui/app/input/inline_tests.rs",
+        "crates/jcode-tui/src/tui/app/input/video_tests.rs"
       ],
       "registrations": [
         "input.rs mod dropped_files"
       ],
       "outbound": [
+        {
+          "target": "crates/jcode-base/src/message/video.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "video::media_type, video::load"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "App, pending_images, input_image_markers"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/completion_autocomplete.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reset_tab_completion"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/conversation_state/notices.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "set_status_notice"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/input/hooks.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ComposerHooks::sync_model_picker_preview_from_input"
+        },
         {
           "target": "crates/jcode-tui/src/tui/app/input/paste_guard.rs",
           "kind": "static",
@@ -7699,10 +7852,40 @@
           "evidence": "load_dropped_image"
         },
         {
+          "target": "crates/jcode-tui/src/tui/app/input_images.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "input_images_inserted, ensure_input_image_markers, remove_input_range"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/app/state_ui_input_undo.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "remember_input_undo_state"
+        },
+        {
+          "target": "crates/jcode-tui/src/tui/attachment.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "attachment::marker, attachment::summary"
+        },
+        {
           "target": "crates/jcode-tui/src/tui/connection.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "is_ssh_remote"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result for load_attachment"
+        },
+        {
+          "target": "external: base64",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "STANDARD.encode"
         },
         {
           "target": "external: url",
@@ -9614,10 +9797,16 @@
           "evidence": "logging::warn"
         },
         {
-          "target": "crates/jcode-base/src/session.rs",
+          "target": "crates/jcode-base/src/session/persistence/save.rs",
           "kind": "static",
           "usage": "runtime",
           "evidence": "self.session.save()"
+        },
+        {
+          "target": "crates/jcode-base/src/session/record.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "self.session.id"
         },
         {
           "target": "crates/jcode-tui/src/tui/app.rs",

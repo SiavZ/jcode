@@ -908,7 +908,24 @@
           "usage": "test",
           "evidence": "mod tests",
           "relation": "module-declaration"
-        }
+        },
+        {"target": "crates/jcode-base/src/kv_cache_monitor/tail_gap.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod tail_gap", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-base/src/kv_cache_monitor/tail_gap.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "cache tail gap model",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Learn the normal tail gap of implicit-cache providers and flag only real losses.",
+      "invariants": "Flagged misses never train the model and a provider change resets it.",
+      "public_api": ["TailGapModel"],
+      "tests": ["crates/jcode-base/src/kv_cache_monitor/tests/provider_tails.rs"],
+      "registrations": ["kv_cache_monitor.rs mod tail_gap"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/kv_cache_monitor.rs", "kind": "static", "usage": "runtime", "evidence": "MIN_MISSED_TOKENS, min_missed_tokens_for_provider and provider_caches_implicitly"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "VecDeque"}
       ]
     },
     "crates/jcode-base/src/kv_cache_monitor/miss.rs": {

@@ -6,6 +6,14 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-plan/src/graph.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_plan/proposal.rs
+// ├── crates/jcode-app-core/src/server/swarm/plans.rs
+// ├── crates/jcode-app-core/src/server/swarm/progress.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/resync.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/tests.rs
 // ├── crates/jcode-plan/src/lib.rs
 // ├── crates/jcode-plan/src/mermaid.rs
 // └── crates/jcode-plan/src/tests.rs

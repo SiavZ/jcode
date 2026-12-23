@@ -7,6 +7,7 @@
 // └── external: toml [runtime]
 // Inbound consuming file tree:
 // crates/jcode-selfdev-types/src/desktop.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev.rs
 // └── crates/jcode-selfdev-types/src/lib.rs
 use std::path::{Path, PathBuf};
 

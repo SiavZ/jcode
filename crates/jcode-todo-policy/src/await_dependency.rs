@@ -9,6 +9,12 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-todo-policy/src/await_dependency.rs
+// ├── crates/jcode-app-core/src/server/await_members_state.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_dependencies.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_recovery_spam.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_resume_expired.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo_execution_tests.rs
 // ├── crates/jcode-todo-policy/src/lib.rs
 // └── crates/jcode-todo-policy/src/store.rs
 //! Durable swarm waits are todo dependencies, not process-backed background jobs.

@@ -417,7 +417,7 @@
       "reusable": true,
       "purpose": "Describe the environment, configuration, local store or approved external source behind each provider status.",
       "invariants": "Use nonempty assignments and provider trust checks. Return labels and source descriptions without secret values.",
-      "public_api": ["env_source", "config_source", "external_api_key_source", "azure_entra_source", "anthropic_oauth_source", "openai_oauth_source", "gemini_source", "antigravity_source", "google_source", "cursor_source", "copilot_source"],
+      "public_api": ["summarize_sources", "env_source", "config_source", "external_api_key_source", "azure_entra_source", "anthropic_oauth_source", "openai_oauth_source", "gemini_source", "antigravity_source", "google_source", "cursor_source", "copilot_source"],
       "tests": ["crates/jcode-base/src/auth/tests/login_sources.rs", "crates/jcode-base/src/auth/tests/provider_status.rs"],
       "registrations": ["mod.rs mod credential_sources"],
       "outbound": [
@@ -2177,6 +2177,29 @@
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
         {"target": "external: chrono", "kind": "static", "usage": "runtime", "evidence": "chrono::Utc::now"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::BTreeMap, std::path::PathBuf"}
+      ]
+    },
+    "crates/jcode-base/src/auth/status_cache_tests.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "read-only authentication cache regression tests",
+      "build_identity": "jcode-base",
+      "reusable": false,
+      "purpose": "Check mobile presence against cached authentication state and reject expired full snapshots during fast checks.",
+      "invariants": "Presence must return promptly on contention and must never reuse stale snapshots or snapshots from another home.",
+      "public_api": [],
+      "tests": ["crates/jcode-base/src/auth/status_cache_tests.rs"],
+      "registrations": ["status_cache.rs cfg(test) mod tests"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/auth/status_cache.rs", "kind": "static", "usage": "test", "evidence": "check_fast, auth_cache_home_key and cache TTL constants"},
+        {"target": "crates/jcode-base/src/auth/status_cache/invalidation.rs", "kind": "static", "usage": "test", "evidence": "AUTH_STATUS_CACHE, AUTH_STATUS_FAST_CACHE and AuthStatus::invalidate_cache"},
+        {"target": "crates/jcode-base/src/auth/status_types.rs", "kind": "static", "usage": "test", "evidence": "AuthState and AuthStatus"},
+        {"target": "crates/jcode-base/src/auth/test_sandbox.rs", "kind": "static", "usage": "test", "evidence": "AuthTestSandbox::new"},
+        {"target": "crates/jcode-base/src/mobile_runner_usage.rs", "kind": "static", "usage": "test", "evidence": "LiveAccountUsage::from_cached"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "EnvVarGuard::remove and EnvVarGuard::set"},
+        {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "to_value and json!"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "Instant and Duration"}
       ]
     }
   }

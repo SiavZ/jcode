@@ -22,6 +22,9 @@
 // └── external: serde_json [test]
 // Inbound consuming file tree:
 // crates/jcode-config-types/src/lib.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/jade_relay/startup.rs
+// ├── crates/jcode-app-core/src/server/jade_relay_tests.rs
 // ├── crates/jcode-app-core/src/session_commands/compaction.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/config/default_file.rs
@@ -45,6 +48,7 @@
 // ├── crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs
 // ├── crates/jcode-setup-hints/src/windows_bindings.rs
 // ├── crates/jcode-tui-messages/src/cache.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation/lifecycle.rs
 // ├── crates/jcode-tui/src/tui/session_picker/list.rs
 // ├── crates/jcode-tui/src/tui/session_picker/performance.rs
 // ├── crates/jcode-tui/src/tui/session_picker/performance_tests.rs

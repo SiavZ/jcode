@@ -18,8 +18,17 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-session-types/src/lib.rs
-// ├── ./crates/jcode-app-core/src/agent_tests/rewind/{recovery.rs}
-// ├── ./crates/jcode-app-core/src/tool/session_search/{external.rs, local.rs, results.rs}
+// ├── ./crates/jcode-app-core/examples/{search_projection_probe.rs, tool_projection_probe.rs}
+// ├── ./crates/jcode-app-core/src/agent/{conversation_reset.rs, tools.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{checkpoint_input.rs, rewind.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/rewind/{recovery.rs} ./crates/jcode-app-core/src/server/comm_await/{status.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{await_explicit_stop.rs}
+// ├── ./crates/jcode-app-core/src/server/{comm_report_durability_tests.rs, comm_session.rs, swarm_cascade_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_completion_tests.rs, swarm_turn_cancel.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session/{spawn.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_completion_tests/{publication.rs, quiet.rs, resume.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{external.rs, local.rs, results.rs, searchable_text.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{searchable_text_fixtures.rs, searchable_text_legacy.rs}
 // ├── ./crates/jcode-base/src/{file_history.rs, file_history_assistant_tests.rs, file_history_conversation.rs}
 // ├── ./crates/jcode-base/src/{file_history_listing_tests.rs, file_history_tests.rs, import.rs, import_tests.rs}
 // ├── ./crates/jcode-base/src/{mobile_sync_backoff_tests.rs, mobile_sync_tests.rs, mobile_sync_tests_additional_tests.rs}
@@ -40,13 +49,13 @@
 // ├── ./crates/jcode-protocol/src/wire/events/{session_events.rs, stream_events.rs}
 // ├── ./crates/jcode-protocol/src/wire/{session_requests.rs} ./crates/jcode-session-types/tests/{search_traversals.rs}
 // ├── ./crates/jcode-tui-messages/src/message/{rendered.rs, tests.rs} ./crates/jcode-tui-session-picker/src/{lib.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{conversation_state.rs, helpers_tests.rs, local.rs, state_ui_display_stats.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{state_ui_messages.rs, state_ui_messages_compacted_history.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{state_ui_reminder_tests.rs, tui_lifecycle_history.rs, tui_lifecycle_initial_state.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_runtime.rs, tui_lifecycle_runtime_dev.rs, tui_state.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{tui_state_presentation.rs, turn_system_reminder.rs}
-// ├── ./crates/jcode-tui/src/tui/app/conversation_state/{recovery.rs} ./crates/jcode-tui/src/tui/app/helpers/{launch.rs}
-// ├── ./crates/jcode-tui/src/tui/app/local/{background.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{conversation_state.rs, helpers_tests.rs, jarvis_listen.rs, local.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{queued_picker_submission_tests.rs, state_ui_display_stats.rs, state_ui_messages.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{state_ui_messages_compacted_history.rs, state_ui_reminder_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_history.rs, tui_lifecycle_initial_state.rs, tui_lifecycle_runtime.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{tui_lifecycle_runtime_dev.rs, tui_state.rs, tui_state_presentation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{turn_system_reminder.rs} ./crates/jcode-tui/src/tui/app/conversation_state/{recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/helpers/{launch.rs} ./crates/jcode-tui/src/tui/app/local/{background.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/input_dispatch/{transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/history/{transcript.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{history_dedup_tests.rs, history_fingerprint.rs}

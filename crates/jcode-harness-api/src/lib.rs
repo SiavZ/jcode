@@ -21,6 +21,12 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-app-core/src/server/mobile_local_tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/dispatch.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
+// ├── crates/jcode-app-core/src/tool/bridge_reload.rs
 // ├── crates/jcode-app-core/src/tool/edit_stats.rs
 // ├── crates/jcode-harness-api-server/src/connection.rs
 // ├── crates/jcode-harness-api-server/src/framing.rs

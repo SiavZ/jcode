@@ -6,7 +6,8 @@
 // └── crates/jcode-provider-metadata/src/types.rs
 // Inbound consuming file tree:
 // crates/jcode-provider-metadata/src/api_key_detect.rs
-// └── crates/jcode-provider-metadata/src/lib.rs
+// ├── crates/jcode-provider-metadata/src/lib.rs
+// └── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs
 use crate::catalog::resolve_login_provider_loose;
 use crate::types::{LoginProviderDescriptor, LoginProviderTarget};
 

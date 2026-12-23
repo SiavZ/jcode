@@ -13,6 +13,7 @@
 // └── crates/jcode-applet-types/src/view.rs
 // Inbound consuming file tree:
 // crates/jcode-applet-types/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_notify.rs
 // ├── crates/jcode-app-core/src/tool/applet.rs
 // ├── crates/jcode-app-core/src/tool/applet_tests.rs
 // ├── crates/jcode-applet-types/src/agent.rs

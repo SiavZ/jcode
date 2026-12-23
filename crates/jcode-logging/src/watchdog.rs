@@ -13,7 +13,6 @@
 // ├── crates/jcode-logging/tests/watchdog_stall_probe.rs
 // ├── crates/jcode-tui/src/tui/app/run_shell/repaint.rs
 // ├── crates/jcode-tui/src/tui/app/turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // └── crates/jcode-tui/src/tui/app/turn/execute.rs
 //! Stall watchdog: detects when the process stops making progress and writes
 //! actionable diagnostics to the log instead of leaving a silent freeze.

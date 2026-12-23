@@ -6,6 +6,20 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-env/src/unicode.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/swarm/retention.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_live_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_live_1743_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_macos_live_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/host.rs
+// ├── crates/jcode-app-core/src/tool/webfetch_corpus_tests.rs
+// ├── crates/jcode-app-core/src/tool/websearch.rs
+// ├── crates/jcode-app-core/src/tool/websearch/custom.rs
+// ├── crates/jcode-app-core/src/tool/websearch_kagi.rs
 // ├── crates/jcode-env/src/lib.rs
 // └── crates/jcode-env/src/tests.rs
 use super::overlay::{var_os, vars_os};

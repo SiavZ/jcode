@@ -46,7 +46,37 @@
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-serverless/src/gateway.rs
+//! ├── crates/jcode-app-core/src/account_slot_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_client/bootstrap.rs
+//! ├── crates/jcode-app-core/src/serverless_client/cancellation.rs
+//! ├── crates/jcode-app-core/src/serverless_client/completion.rs
+//! ├── crates/jcode-app-core/src/serverless_client/conversation.rs
+//! ├── crates/jcode-app-core/src/serverless_client/conversation/tests.rs
+//! ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+//! ├── crates/jcode-app-core/src/serverless_client/exact_route.rs
+//! ├── crates/jcode-app-core/src/serverless_client/exact_route/tests/receipts.rs
+//! ├── crates/jcode-app-core/src/serverless_client/exec_worker_part_01.rs
+//! ├── crates/jcode-app-core/src/serverless_client/handoff.rs
+//! ├── crates/jcode-app-core/src/serverless_client/handoff/lookup_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_client/handoff/vault_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_client/handoff_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_client/inference.rs
+//! ├── crates/jcode-app-core/src/serverless_client/interleaves.rs
+//! ├── crates/jcode-app-core/src/serverless_client/progress_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
+//! ├── crates/jcode-app-core/src/serverless_client_helpers_02.rs
+//! ├── crates/jcode-app-core/src/serverless_client_tests.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/account_verifier.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/native_transport.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/rolling_handoff_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/swarm/status.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/turn_usage.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/worker_inference.rs
+//! ├── crates/jcode-app-core/src/serverless_todos.rs
 //! ├── crates/jcode-serverless-tui/src/cost.rs
 //! ├── crates/jcode-serverless-tui/src/dashboard_tests.rs
 //! ├── crates/jcode-serverless-tui/src/demo.rs

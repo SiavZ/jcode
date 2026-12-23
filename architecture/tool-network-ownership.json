@@ -1,0 +1,4843 @@
+{
+  "version": 1,
+  "files": {
+    "crates/jcode-app-core/src/tool/browser.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "browser contract and schema",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Define browser inputs, provider operations and the action schema exposed to models.",
+      "invariants": "Keep handoff opt-in, accept null candidate lists and never deserialize the internal single-click flag.",
+      "public_api": [
+        "BrowserTool",
+        "BrowserTool::new"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/targeting.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+        "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_session_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "tool/mod.rs mod browser",
+        "tool/registry_builtins.rs browser::BrowserTool::new"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/bridge.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod bridge",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod dispatch",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/firefox.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod firefox",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/output.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod output",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod browser_fast",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod browser_macos_live_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod request",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_safari.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod safari_provider",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod task_contract_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod browser_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_detect.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserKind import for provider selection"
+        },
+        {
+          "target": "crates/jcode-base/src/config/config_file.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Config::load for browser_handoff"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "var for JCODE_BROWSER_HANDOFF_DISABLED"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, intent_schema_property tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result in browser contract and schema"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in browser contract and schema"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, serde::Deserializer, Deserialize in browser contract and schema"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Map, Value, json! in browser contract and schema"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser/bridge.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "native bridge transport",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Validate native command scope, invoke the browser CLI and attach captured images.",
+      "invariants": "Never inherit an unverified session. Retry stale implicit targets only once and keep page payloads out of diagnostic logs.",
+      "public_api": [
+        "require_safe_bridge_session_fallback",
+        "require_safe_macos_bridge_command",
+        "macos_bridge_params_json",
+        "firefox_run_bridge_command",
+        "explain_bridge_error",
+        "screenshot_via_bridge",
+        "browser_error_diagnostic"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/targeting.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+        "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_session_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod bridge"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "browser_binary_path"
+        },
+        {
+          "target": "crates/jcode-base/src/browser/bridge_cli.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "apply_bridge_browser_env"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_session.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ensure_browser_session_for_async, stale target detection and session reset"
+        },
+        {
+          "target": "crates/jcode-env/src/process.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio_command for bridge CLI"
+        },
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "debug, warn diagnostics via crate::logging"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolContext tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, anyhow::bail, anyhow::Error in native bridge transport"
+        },
+        {
+          "target": "external: browser-agent-bridge",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "CLI action and serialized parameters through run_bridge_cli"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::to_string, serde_json::from_str, serde_json::Error in native bridge transport"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::task, tokio::fs in native bridge transport"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser/dispatch.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "browser tool dispatch",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Select Safari or the extension bridge and route status, setup, direct actions and handoffs.",
+      "invariants": "Reject disabled handoffs and unsafe macOS targets before setup. Bind a new task tab only from returned metadata.",
+      "public_api": [
+        "FIREFOX_PROVIDER",
+        "prepare_handoff_tab",
+        "bind_created_handoff_tab",
+        "prepend_setup_message",
+        "resolve_provider",
+        "Tool for BrowserTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/targeting.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+        "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_session_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod dispatch"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserTool, BrowserInput, browser_schema and BrowserProvider"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/bridge.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "require_safe_macos_bridge_command before setup"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/firefox.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "FirefoxBridgeProvider singleton"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "run and outcome during handoff"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_jev.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JevTransport::new and provider_name"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "bridge_request for macOS preflight"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_safari.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SafariProvider singleton"
+        },
+        {
+          "target": "crates/jcode-base/src/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "resolve_target_browser for automatic Safari"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_detect.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserKind::Safari"
+        },
+        {
+          "target": "crates/jcode-base/src/jev.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "browser_jev_model_label on unavailable transport"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::bail, anyhow::ensure in browser tool dispatch"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in browser tool dispatch"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_value, json!, Map, serde_json::to_string in browser tool dispatch"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser/firefox.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "extension provider",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Check browser identity and bridge readiness, then execute extension actions and recover slow navigation.",
+      "invariants": "Refuse an explicit browser mismatch. Recover a timed out navigation only for an existing tab with content on the requested host.",
+      "public_api": [
+        "FirefoxBridgeProvider",
+        "ensure_firefox_ready",
+        "ready_in_requested_browser",
+        "recover_slow_navigation"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/targeting.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+        "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_session_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod firefox"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserProvider implementation and BrowserInput"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/bridge.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "firefox_run_bridge_command, screenshot_via_bridge and private diagnostics"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "attach_browser_metadata and render_browser_output"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "bridge_request for extension actions"
+        },
+        {
+          "target": "crates/jcode-base/src/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserStatus, resolve_target_browser and bridge_browser_name"
+        },
+        {
+          "target": "crates/jcode-base/src/browser/launch.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "try_launch_browser_for_bridge_with and running probes"
+        },
+        {
+          "target": "crates/jcode-base/src/browser/readiness.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ensure_browser_ready_noninteractive_for"
+        },
+        {
+          "target": "crates/jcode-base/src/browser/setup.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ensure_browser_setup_for"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_chromium_diag.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "diagnose_silent_chromium_bridge"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_detect.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserDetection and BrowserKind::parse"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_update.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "auto_update_before_action"
+        },
+        {
+          "target": "crates/jcode-base/src/companion_client.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "is_running on blocking worker"
+        },
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "debug diagnostics via crate::logging"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolContext tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::bail, anyhow::anyhow in extension provider"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in extension provider"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Value, json!, Map in extension provider"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::task in extension provider"
+        },
+        {
+          "target": "external: url",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "url::Url in extension provider"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser/output.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "browser result formatting",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Format page, evaluation and interactable results and annotate provider metadata.",
+      "invariants": "Retain structured results when presenting readable text and preserve non-object metadata under result.",
+      "public_api": [
+        "attach_browser_metadata",
+        "render_browser_output",
+        "format_content_result"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/targeting.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+        "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_session_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod output"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn diagnostics via crate::logging"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Map, Value, json!, serde_json::to_string_pretty in browser result formatting"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "browser handoff loop",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Observe the task tab, validate each choice, dispatch scoped actions and return bounded evidence.",
+      "invariants": "Redact credentials, recheck targets before acting and never retry a consequential action on a lost response.",
+      "public_api": [
+        "outcome",
+        "run"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_size_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+        "crates/jcode-app-core/src/tool/browser_jev.rs",
+        "crates/jcode-app-core/src/tool/browser_jev_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod browser_fast"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserProvider and BrowserInput for scoped observation and dispatch"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/evidence.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod evidence and bounded, transition_disconnect, retain_result and task_history"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/scope.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod scope and scoped and action_still_valid"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod browser_fast_actions and OBSERVE_SCRIPT and candidates"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_jev.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod browser_jev and DecisionRequest, DecisionOption, DecisionTransport and JevTransport export"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_size_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod size_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "estimate_json_bytes for observed DOM"
+        },
+        {
+          "target": "crates/jcode-base/src/subscription_notice.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "from_error and show_upgrade_card on quota exhaustion"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolContext tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolImage, ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::ensure, anyhow::bail in browser handoff loop"
+        },
+        {
+          "target": "external: regex",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "regex::Regex in browser handoff loop"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_str, json!, serde_json::to_vec, serde_json::to_string in browser handoff loop"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::time in browser handoff loop"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast/evidence.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "handoff limits and trace",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Bound cancellable operations, classify failures and retain recent action results and page evidence.",
+      "invariants": "Honor shutdown before work and evict old evidence before exceeding the rolling result budget.",
+      "public_api": [
+        "HandoffCancelled",
+        "bounded",
+        "retain_result",
+        "action_failed",
+        "transition_disconnect",
+        "task_history",
+        "page_evidence"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_size_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+        "crates/jcode-app-core/src/tool/browser_jev.rs",
+        "crates/jcode-app-core/src/tool/browser_jev_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs"
+      ],
+      "registrations": [
+        "browser_fast.rs mod evidence"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "estimate_json_bytes for history and eviction"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolContext tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, anyhow::Error in handoff limits and trace"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json! in handoff limits and trace"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::select, tokio::time in handoff limits and trace"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast/scope.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "handoff candidate validation",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Bind offered actions to the parent browser, tab, window and frame and recheck target identity.",
+      "invariants": "Reject raw scope escapes and duplicate click dispatch. Exact actions require an unchanged observation.",
+      "public_api": [
+        "MAX_OPTIONS",
+        "scoped",
+        "Candidate",
+        "action_still_valid"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_size_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+        "crates/jcode-app-core/src/tool/browser_jev.rs",
+        "crates/jcode-app-core/src/tool/browser_jev_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs"
+      ],
+      "registrations": [
+        "browser_fast.rs mod scope"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserInput target fields"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "bridge_request validates high-level candidates"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, anyhow::ensure, anyhow::bail in handoff candidate validation"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json! in handoff candidate validation"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast_actions.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "DOM observer and action menu",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Describe visible controls with a trusted script and enumerate conservative actions from caller material and page structure.",
+      "invariants": "Never interpolate page text into the observer or read form values. Reserve four decision slots for completion and help.",
+      "public_api": [
+        "OBSERVE_SCRIPT",
+        "risky",
+        "candidates"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_size_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+        "crates/jcode-app-core/src/tool/browser_jev.rs",
+        "crates/jcode-app-core/src/tool/browser_jev_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs"
+      ],
+      "registrations": [
+        "browser_fast.rs mod browser_fast_actions"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserInput and exact candidate payloads"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/scope.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Candidate, scoped and MAX_OPTIONS"
+        },
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "estimate_json_bytes on exact input"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::ensure in DOM observer and action menu"
+        },
+        {
+          "target": "external: browser",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "DOM OBSERVE_SCRIPT uses document, selectors and viewport geometry when evaluated"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::from_value, json! in DOM observer and action menu"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "live handoff fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise navigation, nested controls, sensitive pages and script assistance in disposable browser tabs.",
+      "invariants": "Require an existing session and validate the loopback fixture before allowing the ignored live handoffs.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs"
+      ],
+      "registrations": [
+        "browser_jev.rs mod live_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput, BrowserProvider and BrowserTool"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "FIREFOX_PROVIDER and Tool::execute on disposable tabs"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var for existing browser session"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Tool, ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "external: browser-agent-bridge",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "local_fixture_tab_at_path and live handoff actions"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reqwest::Url in live handoff fixtures"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::from_str, serde_json::to_string in live handoff fixtures"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::time, tokio::test in live handoff fixtures"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "observation recovery tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check read-only retries before a decision and replanning when a document changes at the same URL.",
+      "invariants": "A replacement document invalidates the previous target even when URL and selector match.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs"
+      ],
+      "registrations": [
+        "browser_fast_tests.rs mod observation_reconnect"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MockBrowser, MockTransport and result with scripted reconnects"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! in observation recovery tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in observation recovery tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "handoff mock providers and failure tests",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Model queued page observations and transport choices to exercise handoff budgets, readiness and failure recovery.",
+      "invariants": "Record every browser call and decision. Invalid or uncertain choices must hand back without dispatch.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests.rs"
+      ],
+      "registrations": [
+        "browser_fast.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-agent-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "InterruptSignal for shutdown"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserProvider mock, BrowserInput and direct tool context"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "run and handback metadata"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/scope.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MAX_OPTIONS on mock requests"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "OBSERVE_SCRIPT detection and risky import"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod observation_reconnect",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod candidate_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod progress",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod reconnect_timeout",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_jev.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "DecisionTransport and typed request fixtures"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result, anyhow::bail in handoff mock providers and failure tests"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "#[async_trait] in handoff mock providers and failure tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::to_value, serde_json::from_value, serde_json::from_str in handoff mock providers and failure tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in handoff mock providers and failure tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "candidate and scope tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise exact payloads, scope inheritance, risk filtering, credential handling and stale DOM replanning.",
+      "invariants": "Keep mock inputs tab-local and check that consumed exact actions and duplicate clicks cannot recur.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs"
+      ],
+      "registrations": [
+        "browser_fast_tests.rs mod candidate_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-agent-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "InterruptSignal cancellation"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput and exact candidate fixtures"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "run and redaction or observation checks"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/evidence.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bounded work or retained trace assertions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/scope.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "scoped candidate validation"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "candidates and OBSERVE_SCRIPT"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MockBrowser, MockTransport, ctx, page, input and result"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bridge_request on explicit payloads"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result in candidate and scope tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::from_value in candidate and scope tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in candidate and scope tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "handoff progress tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise delayed navigation, disconnects, cancellation, retained context and low-confidence exploration.",
+      "invariants": "Assert that uncertain side effects are never replayed and sensitive results never reach another decision.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs"
+      ],
+      "registrations": [
+        "browser_fast_tests.rs mod progress"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-agent-runtime/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "InterruptSignal cancellation"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput and exact candidate fixtures"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "run and redaction or observation checks"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/evidence.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bounded work or retained trace assertions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/scope.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "scoped candidate validation"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "candidates and OBSERVE_SCRIPT"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MockBrowser, MockTransport, ctx, page, input and result"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_jev.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "PendingDecision implements DecisionTransport"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result in handoff progress tests"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "#[async_trait] in handoff progress tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! in handoff progress tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::time in handoff progress tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "reconnect deadline tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Advance paused time through repeated and pending observation reconnects.",
+      "invariants": "Keep the prior connection error and never dispatch a decision or a mutating action on timeout.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs"
+      ],
+      "registrations": [
+        "browser_fast_tests.rs mod reconnect_timeout"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MockBrowser, MockTransport and result with scripted reconnects"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! in reconnect deadline tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::time in reconnect deadline tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_jev.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "typed decision transport",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Encode bounded Jev questions, compact evidence and validate the selected option and probability distribution.",
+      "invariants": "Preserve the newest evidence where possible and accept only offered choices with finite, consistent confidence.",
+      "public_api": [
+        "DecisionOption",
+        "DecisionRequest",
+        "Decision",
+        "DecisionTransport",
+        "JevTransport",
+        "new",
+        "provider_name"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_jev.rs",
+        "crates/jcode-app-core/src/tool/browser_jev_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs"
+      ],
+      "registrations": [
+        "browser_fast.rs mod browser_jev"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_live_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod live_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_jev_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/jev.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JevClient, provider_name and model_id"
+        },
+        {
+          "target": "crates/jcode-base/src/jev/route_resolution.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "JevClient::for_browser"
+        },
+        {
+          "target": "crates/jcode-base/src/jev/transport.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "evaluate typed question state"
+        },
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "estimate_json_bytes for final request body"
+        },
+        {
+          "target": "crates/jcode-env/src/overlay.rs",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "var_os reads JCODE_BROWSER_HANDOFF_TEST_TRACE"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, ensure! in typed decision transport"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in typed decision transport"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Serialize, Serialize in typed decision transport"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, serde_json::Map, json!, serde_json::to_string, serde_json::to_vec in typed decision transport"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_jev_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "decision protocol tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check decision wire shape, history compaction, response rejection and optional live provider routing.",
+      "invariants": "Keep live requests ignored by default and measure the final escaped wire body against its byte budget.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_jev_tests.rs"
+      ],
+      "registrations": [
+        "browser_jev.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_jev.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "request_body_for_model, parse_decision and JevTransport smoke tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, Value, serde_json::from_str, serde_json::to_vec, serde_json::to_string in decision protocol tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in decision protocol tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Chromium acceptance tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise session recovery, tab listing, slow loads and upload through the public tool and DevTools.",
+      "invariants": "Require an explicitly enabled isolated Chromium fixture and keep the live test ignored by default.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs"
+      ],
+      "registrations": [
+        "browser_tests.rs mod browser_live_1743_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserTool::new"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Tool::execute for live fixture calls"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var for explicit live parameters"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Tool, ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: Chromium",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "DevTools devtools sends requests to isolated debugging port"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reqwest::Method, reqwest::Client in Chromium acceptance tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json! in Chromium acceptance tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::time in Chromium acceptance tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "macOS bridge workflow tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Drive the selected native browser through a short-lived loopback page and verify action results.",
+      "invariants": "Keep real browser control opt-in and stop the fixture listener when its guard drops.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod browser_macos_live_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserTool::new"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Tool::execute for live fixture calls"
+        },
+        {
+          "target": "crates/jcode-base/src/browser/attestation.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "native_host_identity_evidence"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_detect.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserKind::parse"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var for explicit live parameters"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Tool, ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Context, Result, ensure!, anyhow::Error in macOS bridge workflow tests"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reqwest::Url in macOS bridge workflow tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json! in macOS bridge workflow tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::io, tokio::task, tokio::net, tokio::spawn, tokio::time in macOS bridge workflow tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_request.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "bridge request translation",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Translate browser actions into extension commands, argument objects and result titles.",
+      "invariants": "Keep explicit frame and tab targeting, escape injected script literals and preserve the direct click dispatch convention.",
+      "public_api": [
+        "bridge_request",
+        "build_press_script"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/targeting.rs",
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+        "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_session_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs",
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod request"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserInput fields for bridge_request and apply_common_targeting"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::anyhow, anyhow::bail in bridge request translation"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, Map, json!, serde_json::to_string in bridge request translation"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_safari.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Safari adapter",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Route browser status, setup and session actions through native Safari automation.",
+      "invariants": "Pass the session owner into requests and leave permission changes to explicit setup.",
+      "public_api": [
+        "SafariProvider"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+        "crates/jcode-app-core/src/tool/browser_macos_live_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod safari_provider"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BrowserProvider implementation and BrowserInput"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/output.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "render_browser_output and attach_browser_metadata"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "bridge_request"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_safari.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "BACKEND, capabilities, status and setup"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_safari/actions.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "request_for with session ID"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolContext tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result in Safari adapter"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in Safari adapter"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value in Safari adapter"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_session_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Unix session fixture tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Run a fake CLI and daemon to check reuse, concurrent startup, worker responsiveness and Bash integration.",
+      "invariants": "Serialize environment changes, isolate the fixture home and clean up spawned fixture daemons.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_session_tests.rs"
+      ],
+      "registrations": [
+        "browser_tests.rs mod browser_session_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bash.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BashTool::new for worker responsiveness checks"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/bridge.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "firefox_run_bridge_command in fixture sessions"
+        },
+        {
+          "target": "crates/jcode-base/src/cloud_environment.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "load_environment for canonical fixture home"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-env/src/overlay.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "replace and restore JCODE_HOME and BROWSER_SESSION"
+        },
+        {
+          "target": "crates/jcode-sys/src/unix.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "kill fixture daemons"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "external: libc",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "libc::SIGTERM in Unix session fixture tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "serde_json::from_str, json! in Unix session fixture tests"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::TempDir, tempfile::tempdir, tempfile::tempdir_in in Unix session fixture tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::sync, tokio::spawn, tokio::time, tokio::task in Unix session fixture tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_size_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "handoff byte accounting tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Compare wire estimates and retained evidence with serialized reference implementations at exact limits.",
+      "invariants": "Include Unicode and nested escaping, preserve failure semantics and leave the Linux CPU probe opt-in.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_size_tests.rs"
+      ],
+      "registrations": [
+        "browser_fast.rs mod size_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput and ExactCandidate"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "MAX_REQUEST, MAX_OBSERVATION and parse_observation"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast/evidence.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "retain_result and task_history parity"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_fast_actions.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "candidates at exact input size limits"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_jev.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "DecisionRequest sizing"
+        },
+        {
+          "target": "crates/jcode-base/src/process_memory.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "estimate_json_bytes reference comparisons"
+        },
+        {
+          "target": "crates/jcode-sys/src/unix_io.rs",
+          "kind": "conditional",
+          "usage": "test",
+          "evidence": "Linux thread_cpu_time probe"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: serde",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "serde::Serialize, serde::Serializer, serde::ser in handoff byte accounting tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::to_vec in handoff byte accounting tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "handoff schema tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check optional context decoding, schema limits and task completion instructions.",
+      "invariants": "Use a scoped opt-in override and keep context optional and the model description bounded.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_task_contract_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod task_contract_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput and browser_tool_description_text"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserTool parameters_schema"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "HandoffEnvGuard::set for opt-in"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::from_value in handoff schema tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "browser integration fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Check macOS preflight, private diagnostics, handoff switches, nested scrolling and explicit tab isolation.",
+      "invariants": "Restore process overrides after tests and leave the real two-tab workflow ignored unless explicitly selected.",
+      "public_api": [
+        "HandoffEnvGuard",
+        "set"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests.rs"
+      ],
+      "registrations": [
+        "browser.rs mod browser_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserTool, BrowserInput and handoff schema"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/bridge.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "browser_error_diagnostic and scope helpers imported by child tests"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "public execute and provider resolution"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_live_1743_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod browser_live_1743_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bridge_request for nested scroll"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_session_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod browser_session_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_tests/provider.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod provider",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_tests/targeting.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod targeting",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod browser_user_browser_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env for isolated switches"
+        },
+        {
+          "target": "crates/jcode-env/src/overlay.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "scoped var_os, set_var and remove_var"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var for live browser selection"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "anyhow::anyhow, anyhow::Error, Result, Context, ensure! in browser integration fixtures"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::from_str, Value, serde_json::from_value, serde_json::to_string in browser integration fixtures"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::Builder in browser integration fixtures"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::io, tokio::net, tokio::spawn, tokio::time in browser integration fixtures"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_tests/provider.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "browser provider and schema tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify request mappings, compact schema, browser selection, setup messaging and stale readiness checks.",
+      "invariants": "Disable browser launch and auto-update for the fake bridge and reject mismatched explicit identities.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests/provider.rs"
+      ],
+      "registrations": [
+        "browser_tests.rs mod provider"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput and BrowserTool schema and description"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "resolve_provider and prepend_setup_message"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/firefox.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ready_in_requested_browser and ensure_firefox_ready"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/output.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "format_content_result"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bridge_request and build_press_script"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "HandoffEnvGuard::set"
+        },
+        {
+          "target": "crates/jcode-base/src/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserStatus and resolve_target_browser"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_detect.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserKind for explicit selection"
+        },
+        {
+          "target": "crates/jcode-base/src/browser_safari.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "capabilities for native selection"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-env/src/overlay.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "isolated home and launch switches"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::from_value in browser provider and schema tests"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::TempDir in browser provider and schema tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in browser provider and schema tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_tests/targeting.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "bridge scope tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise managed-session fallback, macOS command validation and fresh handoff targeting.",
+      "invariants": "Reject sentinels, nested or ambiguous commands and missing creation metadata before reusing a tab.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_tests/targeting.rs"
+      ],
+      "registrations": [
+        "browser_tests.rs mod targeting"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput and FreshTabProvider implementing BrowserProvider"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/bridge.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "require_safe_bridge_session_fallback, require_safe_macos_bridge_command and macos_bridge_params_json"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/dispatch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "prepare_handoff_tab and bind_created_handoff_tab"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/firefox.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "recover_slow_navigation refuses timed out new tabs"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bridge_request for raw upload and open"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result in bridge scope tests"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "#[async_trait] in bridge scope tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, Value, serde_json::from_value, serde_json::from_str in bridge scope tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in bridge scope tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "user tab routing tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise stale-window recovery, explicit tab failures, all-window listing and direct upload with a fake bridge.",
+      "invariants": "Never reroute explicit targets to a new session or create an agent window just to list tabs.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/browser_user_browser_tests.rs"
+      ],
+      "registrations": [
+        "browser_tests.rs mod browser_user_browser_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/browser.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "BrowserInput for direct upload"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser/bridge.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "firefox_run_bridge_command in fixture sessions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/browser_request.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bridge_request for upload path compatibility"
+        },
+        {
+          "target": "crates/jcode-base/src/storage/test_support.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "lock_test_env"
+        },
+        {
+          "target": "crates/jcode-env/src/overlay.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "replace and restore JCODE_HOME and BROWSER_SESSION"
+        },
+        {
+          "target": "crates/jcode-env/src/process.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tokio_command launches the fake upload CLI"
+        },
+        {
+          "target": "crates/jcode-sys/src/unix.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "kill fixture daemons"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "external: libc",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "libc::SIGTERM in user tab routing tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, serde_json::from_str, json! in user tab routing tests"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::TempDir, tempfile::tempdir in user tab routing tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in user tab routing tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/calendar.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "calendar contract and time conversion",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Define calendar inputs, default event lengths, query bounds and notification controls.",
+      "invariants": "Require a zone for local times, default to no guest email and keep timed and all-day defaults distinct.",
+      "public_api": [
+        "CalendarTool",
+        "CalendarTool::new"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/calendar.rs",
+        "crates/jcode-app-core/src/tool/calendar_http_tests.rs",
+        "crates/jcode-app-core/src/tool/calendar_http_tests/pagination.rs",
+        "crates/jcode-app-core/src/tool/calendar_zone.rs"
+      ],
+      "registrations": [
+        "tool/mod.rs mod calendar",
+        "tool/registry_builtins.rs calendar::CalendarTool::new"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar/actions.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod actions",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar_duration.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod duration",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar_http_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod http_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "GmailClient in ignored multi-service round trip"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/operations.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "list_messages after event deletion"
+        },
+        {
+          "target": "crates/jcode-base/src/google_calendar.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CalendarClient::new, ParsedTime, EventTime and parse_time"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, anyhow::anyhow, anyhow::bail in calendar contract and time conversion"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "chrono::DateTime, chrono::Duration, chrono::NaiveDateTime, chrono::NaiveDate, chrono::TimeZone in calendar contract and time conversion"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in calendar contract and time conversion"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Map, Value, json! in calendar contract and time conversion"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in calendar contract and time conversion"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/calendar/actions.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "calendar tool dispatch",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Execute calendar reads and event creation, modification or deletion through the configured client.",
+      "invariants": "Validate controls before mutation and preserve confirmation previews for notifications and deletion.",
+      "public_api": [
+        "Tool for CalendarTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/calendar.rs",
+        "crates/jcode-app-core/src/tool/calendar_http_tests.rs",
+        "crates/jcode-app-core/src/tool/calendar_http_tests/pagination.rs",
+        "crates/jcode-app-core/src/tool/calendar_zone.rs"
+      ],
+      "registrations": [
+        "calendar.rs mod actions"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CalendarTool, CalendarInput, bound conversion and notification validation"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar_duration.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "event_body for creates and patches"
+        },
+        {
+          "target": "crates/jcode-base/src/google_calendar.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CalendarClient event operations and format_event"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, intent_schema_property tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::anyhow, anyhow::bail in calendar tool dispatch"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in calendar tool dispatch"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "chrono::Local, chrono::DateTime, chrono::Duration in calendar tool dispatch"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value, serde_json::to_string_pretty in calendar tool dispatch"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/calendar_duration.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "calendar event construction",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Build sparse event bodies and preserve existing duration when an update supplies only a new start.",
+      "invariants": "Use exclusive dates for all-day spans and elapsed instants for timed spans. Reject invalid or unknown durations.",
+      "public_api": [
+        "preserved_times",
+        "event_body"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/calendar.rs",
+        "crates/jcode-app-core/src/tool/calendar_http_tests.rs",
+        "crates/jcode-app-core/src/tool/calendar_http_tests/pagination.rs",
+        "crates/jcode-app-core/src/tool/calendar_zone.rs"
+      ],
+      "registrations": [
+        "calendar.rs mod duration"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CalendarTool, CalendarInput, attendees_json, reminders_json, default_end and to_event_time"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar_zone.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod zone and local_in_zone for local instants"
+        },
+        {
+          "target": "crates/jcode-base/src/google_calendar.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "parse_time, get_event and calendar_time_zone"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::ensure, anyhow::bail in calendar event construction"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "chrono::Duration in calendar event construction"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "Value, json!, Map in calendar event construction"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/calendar_http_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "calendar HTTP fixture and update tests",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Record loopback Calendar requests to verify event shifts, validation, guest confirmation and errors.",
+      "invariants": "Use a synthetic bearer token and ensure failed duration or zone lookups never issue a patch.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/calendar_http_tests.rs"
+      ],
+      "registrations": [
+        "calendar.rs mod http_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CalendarTool with synthetic client"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar/actions.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "execute confirmation and event actions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar_http_tests/pagination.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod pagination",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/google_calendar.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CalendarClient loopback test transport"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "external: loopback",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "HTTP Fake::new binds ephemeral TcpListener"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, serde_json::from_slice, json! in calendar HTTP fixture and update tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::io, tokio::net, tokio::task, tokio::time, tokio::spawn in calendar HTTP fixture and update tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/calendar_http_tests/pagination.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "calendar pagination tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check calendar and event listing across empty, short and failing response pages.",
+      "invariants": "Preserve query filters across page tokens and reject partial success after a later page fails.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/calendar_http_tests/pagination.rs"
+      ],
+      "registrations": [
+        "calendar_http_tests.rs mod pagination"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar/actions.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "execute list and calendars"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/calendar_http_tests.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Fake, ctx and captured request records"
+        },
+        {
+          "target": "crates/jcode-base/src/google_calendar.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "pagination methods on fake.client()"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reqwest::Url in calendar pagination tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "json! in calendar pagination tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in calendar pagination tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/calendar_zone.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "local time resolution",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Resolve local event timestamps against bundled IANA time zone rules.",
+      "invariants": "Reject unknown zones, gaps and folds without changing the process time zone.",
+      "public_api": [
+        "local_in_zone"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/calendar_zone.rs",
+        "crates/jcode-app-core/src/tool/calendar_http_tests.rs"
+      ],
+      "registrations": [
+        "calendar_duration.rs mod zone"
+      ],
+      "outbound": [
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, bail! in local time resolution"
+        },
+        {
+          "target": "external: chrono-tz",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "chrono_tz::Tz in local time resolution"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/ax.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "accessibility operations",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Inspect application accessibility trees and operate on elements or menus through System Events.",
+      "invariants": "Resolve one-based element paths from the front window and quote caller-provided script strings.",
+      "public_api": [
+        "ElementHandle",
+        "ui_tree",
+        "find_element",
+        "press",
+        "perform_action",
+        "set_value",
+        "get_value",
+        "select_menu",
+        "element_at"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod ax"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/osa.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "as_quote and timed AppleScript commands"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, bail! in accessibility operations"
+        },
+        {
+          "target": "external: macOS",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "System Events front window AX traversal, search and actions"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in accessibility operations"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::json, json! in accessibility operations"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/coverage_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "macOS live action coverage",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Exercise observation, input, accessibility, window and system actions against real applications.",
+      "invariants": "Keep desktop-mutating tests opt-in and use disposable TextEdit documents for editing checks.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod coverage_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ComputerTool::new and desktop action dispatch"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/schema.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "execute from direct mode fixtures"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result in macOS live action coverage"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "Value, json! in macOS live action coverage"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in macOS live action coverage"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/discover.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "action reference",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Return the requested category of macOS actions or the combined reference.",
+      "invariants": "Keep the action catalog available without performing any of the listed operations.",
+      "public_api": [
+        "discover"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod discover"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result in action reference"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/input.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Core Graphics input",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Post pointer, scrolling, typing and key events to the shared macOS HID stream.",
+      "invariants": "Serialize key transactions, preserve held modifiers and prepare all chord events before posting any.",
+      "public_api": [
+        "Button",
+        "current_cursor",
+        "move_to",
+        "click",
+        "drag",
+        "scroll",
+        "type_text",
+        "parse_chord",
+        "key_chord",
+        "parse_chord_opt",
+        "key_hold"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs",
+        "crates/jcode-app-core/src/tool/computer/input/tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod input"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/input/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/keys.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "keycode_for in chord parsing"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, anyhow::anyhow, bail! in Core Graphics input"
+        },
+        {
+          "target": "external: core-graphics",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "core_graphics::event, CGEventFlags, core_graphics::event_source, core_graphics::geometry in Core Graphics input"
+        },
+        {
+          "target": "external: macOS",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "HID CGEvent posting to the shared input stream"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/input/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "key transaction tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check modifier ordering, preparation failures, concurrent chord isolation and key parsing.",
+      "invariants": "Use simulated flag snapshots and event sinks so the tests never post real keyboard input.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/input/tests.rs"
+      ],
+      "registrations": [
+        "computer/input.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/input.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "chord_event_plan, prepare_and_post_chord and run_key_transaction"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bail! in key transaction tests"
+        },
+        {
+          "target": "external: core-graphics",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "CGEventFlags in key transaction tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/keys.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "virtual key mapping",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Map named keys and ANSI characters to Core Graphics virtual keycodes.",
+      "invariants": "Leave unknown keys unmapped so the caller can reject an unsupported chord.",
+      "public_api": [
+        "keycode_for",
+        "ansi_keycode"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs",
+        "crates/jcode-app-core/src/tool/computer/keys.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod keys"
+      ],
+      "outbound": [
+        {
+          "target": "external: core-graphics",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "core_graphics::event in virtual key mapping"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/mod.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "macOS action routing",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Route validated computer inputs to accessibility, input, window, screen and system operations.",
+      "invariants": "Dry runs skip mutations before dispatch and text truncation preserves UTF-8 boundaries and image data.",
+      "public_api": [
+        "ComputerTool",
+        "ComputerTool::new"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "tool/mod.rs mod computer",
+        "tool/registry_builtins.rs macOS computer::ComputerTool::new"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/ax.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "mod ax and ui_tree, find_element, ElementHandle and AX actions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/coverage_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod coverage_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/discover.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "mod discover and discover by category"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/input.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "mod input and pointer, scroll, typing and key events"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/keys.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod keys",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/osa.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod osa",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/schema.rs",
+          "kind": "declaration",
+          "usage": "runtime",
+          "evidence": "mod schema",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/screen.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "mod screen and screenshot, window_screenshot and ocr"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/setup.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "mod setup and setup and check_permissions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/sys.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "mod sys and clipboard, scripting, wait_for and system actions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/win.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "mod win and application and window operations"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, bail! in macOS action routing"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in macOS action routing"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value in macOS action routing"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/osa.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "script process management",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Run AppleScript and JavaScript for Automation with bounded child process waits and classified errors.",
+      "invariants": "Distinguish permission denial from missing UI objects and terminate timed out commands.",
+      "public_api": [
+        "DEFAULT_TIMEOUT",
+        "run_applescript",
+        "run_applescript_timeout",
+        "run_jxa",
+        "run_command_timed",
+        "as_quote"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs",
+        "crates/jcode-app-core/src/tool/computer/osa.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod osa"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-env/src/process.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command in run_command_timed"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, bail!, anyhow::anyhow in script process management"
+        },
+        {
+          "target": "external: osascript",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "run AppleScript or JXA with timed subprocess management"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/schema.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "computer tool interface",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Expose a compact macOS action schema and deserialize inputs before running native work.",
+      "invariants": "Keep advanced operations discoverable and surface blocking worker failures to the caller.",
+      "public_api": [
+        "Tool for ComputerTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod schema"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ComputerTool, ComputerInput and run on a blocking worker"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, intent_schema_property tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result in computer tool interface"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in computer tool interface"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value in computer tool interface"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::task in computer tool interface"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/screen.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "screen capture and OCR",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Capture the display or a window and run Vision text recognition on the requested region.",
+      "invariants": "Convert display points to pixel bounds using the captured dimensions and preserve image attachments.",
+      "public_api": [
+        "png_dimensions",
+        "screenshot",
+        "window_screenshot",
+        "ocr",
+        "frontmost_app"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod screen"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/osa.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "run_command_timed for capture and run_applescript for frontmost app"
+        },
+        {
+          "target": "crates/jcode-env/src/process.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command invokes Swift and which"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: Swift",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "Vision run_vision_ocr recognition helper"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, bail! in screen capture and OCR"
+        },
+        {
+          "target": "external: core-graphics",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "core_graphics::display in screen capture and OCR"
+        },
+        {
+          "target": "external: screencapture",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "capture_to_temp command"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::json, json! in screen capture and OCR"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/setup.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "macOS permission probes",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Check accessibility, capture and OCR readiness and guide explicit setup through System Settings.",
+      "invariants": "Open only missing permission panes and bound the wait for accessibility approval.",
+      "public_api": [
+        "check_permissions",
+        "setup"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod setup"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/osa.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "run_applescript probes accessibility"
+        },
+        {
+          "target": "crates/jcode-env/src/process.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command for capture, which and open"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result in macOS permission probes"
+        },
+        {
+          "target": "external: macOS",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "System Settings open Accessibility or Screen Recording preference panes"
+        },
+        {
+          "target": "external: screencapture",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "screen_recording_ok probe"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::json, json! in macOS permission probes"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/sys.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "desktop system actions",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Read or write the clipboard, run scripts, notify, poll application text and inspect or adjust system state.",
+      "invariants": "Bound each wait poll by the remaining deadline and report unavailable brightness controls.",
+      "public_api": [
+        "get_clipboard",
+        "set_clipboard",
+        "run_applescript",
+        "run_jxa",
+        "notify",
+        "wait_for",
+        "system_state",
+        "set_brightness"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod sys"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/osa.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "run_applescript_timeout, run_jxa and as_quote"
+        },
+        {
+          "target": "crates/jcode-env/src/process.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "command launches clipboard and system utilities"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, anyhow::anyhow, bail! in desktop system actions"
+        },
+        {
+          "target": "external: macOS",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "system utilities pbpaste, pbcopy, pmset, date and brightness commands"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::json, json! in desktop system actions"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "computer tool contract tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify input validation, dry-run classification, output limits, discovery and schema coverage.",
+      "invariants": "Keep workflows that manipulate the live desktop ignored unless explicitly requested.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/mod.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ComputerTool::new and desktop action dispatch"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/schema.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "execute from direct mode fixtures"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Result in computer tool contract tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, json!, serde_json::to_string in computer tool contract tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test in computer tool contract tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/computer/win.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "application and window actions",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "List running apps and windows and apply requested focus, geometry and lifecycle changes.",
+      "invariants": "Quote application names and keep window identifiers available to screenshot callers.",
+      "public_api": [
+        "list_apps",
+        "activate_app",
+        "hide_app",
+        "quit_app",
+        "list_windows",
+        "focus_window",
+        "move_window",
+        "resize_window",
+        "minimize_window",
+        "close_window"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/computer/tests.rs",
+        "crates/jcode-app-core/src/tool/computer/coverage_tests.rs"
+      ],
+      "registrations": [
+        "computer/mod.rs mod win"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/computer/osa.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "as_quote, run_applescript and run_jxa"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result in application and window actions"
+        },
+        {
+          "target": "external: macOS",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "window services System Events operations and JXA on-screen window listing"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/desktop_selfdev.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Desktop development tool",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Scope build, inspection, reload and offline screenshot commands to a detected Desktop checkout.",
+      "invariants": "Require a working directory, constrain output paths and never send a reload during screenshot capture.",
+      "public_api": [
+        "DesktopSelfDevTool",
+        "DesktopSelfDevTool::new",
+        "Tool for DesktopSelfDevTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/desktop_selfdev_tests.rs"
+      ],
+      "registrations": [
+        "tool/mod.rs mod desktop_selfdev",
+        "tool/registry_builtins.rs desktop_selfdev::DesktopSelfDevTool::new"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/bridge_reload.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "desktop_bridge_launch and spawn_bridge_reload on Unix"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/desktop_selfdev/host.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod host and select_instance, connect_host, reload and reject_symlink_components"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/desktop_selfdev/process.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod process and CommandSpec, run_command and run_command_status"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/desktop_selfdev_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-selfdev-types/src/desktop.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "desktop_repo_root from working directory"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, intent_schema_property tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: Jcode",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "Desktop checkout command_spec and before_after select Cargo and Python scripts under the Desktop root"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, bail! in Desktop development tool"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in Desktop development tool"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in Desktop development tool"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value, serde_json::to_string_pretty in Desktop development tool"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/desktop_selfdev/host.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Desktop host verification",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Discover named sockets, authenticate the peer executable and request a completed Desktop reload.",
+      "invariants": "Reject ambiguous or foreign instances and distinguish legacy queue acknowledgement from completed reload.",
+      "public_api": [
+        "reject_symlink_components",
+        "instance_socket_name",
+        "select_instance",
+        "choose_instance",
+        "Host",
+        "connect_host",
+        "host_profile",
+        "reload"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/desktop_selfdev_tests.rs"
+      ],
+      "registrations": [
+        "desktop_selfdev.rs mod host"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-env/src/overlay.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "var_os for XDG_RUNTIME_DIR"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "var for USER fallback"
+        },
+        {
+          "target": "crates/jcode-sys/src/macos.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "peer_pid and proc_pidpath for host verification"
+        },
+        {
+          "target": "crates/jcode-sys/src/unix.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "geteuid for socket ownership"
+        },
+        {
+          "target": "external: Jcode",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "Desktop Unix socket connect_host and C or legacy R reload exchange"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, bail!, anyhow::ensure, anyhow::Error in Desktop host verification"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::io, tokio::net, tokio::time in Desktop host verification"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/desktop_selfdev/process.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Desktop command runner",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Run checkout commands with bounded output, process lifetime and structured exit reports.",
+      "invariants": "Remove inherited workspace wrappers, drain both pipes and terminate the private Unix process group on drop.",
+      "public_api": [
+        "CommandSpec",
+        "OUTPUT_LIMIT",
+        "bounded_output",
+        "run_command",
+        "run_command_status"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/desktop_selfdev_tests.rs"
+      ],
+      "registrations": [
+        "desktop_selfdev.rs mod process"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-env/src/process.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio_command executes CommandSpec"
+        },
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn diagnostics via crate::logging"
+        },
+        {
+          "target": "crates/jcode-sys/src/unix.rs",
+          "kind": "conditional",
+          "usage": "runtime",
+          "evidence": "kill process group on drop"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Context, Result, anyhow::Error, bail! in Desktop command runner"
+        },
+        {
+          "target": "external: libc",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "libc::SIGKILL, libc::ESRCH in Desktop command runner"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "serde_json::json, serde_json::to_string_pretty, json! in Desktop command runner"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "tokio::io, tokio::time, tokio::try_join in Desktop command runner"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/desktop_selfdev_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Desktop development fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify checkout detection, command profiles, authenticated reloads, timeouts and screenshot composition.",
+      "invariants": "Use temporary projects, fixture scripts and local sockets without contacting a running Desktop instance.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/desktop_selfdev_tests.rs"
+      ],
+      "registrations": [
+        "desktop_selfdev.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/desktop_selfdev.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "command_spec, release_slug and execute"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/desktop_selfdev/host.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "choose_instance, host_profile, connect_host and Host::reload"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/desktop_selfdev/process.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "bounded_output, OUTPUT_LIMIT and run_command"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "ToolContext, ToolExecutionMode tool contract"
+        },
+        {
+          "target": "external: local",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "fixture processes custom test commands and stub Python scripts"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "serde_json::from_value, json!, Value, serde_json::from_str in Desktop development fixtures"
+        },
+        {
+          "target": "external: tempfile",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "tempfile::TempDir, tempfile::tempdir_in, tempfile::tempdir in Desktop development fixtures"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::io, tokio::net, tokio::spawn in Desktop development fixtures"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/gmail.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Gmail tool dispatch",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Connect a managed mailbox, search messages and threads, and dispatch drafts, sends and label operations.",
+      "invariants": "Allow connection before the configured gate, retain the list alias and enforce access and confirmation checks.",
+      "public_api": [
+        "GmailTool",
+        "GmailTool::new",
+        "Tool for GmailTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/gmail/draft_merge_tests.rs"
+      ],
+      "registrations": [
+        "tool/mod.rs mod gmail",
+        "tool/registry_builtins.rs gmail::GmailTool::new"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/gmail/compose.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod compose and GmailTool export, GmailInput and draft, send and update_draft methods"
+        },
+        {
+          "target": "crates/jcode-base/src/auth/mod.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "browser_suppressed before connection"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "GmailClient constructor and access tier checks"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/message_formatting.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "format_message_full and format_recipient_lines"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/messages.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "MessageFormat and message headers"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/operations.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "message, thread, label and draft operations"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/transport.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "connect for the managed backend"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, intent_schema_property tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result, anyhow::anyhow in Gmail tool dispatch"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in Gmail tool dispatch"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value in Gmail tool dispatch"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/gmail/compose.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "mail composition",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Resolve replies, check attachments, merge draft revisions and submit confirmed mail.",
+      "invariants": "Preserve omitted headers and threading, allow explicit clearing and warn when prior attachments are dropped.",
+      "public_api": [
+        "GmailTool",
+        "draft",
+        "send",
+        "update_draft",
+        "GmailInput"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/gmail/draft_merge_tests.rs"
+      ],
+      "registrations": [
+        "gmail.rs mod compose"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/gmail/draft_merge_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod draft_merge_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "GmailClient, Recipients and can_send"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/messages.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "MessageFormat, header, subject, body_text and attachments"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/operations.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "get_message, get_draft, create_draft_with_attachments, send_message_with_attachments and update_draft"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result, anyhow::anyhow, anyhow::bail in mail composition"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in mail composition"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/gmail/draft_merge_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "mail merge tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check search schema compatibility, recipient summaries and draft field precedence.",
+      "invariants": "Distinguish missing fields from explicit empty headers and retain the existing reply reference.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/gmail/draft_merge_tests.rs"
+      ],
+      "registrations": [
+        "gmail/compose.rs mod draft_merge_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/gmail.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "GmailTool::new and parameters_schema"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/gmail/compose.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "GmailInput, merge_draft_fields and recipient_summary"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Recipients fixtures"
+        },
+        {
+          "target": "crates/jcode-base/src/gmail/messages.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Message fixtures"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Tool tool contract"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "serde_json::json, json!, serde_json::from_value in mail merge tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/testdata/ddg_anomaly.html": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "DuckDuckGo interruption fixture",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Supply captured interruption markup for offline search detection tests.",
+      "invariants": "Preserve the original form markers and absence of usable result links.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch_tests.rs"
+      ],
+      "registrations": [
+        "websearch_tests.rs include_str! fixture"
+      ],
+      "outbound": []
+    },
+    "crates/jcode-app-core/src/tool/testdata/ddg_results.html": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "DuckDuckGo results fixture",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Supply a captured search page with real result links and snippets.",
+      "invariants": "Keep link and snippet order, encoded destinations and original visible text intact.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch_tests.rs"
+      ],
+      "registrations": [
+        "websearch_tests.rs include_str! fixture"
+      ],
+      "outbound": []
+    },
+    "crates/jcode-app-core/src/tool/webfetch.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "HTTP page retrieval",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Stream bounded HTTP responses and convert HTML into compact text or Markdown.",
+      "invariants": "Honor session routing, limit downloaded bytes and truncate output only at valid character boundaries.",
+      "public_api": [
+        "WebFetchTool",
+        "WebFetchTool::new",
+        "Tool for WebFetchTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/webfetch/tests.rs",
+        "crates/jcode-app-core/src/tool/webfetch_corpus_tests.rs"
+      ],
+      "registrations": [
+        "tool/mod.rs mod webfetch",
+        "tool/registry_builtins.rs webfetch::WebFetchTool::new"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_http.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "session client with Shared profile and transport_error"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/webfetch/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/webfetch_corpus_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod corpus_tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn diagnostics via crate::logging"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, intent_schema_property tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: HTTP",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "origin GET against the supplied HTTP or HTTPS URL"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result, anyhow::anyhow in HTTP page retrieval"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in HTTP page retrieval"
+        },
+        {
+          "target": "external: futures",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "futures::StreamExt in HTTP page retrieval"
+        },
+        {
+          "target": "external: regex",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "regex::Regex, regex::Captures in HTTP page retrieval"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reqwest::header in HTTP page retrieval"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in HTTP page retrieval"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value in HTTP page retrieval"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/webfetch/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "HTML extraction tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify removal of page chrome, comment stripping, retained article content and output caps.",
+      "invariants": "Keep angle brackets inside attributes out of prose and test truncation with multibyte characters.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/webfetch/tests.rs"
+      ],
+      "registrations": [
+        "webfetch.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/webfetch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "html_to_markdown, html_to_text, render_link and truncate_output"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/webfetch_corpus_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "offline extraction corpus",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check saved pages for leaked markup and measure extracted text and Markdown sizes.",
+      "invariants": "Read the supplied corpus locally and reserve output dumps for the explicitly selected harness.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/webfetch_corpus_tests.rs"
+      ],
+      "registrations": [
+        "webfetch.rs mod corpus_tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/webfetch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "html_to_markdown, html_to_text and truncate_output"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "var for WEBFETCH_CORPUS and WEBFETCH_DUMP"
+        },
+        {
+          "target": "scripts/webfetch_corpus.sh",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "read corpus script for directory contract"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/websearch.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "local search routing",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Try configured search backends with session clients and render the first nonempty result set.",
+      "invariants": "Skip native engines, deduplicate fallbacks and permit the Bing API only for a primary Bing request.",
+      "public_api": [
+        "WebSearchTool",
+        "WebSearchTool::new",
+        "Tool for WebSearchTool"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch_tests.rs",
+        "crates/jcode-app-core/src/tool/websearch/custom/tests.rs",
+        "crates/jcode-app-core/src/tool/websearch_kagi_tests.rs"
+      ],
+      "registrations": [
+        "tool/mod.rs mod websearch",
+        "tool/registry_builtins.rs websearch::WebSearchTool::new"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_http.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "clients, Profile and transport_error"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/custom.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod custom and search_custom_with_client"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/results.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod results and SearchResult, SearxngResponse and engine response parsers"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch_kagi.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "mod kagi and kagi::search with selected client"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-base/src/config/cache.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "config selects engines, endpoints and API key sources"
+        },
+        {
+          "target": "crates/jcode-config-types/src/web_search.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "WebSearchEngine and is_local"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "var for Bing API key or SearXNG URL"
+        },
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn diagnostics via crate::logging"
+        },
+        {
+          "target": "crates/jcode-message-types/src/provider_native.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "LOCAL_WEBSEARCH_DESCRIPTION"
+        },
+        {
+          "target": "crates/jcode-provider-core/src/lib_http_client.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "shared_http_client on construction"
+        },
+        {
+          "target": "crates/jcode-tool-core/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Tool, ToolContext, intent_schema_property tool contract"
+        },
+        {
+          "target": "crates/jcode-tool-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "ToolOutput tool contract"
+        },
+        {
+          "target": "external: Bing",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "Search search_bing_api and search_bing_html GET requests"
+        },
+        {
+          "target": "external: DuckDuckGo",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "HTML search_duckduckgo POST form"
+        },
+        {
+          "target": "external: SearXNG",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "search_searxng requests configured JSON endpoint"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result, anyhow::anyhow in local search routing"
+        },
+        {
+          "target": "external: async-trait",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "#[async_trait] in local search routing"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reqwest::Client, reqwest::header in local search routing"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in local search routing"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json!, serde_json::from_value in local search routing"
+        },
+        {
+          "target": "external: urlencoding",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "urlencoding::encode in local search routing"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/websearch/custom.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "custom search transport",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Build configured GET or POST requests and map response pointers to search results.",
+      "invariants": "Validate endpoints and header sources, mark credentials sensitive and remove URLs from transport diagnostics.",
+      "public_api": [
+        "search_custom_with_client"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch/custom/tests.rs"
+      ],
+      "registrations": [
+        "websearch.rs mod custom"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/session_http.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "transport_error for search execution and test client setup"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/custom/tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/results.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SearchResult from response pointers"
+        },
+        {
+          "target": "crates/jcode-config-types/src/web_search.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "CustomWebSearchConfig and CustomWebSearchMethod"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "var for header_env credentials"
+        },
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn diagnostics via crate::logging"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "anyhow::Result, Result, anyhow::anyhow, anyhow::ensure in custom search transport"
+        },
+        {
+          "target": "external: configured",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "search endpoint execute GET or POST built by custom_request"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reqwest::Url, reqwest::Client, reqwest::Request, reqwest::header in custom search transport"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json! in custom search transport"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/websearch/custom/tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "custom search fixtures",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify session proxy isolation, request encoding, JSON pointers and error redaction.",
+      "invariants": "Use synthetic credentials and loopback servers and ensure redirects cannot forward search secrets.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch/custom/tests.rs"
+      ],
+      "registrations": [
+        "websearch/custom.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/session_env.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "set_session_env and remove_session_env"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/session_http.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "client for Custom profile"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/custom.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "validate_custom, custom_request, parse_custom_results and search_custom"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/results.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SearchResult field assertions"
+        },
+        {
+          "target": "crates/jcode-config-types/src/web_search.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "custom endpoint, method and pointers"
+        },
+        {
+          "target": "external: base64",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "base64::Engine, base64::engine in custom search fixtures"
+        },
+        {
+          "target": "external: loopback",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "HTTP proxy and redirect fixtures"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reqwest::Client, reqwest::Method in custom search fixtures"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, Value, serde_json::from_slice in custom search fixtures"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::io, tokio::net, tokio::spawn, tokio::time in custom search fixtures"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/websearch/results.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "search response parsing",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Normalize Bing, DuckDuckGo and SearXNG results and detect challenge pages.",
+      "invariants": "Preserve result order and caps, decode wrapped destinations and reject empty or unusable links.",
+      "public_api": [
+        "SearchResult",
+        "parse_searxng_results",
+        "SearxngResponse",
+        "BingApiResponse",
+        "parse_bing_api_results",
+        "parse_bing_html_results",
+        "parse_ddg_results",
+        "detect_anti_bot_page"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch_tests.rs"
+      ],
+      "registrations": [
+        "websearch.rs mod results"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-logging/src/sink.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "warn diagnostics via crate::logging"
+        },
+        {
+          "target": "external: regex",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "regex::Regex in search response parsing"
+        },
+        {
+          "target": "external: serde",
+          "kind": "macro",
+          "usage": "runtime",
+          "evidence": "serde::Deserialize, Deserialize in search response parsing"
+        },
+        {
+          "target": "external: urlencoding",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "urlencoding::decode in search response parsing"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/websearch_kagi.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Kagi search transport",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Send a bounded Kagi v1 search and normalize valid web results.",
+      "invariants": "Resolve credentials only for positive limits and keep the sensitive bearer header out of diagnostics.",
+      "public_api": [
+        "search"
+      ],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch_kagi_tests.rs"
+      ],
+      "registrations": [
+        "websearch.rs mod kagi"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/results.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SearchResult from valid Kagi web rows"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch_kagi_tests.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod tests",
+          "relation": "module-declaration"
+        },
+        {
+          "target": "crates/jcode-env/src/unicode.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "var resolves bearer credential"
+        },
+        {
+          "target": "external: Kagi",
+          "kind": "host-service",
+          "usage": "runtime",
+          "evidence": "Search POST to v1 search endpoint"
+        },
+        {
+          "target": "external: anyhow",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Result, ensure! in Kagi search transport"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "reqwest::Client, reqwest::redirect, reqwest::retry, reqwest::Request, reqwest::header in Kagi search transport"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "Value, json! in Kagi search transport"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/websearch_kagi_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "Kagi protocol tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check sensitive request headers, result limits, response mapping and local redirect failures.",
+      "invariants": "Keep credentials synthetic and prove zero-result searches avoid both key resolution and transport.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch_kagi_tests.rs"
+      ],
+      "registrations": [
+        "websearch_kagi.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/results.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "SearchResult field checks"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch_kagi.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "request, search, execute and parse_results"
+        },
+        {
+          "target": "external: loopback",
+          "kind": "host-service",
+          "usage": "test",
+          "evidence": "HTTP response and redirect fixtures"
+        },
+        {
+          "target": "external: reqwest",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "reqwest::Method in Kagi protocol tests"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "Value, serde_json::from_slice, json! in Kagi protocol tests"
+        },
+        {
+          "target": "external: tokio",
+          "kind": "macro",
+          "usage": "test",
+          "evidence": "tokio::test, tokio::net, tokio::io, tokio::spawn, tokio::time in Kagi protocol tests"
+        }
+      ]
+    },
+    "crates/jcode-app-core/src/tool/websearch_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "search selection and parser tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Verify engine ordering, schema compatibility and extraction from inline and captured search pages.",
+      "invariants": "Distinguish real result links from challenge pages and preserve fallback order and result limits.",
+      "public_api": [],
+      "tests": [
+        "crates/jcode-app-core/src/tool/websearch_tests.rs"
+      ],
+      "registrations": [
+        "websearch.rs mod tests"
+      ],
+      "outbound": [
+        {
+          "target": "crates/jcode-app-core/src/tool/testdata/ddg_anomaly.html",
+          "kind": "include",
+          "usage": "test",
+          "evidence": "include_str! of testdata/ddg_anomaly.html"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/testdata/ddg_results.html",
+          "kind": "include",
+          "usage": "test",
+          "evidence": "include_str! of testdata/ddg_results.html"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "WebSearchTool, WebSearchInput and local_engine_order"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/websearch/results.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "detect_anti_bot_page, JSON and HTML extraction"
+        },
+        {
+          "target": "crates/jcode-config-types/src/web_search.rs",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "WebSearchEngine aliases and fallback choices"
+        },
+        {
+          "target": "external: serde_json",
+          "kind": "static",
+          "usage": "test",
+          "evidence": "json!, serde_json::from_value, serde_json::json in search selection and parser tests"
+        }
+      ]
+    }
+  }
+}

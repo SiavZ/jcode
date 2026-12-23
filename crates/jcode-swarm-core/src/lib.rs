@@ -10,6 +10,29 @@
 // Inbound consuming file tree:
 // crates/jcode-swarm-core/src/lib.rs
 // ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/status/output_tail_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/comm_plan.rs
+// ├── crates/jcode-app-core/src/server/comm_plan/proposal.rs
+// ├── crates/jcode-app-core/src/server/comm_session/coordination.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/admission.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/server/lightweight_work.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_status_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_text.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_restore_tests.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
 // ├── crates/jcode-app-core/src/tool/communicate/messaging.rs
 // ├── crates/jcode-app-core/src/tool/communicate/status.rs
 // ├── crates/jcode-app-core/src/tool/communicate/workers.rs

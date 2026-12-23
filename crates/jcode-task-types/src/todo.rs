@@ -8,6 +8,20 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-task-types/src/todo.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests/status.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests/fanout.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/resync.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/tests/assignments.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_execution_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_lane_dependency_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_name_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_names.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests.rs
 // ├── crates/jcode-task-types/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/widget_cache.rs
 // ├── crates/jcode-tui/src/tui/app/replay_export/todos.rs

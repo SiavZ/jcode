@@ -9,6 +9,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-protocol/src/comm_format.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
 // ├── crates/jcode-protocol/src/lib.rs
 // └── crates/jcode-protocol/src/protocol_tests/comm_format_awaited.rs
 use std::collections::{HashMap, HashSet};

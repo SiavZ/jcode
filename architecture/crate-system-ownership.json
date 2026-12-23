@@ -57,6 +57,7 @@
         {"target": "crates/jcode-build-support/src/storage_helpers.rs", "kind": "static", "usage": "runtime", "evidence": "current_binary_path, canary_binary_path and installed channel markers"},
         {"target": "crates/jcode-build-support/src/store_lock.rs", "kind": "static", "usage": "runtime", "evidence": "acquire_build_store_lock serializes launcher replacement"},
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var"},
+        {"target": "crates/jcode-logging/src/sink.rs", "kind": "static", "usage": "runtime", "evidence": "warn on unreadable channel markers, binary lookup failures and non-Unicode overrides"},
         {"target": "crates/jcode-storage/src/persistence.rs", "kind": "static", "usage": "runtime", "evidence": "ensure_dir for the parent of the launcher"},
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::anyhow!"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path, std::process::id"}
@@ -1310,6 +1311,7 @@
       "registrations": ["lib.rs mod candidates"],
       "outbound": [
         {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_env::var, jcode_env::home_dir"},
+        {"target": "crates/jcode-terminal-launch/src/command.rs", "kind": "static", "usage": "runtime", "evidence": "terminal_env_var reads local identity and the configured terminal"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path::Path"}
       ]
     },

@@ -1983,7 +1983,26 @@
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result, anyhow::anyhow, anyhow::ensure"},
         {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_logging::error, jcode_logging::debug"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::cell::RefCell, std::collections, std::sync"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync, tokio::task_local, tokio::pin"}
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync, tokio::task_local, tokio::pin"},
+        {"target": "crates/jcode-base/src/runtime_activity/spawning.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod spawning", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-base/src/runtime_activity/spawning.rs": {
+      "owner": "phase00-crate-jcode-base",
+      "kind": "first-party",
+      "role": "reserved task spawning",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Spawn tasks that hold a runtime activity reservation until they finish.",
+      "invariants": "Reserve before the first poll and return None when admission is refused.",
+      "public_api": ["ActivityGate::spawn", "ActivityGate::spawn_session", "spawn", "spawn_session"],
+      "tests": ["crates/jcode-base/src/runtime_activity/tests.rs"],
+      "registrations": ["runtime_activity.rs mod spawning"],
+      "outbound": [
+        {"target": "crates/jcode-base/src/runtime_activity.rs", "kind": "static", "usage": "runtime", "evidence": "ActivityGate::try_enter_owned, ActivityReservation::scope, current_session and global"},
+        {"target": "crates/jcode-logging/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_logging::debug"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "future::Future"},
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::spawn and JoinHandle"}
       ]
     },
     "crates/jcode-base/src/runtime_activity/tests.rs": {

@@ -2624,6 +2624,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "bail on vanished requests"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/session_support.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SelfDevTool::is_test_session"
         }
       ]
     },
@@ -2659,7 +2665,7 @@
           "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "use super::* for SelfDevTool, BuildLockGuard, BuildRequest and is_test_session"
+          "evidence": "use super::* for SelfDevTool, BuildLockGuard and BuildRequest"
         },
         {
           "target": "crates/jcode-app-core/src/tool/selfdev/build_requests.rs",
@@ -2714,6 +2720,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "OpenOptions and paths"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/session_support.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SelfDevTool::is_test_session"
         }
       ]
     },
@@ -2794,6 +2806,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "fs read_to_string and Duration"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/session_support.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SelfDevTool::build_reload_wait_secs"
         }
       ]
     },
@@ -2908,7 +2926,7 @@
           "target": "crates/jcode-app-core/src/tool/selfdev/mod.rs",
           "kind": "static",
           "usage": "runtime",
-          "evidence": "use super::* for SelfDevTool, SelfDevInput, description_for, schema_for and resolve_repo_dir"
+          "evidence": "use super::* for SelfDevTool, SelfDevInput, description_for and schema_for"
         },
         {
           "target": "crates/jcode-app-core/src/tool/selfdev/launch.rs",
@@ -2975,6 +2993,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "from_value input"
+        },
+        {
+          "target": "crates/jcode-app-core/src/tool/selfdev/session_support.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "SelfDevTool::session_is_selfdev, resolve_repo_dir and selfdev_only_action_message"
         }
       ]
     },

@@ -622,8 +622,22 @@
         {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::{Context, Result}"},
         {"target": "external: serde", "kind": "macro", "usage": "runtime", "evidence": "serde::{Deserialize, Serialize}"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::Value"},
-        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::Notify, tokio::sync::Notify::const_new, tokio::sync::Mutex"}
+        {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::sync::Notify, tokio::sync::Notify::const_new, tokio::sync::Mutex"},
+        {"target": "crates/jcode-base/src/mobile_sync/bounded_text.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod bounded_text", "relation": "module-declaration"}
       ]
+    },
+    "crates/jcode-base/src/mobile_sync/bounded_text.rs": {
+      "owner": "phase07-connected",
+      "kind": "first-party",
+      "role": "bounded transcript text",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Truncate uploaded transcript text at a character limit without copying the discarded tail.",
+      "invariants": "Cut only at character boundaries and append the truncation marker once.",
+      "public_api": ["truncate (mobile_sync)", "BoundedText (mobile_sync)"],
+      "tests": ["crates/jcode-base/src/mobile_sync_tests/bounded_wire_tests.rs"],
+      "registrations": ["mobile_sync.rs mod bounded_text"],
+      "outbound": []
     },
     "crates/jcode-base/src/mobile_sync/auto_enable.rs": {
       "owner": "phase07-connected",
@@ -1340,7 +1354,23 @@
         {"target": "crates/jcode-base/src/side_panel_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod side_panel_tests via #[path = \"side_panel_tests.rs\"]", "relation": "module-declaration"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "ensure_dir, jcode_dir and persisted index JSON"},
         {"target": "crates/jcode-side-panel-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_side_panel_types::{ PersistedSidePanelPage, PersistedSidePanelState, SidePanelPage, SidePanelPageFormat, SidePanelPageSource, SidePanelSnapshot, snapshot_is_empty, }"},
-        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::{Context, Result}, anyhow::anyhow!, anyhow::bail!"}
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::{Context, Result}, anyhow::anyhow!, anyhow::bail!"},
+        {"target": "crates/jcode-base/src/side_panel/status.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod status", "relation": "module-declaration"}
+      ]
+    },
+    "crates/jcode-base/src/side_panel/status.rs": {
+      "owner": "phase06-artifacts",
+      "kind": "first-party",
+      "role": "side panel status text",
+      "build_identity": "jcode-base",
+      "reusable": true,
+      "purpose": "Format the side panel page list for command output.",
+      "invariants": "List every page once and mark only the focused page.",
+      "public_api": ["status_output"],
+      "tests": ["crates/jcode-base/src/side_panel_tests.rs"],
+      "registrations": ["side_panel.rs mod status"],
+      "outbound": [
+        {"target": "crates/jcode-side-panel-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "SidePanelSnapshot::focused_page and page labels"}
       ]
     },
     "crates/jcode-base/src/side_panel/document.rs": {

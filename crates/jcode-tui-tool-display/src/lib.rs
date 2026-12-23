@@ -13,6 +13,7 @@
 // ├── crates/jcode-tui-tool-display/src/tests.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_display_stats.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_storage_tool_input.rs
+// ├── crates/jcode-tui/src/tui/app/terminal_title.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/part_02.rs
 // ├── crates/jcode-tui/src/tui/info_widget_edited_paths.rs
 // ├── crates/jcode-tui/src/tui/remote_diff.rs

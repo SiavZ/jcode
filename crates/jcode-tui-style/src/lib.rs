@@ -19,6 +19,9 @@
 // ├── crates/jcode-tui-style/src/palette/buffer_tests.rs
 // ├── crates/jcode-tui-style/src/palette/light_theme_interaction.rs
 // ├── crates/jcode-tui-style/src/theme_mode/tests.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
+// ├── crates/jcode-tui/src/tui/app/commands_colors.rs
+// ├── crates/jcode-tui/src/tui/app/commands_tests.rs
 // ├── crates/jcode-tui/src/tui/app/completion_arguments_presentation.rs
 // ├── crates/jcode-tui/src/tui/session_picker/standalone.rs
 // ├── crates/jcode-tui/src/tui/terminal_events.rs

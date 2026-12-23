@@ -9,7 +9,16 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-plan/src/lib.rs
+// ├── crates/jcode-app-core/src/server/assignment_targets.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/dispatch.rs
+// ├── crates/jcode-app-core/src/server/comm_control/handoff.rs
+// ├── crates/jcode-app-core/src/server/comm_control/task_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control/wake.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/client_attached_dispatch.rs
 // ├── crates/jcode-app-core/src/server/debug_swarm_write/proposals.rs
+// ├── crates/jcode-app-core/src/server/swarm/progress.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests/salvage.rs
 // ├── crates/jcode-base/src/plan.rs
 // ├── crates/jcode-plan/src/tests.rs
 // ├── crates/jcode-protocol/src/lib.rs

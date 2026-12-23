@@ -7,6 +7,23 @@
 // └── crates/jcode-env/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/environment.rs
+// ├── crates/jcode-app-core/src/server/client_session/reload_request.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload_signals.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// ├── crates/jcode-app-core/src/server/client_state/live_history.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/server_name_config.rs
+// ├── crates/jcode-app-core/src/server/session_reload_signals.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/setup.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/status.rs
+// ├── crates/jcode-app-core/src/update.rs
+// ├── crates/jcode-app-core/src/update/checks.rs
+// ├── crates/jcode-app-core/src/update_dev_guard.rs
+// ├── crates/jcode-app-core/src/update_preview.rs
 // ├── crates/jcode-base/src/live_tests/event.rs
 // ├── crates/jcode-base/src/prompt/session.rs
 // ├── crates/jcode-serverless/src/gateway/metrics.rs
@@ -17,14 +34,17 @@
 // ├── crates/jcode-setup-hints/src/macos_launcher.rs
 // ├── crates/jcode-setup-hints/src/macos_launcher_tests.rs
 // ├── crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-tui/src/tui/app/debug_cmds.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/automation.rs
 // ├── crates/jcode-tui/src/tui/app/debug_script/assertions.rs
 // ├── crates/jcode-tui/src/tui/app/remote/debug.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/runtime_identity.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_info.rs
+// ├── crates/jcode-tui/src/tui/app/support.rs
 // ├── crates/jcode-tui/src/tui/app/tests/skill_startup.rs
-// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_dev.rs
+// └── crates/jcode-tui/src/tui/app/update_sim/progress.rs
 //! Build and runtime version metadata for jcode.
 //!
 //! The build script (`build.rs`) computes git- and version-derived values and

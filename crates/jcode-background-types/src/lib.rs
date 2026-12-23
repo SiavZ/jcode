@@ -6,6 +6,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-background-types/src/lib.rs
+// ├── crates/jcode-app-core/src/message_notifications.rs
 // ├── crates/jcode-app-core/src/tool/bash/progress.rs
 // ├── crates/jcode-app-core/src/tool/bash/streams.rs
 // ├── crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs

@@ -6,6 +6,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-sys/src/macos.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/host.rs
 // ├── crates/jcode-build-support/src/prune.rs
 // ├── crates/jcode-core/src/stdin_detect.rs
 // └── crates/jcode-sys/src/lib.rs

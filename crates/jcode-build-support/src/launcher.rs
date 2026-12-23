@@ -7,11 +7,14 @@
 // ├── crates/jcode-build-support/src/storage_helpers.rs
 // ├── crates/jcode-build-support/src/store_lock.rs
 // ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-logging/src/sink.rs
 // ├── crates/jcode-storage/src/persistence.rs
 // ├── external: anyhow [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-build-support/src/launcher.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
 // ├── crates/jcode-build-support/src/lib.rs
 // ├── crates/jcode-build-support/src/manifest.rs
 // ├── crates/jcode-build-support/src/prune.rs

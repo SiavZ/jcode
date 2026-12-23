@@ -6,6 +6,10 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-config-types/src/web_search.rs
+// ├── crates/jcode-app-core/src/tool/websearch.rs
+// ├── crates/jcode-app-core/src/tool/websearch/custom.rs
+// ├── crates/jcode-app-core/src/tool/websearch/custom/tests.rs
+// ├── crates/jcode-app-core/src/tool/websearch_tests.rs
 // └── crates/jcode-config-types/src/lib.rs
 //! Search-engine configuration and native provider search defaults.
 

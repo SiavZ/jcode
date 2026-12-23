@@ -16,6 +16,10 @@
 // └── external: rand [runtime]
 // Inbound consuming file tree:
 // crates/jcode-storage/src/lib.rs
+// ├── crates/jcode-app-core/src/server/group_transfer.rs
+// ├── crates/jcode-app-core/src/server/swarm_labels.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
 // ├── crates/jcode-base/src/mobile_runner/cloud.rs
 // ├── crates/jcode-base/src/mobile_runner_process.rs
 // ├── crates/jcode-base/src/scratch_maintenance.rs
