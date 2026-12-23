@@ -389,3 +389,74 @@ fn waiting_for_the_history_lock_leaves_the_runtime_responsive() {
     let (created, bound, listed) = results.unwrap();
     assert!(created.unwrap() && bound.unwrap() && listed.unwrap());
 }
+
+/// Every read of the rewound session's own history can stall: while resolving
+/// the target, listing the restore paths, restoring files and trimming.
+#[cfg(unix)]
+#[test]
+fn rewind_with_a_stalled_history_leaves_the_runtime_responsive() {
+    use std::io::Write;
+    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+    use std::time::{Duration, Instant};
+
+    let _env = crate::storage::lock_test_env();
+    let (_home, work) = fixture();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut stalls = Vec::new();
+    for mode in [
+        RewindMode::ConversationOnly,
+        RewindMode::ConversationAndFiles,
+    ] {
+        let mut session = crate::session::Session::create(None, None);
+        let checkpoint = user(&mut session, "edit");
+        mutate(&session.id, &work.path().join("f"), Some(b"edit")).unwrap();
+        let history = directory(&session.id).unwrap().join("history.json");
+        let bytes = fs::read(&history).unwrap();
+        let stall_next_read = || {
+            let fifo = history.with_extension("fifo");
+            let made = jcode_env::command("mkfifo").arg(&fifo).status().unwrap();
+            assert!(made.success());
+            fs::rename(&fifo, &history).unwrap();
+        };
+        stall_next_read();
+        let rewind =
+            runtime.spawn(async move { session.rewind_checkpoint(&checkpoint.id, mode).await });
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut responsive = Vec::new();
+        while !rewind.is_finished() && Instant::now() < deadline {
+            // Opening for write without blocking succeeds only while a reader is
+            // there, and that reader then waits for the bytes.
+            let writer = fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&history)
+                .ok()
+                .filter(|file| file.metadata().unwrap().file_type().is_fifo());
+            let Some(mut writer) = writer else {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            };
+            let (ping_tx, ping) = std::sync::mpsc::channel();
+            runtime.spawn(async move {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let _ = ping_tx.send(());
+            });
+            responsive.push(ping.recv_timeout(Duration::from_secs(2)).is_ok());
+            stall_next_read();
+            writer.write_all(&bytes).unwrap();
+        }
+        assert!(rewind.is_finished(), "{mode:?} never finished");
+        runtime.block_on(rewind).unwrap().unwrap();
+        stalls.push((mode, responsive));
+    }
+    assert!(
+        stalls
+            .iter()
+            .all(|(_, runs)| runs.len() > 1 && runs.iter().all(|ran| *ran)),
+        "timer ran during each stalled history read: {stalls:?}"
+    );
+}

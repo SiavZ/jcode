@@ -276,6 +276,57 @@ async fn target_subscribe_reports_corrupt_persisted_state_without_using_process_
     assert!(initial_subscribe_working_dir(&request).is_err());
 }
 
+/// The saved journal of a session that is not loaded can stall on open.
+#[cfg(unix)]
+#[test]
+fn target_subscribe_with_a_stalled_journal_leaves_the_runtime_responsive() {
+    use std::time::Duration;
+    let _lock = crate::storage::lock_test_env();
+    let _home = Home::new();
+    let mut session = crate::session::Session::create(None, None);
+    session.working_dir = Some("/workspace/stalled".into());
+    session.save_prepared().unwrap();
+    let journal = crate::session::session_journal_path(&session.id).unwrap();
+    let _ = std::fs::remove_file(&journal);
+    let made = jcode_env::command("mkfifo").arg(&journal).status().unwrap();
+    assert!(made.success());
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut request = subscribe(&session.id);
+    let attach = runtime.spawn(async move {
+        let sessions = Arc::new(crate::server::session_manager::SessionManager::new());
+        let members = Arc::new(RwLock::new(HashMap::new()));
+        resolve_target_subscribe_working_dir(&mut request, &sessions, &members).await?;
+        initial_subscribe_working_dir(&request)
+    });
+    // Opening the FIFO for write returns once the attach is reading it.
+    let (opened_tx, opened) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = opened_tx.send(std::fs::OpenOptions::new().write(true).open(journal));
+    });
+    let writer = opened
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    let (ping_tx, ping) = std::sync::mpsc::channel();
+    runtime.spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let _ = ping_tx.send(());
+    });
+    let ran = ping.recv_timeout(Duration::from_secs(5)).is_ok();
+    let stalled = !attach.is_finished();
+    drop(writer);
+    let resolved =
+        runtime.block_on(async { tokio::time::timeout(Duration::from_secs(5), attach).await });
+    assert!(stalled, "the attach did not wait for its journal");
+    assert!(ran, "a stalled attach stopped the timer");
+    assert_eq!(resolved.unwrap().unwrap().unwrap(), "/workspace/stalled");
+}
+
 #[tokio::test]
 async fn target_subscribe_preserves_explicit_directory_and_its_validation() {
     let mut request = subscribe("session_explicit");

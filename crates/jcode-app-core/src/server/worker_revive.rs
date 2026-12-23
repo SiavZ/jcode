@@ -135,7 +135,7 @@ async fn restore_agent(
     provider: Arc<dyn Provider>,
     headless: bool,
 ) -> anyhow::Result<Arc<Mutex<Agent>>> {
-    let session = crate::session::Session::load(session_id)?;
+    let session = crate::server::run_blocking_io(|| crate::session::Session::load(session_id))?;
     // A migrated source or partially received destination must not be revived
     // by a delayed wake. The transfer importer clears the inbound lease only
     // after every selected transcript and swarm snapshot has landed.

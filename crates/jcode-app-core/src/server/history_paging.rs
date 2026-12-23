@@ -50,8 +50,10 @@ pub(in crate::server) async fn handle_get_compacted_history(
         }
         Err(_) => {
             timing.stage("persisted_load");
-            let loaded = crate::session::Session::load_for_remote_startup(session_id)
-                .or_else(|_| crate::session::Session::load_startup_stub(session_id));
+            let loaded = crate::server::run_blocking_io(|| {
+                crate::session::Session::load_for_remote_startup(session_id)
+                    .or_else(|_| crate::session::Session::load_startup_stub(session_id))
+            });
             if loaded.is_err() {
                 timing.result(&loaded);
             }

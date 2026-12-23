@@ -87,7 +87,9 @@ impl crate::session::Session {
         checkpoint_id: &str,
         mode: jcode_session_types::RewindMode,
     ) -> Result<jcode_session_types::RewindResult> {
-        let target = conversation::resolve_checkpoint(self, checkpoint_id, mode)?;
+        let target = crate::util::run_blocking_io(|| {
+            conversation::resolve_checkpoint(self, checkpoint_id, mode)
+        })?;
         let boundary = target.info().message_index;
         let assistant_target = matches!(
             &target,
@@ -115,7 +117,7 @@ impl crate::session::Session {
             return Ok(target.into_result(mode, 0, 0));
         }
         let paths = if mode.restores_files() {
-            restore_paths(&self.id, &target.info().id)?
+            crate::util::run_blocking_io(|| restore_paths(&self.id, &target.info().id))?
         } else {
             Vec::new()
         };
@@ -139,27 +141,29 @@ impl crate::session::Session {
             }
             Ok(())
         };
-        let result = if mode.restores_files() {
-            restore_with_commit(&session_id, &target.info().id, conversation_commit, persist)
-        } else {
-            persist().and_then(|()| {
-                // Keep unreachable metadata for assistant transcript undo. IDs
-                // and reachability hide it on the discarded branch; bounded
-                // file snapshot eviction and conflict checks still apply.
-                if assistant_target {
-                    return Ok(0);
-                }
-                let _guard = HISTORY_LOCK
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                let dir = directory(&session_id)?;
-                if let Some(mut history) = load_optional(&dir)? {
-                    retain_before(&mut history, boundary);
-                    save(&dir, &history)?;
-                }
-                Ok(0)
-            })
-        };
+        let result = crate::util::run_blocking_io(|| {
+            if mode.restores_files() {
+                restore_with_commit(&session_id, &target.info().id, conversation_commit, persist)
+            } else {
+                persist().and_then(|()| {
+                    // Keep unreachable metadata for assistant transcript undo. IDs
+                    // and reachability hide it on the discarded branch; bounded
+                    // file snapshot eviction and conflict checks still apply.
+                    if assistant_target {
+                        return Ok(0);
+                    }
+                    let _guard = HISTORY_LOCK
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    let dir = directory(&session_id)?;
+                    if let Some(mut history) = load_optional(&dir)? {
+                        retain_before(&mut history, boundary);
+                        save(&dir, &history)?;
+                    }
+                    Ok(0)
+                })
+            }
+        });
         match result {
             Ok(restored_files) => Ok(target.into_result(mode, removed_messages, restored_files)),
             Err(error) => {

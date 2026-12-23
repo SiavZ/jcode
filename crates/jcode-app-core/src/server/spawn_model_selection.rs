@@ -50,7 +50,7 @@ pub(super) async fn resolve_coordinator_spawn_identity(
 
     // Agent busy (mid-turn) or not resident: read the authoritative persisted
     // session snapshot instead of falling back to config defaults.
-    match Session::load_startup_stub(req_session_id) {
+    match crate::server::run_blocking_io(|| Session::load_startup_stub(req_session_id)) {
         Ok(session) => {
             let identity = CoordinatorSpawnIdentity {
                 model: session.model.clone(),
@@ -157,7 +157,7 @@ pub(super) async fn session_swarm_model(
             .session_for_split()
             .effective_agent_model("swarm", global);
     }
-    Session::load_startup_stub(req_session_id)
+    crate::server::run_blocking_io(|| Session::load_startup_stub(req_session_id))
         .map(|session| session.effective_agent_model("swarm", global.clone()))
         .unwrap_or(global)
 }

@@ -83,7 +83,8 @@ pub(super) async fn import_bundle(
     validate_destination(bundle, sessions, state).await?;
     let mut destination_dirs = std::collections::HashMap::new();
     for transfer in &bundle.sessions {
-        let session = crate::session::Session::load(&transfer.session_id)?;
+        let session =
+            crate::server::run_blocking_io(|| crate::session::Session::load(&transfer.session_id))?;
         ensure!(
             session.migration_epoch == transfer.epoch,
             "destination session/lease epoch mismatch: {}",

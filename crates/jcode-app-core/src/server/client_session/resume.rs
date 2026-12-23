@@ -283,14 +283,16 @@ pub(in crate::server) async fn handle_resume_session(
 
         let is_canary = match live_target_agent.try_lock() {
             Ok(guard) => guard.is_canary(),
-            Err(_) => crate::session::Session::load_startup_stub(&session_id)
-                .map(|session| session.is_canary)
-                .unwrap_or_else(|error| {
-                    crate::logging::warn(&format!(
-                        "Failed to load canary session fallback for {session_id}: {error}"
-                    ));
-                    false
-                }),
+            Err(_) => crate::server::run_blocking_io(|| {
+                crate::session::Session::load_startup_stub(&session_id)
+            })
+            .map(|session| session.is_canary)
+            .unwrap_or_else(|error| {
+                crate::logging::warn(&format!(
+                    "Failed to load canary session fallback for {session_id}: {error}"
+                ));
+                false
+            }),
         };
         if is_canary {
             *client_selfdev = true;

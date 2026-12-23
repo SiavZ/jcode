@@ -105,9 +105,9 @@ pub(super) fn capture(
                         kind == Kind::Startup,
                         "Claude login requires a live session"
                     );
-                    Origin::Dormant(SavedChoice::of(
-                        &crate::session::Session::load_startup_stub(target)?,
-                    ))
+                    Origin::Dormant(SavedChoice::of(&crate::server::run_blocking_io(|| {
+                        crate::session::Session::load_startup_stub(target)
+                    })?))
                 }
             },
             None => Origin::New,

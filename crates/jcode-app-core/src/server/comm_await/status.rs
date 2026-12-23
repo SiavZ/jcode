@@ -78,7 +78,9 @@ pub(in crate::server) async fn awaited_member_statuses(
 /// timeout. Non-terminal persisted states (e.g. active during a daemon
 /// restart) stay unknown, because absence is not evidence of completion.
 fn persisted_terminal_status(session_id: &str) -> Option<String> {
-    let Ok(session) = crate::session::Session::load_startup_stub(session_id) else {
+    let Ok(session) =
+        crate::server::run_blocking_io(|| crate::session::Session::load_startup_stub(session_id))
+    else {
         return None;
     };
     terminal_status_label(&session.status)
