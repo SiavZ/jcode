@@ -6,6 +6,14 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_legacy.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_tests.rs
 // ├── crates/jcode-message-types/src/content_capacity.rs
 // ├── crates/jcode-message-types/src/conversation.rs
 // ├── crates/jcode-message-types/src/lib.rs
@@ -13,7 +21,7 @@
 // ├── crates/jcode-message-types/src/message_hash_tests.rs
 // ├── crates/jcode-message-types/src/message_metadata.rs
 // ├── crates/jcode-message-types/src/message_metadata_tests.rs
-// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-message-types/src/provider_native/items.rs
 // ├── crates/jcode-message-types/src/provider_native/tests.rs
 // ├── crates/jcode-message-types/src/shared_content.rs
 // ├── crates/jcode-message-types/src/shared_content_bench_tests.rs
@@ -60,7 +68,6 @@
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_context.rs
-// ├── crates/jcode-tui/src/tui/app/turn/events.rs
 // ├── crates/jcode-tui/src/tui/app/turn/execute.rs
 // ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/app/turn/tool_events.rs

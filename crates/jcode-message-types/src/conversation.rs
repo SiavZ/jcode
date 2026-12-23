@@ -8,6 +8,19 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-message-types/src/conversation.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/overload.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests/admission.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/resume.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-message-types/src/lib_tests.rs
 // ├── crates/jcode-message-types/src/message_hash_tests.rs

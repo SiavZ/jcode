@@ -5,6 +5,8 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-message-types/src/ask_user.rs
+// ├── crates/jcode-app-core/src/tool/ask_user.rs
+// ├── crates/jcode-app-core/src/tool/ask_user_tests.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-protocol/src/protocol_tests/comm_requests.rs
 // ├── crates/jcode-protocol/src/wire/events/control_events.rs

@@ -6,14 +6,29 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-message-types/src/stream.rs
+// ├── crates/jcode-app-core/src/agent/cache_monitor_tests.rs
+// ├── crates/jcode-app-core/src/agent/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/agent/model_usage_tests.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/retry_rollback_usage_tests.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/overload.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/resume.rs
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-message-types/src/lib_tests.rs
-// ├── crates/jcode-message-types/src/provider_native.rs
+// ├── crates/jcode-message-types/src/provider_native/items.rs
 // ├── crates/jcode-protocol/src/protocol_tests/misc_events.rs
 // ├── crates/jcode-protocol/src/wire/events/control_events.rs
 // ├── crates/jcode-tui/src/tui/app/compaction_notice_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/login_activation.rs
-// └── crates/jcode-tui/src/tui/app/turn/events.rs
+// ├── crates/jcode-tui/src/tui/app/turn.rs
+// ├── crates/jcode-tui/src/tui/app/turn/events.rs
+// └── crates/jcode-tui/src/tui/app/turn/response.rs
 use crate::cache::{self, CacheWriteTtls};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]

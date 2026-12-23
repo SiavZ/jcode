@@ -19,13 +19,36 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-message-types/src/lib.rs
-// ├── ./crates/jcode-app-core/src/agent/response_recovery/{continuation.rs} ./crates/jcode-app-core/src/agent/{status.rs}
+// ├── ./crates/jcode-app-core/examples/{search_projection_probe.rs, tool_projection_probe.rs}
+// ├── ./crates/jcode-app-core/src/agent/{inline_tail.rs, response_recovery.rs, status.rs, streaming.rs}
+// ├── ./crates/jcode-app-core/src/agent/{turn_streaming_mpsc.rs}
+// ├── ./crates/jcode-app-core/src/agent/response_recovery/{continuation.rs}
 // ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{events.rs}
 // ├── ./crates/jcode-app-core/src/agent_tests/{interrupt_delivery.rs, response_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/tool_streaming/{usage.rs} ./crates/jcode-app-core/src/{message_notifications.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions.rs, client_lifecycle_catalog_retry_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_daemon_continuation_socket_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_01_tests.rs, client_lifecycle_part_03_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_part_05_tests.rs, client_lifecycle_socket_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{client_lifecycle_tests.rs, client_lifecycle_turns.rs}
-// ├── ./crates/jcode-app-core/src/tool/{load_tools.rs, mod.rs, sdk.rs}
-// ├── ./crates/jcode-app-core/src/tool/policy/{guard_tests.rs} ./crates/jcode-base/src/{cache_tracker.rs, message.rs}
-// ├── ./crates/jcode-base/src/{mobile_runner.rs, mobile_sync.rs, mobile_sync_backoff_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_wake_tests.rs, client_processing.rs, client_session.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_session_tests.rs, client_state.rs, client_state_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_turn_controls.rs, turn_failover_helpers_01.rs, turn_stop_log.rs}
+// ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_race_tests.rs, usage_limit_resume_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{agent_task.rs, control_requests.rs, sdk_callbacks.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{stream_coalescing.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/{readiness.rs, reload.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{busy_existing_attach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_state_tests/{account_pins.rs, discovery.rs, history_delta.rs}
+// ├── ./crates/jcode-app-core/src/server/client_state_tests/{history_snapshot.rs, recovery.rs}
+// ├── ./crates/jcode-app-core/src/server/headless_live_turn_tests/{wake_delivery.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/{retry.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/tests/{message_turns.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{inference_routing_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{load_tools.rs, mod.rs, remote_exec.rs, sdk.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{guard_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{searchable_text_fixtures.rs} ./crates/jcode-base/src/{cache_tracker.rs}
+// ├── ./crates/jcode-base/src/{message.rs, mobile_runner.rs, mobile_sync.rs, mobile_sync_backoff_tests.rs}
 // ├── ./crates/jcode-base/src/{mobile_sync_byte_count_tests.rs, mobile_sync_incremental_cache.rs}
 // ├── ./crates/jcode-base/src/{mobile_sync_incremental_cache_tests.rs, mobile_sync_tests.rs}
 // ├── ./crates/jcode-base/src/{mobile_sync_tests_additional_tests.rs, mobile_sync_thumbnail_cache.rs}
@@ -73,8 +96,8 @@
 // ├── ./crates/jcode-provider-copilot-runtime/src/{lib_provider_impl.rs, transport.rs}
 // ├── ./crates/jcode-provider-copilot-runtime/src/copilot_tests/{messages.rs} ./crates/jcode-provider-copilot/src/{lib.rs}
 // ├── ./crates/jcode-provider-core/src/{attempt_tracker.rs, catalog_snapshot_tests.rs, chat_tool_calls.rs, lib_tests.rs}
-// ├── ./crates/jcode-provider-core/src/{provider.rs} ./crates/jcode-provider-cursor-runtime/src/{agent_transport.rs}
-// ├── ./crates/jcode-provider-cursor-runtime/src/{command.rs, cursor_tests.rs, lib.rs, prompt.rs, wire.rs}
+// ├── ./crates/jcode-provider-core/src/{provider.rs} ./crates/jcode-provider-core/src/attempt_tracker/{tests.rs}
+// ├── ./crates/jcode-provider-cursor-runtime/src/{agent_transport.rs, command.rs, cursor_tests.rs, lib.rs, prompt.rs, wire.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/agent_transport/{exec.rs, request.rs, tests.rs}
 // ├── ./crates/jcode-provider-cursor-runtime/src/cursor_tests/{mcp.rs}
 // ├── ./crates/jcode-provider-gemini-runtime/src/{developer_api_tests.rs, generate.rs, interactions.rs, lib.rs}
