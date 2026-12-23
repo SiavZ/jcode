@@ -171,6 +171,10 @@ def turn(msg):
         text = text.split("</previous_conversation>", 1)[1]
     words = text.strip().split()
     cmd = words[0] if words else "text"
+    def lifecycle(state):
+        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
+    limit = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
+             "rateLimitType": "five_hour"}}
     global last_prompt
     last_prompt = msg["message"]["content"]
     send({"type": "system", "subtype": "init", "session_id": session_id, "model": model,
@@ -321,8 +325,6 @@ def turn(msg):
     elif cmd == "queued":
         # Like the real CLI when a background task just finished: its own
         # follow-up turn (no user_message_uuids) runs before ours starts.
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         lifecycle("queued")
         assistant_text("follow-up")
         decision = wait_response(control_request({"subtype": "can_use_tool", "tool_name": "Bash",
@@ -377,11 +379,8 @@ def turn(msg):
         assistant_text(" subagent said " + out)
         result(None)
     elif cmd == "queuedlimit":
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         lifecycle("queued")
-        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-              "rateLimitType": "five_hour"}})
+        send(limit)
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id, "error": "authentication_failed",
               "message": {"id": "msg_fauth", "role": "assistant", "content": [{"type": "text", "text": "Invalid API key"}]}})
         result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
@@ -398,12 +397,9 @@ def turn(msg):
         assistant_text("ended")
         result(user_uuid)
     elif cmd in ("acked", "preack"):
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         if cmd == "preack":
             send({"type": "system", "subtype": "init", "session_id": session_id, "tools": []})
-            send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-                  "rateLimitType": "five_hour"}})
+            send(limit)
             result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
         lifecycle("started")
         assistant_text("answer")
@@ -412,8 +408,6 @@ def turn(msg):
     elif cmd == "queuedcancel":
         # Our prompt is cancelled while queued behind the CLI's own turn: that
         # turn's unnamed result comes first, our cancellation after it.
-        def lifecycle(state):
-            send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
         lifecycle("queued")
         assistant_text("follow-up")
         while not interrupted[0]:
@@ -431,13 +425,20 @@ def turn(msg):
         assistant_text("follow-up")
         time.sleep(0.2)
         os._exit(3)
-    elif cmd == "selflimit":
+    elif cmd in ("selflimit", "limitmid"):
         # The CLI's own follow-up hits the usage limit, in the real CLI's order.
-        assistant_text("started")
-        result(user_uuid)
+        assistant_text("started" if cmd == "selflimit" else "Order check")
+        if cmd == "selflimit":
+            result(user_uuid)
+        else:
+            # 2026-12-23: our own turn is rejected first, a tool call of its round still open.
+            send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
+                  "message": {"id": "msg_open", "role": "assistant", "content": [
+                      {"type": "tool_use", "id": "toolu_open", "name": "Read", "input": {"file_path": "/tmp/x.txt"}}]}})
+            send(limit)
+            park_until_interrupt(user_uuid)
         time.sleep(0.3)
-        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-              "rateLimitType": "five_hour"}})
+        send(limit)
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
               "error": "rate_limit", "api_error_status": 429,
               "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",

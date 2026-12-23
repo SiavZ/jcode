@@ -149,13 +149,13 @@ pub(super) async fn wake_from_an_exited_child(forget_session: bool) {
         "the wake is never sent: {prompts:?}"
     );
     if forget_session {
-        assert!(
-            errors
-                .iter()
-                .any(|(message, _)| message.contains("restarted")),
-            "{events:?}"
-        );
-        assert_eq!(prompts.len(), 1, "{prompts:?}");
+        // The new session never saw the follow-up: it gets the conversation
+        // and is asked to check the state before it goes on.
+        assert!(errors.is_empty(), "{events:?}");
+        assert_eq!(prompts.len(), 2, "{prompts:?}");
+        assert!(prompts[1].contains("User: selfexit"), "{prompts:?}");
+        assert!(prompts[1].contains("not a new request from the user"));
+        assert!(text(&events).contains("unknown command This"), "{events:?}");
     } else {
         assert!(errors.is_empty(), "{events:?}");
         assert_eq!(prompts.len(), 2, "{prompts:?}");
@@ -219,13 +219,7 @@ pub(super) async fn mixed_prompts(
     ];
     let events = run_turn(provider, &messages, None).await;
     assert!(text(&events).contains("continued"), "{events:?}");
-    let prompts: Vec<String> = fake
-        .inputs()
-        .iter()
-        .filter(|row| row["message"]["type"] == "user")
-        .map(|row| row["message"]["message"].to_string())
-        .collect();
-    prompts
+    sent_prompts(fake)
 }
 
 pub(super) async fn unseen_exchange(
@@ -252,13 +246,7 @@ pub(super) async fn unseen_exchange(
         text(&events).contains("continued"),
         "held output is shown: {events:?}"
     );
-    let prompts: Vec<String> = fake
-        .inputs()
-        .iter()
-        .filter(|row| row["message"]["type"] == "user")
-        .map(|row| row["message"]["message"].to_string())
-        .collect();
-    prompts
+    sent_prompts(fake)
 }
 
 pub(super) async fn adopt(
@@ -397,4 +385,43 @@ pub(super) async fn adopt_wake(
         Message::user(wake),
     ];
     run_turn(provider, &messages, None).await
+}
+
+/// Every prompt the fake CLI read, as JSON text.
+pub(super) fn sent_prompts(fake: &Fake) -> Vec<String> {
+    fake.inputs()
+        .iter()
+        .filter(|row| row["message"]["type"] == "user")
+        .map(|row| row["message"]["message"].to_string())
+        .collect()
+}
+
+/// A wake alone, after the child that held its follow-up was replaced by a
+/// new session: that session gets jcode's history and one request to check
+/// the state and go on. Neither the wake nor an earlier prompt is sent again.
+pub(super) async fn continued_in_a_new_session(
+    fake: &Fake,
+    provider: &ClaudeCodeProvider,
+    messages: &[Message],
+) {
+    let before = sent_prompts(fake).len();
+    let events = run_turn(provider, messages, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    assert!(
+        events.iter().any(|event| matches!(event,
+            StreamEvent::StatusDetail { detail } if detail.contains("new session"))),
+        "{events:?}"
+    );
+    // The fake runs the first word after the transcript: the request to
+    // continue, not a prompt the old session already ran.
+    assert!(text(&events).contains("unknown command This"), "{events:?}");
+    let prompts = sent_prompts(fake);
+    assert_eq!(prompts.len(), before + 1, "asked once: {prompts:?}");
+    let sent = &prompts[before];
+    assert!(sent.contains("<previous_conversation>"), "{sent}");
+    assert!(sent.contains("not a new request from the user"), "{sent}");
+    assert!(sent.contains("check the actual current state"), "{sent}");
+    assert!(prompts.iter().all(|p| !p.contains("(wake ")), "{prompts:?}");
+    let argv = fake.launches().last().unwrap()["argv"].to_string();
+    assert!(!argv.contains("--resume"), "no old session resumed: {argv}");
 }

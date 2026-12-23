@@ -119,6 +119,11 @@ fn prefix(messages: &[Message]) -> Fingerprint {
 #[derive(Default)]
 pub(crate) struct NativeHistory {
     text: Fingerprint,
+    /// `text` at the newest tool result. jcode saves a round when its result
+    /// arrives, so this is all it keeps of a turn that ends in an error.
+    saved_text: Fingerprint,
+    /// The turn carried an error: jcode dropped the output after `saved_text`.
+    cut_short: bool,
     tools: HashSet<u64>,
     results: HashSet<u64>,
     pending_tool: Option<(String, String, String)>,
@@ -169,7 +174,9 @@ impl NativeHistory {
                 } else {
                     self.overflow = true;
                 }
+                self.saved_text = self.text.clone();
             }
+            StreamEvent::Error { .. } => self.cut_short = true,
             _ => {}
         }
     }
@@ -222,7 +229,9 @@ impl NativeHistory {
                 }
             }
         }
-        self.text.matches(&text)
+        // Only that one boundary of an errored turn: the CLI then holds more
+        // than jcode, nothing was edited. Any other shorter text is a change.
+        self.text.matches(&text) || self.cut_short && self.saved_text.matches(&text)
     }
 }
 

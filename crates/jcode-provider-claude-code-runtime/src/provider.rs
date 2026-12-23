@@ -62,6 +62,7 @@ impl Provider for ClaudeCodeProvider {
         // never resurrect the discarded branch, even after this child exits.
         state.hint_spent = true;
         if let Some(child) = child {
+            jcode_base::logging::info("Claude Code: conversation reset, stopping the CLI");
             self.retire_child(&child).await;
         }
         let mut results = self.result_rx.lock().await;

@@ -116,3 +116,107 @@ async fn rewind_reset_also_forgets_a_stopped_childs_resume_cursor() {
     assert_eq!(fake.launches().len(), 2);
     provider.shutdown().await;
 }
+
+/// A rewind discards the branch a lost follow-up belonged to. Nothing is
+/// continued on the rewound history; the loss is reported as before.
+#[tokio::test]
+async fn lost_wake_after_a_rewind_is_reported_and_continues_nothing() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-rewound", "selfdone").await;
+    provider.reset_conversation_state().await.unwrap();
+    // Rewound to before the prompt whose turn started the background work.
+    let events = run_turn(&provider, &[Message::user(&wake)], None).await;
+    assert!(
+        errors(&events).iter().any(|(m, _)| m.contains("restarted")),
+        "{events:?}"
+    );
+    let prompts = follow_up::sent_prompts(&fake);
+    assert_eq!(prompts.len(), 1, "nothing reaches the new session");
+    provider.shutdown().await;
+}
+
+/// A route or account change resets the provider; the next turn is the wake
+/// of the child that reset stopped.
+#[tokio::test]
+async fn wake_after_a_provider_reset_continues_in_a_new_session() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-reset", "selfdone").await;
+    provider.reset_conversation_state().await.unwrap();
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+    ];
+    follow_up::continued_in_a_new_session(&fake, &provider, &messages).await;
+    assert_eq!(fake.launches().len(), 2);
+    assert!(provider.is_stale_wake(&wake), "the wake is spent");
+    provider.shutdown().await;
+}
+
+/// jcode saved nothing of a turn a limit ended, so the wake follows that
+/// turn's prompt directly, here joined to a wake nobody knows. The prompt
+/// already ran: it is history for the new session, not input.
+#[tokio::test]
+async fn lost_wake_after_a_limited_prompt_does_not_run_that_prompt_again() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-coalesced", "limitmid").await;
+    provider.reset_conversation_state().await.unwrap();
+    let unknown = jcode_message_types::PROVIDER_WAKE_MESSAGE;
+    let wakes = format!("{wake}\n\n{unknown} (wake 0deadbeef)");
+    let messages = [Message::user("limitmid"), Message::user(&wakes)];
+    follow_up::continued_in_a_new_session(&fake, &provider, &messages).await;
+    assert!(follow_up::sent_prompts(&fake)[1].contains("User: limitmid"));
+    provider.shutdown().await;
+}
+
+/// A real prompt beside the lost wake runs as itself on the new session.
+#[tokio::test]
+async fn prompt_beside_a_lost_wake_after_a_reset_runs_alone() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-reset-mixed", "selfdone").await;
+    provider.reset_conversation_state().await.unwrap();
+    let messages = [
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user(&wake),
+        Message::user("text"),
+    ];
+    let events = run_turn(&provider, &messages, None).await;
+    assert_eq!(text(&events), "Hello from fake claude", "{events:?}");
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let sent = &follow_up::sent_prompts(&fake)[1];
+    assert!(
+        !sent.contains("(wake ") && !sent.contains("automatic message"),
+        "{sent}"
+    );
+    provider.shutdown().await;
+}
+
+/// The new session already ran a prompt when the wake arrives alone. It
+/// still never saw the follow-up, so it is not told a notification is above.
+#[tokio::test]
+async fn lost_wake_after_a_prompt_on_the_new_session_claims_no_notification() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-reset-late", "selfdone").await;
+    provider.reset_conversation_state().await.unwrap();
+    let mut messages = vec![
+        Message::user("selfdone"),
+        Message::assistant_text("started"),
+        Message::user("text"),
+    ];
+    let shown = text(&run_turn(&provider, &messages, None).await);
+    messages.push(Message::assistant_text(&shown));
+    messages.push(Message::user(&wake));
+    let events = run_turn(&provider, &messages, None).await;
+    assert!(errors(&events).is_empty(), "{events:?}");
+    let sent = &follow_up::sent_prompts(&fake)[2];
+    assert!(sent.contains("not a new request from the user"), "{sent}");
+    assert!(!sent.contains("notification is above"), "{sent}");
+    assert_eq!(fake.launches().len(), 2);
+    provider.shutdown().await;
+}

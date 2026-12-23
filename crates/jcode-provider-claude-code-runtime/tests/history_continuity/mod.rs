@@ -342,6 +342,35 @@ async fn replaced_native_response_is_not_mistaken_for_a_seen_assistant_turn() {
     provider.shutdown().await;
 }
 
+/// 2026-12-23: a usage limit ended the turn after text and a tool call of its
+/// unfinished round were shown. jcode saves none of that round, then the CLI
+/// went on by itself. That gap is no edit, so the child and the follow-up it
+/// holds are kept; restarting it lost the follow-up and its background tasks.
+#[tokio::test]
+async fn output_dropped_at_a_usage_limit_keeps_the_child_and_its_follow_up() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let wake = wake_after(&provider, "session-fake-limitmid", "limitmid").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let messages = [Message::user("limitmid"), Message::user(&wake)];
+    let events = run_turn(&provider, &messages, None).await;
+    let errors = errors(&events);
+    assert!(
+        errors
+            .iter()
+            .all(|(message, _)| !message.contains("restarted")),
+        "{events:?}"
+    );
+    // The held follow-up, itself a limit rejection, is what the turn shows.
+    assert!(
+        errors.iter().any(|(_, retry)| retry.is_some()),
+        "{events:?}"
+    );
+    assert_eq!(fake.launches().len(), 1, "the child is kept");
+    assert_eq!(user_inputs(&fake).len(), 1, "nothing is sent again");
+    provider.shutdown().await;
+}
+
 #[tokio::test]
 async fn native_tool_result_continuation_sends_only_continue() {
     let fake = Fake::new();

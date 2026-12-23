@@ -229,3 +229,39 @@ fn native_checkpoint_memory_is_capped_and_overflow_forces_reseeding() {
     assert!(native.tools.is_empty() && native.results.is_empty());
     assert!(std::mem::size_of_val(&native) < 512);
 }
+
+#[test]
+fn an_errored_turn_is_recognized_by_what_jcode_saved_of_it_and_no_other_cut() {
+    let turn = |errored: bool| {
+        let mut native = native_text("saved ");
+        native.observe(&StreamEvent::ToolResult {
+            tool_use_id: "tool-1".into(),
+            content: "output".into(),
+            is_error: false,
+        });
+        native.observe(&StreamEvent::TextDelta("dropped".into()));
+        if errored {
+            native.observe(&StreamEvent::Error {
+                message: "limit".into(),
+                retry_after_secs: None,
+            });
+        }
+        SeenHistory::new(&[Message::user("first")], native)
+    };
+    let jcode = |text: &str| {
+        [
+            Message::user("first"),
+            Message::assistant_text(text),
+            Message::tool_result("tool-1", "output", false),
+            Message::user("next"),
+        ]
+    };
+    // jcode saved the round whose result arrived and dropped the rest.
+    assert_eq!(turn(true).missing_start(&jcode("saved ")), Ok(3));
+    assert_eq!(turn(true).missing_start(&jcode("saved dropped")), Ok(3));
+    // A finished turn dropped nothing, and no other shorter text is accepted.
+    assert_eq!(turn(false).missing_start(&jcode("saved ")), Err(()));
+    assert_eq!(turn(true).missing_start(&jcode("sav")), Err(()));
+    assert_eq!(turn(true).missing_start(&jcode("other ")), Err(()));
+    assert_eq!(turn(true).missing_start(&jcode("")), Err(()));
+}

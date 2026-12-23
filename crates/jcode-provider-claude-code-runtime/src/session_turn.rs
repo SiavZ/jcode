@@ -34,12 +34,37 @@ use tokio::sync::mpsc;
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
 use crate::history::SeenHistory;
 use crate::prompt;
+use crate::settings::SessionStart;
 use crate::turn::{self, TurnEnd, TurnRequest};
 
 const LOST_FOLLOW_UP: &str = "Claude Code restarted before its own follow-up could be shown here. The follow-up stays in its session.";
 
 /// Sent to a resumed session whose own follow-up was lost with its old child.
 const CONTINUE_LOST_FOLLOW_UP: &str = "A background task you started has finished; its notification is above. Continue from where you left off.";
+
+/// Shown when a new session is asked to go on in place of the lost follow-up.
+const NEW_SESSION_FOLLOW_UP: &str = "Claude Code restarted in a new session before its own follow-up could be shown here. It was asked to check the current state and continue.";
+
+/// Sent to a new session that replaced the one holding a follow-up. jcode
+/// knows neither the event nor how far the old session got, so it claims neither.
+const CONTINUE_IN_NEW_SESSION: &str = "This is an automatic message from jcode, not a new request from the user. \
+The earlier Claude Code session of this conversation was replaced by this new one while it was about to continue on its own after a background event. \
+jcode does not know what that event was or whether any task succeeded. \
+Background tasks of the earlier session were stopped with it, and its last steps may be missing from the conversation above or only partly applied. \
+First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
+Then continue the unfinished work, or say briefly that nothing is left to do.";
+
+/// Whether the turns the old session never saw are only wakes (and reminders).
+fn only_wakes(unseen: &[Message]) -> bool {
+    let input = prompt::turn_input(unseen);
+    let mut texts = input
+        .texts
+        .iter()
+        .filter(|text| !text.trim_start().starts_with("<system-reminder>"));
+    input.images.is_empty()
+        && texts.clone().next().is_some()
+        && texts.all(|text| jcode_message_types::is_provider_wake(text))
+}
 
 impl ClaudeCodeProvider {
     pub(super) async fn run_turn(
@@ -62,6 +87,8 @@ impl ClaudeCodeProvider {
         };
         let account = usage_label.clone();
 
+        // jcode's history no longer extends what the old session saw.
+        let mut diverged = false;
         let missing_start = {
             let mut state = self.state.lock().await;
             match state
@@ -73,6 +100,9 @@ impl ClaudeCodeProvider {
                 Some(Err(())) => {
                     // Resuming this CLI transcript would retain an edited or
                     // compacted-away branch. A fresh session gets current history.
+                    jcode_base::logging::info(
+                        "Claude Code: jcode's history differs from the CLI session, starting a new one",
+                    );
                     if let Some(child) = state.child.take() {
                         self.retire_child(&child).await;
                     }
@@ -80,14 +110,15 @@ impl ClaudeCodeProvider {
                     state.seeded = false;
                     state.hint_spent = true;
                     state.history = None;
+                    diverged = true;
                     0
                 }
                 None => 0,
             }
         };
 
-        // Set once a lost follow-up is resumed by prompt, so a retry resends it.
-        let mut continue_lost = false;
+        // The prompt that stands in for a lost follow-up; a retry resends it.
+        let mut continue_lost: Option<&str> = None;
         // One automatic restart when the child died before producing output.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
@@ -138,14 +169,21 @@ impl ClaudeCodeProvider {
             // Split only the unseen suffix. Consecutive user messages from a
             // previous request must not be resent as new input. Fresh children
             // instead seed from the entire (bounded) conversation transcript.
-            let start = if state.seeded { missing_start } else { 0 };
+            // A wake alone stays alone on a fresh child too: joined to the
+            // prompt before it, that prompt would run a second time.
+            let start = if state.seeded || only_wakes(&messages[missing_start..]) {
+                missing_start
+            } else {
+                0
+            };
             let mut input = prompt::turn_input(&messages[start..]);
             let transcript = if state.seeded && state.history.is_none() {
                 // A persisted resume hint has no local checkpoint yet. Preserve
                 // the native resume contract for that first request.
                 None
             } else {
-                prompt::transcript(&messages[start..start + input.history_len])
+                let seed_from = if state.seeded { start } else { 0 };
+                prompt::transcript(&messages[seed_from..start + input.history_len])
             };
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             // A wake for a turn Claude Code started itself adopts that turn;
@@ -155,15 +193,33 @@ impl ClaudeCodeProvider {
             let mut adopt = wakes.only && input.images.is_empty();
             // The child holding the follow-up was replaced before it was
             // shown. The resumed session has the notification but answers
-            // nothing by itself, so ask it to continue.
-            if continue_lost
-                || adopt && wakes.live.is_empty() && !wakes.lost.is_empty() && state.seeded
-            {
-                continue_lost = true;
-                adopt = false;
-                input.texts = vec![CONTINUE_LOST_FOLLOW_UP.into()];
+            // nothing by itself, so ask it to continue. A new session, even
+            // one that ran a prompt since, has only jcode's history, so it
+            // is told to check before it acts.
+            if continue_lost.is_none() && adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
+                if matches!(child.launch.spec.session, SessionStart::Resume(_)) {
+                    continue_lost = Some(CONTINUE_LOST_FOLLOW_UP);
+                } else if !diverged {
+                    continue_lost = Some(CONTINUE_IN_NEW_SESSION);
+                    if out
+                        .send(Ok(StreamEvent::StatusDetail {
+                            detail: NEW_SESSION_FOLLOW_UP.into(),
+                        }))
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
             }
-            if !continue_lost && !wakes.lost.is_empty() && (!adopt || !wakes.live.is_empty()) {
+            if let Some(text) = continue_lost {
+                adopt = false;
+                input.texts = vec![text.into()];
+            }
+            if continue_lost.is_none()
+                && !wakes.lost.is_empty()
+                && (!adopt || !wakes.live.is_empty())
+            {
                 // A prompt or a live wake still runs; the resumed session has
                 // the lost follow-up.
                 if out
@@ -177,8 +233,10 @@ impl ClaudeCodeProvider {
                 }
             }
             if adopt && wakes.live.is_empty() && !wakes.lost.is_empty() {
-                // A new session lacks the follow-up; its old transcript keeps
-                // it. Say so rather than end as if there was nothing.
+                // jcode's history no longer matches the old session (edited,
+                // rewound, or too long to check), so the follow-up may belong
+                // to a discarded branch and nothing continues it. Say so
+                // rather than end as if there was nothing.
                 let _ = out
                     .send(Ok(StreamEvent::Error {
                         message: LOST_FOLLOW_UP.into(),

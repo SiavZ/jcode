@@ -247,8 +247,8 @@ async fn wake_from_an_exited_child_continues_the_resumed_session() {
     follow_up::wake_from_an_exited_child(false).await;
 }
 
-/// When the session cannot be resumed the new one lacks the follow-up, so the
-/// loss is reported.
+/// When the session cannot be resumed the new one lacks the follow-up: it is
+/// seeded from jcode's history and asked to check the state and continue.
 #[tokio::test]
 async fn wake_from_an_exited_child_is_not_sent_to_a_new_session() {
     follow_up::wake_from_an_exited_child(true).await;
