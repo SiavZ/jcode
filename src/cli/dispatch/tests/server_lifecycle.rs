@@ -339,3 +339,32 @@ async fn server_is_running_at_treats_live_listener_as_running_without_pong() {
         "a live listener should prevent duplicate server spawns even if ping is slow or absent"
     );
 }
+
+/// Claude Code's Bash carries the foreground-agent switch, so a daemon an agent
+/// starts must not hand it on to every session it hosts.
+#[cfg(unix)]
+#[tokio::test]
+async fn spawned_daemon_does_not_inherit_the_foreground_agent_switch() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _guard = crate::storage::lock_test_env();
+    let env = ReloadTestEnv::new();
+    let _switch = jcode_env::EnvVarGuard::set("CLAUDE_CODE_FORK_SUBAGENT", "0");
+    let _control = jcode_env::EnvVarGuard::set("JCODE_TEST_INHERITED", "yes");
+    let stub = env.socket_path.with_file_name("daemon-stub");
+    std::fs::write(&stub, "#!/bin/sh\nenv > \"$0.env\"\nexit 1\n").expect("write stub");
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o700)).expect("chmod stub");
+
+    super::server_lifecycle::spawn_server_with_executable(
+        &ProviderChoice::Auto,
+        None,
+        None,
+        Some(stub.clone()),
+    )
+    .await
+    .expect_err("the stub never becomes a server");
+
+    let seen = std::fs::read_to_string(stub.with_extension("env")).expect("stub environment");
+    assert!(seen.contains("JCODE_TEST_INHERITED=yes"), "{seen}");
+    assert!(!seen.contains("CLAUDE_CODE_FORK_SUBAGENT"));
+}

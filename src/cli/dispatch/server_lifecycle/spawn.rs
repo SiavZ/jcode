@@ -229,6 +229,7 @@ async fn spawn_server_with_lifetime(
     // serverless grant an owned server needs to reach the gateway.
     let mut cmd = jcode_env::command(&exe);
     cmd.env_remove(selfdev::CLIENT_SELFDEV_ENV);
+    cmd.env_remove("CLAUDE_CODE_FORK_SUBAGENT"); // Set per session, never per daemon.
     // The shared daemon outlives whichever client happened to start it, and it
     // is the process that creates sessions — so a serverless client's inherited
     // `JCODE_SERVERLESS_*` would pin *every* later session on that daemon to
