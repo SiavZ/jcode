@@ -334,6 +334,15 @@ impl Drop for ServerStart {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
             drain_server_stderr(&mut child);
+            // Once per spawned child: retries wait on it and callers such as
+            // the keepalive drop their error, so this is the only trace.
+            if matches!(child.try_wait(), Ok(None)) {
+                crate::logging::warn(&format!(
+                    "jcode server pid {} has not finished starting on {}. Further starts for this socket wait for it until it answers or exits.",
+                    child.id(),
+                    self.socket.display()
+                ));
+            }
             *UNFINISHED_START
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) =
