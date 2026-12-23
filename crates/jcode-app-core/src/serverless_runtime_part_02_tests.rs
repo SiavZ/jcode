@@ -1,4 +1,16 @@
-// Purpose: Preserve the serverless runtime tests implementation in bounded source parts.
+// Purpose: Verify rotation consent, retry hints and health persistence across forks.
+// Invariants: Do not rotate on context failures or reinterpret unknown manifest versions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_runtime_part_02_tests.rs
+// ├── crates/jcode-app-core/src/serverless_reverse_worker_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/live_routes_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime_part_01_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime_tests.rs
+// ├── crates/jcode-app-core/src/serverless_vault_revision_tests.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 
 #[tokio::test]
 async fn byok_legacy_manual_disabled_and_unknown_versions_never_guess_alternates() {

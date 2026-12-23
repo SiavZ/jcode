@@ -23,7 +23,9 @@
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/serverless_runtime/byok.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime.rs
-//! └── crates/jcode-app-core/src/serverless_runtime/byok/completion.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/byok/completion.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime_part_01_tests.rs
+//! └── crates/jcode-app-core/src/serverless_runtime_tests.rs
 use super::{
     Arc, Provider, ProviderFactory, Result, VaultRouteError, byok_request, exact_route,
     native_transport, routing, turn_usage,

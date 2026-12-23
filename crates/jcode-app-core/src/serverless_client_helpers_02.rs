@@ -1,30 +1,115 @@
-// Purpose: Keep serverless client helpers in bounded source units.
+// Purpose: Read live progress, interpret terminal outcomes and validate returned usage.
+// Invariants: Require complete event frames and distinguish terminal errors from account repair requests.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client_helpers_02.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/exact_route.rs
+// ├── crates/jcode-app-core/src/serverless_client/live_relay.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_consent.rs
+// ├── crates/jcode-app-core/src/serverless_client/usage_notice.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: serverless gateway [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client_helpers_02.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
+// ├── crates/jcode-app-core/src/serverless_client/exact_route/tests/receipts.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff_tests.rs
+// └── crates/jcode-app-core/src/serverless_client_tests.rs
+use super::*;
 
+use jcode_serverless::gateway::ResponseUsage;
+use reqwest::StatusCode;
 
-/// Like [`send_turn_with_context`], also returning the gateway's display-only
-/// serving account and model, when available.
-async fn send_turn_detailed(
-    gateway_url: &str,
-    session_id: &str,
-    grant: &str,
-    provider: &str,
-    prompt: &str,
-    context: Option<jcode_serverless::gateway::TurnContext>,
-    native: Option<&NativeTurn<'_>>,
-) -> Result<handoff::FinishedTurn> {
-    let request = jcode_serverless::gateway::TurnRequest {
-        prompt: prompt.to_string(),
-        plan_title: turn_plan_title(session_id),
-        provider: provider.to_string(),
-        context,
-    };
-    handoff::submit(gateway_url, session_id, grant, request, native).await
+#[derive(serde::Deserialize)]
+pub(super) struct FinishedTurn {
+    pub response: String,
+    pub served_account: Option<String>,
+    pub served_model: Option<String>,
+    pub response_usage: Option<ResponseUsage>,
 }
 
+impl FinishedTurn {
+    /// Counter layout describes the native transport, never the model id. A
+    /// delegated worker has its own local evidence and cannot use this path.
+    pub(super) fn native_usage(&self, provider: &str) -> Option<ResponseUsage> {
+        let mut usage = self.response_usage?;
+        let model = self.served_model.as_deref()?;
+        if !matches!(provider, "openai" | "anthropic")
+            || !jcode_serverless::gateway::valid_served_model(model)
+            || !exact_route::compatible(provider, None, model)
+            || usage.is_empty()
+        {
+            return None;
+        }
+        let layout = jcode_provider_core::input_includes_cache(provider)?;
+        if usage
+            .input_includes_cache
+            .is_some_and(|included| included != layout)
+        {
+            return None;
+        }
+        usage.input_includes_cache = Some(layout);
+        Some(usage)
+    }
+}
+
+pub(super) enum TurnOutcome {
+    Finished(FinishedTurn),
+    Handoff(String),
+}
+
+impl TurnOutcome {
+    pub(super) fn parse(status: StatusCode, body: &str) -> Result<Self> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Handoff {
+            handoff: String,
+        }
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "hosted turn outcome unknown: unexpected turn response status"
+        );
+        // Deserialize the original bytes into the chosen shape to catch
+        // duplicate fields, which a Value alone would silently overwrite.
+        let value: serde_json::Value = serde_json::from_str(body)
+            .context("hosted turn outcome unknown: unreadable turn response")?;
+        anyhow::ensure!(
+            value.is_object(),
+            "hosted turn outcome unknown: malformed turn response"
+        );
+        if value.get("handoff").is_some() {
+            let Handoff { handoff } = serde_json::from_str(body)
+                .context("hosted turn outcome unknown: ambiguous handoff")?;
+            anyhow::ensure!(
+                uuid::Uuid::parse_str(&handoff).is_ok() && handoff.len() == 36,
+                "hosted turn outcome unknown: invalid handoff token"
+            );
+            return Ok(Self::Handoff(handoff));
+        }
+        serde_json::from_str(body)
+            .map(Self::Finished)
+            .context("hosted turn outcome unknown: unreadable turn response")
+    }
+}
 
 /// Read a streaming turn response: forward live progress, then return the
 /// terminal event's status and body, identical to a non-streaming reply.
-async fn read_turn_events(
+pub(super) async fn read_turn_events(
     body: impl futures::io::AsyncRead + Unpin,
     progress: Option<&ProgressSender>,
     observed: &mut bool,
@@ -185,9 +270,8 @@ async fn read_turn_events(
         .context("hosted turn outcome unknown: turn stream ended without a result")
 }
 
-
 /// Interpret a finished turn's HTTP status and body.
-fn turn_outcome(status: reqwest::StatusCode, body: String) -> Result<TurnOutcome> {
+pub(super) fn turn_outcome(status: reqwest::StatusCode, body: String) -> Result<TurnOutcome> {
     if !status.is_success() {
         // Do not let a nested usage notice, consent payload or legacy BYOK
         // status turn a terminal receipt into a retry or a vault mutation.
@@ -244,141 +328,8 @@ fn turn_outcome(status: reqwest::StatusCode, body: String) -> Result<TurnOutcome
     }
     TurnOutcome::parse(status, &body)
 }
-impl InterleaveForwarder {
-    fn new(queue: jcode_agent_runtime::SoftInterruptQueue) -> Self {
-        Self {
-            queue,
-            sent: Default::default(),
-        }
-    }
-}
-impl InterleaveForwarder {
-
-    fn take_user_message(&self) -> Option<jcode_agent_runtime::SoftInterruptMessage> {
-        use jcode_agent_runtime::SoftInterruptSource as S;
-        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-        let index = queue
-            .iter()
-            .position(|m| matches!(m.source, S::User | S::JarvisUser))?;
-        Some(queue.remove(index))
-    }
-}
-impl InterleaveForwarder {
-
-    fn requeue(&self, messages: Vec<jcode_agent_runtime::SoftInterruptMessage>) {
-        if messages.is_empty() {
-            return;
-        }
-        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-        let rest = std::mem::take(&mut *queue);
-        queue.extend(messages);
-        queue.extend(rest);
-    }
-}
-impl InterleaveForwarder {
-
-    /// Mark a forwarded message as injected by the remote loop.
-    fn confirm(&self, content: &str, display_role: Option<&str>, client_ids: &[String]) {
-        use jcode_agent_runtime::SoftInterruptSource as S;
-        let source =
-            match crate::agent::Agent::relayed_display_role(content, display_role, client_ids) {
-                None => S::User,
-                Some(crate::session::StoredDisplayRole::JarvisUser) => S::JarvisUser,
-                Some(_) => return,
-            };
-        let mut sent = self.sent.lock().unwrap_or_else(|e| e.into_inner());
-        // The remote agent can merge adjacent messages with a blank line.
-        // Consume each part only once, including id-less and image-only input.
-        let mut remaining = Some(content);
-        sent.retain(|m| {
-            if display_role.is_some() && m.source != source {
-                return true;
-            }
-            let identified = m.client_id.as_ref().map(|id| client_ids.contains(id));
-            if identified == Some(false) && (display_role.is_some() || !client_ids.is_empty()) {
-                return true;
-            }
-            if let Some(suffix) = remaining.and_then(|s| s.strip_prefix(&m.content)) {
-                if suffix.is_empty() {
-                    remaining = None;
-                    return false;
-                }
-                if let Some(rest) = suffix.strip_prefix("\n\n") {
-                    remaining = Some(rest);
-                    return false;
-                }
-            }
-            identified != Some(true)
-        });
-    }
-}
-impl InterleaveForwarder {
-
-    /// Forward queued messages until the gateway refuses one (turn finished
-    /// or a gateway without interleave support), then return.
-    async fn run(
-        &self,
-        client: &reqwest::Client,
-        gateway_url: &str,
-        session_id: &str,
-        grant: &str,
-        turn_id: &str,
-    ) {
-        let url = format!(
-            "{}/v1/sessions/{session_id}/turns/{turn_id}/interleave",
-            gateway_url.trim_end_matches('/')
-        );
-        loop {
-            // Subscribe before inspecting the queue. This also drains input
-            // queued before the turn started or while it was handing off.
-            let arrived = crate::wait_registry::user_input_arrived(session_id);
-            while let Some(message) = self.take_user_message() {
-                let request = client
-                    .post(&url)
-                    .header(GRANT_HEADER, grant)
-                    .timeout(Duration::from_secs(10))
-                    .json(&jcode_serverless::gateway::InterleaveRequest {
-                        content: message.content.clone(),
-                        display_role: Some(
-                            if message.source
-                                == jcode_agent_runtime::SoftInterruptSource::JarvisUser
-                            {
-                                "jarvis_user".into()
-                            } else {
-                                "user".into()
-                            },
-                        ),
-                        images: message.images.clone(),
-                        client_id: message.client_id.clone(),
-                    });
-                // A handoff may drop this future during send. Track the message
-                // before awaiting, leaving later messages in the local queue.
-                let content_bytes = message.content.len();
-                self.sent
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .push(message);
-                let response = request.send().await;
-                let accepted = matches!(&response, Ok(r) if r.status().is_success());
-                if !accepted {
-                    crate::logging::info(&format!(
-                        "SERVERLESS_INTERLEAVE_REJECTED status={:?}; falling back to next turn",
-                        response.as_ref().map(|r| r.status())
-                    ));
-                    return;
-                }
-                crate::logging::info(&format!(
-                    "SERVERLESS_INTERLEAVE_FORWARDED content_bytes={content_bytes}"
-                ));
-            }
-            arrived.await;
-        }
-    }
-}
-
-
 /// Compatibility for gateways that do not advertise streaming responses.
-async fn poll_turn_progress(
+pub(super) async fn poll_turn_progress(
     client: &reqwest::Client,
     gateway_url: &str,
     session_id: &str,
@@ -408,7 +359,13 @@ async fn poll_turn_progress(
             Ok(r) if r.status().is_success() => r
                 .json::<jcode_serverless::gateway::LiveTurnProgress>()
                 .await
-                .map_or_else(|error| { crate::logging::warn(&format!("Gateway live progress malformed: {error}")); None }, Some),
+                .map_or_else(
+                    |error| {
+                        crate::logging::warn(&format!("Gateway live progress malformed: {error}"));
+                        None
+                    },
+                    Some,
+                ),
             _ => None,
         };
         match snapshot {
@@ -434,12 +391,14 @@ async fn poll_turn_progress(
     }
 }
 
-
 /// Older gateways wrapped every execution failure in HTTP 502. Recover the
 /// explicit upstream BYOK 4xx status so connection recovery does not mask a
 /// rate limit or dead credential while a runtime rollout is still in progress.
 /// Do not reinterpret unrelated gateway failures or numbers in provider prose.
-fn effective_turn_failure_status(status: reqwest::StatusCode, body: &str) -> reqwest::StatusCode {
+pub(super) fn effective_turn_failure_status(
+    status: reqwest::StatusCode,
+    body: &str,
+) -> reqwest::StatusCode {
     if status != reqwest::StatusCode::BAD_GATEWAY {
         return status;
     }
@@ -470,12 +429,4 @@ fn effective_turn_failure_status(status: reqwest::StatusCode, body: &str) -> req
     } else {
         status
     }
-}
-
-/// Version header with build provenance and the auto-update flag, computed once.
-pub(crate) fn client_version_header() -> &'static str {
-    static VALUE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    VALUE.get_or_init(|| {
-        jcode_build_meta::semver_with_provenance_flags(crate::update::should_auto_update())
-    })
 }

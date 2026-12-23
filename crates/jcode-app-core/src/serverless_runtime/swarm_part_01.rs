@@ -1,135 +1,65 @@
-// Purpose: Preserve the swarm implementation in bounded source parts.
-impl Endpoint {
-    fn coordinator(
-        room: Arc<Room>,
-        ctx: TenantContext,
-        provider: Arc<dyn Provider>,
+// Purpose: Schedule ready lanes and dispatch requests to tenant-bound workers.
+// Invariants: Require coordinator authority to launch and hold capacity until worker cleanup completes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/sandbox.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm/hosted_tools.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm/registry.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm/status.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm_waits.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
+// └── crates/jcode-app-core/src/tool/communicate/transport.rs
+use super::*;
+
+impl Hub {
+    pub(in crate::serverless_runtime) async fn attach(
+        &self,
+        ctx: &TenantContext,
+        session: &str,
+        registry: &Registry,
+        provider: &Arc<dyn Provider>,
         queue: SoftInterruptQueue,
-    ) -> Result<Self> {
-        room.attach(&room.root, queue.clone())?;
-        Ok(Self {
-            caller: room.root.clone(),
-            room,
-            launch: Some(Coordinator {
-                ctx,
-                provider,
-                vault_sync: jcode_serverless::gateway::LiveVaultSync::capture(),
-                queue,
-            }),
-        })
+    ) -> Result<Arc<Endpoint>> {
+        // Live turns already hold this room via admission. Recovery and tests
+        // without an admission guard must still respect the journal lock.
+        let room = self.room(ctx, session)?;
+        let endpoint = Endpoint::coordinator(room, ctx.clone(), provider.clone(), queue)?
+            .install(registry)
+            .await;
+        endpoint.schedule_lanes();
+        Ok(endpoint)
     }
+}
 
-    fn current_coordinator(&self, state: &State) -> bool {
-        self.launch
-            .as_ref()
-            .is_some_and(|coordinator| state.attached(&self.room.root, &coordinator.queue))
-    }
-
-    pub(super) fn active_workers_for_root(&self) -> Option<usize> {
-        let state = match self.room.state.try_lock() {
-            Ok(state) => state,
-            Err(std::sync::TryLockError::WouldBlock) => return None,
-            Err(std::sync::TryLockError::Poisoned(_)) => {
-                crate::logging::debug("Skipping worker count: swarm lock poisoned");
-                return None;
-            }
-        };
-        self.current_coordinator(&state)
-            .then_some(state.active.len())
-    }
-
-    // The bus is process-wide. Only show events from active members of this
-    // authenticated room. Late results must not clear a newer tool's intent.
-    pub(super) fn tool_activity(&self, event: &crate::bus::ToolEvent) -> bool {
-        let mut state = self.room.state.lock().unwrap_or_else(|e| e.into_inner());
-        if !self.current_coordinator(&state) || !state.active.contains_key(&event.session_id) {
-            return false;
-        }
-        if matches!(event.status, crate::bus::ToolStatus::Running) {
-            let intent = event
-                .intent
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&event.tool_name)
-                .lines()
-                .next()
-                .unwrap_or("")
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(120)
-                .collect();
-            state.activity.insert(
-                event.session_id.clone(),
-                WorkerActivity {
-                    call_id: event.tool_call_id.clone(),
-                    tool: event.tool_name.clone(),
-                    intent,
-                },
-            );
-            true
-        } else if state
-            .activity
-            .get(&event.session_id)
-            .is_some_and(|a| a.call_id == event.tool_call_id)
-        {
-            state.activity.remove(&event.session_id);
-            true
-        } else {
-            false
-        }
-    }
-
-    pub(super) fn clear_activity(&self) {
-        let mut state = self.room.state.lock().unwrap_or_else(|e| e.into_inner());
-        if self.current_coordinator(&state) {
-            state.activity.clear();
-        }
-    }
-
-    pub(super) fn statuses(&self) -> BTreeMap<String, String> {
-        let state = self.room.state.lock().unwrap_or_else(|e| e.into_inner());
-        state
-            .saved
-            .members
-            .iter()
-            .filter_map(|(id, m)| {
-                let mut status = m.status.clone()?;
-                if status == "running"
-                    && let Some(activity) = state.activity.get(id)
-                {
-                    status = format!("running:{}", activity.intent);
-                }
-                Some((id.clone(), status))
-            })
-            .collect()
-    }
-
-    pub(super) fn live_statuses(&self) -> BTreeMap<String, crate::protocol::SwarmLiveStatus> {
-        let state = self.room.state.lock().unwrap_or_else(|e| e.into_inner());
-        if !self.current_coordinator(&state) {
-            return BTreeMap::new();
-        }
-        state
-            .live
-            .iter()
-            .map(|(id, status)| {
-                let mut live = status.snapshot();
-                if let Some(activity) = state.activity.get(id) {
-                    live.phase = "running_tool".into();
-                    live.tool_name = Some(activity.tool.clone());
-                    if activity.intent != activity.tool {
-                        live.tool_intent = Some(activity.intent.clone());
-                    }
-                }
-                (id.clone(), live)
-            })
-            .collect()
-    }
-
+impl Endpoint {
     // Only an attached coordinator may dispatch. Never keep the gateway lease
     // or provider alive while idle. Re-read on attach, worker saves and exits.
-    fn schedule_lanes(self: &Arc<Self>) {
+    pub(super) fn schedule_lanes(self: &Arc<Self>) {
         let weak = Arc::downgrade(self);
         let spawn_lock = self.room.spawn_lock.clone();
         let mut rescan = self.room.rescan.subscribe();
@@ -156,7 +86,7 @@ impl Endpoint {
         });
     }
 
-    fn dispatch_ready(&self) -> bool {
+    pub(super) fn dispatch_ready(&self) -> bool {
         let Ok(todos) = crate::todo::load_todos(&self.room.root) else {
             return false;
         };
@@ -178,60 +108,6 @@ impl Endpoint {
         retry
     }
 
-    fn actions(&self) -> &'static [&'static str] {
-        if self.launch.is_some() {
-            &[
-                "spawn",
-                "stop",
-                "list",
-                "message",
-                "status",
-                "await_members",
-            ]
-        } else {
-            &["list", "message", "status"]
-        }
-    }
-    async fn install(self, registry: &Registry) -> Arc<Self> {
-        let endpoint = Arc::new(self);
-        if let Some(todo) = registry.unregister("todo").await {
-            registry
-                .register(
-                    "todo".into(),
-                    Arc::new(HostedTodo(Arc::downgrade(&endpoint), todo)),
-                )
-                .await;
-        }
-        registry
-            .register(
-                "swarm".into(),
-                Arc::new(HostedTool(
-                    Arc::downgrade(&endpoint),
-                    CommunicateTool::new(),
-                    endpoint.actions(),
-                )),
-            )
-            .await;
-        endpoint
-    }
-    fn check(&self, caller: &str, root: bool) -> Result<()> {
-        let state = self
-            .room
-            .state
-            .lock()
-            .map_err(|_| anyhow::anyhow!("swarm lock poisoned"))?;
-        ensure!(
-            self.caller == caller
-                && ((caller == self.room.root && self.current_coordinator(&state))
-                    || (!root
-                        && state
-                            .active
-                            .get(caller)
-                            .is_some_and(|token| !token.is_cancelled()))),
-            "unauthorized swarm request"
-        );
-        Ok(())
-    }
     pub(crate) async fn dispatch(&self, request: Request) -> Result<ServerEvent> {
         let id = request.id();
         let room = &self.room;
@@ -379,7 +255,7 @@ impl Endpoint {
             _ => bail!("unsupported hosted swarm request"),
         }
     }
-    fn spawn(&self, label: String, lane: String, prompt: &str) -> Result<String> {
+    pub(super) fn spawn(&self, label: String, lane: String, prompt: &str) -> Result<String> {
         let coordinator = self
             .launch
             .as_ref()
@@ -471,7 +347,7 @@ impl Endpoint {
                 // already durable, so a panic must finish this worker, not
                 // strand it as active or cause the scheduler to replay it.
                 let provider = provider.fork();
-                let registry = serverless_registry(provider.clone()).await;
+                let registry = super::registry::serverless_registry(provider.clone()).await;
                 let _endpoint = Endpoint {
                     room: room.clone(),
                     caller: id.clone(),
@@ -482,7 +358,7 @@ impl Endpoint {
                 let mut session = Session::create_with_id(id.clone(), None, None);
                 let mobile = remote_exec::sandbox::managed(&room.root);
                 if mobile {
-                    session.system_prompt = Some(super::sandbox::system_prompt(true));
+                    session.system_prompt = Some(super::super::sandbox::system_prompt(true));
                 }
                 session.use_external_store();
                 // This is a fresh worker, not a saved model selection. The fork

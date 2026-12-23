@@ -1,4 +1,29 @@
-//! Purpose: Snapshot local routing without changing the credential-to-slot mapping.
+// Purpose: Map local account identities and routing policy to the uploaded slots.
+// Invariants: Preserve rank and manual restrictions and bind cache fingerprints to the routing policy.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/routing_manifest.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+// ├── crates/jcode-app-core/src/serverless_client_helpers_01.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: sha2 [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/routing_manifest.rs
+// ├── crates/jcode-app-core/src/account_slot_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/bootstrap.rs
+// ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+// ├── crates/jcode-app-core/src/serverless_client/interactive.rs
+// └── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
+//! Snapshot local routing without changing the credential-to-slot mapping.
 use super::*;
 use crate::auth::account_pool::{AccountPool, default_member};
 use jcode_provider_core::{VaultAccountRoute, VaultRoutingManifest};

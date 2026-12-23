@@ -1,38 +1,37 @@
-// Purpose: Keep serverless client helpers in bounded source units.
-fn is_raw_ip_https(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let host = rest.split('/').next().unwrap_or("");
-    let host = host.split(':').next().unwrap_or(host);
-    host.parse::<std::net::IpAddr>().is_ok()
-}
+// Purpose: Refresh eligible local OAuth accounts and collect ordered vault slots and API keys.
+// Invariants: Honor hidden providers and reject expired OAuth credentials after failed refresh.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client_helpers_01.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-base/src/auth/oauth.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: futures [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client_helpers_01.rs
+// ├── crates/jcode-app-core/src/account_slot_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/bootstrap.rs
+// ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+// ├── crates/jcode-app-core/src/serverless_client/interactive.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_manifest.rs
+// └── crates/jcode-app-core/src/serverless_client_tests.rs
+use super::*;
 
-
-fn build_client(gateway_url: &str, deadline: Option<Duration>) -> Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(30));
-    if let Some(deadline) = deadline {
-        builder = builder.timeout(deadline);
-    } else {
-        // Never redirect a grant or replay a turn POST behind the caller's back.
-        builder = builder
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never());
-    }
-    if is_raw_ip_https(gateway_url) {
-        builder = builder.danger_accept_invalid_certs(true);
-    }
-    builder.build().context("failed to build HTTP client")
-}
-
-
-async fn refresh_local_oauth_accounts() {
+pub(super) async fn refresh_local_oauth_accounts() {
     futures::join!(
         refresh_local_claude_accounts(),
         refresh_local_openai_accounts()
     );
 }
-
 
 async fn refresh_local_openai_accounts() {
     if provider_hidden("openai", &crate::config::config().provider.hidden_providers) {
@@ -64,7 +63,6 @@ async fn refresh_local_openai_accounts() {
     .await;
 }
 
-
 async fn refresh_local_claude_accounts() {
     // Hidden credentials must not trigger network activity either.
     if provider_hidden(
@@ -92,8 +90,7 @@ async fn refresh_local_claude_accounts() {
     .await;
 }
 
-
-async fn refresh_bootstrap_accounts<A, F, Fut>(
+pub(super) async fn refresh_bootstrap_accounts<A, F, Fut>(
     accounts: impl IntoIterator<Item = A>,
     timeout: Duration,
     refresh: F,
@@ -113,7 +110,6 @@ async fn refresh_bootstrap_accounts<A, F, Fut>(
         .await;
 }
 
-
 /// Collect the user's local BYOK provider keys from environment variables and
 /// saved local Jcode OAuth/auth files so they can be imported into the
 /// out-of-process `AuthProxy` vault for this session. Platform inference is
@@ -122,7 +118,6 @@ pub fn collect_local_byok_credentials() -> HashMap<String, String> {
     collect_local_byok_credentials_with_keys().0
 }
 
-
 /// Like [`collect_local_byok_credentials`], plus the account-pool key of each
 /// uploaded slot in slot order (see [`SERVERLESS_VAULT_KEYS_ENV`]).
 pub fn collect_local_byok_credentials_with_keys() -> (HashMap<String, String>, Vec<String>) {
@@ -130,8 +125,7 @@ pub fn collect_local_byok_credentials_with_keys() -> (HashMap<String, String>, V
     (credentials, keys)
 }
 
-
-fn collect_local_byok_upload() -> (
+pub(super) fn collect_local_byok_upload() -> (
     HashMap<String, String>,
     Vec<String>,
     std::collections::HashSet<String>,
@@ -227,10 +221,9 @@ fn collect_local_byok_upload() -> (
     (creds, ordered, api_slots)
 }
 
-
 /// Use the same saved-key resolver as local providers, not just the process
 /// environment. `/login` stores keys in config files without exporting them.
-fn local_byok_api_keys() -> Vec<(String, String)> {
+pub(super) fn local_byok_api_keys() -> Vec<(String, String)> {
     [
         ("anthropic", "ANTHROPIC_API_KEY", "anthropic.env"),
         ("openrouter", "OPENROUTER_API_KEY", "openrouter.env"),
@@ -251,19 +244,17 @@ fn local_byok_api_keys() -> Vec<(String, String)> {
     .collect()
 }
 
-
 /// Sort key: provider name, then slot index (primary = 1, `#N` = N).
-fn slot_order(slot: &str) -> (String, usize) {
+pub(super) fn slot_order(slot: &str) -> (String, usize) {
     match slot.split_once('#') {
         Some((base, n)) => (base.to_string(), n.parse().unwrap_or(usize::MAX)),
         None => (slot.to_string(), 1),
     }
 }
 
-
 /// Insert `secret` as the provider's primary slot, or as the next free
 /// `<provider>#N` alternate when the primary is taken.
-fn append_slot(
+pub(super) fn append_slot(
     creds: &mut HashMap<String, String>,
     keys: &mut HashMap<String, String>,
     provider: &str,
@@ -284,8 +275,7 @@ fn append_slot(
     slot
 }
 
-
-fn provider_hidden(slot: &str, hidden: &[String]) -> bool {
+pub(super) fn provider_hidden(slot: &str, hidden: &[String]) -> bool {
     let base = slot.split('#').next().unwrap_or(slot);
     hidden.iter().any(|h| {
         let h = h.trim().to_ascii_lowercase();
@@ -293,9 +283,8 @@ fn provider_hidden(slot: &str, hidden: &[String]) -> bool {
     })
 }
 
-
 /// Put the active login first if present, preserving saved order for all others.
-fn insert_account_slots(
+pub(super) fn insert_account_slots(
     creds: &mut HashMap<String, String>,
     keys: &mut HashMap<String, String>,
     provider: &str,
@@ -308,52 +297,4 @@ fn insert_account_slots(
         let pool_key = crate::auth::account_pool::account_key(pool_provider, Some(&label));
         append_slot(creds, keys, provider, secret, pool_key);
     }
-}
-
-/// Execute a single turn on `POST /v1/sessions/<session_id>/turn`.
-pub async fn send_turn(
-    gateway_url: &str,
-    session_id: &str,
-    grant: &str,
-    provider: &str,
-    prompt: &str,
-) -> Result<String> {
-    send_turn_with_context(gateway_url, session_id, grant, provider, prompt, None).await
-}
-
-
-/// Execute a turn with native history, system override, and current attachments.
-pub async fn send_turn_with_context(
-    gateway_url: &str,
-    session_id: &str,
-    grant: &str,
-    provider: &str,
-    prompt: &str,
-    context: Option<jcode_serverless::gateway::TurnContext>,
-) -> Result<String> {
-    // Only the native provider owns a live, session-bound inference worker.
-    anyhow::ensure!(
-        !provider.trim().eq_ignore_ascii_case("worker"),
-        jcode_provider_core::failover::MISSING_PROVIDER
-    );
-    send_turn_detailed(
-        gateway_url,
-        session_id,
-        grant,
-        provider,
-        prompt,
-        context,
-        None,
-    )
-    .await
-    .map(|result| result.response)
-}
-
-fn turn_plan_title(session_id: &str) -> Option<String> {
-    // Session IDs can be supplied by the CLI and the todo store uses them as
-    // filenames. Only look up IDs accepted by the gateway.
-    if !jcode_serverless::gateway::valid_session_id(session_id) {
-        return None;
-    }
-    bounded_plan_title(crate::todo::load_plan(session_id).map_or_else(|error| { crate::logging::warn(&format!("Turn plan title unavailable: {error}")); None }, Some)?.title.as_deref())
 }

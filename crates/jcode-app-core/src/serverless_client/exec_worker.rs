@@ -1,4 +1,31 @@
-// Purpose: Preserve the exec worker implementation in bounded source parts.
+// Purpose: Bind an execution workspace and local tool worker to a gateway session.
+// Invariants: Fence attachment by generation and bound draining workers without evicting accepted calls.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/exec_worker.rs
+// ├── crates/jcode-app-core/src/serverless_client/exec_worker_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_client/live_relay.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// ├── external: tokio_util [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/exec_worker.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
+// ├── crates/jcode-app-core/src/serverless_client/conversation/tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/exact_route.rs
+// ├── crates/jcode-app-core/src/serverless_client/exact_route/tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/exec_worker/drain_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/exec_worker_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_client/gateway_provider.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff/resume_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff/vault_tests.rs
+// └── crates/jcode-app-core/src/serverless_client/inference.rs
 //! Owns a reverse execution connection for exactly one application session/workspace.
 use crate::tool::remote_exec::{
     ReceiptImages, WorkerLifecycle, connect_worker_to_gateway_controlled,
@@ -311,4 +338,6 @@ impl ExecutionWorker {
     }
 }
 
-include!("exec_worker_part_01.rs");
+#[cfg(test)]
+#[path = "exec_worker_part_01.rs"]
+mod tests;

@@ -1,4 +1,41 @@
-//! Purpose: A completed handoff, never a transport failure, authorizes continuation.
+// Purpose: Submit one hosted request and resume only on an explicit terminal handoff.
+// Invariants: Retain the session claim through recovery and never repost a turn after uncertain delivery.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/handoff.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/cancellation.rs
+// ├── crates/jcode-app-core/src/serverless_client/conversation.rs
+// ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+// ├── crates/jcode-app-core/src/serverless_client/exact_route.rs
+// ├── crates/jcode-app-core/src/serverless_client/exec_worker.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/in_flight.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference.rs
+// ├── crates/jcode-app-core/src/serverless_client/interleaves.rs
+// ├── crates/jcode-app-core/src/serverless_client/live_relay.rs
+// ├── crates/jcode-app-core/src/serverless_client/preflight.rs
+// ├── crates/jcode-app-core/src/serverless_client/receipt.rs
+// ├── crates/jcode-app-core/src/serverless_client_helpers_02.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serverless gateway [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/handoff.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff/lookup_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff/resume_tests.rs
+// └── crates/jcode-app-core/src/serverless_client/handoff_tests.rs
+//! A completed handoff, never a transport failure, authorizes continuation.
 use super::*;
 use futures::TryStreamExt;
 use jcode_serverless::gateway::{
@@ -17,77 +54,7 @@ pub(super) struct NativeTurn<'a> {
     pub interleaves: Option<&'a InterleaveForwarder>,
 }
 
-#[derive(serde::Deserialize)]
-pub(super) struct FinishedTurn {
-    pub response: String,
-    pub served_account: Option<String>,
-    pub served_model: Option<String>,
-    pub response_usage: Option<ResponseUsage>,
-}
-
-impl FinishedTurn {
-    /// Counter layout describes the native transport, never the model id. A
-    /// delegated worker has its own local evidence and cannot use this path.
-    pub(super) fn native_usage(&self, provider: &str) -> Option<ResponseUsage> {
-        let mut usage = self.response_usage?;
-        let model = self.served_model.as_deref()?;
-        if !matches!(provider, "openai" | "anthropic")
-            || !jcode_serverless::gateway::valid_served_model(model)
-            || !exact_route::compatible(provider, None, model)
-            || usage.is_empty()
-        {
-            return None;
-        }
-        let layout = jcode_provider_core::input_includes_cache(provider)?;
-        if usage
-            .input_includes_cache
-            .is_some_and(|included| included != layout)
-        {
-            return None;
-        }
-        usage.input_includes_cache = Some(layout);
-        Some(usage)
-    }
-}
-
-pub(super) enum TurnOutcome {
-    Finished(FinishedTurn),
-    Handoff(String),
-}
-
-impl TurnOutcome {
-    pub(super) fn parse(status: StatusCode, body: &str) -> Result<Self> {
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Handoff {
-            handoff: String,
-        }
-        anyhow::ensure!(
-            status == StatusCode::OK,
-            "hosted turn outcome unknown: unexpected turn response status"
-        );
-        // Deserialize the original bytes into the chosen shape to catch
-        // duplicate fields, which a Value alone would silently overwrite.
-        let value: serde_json::Value = serde_json::from_str(body)
-            .context("hosted turn outcome unknown: unreadable turn response")?;
-        anyhow::ensure!(
-            value.is_object(),
-            "hosted turn outcome unknown: malformed turn response"
-        );
-        if value.get("handoff").is_some() {
-            let Handoff { handoff } = serde_json::from_str(body)
-                .context("hosted turn outcome unknown: ambiguous handoff")?;
-            anyhow::ensure!(
-                uuid::Uuid::parse_str(&handoff).is_ok() && handoff.len() == 36,
-                "hosted turn outcome unknown: invalid handoff token"
-            );
-            return Ok(Self::Handoff(handoff));
-        }
-        serde_json::from_str(body)
-            .map(Self::Finished)
-            .context("hosted turn outcome unknown: unreadable turn response")
-    }
-}
+pub(super) use super::responses::FinishedTurn;
 
 /// Legacy gateways can report an otherwise recoverable rejection on a later
 /// inference, after earlier rounds have already run tools. Do not replay the

@@ -3,26 +3,28 @@
 //! Outbound module/file tree:
 //! crates/jcode-app-core/src/serverless_runtime.rs
 //! ├── crates/jcode-app-core/src/agent.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/account_verifier.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/byok_request.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/exact_route.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/gateway_process.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/native_transport.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/routing.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/sandbox.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/swarm/registry.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/turn_handoff.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/turn_usage.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime/worker_inference.rs
 //! ├── crates/jcode-app-core/src/serverless_runtime_tests.rs
-//! ├── crates/jcode-app-core/src/tool/env.rs
+//! ├── crates/jcode-app-core/src/tool/feedback.rs
 //! ├── crates/jcode-app-core/src/tool/mod.rs
 //! ├── crates/jcode-app-core/src/tool/remote_exec.rs
-//! ├── crates/jcode-base/src/background.rs
 //! ├── crates/jcode-base/src/logging.rs
 //! ├── crates/jcode-base/src/provider/mod.rs
 //! ├── crates/jcode-base/src/session.rs
-//! ├── crates/jcode-base/src/subscription_api.rs
-//! ├── crates/jcode-base/src/subscription_catalog.rs
 //! ├── crates/jcode-env/src/lib.rs
 //! ├── crates/jcode-provider-core/src/lib.rs
 //! ├── crates/jcode-serverless/src/auth_proxy.rs
@@ -30,15 +32,25 @@
 //! ├── crates/jcode-serverless/src/gateway/handoff.rs
 //! ├── crates/jcode-serverless/src/lib.rs
 //! ├── external: anyhow [runtime]
-//! ├── external: reqwest [runtime]
 //! ├── external: serde_json [runtime]
 //! ├── external: sh [runtime]
 //! ├── external: std [runtime]
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/serverless_runtime.rs
+//! ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 //! ├── crates/jcode-app-core/src/lib.rs
-//! └── crates/jcode-app-core/src/serverless_runtime/byok.rs
+//! ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+//! ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
+//! ├── crates/jcode-app-core/src/serverless_client_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_reverse_worker_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/conversation/native_history_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/conversation_part_01.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/rolling_handoff_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/route_restore_tests.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime_tests.rs
+//! └── crates/jcode-app-core/src/tool/communicate/transport.rs
 //! Wires `jcode_serverless::gateway::ServerlessGateway` to the real `Agent`
 //! loop and reverse-connected `remote_exec` workers.
 //!
@@ -63,6 +75,9 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+mod account_verifier;
+use account_verifier::account_verifier_with_storage;
+pub use account_verifier::jcode_account_verifier;
 mod byok;
 mod byok_request;
 pub use byok::byok_provider_factory;
@@ -77,6 +92,10 @@ use byok::{RoutingSnapshot, require_supported_byok_provider};
 mod conversation;
 #[path = "serverless_runtime/exact_route.rs"]
 mod exact_route;
+pub(crate) use exact_route::is_internal_codex_model;
+mod gateway_process;
+use gateway_process::optional_env;
+pub use gateway_process::{is_agent_gateway_process, mark_agent_gateway_process};
 
 /// Check a prospective repair against the same identity rules as the gateway.
 /// Never replace a tenant snapshot with one that cannot serve the requested pin.
@@ -96,64 +115,12 @@ mod native_transport;
 mod routing;
 mod sandbox;
 pub(crate) mod swarm;
+mod turn_handoff;
+use turn_handoff::TURN_HUB;
+pub(crate) use turn_handoff::yield_after_tools;
 #[path = "serverless_runtime/turn_usage.rs"]
 mod turn_usage;
 mod worker_inference;
-
-tokio::task_local! { static TURN_HUB: (Arc<swarm::Hub>,Option<String>); }
-
-/// Only an explicitly negotiated gateway turn may cross an upgrade boundary.
-/// No host credentials, transports or active tool futures are serialized.
-pub(crate) async fn yield_after_tools(agent: &Agent) -> bool {
-    use jcode_serverless::gateway::handoff;
-    if !handoff::requested() {
-        return false;
-    }
-    let session = agent.session_for_history();
-    let Ok(Some(origin)) =
-        TURN_HUB.try_with(|(hub, origin)| origin.clone().filter(|_| hub.can_move(&session.id)))
-    else {
-        return false;
-    };
-    if remote_exec::selected_worker_usage(&session.id, Some(&origin))
-        .await
-        .1
-        != Some(true)
-        || crate::background::global()
-            .has_live_session_tasks(&session.id)
-            .await
-        || !agent
-            .soft_interrupt_queue()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_empty()
-    {
-        return false;
-    }
-    // Use the same typed session format as local reload, including compaction,
-    // message IDs, tool results and input turn identity. Round-trip before yielding.
-    let Ok(raw) = serde_json::to_string(session) else {
-        return false;
-    };
-    if raw.len() > 64 * 1024 * 1024 || serde_json::from_str::<Session>(&raw).is_err() {
-        return false;
-    }
-    handoff::yield_state(serde_json::Value::String(raw))
-}
-
-/// Missing optional configuration is normal, invalid Unicode is a configuration error.
-fn optional_env(key: &str) -> Option<String> {
-    match jcode_env::var(key) {
-        Ok(value) => Some(value),
-        Err(std::env::VarError::NotPresent) => None,
-        Err(std::env::VarError::NotUnicode(_)) => {
-            crate::logging::warn(&format!(
-                "Invalid serverless configuration {key}: value is not Unicode"
-            ));
-            None
-        }
-    }
-}
 
 /// Factory that constructs the `Provider` for a given tenant and provider name.
 pub type ProviderFactory =
@@ -165,73 +132,7 @@ pub fn scoped_session_id(tenant_id: &TenantId, session_id: &str) -> String {
     tenant_id.session_key(session_id)
 }
 
-/// Verifies a user's Jcode account token against `https://api.jcode.sh/v1/me`
-/// (or `JCODE_API_BASE` if configured) and returns their canonical `TenantId`.
-/// Any valid Jcode account (including free tier) is accepted; inference uses
-/// the user's own BYOK credentials imported into `jcode-auth-proxy`.
-pub fn jcode_account_verifier() -> jcode_serverless::gateway::AccountVerifier {
-    account_verifier_with_storage(None)
-}
-
-fn account_verifier_with_storage(
-    storage_root: Option<PathBuf>,
-) -> jcode_serverless::gateway::AccountVerifier {
-    let client = reqwest::Client::new();
-    let api_base = optional_env(crate::subscription_catalog::JCODE_API_BASE_ENV)
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| crate::subscription_catalog::DEFAULT_JCODE_API_BASE.to_string());
-    Arc::new(move |account_token| {
-        let client = client.clone();
-        let api_base = api_base.clone();
-        let storage_root = storage_root.clone();
-        Box::pin(async move {
-            let me = crate::subscription_api::fetch_subscription_me_with(
-                &client,
-                &api_base,
-                &account_token,
-            )
-            .await
-            .map_err(|e| anyhow::anyhow!("Jcode account verification failed: {e}"))?;
-            let tenant = TenantId::remote(me.account_id)?;
-            if let Some(root) = storage_root {
-                let store = jcode_serverless::TenantStore::for_tenant(&root, tenant.clone())?;
-                let limit = me.serverless.map(|allowance| allowance.limit_seconds);
-                tokio::task::spawn_blocking(move || {
-                    jcode_serverless::gateway::set_verified_account(
-                        &store,
-                        limit,
-                        &me.tier,
-                        me.status.eq_ignore_ascii_case("active"),
-                        me.account_created_at_unix_s,
-                    )
-                })
-                .await??;
-            }
-            Ok(tenant)
-        })
-    })
-}
-
-/// Host-privileged tools that must never be exposed to multi-tenant serverless sessions.
-pub const SERVERLESS_BLOCKED_TOOLS: &[&str] = &["selfdev", "desktop_selfdev", "debug_socket"];
-
-/// Build a `Registry` safe for multi-tenant serverless execution (strips host-privileged
-/// tools such as `selfdev`, `desktop_selfdev`, and `debug_socket`).
-pub async fn serverless_registry(provider: Arc<dyn Provider>) -> Registry {
-    let registry = Registry::new(provider).await;
-    // Never use the gateway process's own feedback identity for tenant sessions.
-    registry.unregister("maintainer_feedback").await;
-    for tool in SERVERLESS_BLOCKED_TOOLS {
-        registry.unregister(tool).await;
-    }
-    registry
-        .register(
-            "env".to_string(),
-            Arc::new(crate::tool::env::EnvTool::new()),
-        )
-        .await;
-    registry
-}
+pub use swarm::registry::{SERVERLESS_BLOCKED_TOOLS, serverless_registry};
 
 /// Marker recording that a session has had a client execution worker, so its
 /// tools never fall back to the runtime host after a restart.
@@ -241,21 +142,6 @@ fn worker_marker(session_id: &str) -> PathBuf {
 
 /// Start a `ServerlessGateway` backed by the real `Agent` loop and
 /// reverse-connected `remote_exec` workers.
-static AGENT_GATEWAY_PROCESS: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// Record that this process hosts gateway agent loops. Such agents have no
-/// local jcode server, so daemon-backed tools must say so instead of telling
-/// the model to start a server it can never reach.
-pub fn mark_agent_gateway_process() {
-    AGENT_GATEWAY_PROCESS.store(true, std::sync::atomic::Ordering::SeqCst);
-}
-
-/// True inside the serverless agent gateway process.
-pub fn is_agent_gateway_process() -> bool {
-    AGENT_GATEWAY_PROCESS.load(std::sync::atomic::Ordering::SeqCst)
-}
-
 pub async fn start_agent_gateway(
     bind_addr: SocketAddr,
     storage_root: PathBuf,
@@ -587,15 +473,3 @@ async fn start_gateway_with(
 #[cfg(test)]
 #[path = "serverless_runtime_tests.rs"]
 mod tests;
-
-/// Internal Codex catalog entries that are not general agent models.
-pub(crate) fn is_internal_codex_model(model: &str) -> bool {
-    let model = model.trim().to_ascii_lowercase();
-    model.starts_with("codex-auto-review")
-}
-
-#[test]
-fn internal_codex_models_are_not_served_as_routes() {
-    assert!(is_internal_codex_model("codex-auto-review"));
-    assert!(!is_internal_codex_model("gpt-6.2-astra"));
-}

@@ -1,4 +1,20 @@
-//! Purpose: Keep worker inference account proofs and structured runtime routes intact through the gateway wrapper.
+// Purpose: Check worker identity, pins and structured subscription runtime choices.
+// Invariants: Keep independent forks from overwriting one another’s account selection.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/inference_routing_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+//! Keep worker inference account proofs and structured runtime routes intact through the gateway wrapper.
 use super::*;
 use crate::provider::{
     AccountPin, AccountProviderKind, CredentialMode, RouteSelection, RuntimeKey,

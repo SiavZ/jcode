@@ -1,4 +1,24 @@
-//! Purpose: Agent-side endpoint. Never construct a host provider from client settings.
+// Purpose: Delegate provider calls and native tool callbacks to the bound client worker.
+// Invariants: Never construct a host provider from client settings or retry an uncertain dispatched operation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_runtime/worker_inference.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_stream [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: futures [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tokio [test]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_runtime/worker_inference.rs
+// └── crates/jcode-app-core/src/serverless_runtime.rs
+//! Agent-side endpoint. Never construct a host provider from client settings.
 use super::*;
 use crate::message::StreamEvent;
 use crate::provider::EventStream;

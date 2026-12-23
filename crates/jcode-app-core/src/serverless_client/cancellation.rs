@@ -1,4 +1,28 @@
-//! Purpose: Explicit Stop forwarding, independent of the relay request's lifetime.
+// Purpose: Forward explicit local session stops to the gateway executor.
+// Invariants: Register before submission and keep cancellation independent of the response stream.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/cancellation.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-serverless/src/auth_proxy.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// ├── external: tokio [runtime]
+// └── external: tokio_util [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/cancellation.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/handoff.rs
+// └── crates/jcode-app-core/src/serverless_client/handoff/resume_tests.rs
+//! Explicit Stop forwarding, independent of the relay request's lifetime.
 use super::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

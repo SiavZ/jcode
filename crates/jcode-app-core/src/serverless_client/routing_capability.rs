@@ -1,4 +1,21 @@
-//! Purpose: Fail closed against gateways that silently discard account-routing policy.
+// Purpose: Probe account routing support before sending a credential snapshot.
+// Invariants: Require an explicit account_routing.v1 capability and reject malformed health responses.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/routing_capability.rs
+// ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: serverless gateway [runtime]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/routing_capability.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/bootstrap.rs
+// └── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+//! Fail closed against gateways that silently discard account-routing policy.
 use super::*;
 
 pub(super) async fn require_routing_capability(

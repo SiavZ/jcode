@@ -1,4 +1,32 @@
-// Purpose: Preserve the serverless runtime tests implementation in bounded source parts.
+// Purpose: Build scripted proxy and inference responses for tenant provider tests.
+// Invariants: Validate requested slots and credentials before releasing each scripted response.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_runtime_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/hosted_search_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/identity_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/routing.rs
+// ├── crates/jcode-app-core/src/serverless_runtime_part_01_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime_part_02_tests.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/lib.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-openai-runtime/src/lib.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::message::{Message, StreamEvent, ToolDefinition};
 use crate::provider::EventStream;
@@ -356,231 +384,10 @@ pub(super) fn responses_sse(text: &str) -> String {
     )
 }
 
-#[tokio::test]
-async fn hosted_search_streams_one_input_before_exec_and_replays_the_final_items() -> Result<()> {
-    use crate::message::ContentBlock;
-    use serde_json::{Value, json};
-
-    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new()?;
-    let search = json!({"type":"web_search_call","id":"ws_search","status":"completed",
-        "action":{"type":"search","queries":["rust", "cargo"],"intent":"Check releases",
-            "sources":[{"title":"Releases", "url":"https://example.org/releases"}]}});
-    let failed = json!({"type":"web_search_call","id":"ws_failed","status":"failed"});
-    let mut body = String::new();
-    for frame in [
-        json!({"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws_search","status":"in_progress"}}),
-        json!({"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws_failed","status":"searching"}}),
-        json!({"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws_search","status":"searching"}}),
-        json!({"type":"response.output_item.done","item":failed}),
-        json!({"type":"response.output_item.done","item":search}),
-    ] {
-        body.push_str(&format!("data: {frame}\n\n"));
-    }
-    body.push_str(&responses_sse("Found it."));
-    let (release, gate) = tokio::sync::oneshot::channel();
-    let (provider, server) = native_mock(
-        "openai",
-        vec![
-            ("get /v1/vault/routing ", 200, openai_routing_response()),
-            (
-                "x-jcode-provider: openai\r\n",
-                200,
-                credential(PRIMARY_SECRET),
-            ),
-            (PRIMARY_SECRET, 200, body),
-        ],
-        Some(gate),
-    )
-    .await;
-    provider.set_model("openai-oauth@a:gpt-6.1-sol")?;
-    let mut agent = crate::agent::Agent::new(Arc::new(provider), crate::tool::Registry::empty());
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let turn = agent.run_once_streaming_mpsc("Look it up", vec![], None, tx);
-    let collect = async move {
-        let mut events = Vec::new();
-        let mut release = Some(release);
-        while let Some(event) = rx.recv().await {
-            let event = serde_json::to_value(event).unwrap();
-            if event["type"] == "tool_start" && event["id"] == "ws_search" {
-                // The provider cannot finish until the client sees this start.
-                release.take().unwrap().send(()).unwrap();
-            }
-            if event["type"].as_str().unwrap().starts_with("tool_") {
-                events.push(event);
-            }
-        }
-        events
-    };
-    let (result, events) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        tokio::join!(turn, collect)
-    })
-    .await?;
-    result?;
-    server.await?;
-    let timeline: Vec<_> = events
-        .iter()
-        .map(|e| (e["type"].as_str().unwrap(), e["id"].as_str().unwrap()))
-        .collect();
-    assert_eq!(
-        timeline,
-        [
-            ("tool_start", "ws_search"),
-            ("tool_start", "ws_failed"),
-            ("tool_exec", "ws_failed"),
-            ("tool_done", "ws_failed"),
-            ("tool_input", "ws_search"),
-            ("tool_exec", "ws_search"),
-            ("tool_done", "ws_search"),
-        ]
-    );
-    assert_eq!(events[0]["name"], "web_search");
-    assert_eq!(events[3]["output"], "Web search failed");
-    assert!(events[3]["error"].is_string());
-    assert!(events[6].get("error").is_none());
-    assert!(
-        events[6]["output"]
-            .as_str()
-            .unwrap()
-            .contains("https://example.org/releases")
-    );
-    let input: Value = serde_json::from_str(events[4]["delta"].as_str().unwrap())?;
-    assert_eq!(
-        input,
-        json!({"query":"rust, cargo", "queries":["rust", "cargo"], "intent":"Check releases"})
-    );
-    let session = agent.session_for_history();
-    let items: Vec<_> = session
-        .messages
-        .iter()
-        .flat_map(|m| &m.content)
-        .filter_map(|block| match block {
-            ContentBlock::ProviderNative { item, .. } => Some(item),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(items, [&failed, &search]);
-    let saved = agent
-        .get_history()
-        .into_iter()
-        .filter_map(|m| m.tool_data)
-        .find(|t| t.id == "ws_search")
-        .unwrap();
-    assert_eq!(saved.input, input);
-    assert_eq!(saved.intent.as_deref(), Some("Check releases"));
-    Ok(())
-}
-
-#[test]
-fn byok_manifest_auth_identity_is_authoritative() {
-    assert!(account_oauth_mode("openai", "openai:legacy-account").unwrap());
-    assert!(account_oauth_mode("anthropic", "claude:legacy-account").unwrap());
-    assert!(!account_oauth_mode("openai", "openai-api").unwrap());
-    assert!(!account_oauth_mode("anthropic", "anthropic-api").unwrap());
-    assert!(account_oauth_mode("openai", "claude:wrong-provider").is_err());
-    assert!(!initial_auth_rejection(&anyhow::anyhow!(
-        "provider failed model1401"
-    )));
-}
-
-#[tokio::test]
-async fn byok_openai_legacy_jwt_infers_account_and_opaque_snapshot_fails_closed() {
-    use base64::Engine;
-    let claims = serde_json::json!({"https://api.openai.com/auth":{"chatgpt_account_id":"tenant-jwt-account"}});
-    let jwt = format!(
-        "header.{}.signature",
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims.to_string())
-    );
-    let (provider, server) = openai_mock(vec![
-        ("x-jcode-provider: openai\r\n", 200, credential(&jwt)),
-        (
-            "x-jcode-provider: openai\r\n",
-            200,
-            credential("opaque-ambiguous-token"),
-        ),
-    ])
-    .await;
-    let snapshot = provider.fetch_secret_slot("openai", Some(1)).await.unwrap();
-    assert!(snapshot.oauth);
-    assert_eq!(snapshot.account_id.as_deref(), Some("tenant-jwt-account"));
-    let error = provider
-        .fetch_secret_slot("openai", Some(1))
-        .await
-        .err()
-        .unwrap();
-    assert!(error.to_string().contains("routing metadata"));
-    assert!(!error.to_string().contains("opaque-ambiguous-token"));
-    server.await.unwrap();
-}
-
-#[tokio::test]
-async fn byok_astra_oauth_persistent_uses_codex_effort() {
-    use futures::StreamExt;
-    let (provider, server) = openai_mock(vec![
-        ("get /v1/vault/routing ", 200, openai_routing_response()),
-        (
-            "x-jcode-provider: openai\r\n",
-            200,
-            credential(PRIMARY_SECRET),
-        ),
-        (
-            "sk-primary-regression-secret|model|gpt-6.3-astra|effort|disabled",
-            200,
-            responses_sse("ok"),
-        ),
-    ])
-    .await;
-    provider.set_model("openai-oauth@a:gpt-6.1-sol").unwrap();
-    assert!(provider.set_reasoning_effort("persistent").is_err());
-    provider.set_model("openai-oauth@a:gpt-6.3-astra").unwrap();
-    // The tenant transport must select Persistent without a client override.
-    let stream = provider.complete(&[], &[], "", None).await.unwrap();
-    let events: Vec<_> = stream.collect().await;
-    server.await.unwrap();
-    assert!(
-        events
-            .iter()
-            .any(|event| matches!(event, Ok(StreamEvent::TextDelta(text)) if text == "ok"))
-    );
-}
-
-#[tokio::test]
-async fn byok_astra_api_persistent_retries_at_max_on_clock_rejection() {
-    use futures::StreamExt;
-    let mut routing: serde_json::Value = serde_json::from_str(&openai_routing_response()).unwrap();
-    routing["routing"]["routes"][0]["account_key"] = "openai-api".into();
-    let (provider, server) = openai_mock(vec![
-        ("get /v1/vault/routing ", 200, routing.to_string()),
-        (
-            "x-jcode-provider: openai\r\n",
-            200,
-            credential(PRIMARY_SECRET),
-        ),
-        (
-            "sk-primary-regression-secret|model|gpt-6.3-astra|effort|persistent",
-            400,
-            r#"{"detail":"Unsupported tool type: clock"}"#.into(),
-        ),
-        (
-            "sk-primary-regression-secret|model|gpt-6.3-astra|effort|max",
-            200,
-            responses_sse("ok"),
-        ),
-    ])
-    .await;
-    provider.set_model("openai-api-key:gpt-6.3-astra").unwrap();
-    let events: Vec<_> = provider
-        .complete(&[], &[], "", None)
-        .await
-        .unwrap()
-        .collect()
-        .await;
-    server.await.unwrap();
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Ok(StreamEvent::TextDelta(text)) if text == "ok"))
-    );
-}
+#[path = "serverless_runtime/hosted_search_tests.rs"]
+mod hosted_search;
+#[path = "serverless_runtime/identity_tests.rs"]
+mod identity;
 
 include!("serverless_runtime_part_01_tests.rs");
 

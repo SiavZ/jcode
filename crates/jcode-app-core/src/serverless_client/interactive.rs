@@ -1,4 +1,21 @@
-// Purpose: Implement interactive behavior for Jcode.
+// Purpose: Exchange local credentials and drive a terminal conversation with a reverse worker.
+// Invariants: Require account sign-in and keep workspace execution on the submitting machine.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/interactive.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
+// ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_manifest.rs
+// ├── crates/jcode-app-core/src/serverless_client_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/subscription_catalog.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/interactive.rs
+// └── crates/jcode-app-core/src/serverless_client.rs
 use super::*;
 
 /// Run an interactive SSH-free serverless session for any signed-in Jcode

@@ -1,4 +1,17 @@
-//! Purpose: Exact routes are per-provider state. Only account health is shared between forks.
+// Purpose: Resolve provider hints and exact model routes against the vault manifest.
+// Invariants: Reject ambiguous or incompatible accounts and keep manual labels case sensitive.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_runtime/exact_route.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/routing.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_runtime/exact_route.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+// └── crates/jcode-app-core/src/serverless_runtime/byok/completion.rs
+//! Exact routes are per-provider state. Only account health is shared between forks.
 use super::*;
 use jcode_provider_core::{
     ActiveProvider, ModelRouteApiMethod, VaultAccountRoute, VaultRoutingManifest,
@@ -173,6 +186,18 @@ impl ExactRoute {
         }
         Ok(route)
     }
+}
+
+/// Internal Codex catalog entries that are not general agent models.
+pub(crate) fn is_internal_codex_model(model: &str) -> bool {
+    let model = model.trim().to_ascii_lowercase();
+    model.starts_with("codex-auto-review")
+}
+
+#[test]
+fn internal_codex_models_are_not_served_as_routes() {
+    assert!(is_internal_codex_model("codex-auto-review"));
+    assert!(!is_internal_codex_model("gpt-6.2-astra"));
 }
 
 #[cfg(test)]

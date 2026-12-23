@@ -1,4 +1,14 @@
-//! Purpose: Preserve the shared structured error so the local TUI owns failover consent.
+// Purpose: Recover a structured account failover prompt for the local UI.
+// Invariants: Recognize only intact prompts and leave approval to the caller.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/routing_consent.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/routing_consent.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// └── crates/jcode-app-core/src/serverless_client_helpers_02.rs
+//! Preserve the shared structured error so the local TUI owns failover consent.
 use jcode_provider_core::{ProviderFailoverPrompt, parse_failover_prompt_message};
 
 pub(super) fn from_response(body: &str) -> Option<ProviderFailoverPrompt> {

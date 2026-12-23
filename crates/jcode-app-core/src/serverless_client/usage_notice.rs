@@ -1,4 +1,15 @@
-//! Purpose: Human-readable serverless session-hour exhaustion notices.
+// Purpose: Format structured monthly allowance failures with reset and upgrade information.
+// Invariants: Ignore successful or unrelated responses and validate upgrade destinations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_client/usage_notice.rs
+// ├── external: chrono [runtime]
+// ├── external: reqwest [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_client/usage_notice.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// └── crates/jcode-app-core/src/serverless_client_helpers_02.rs
+//! Human-readable serverless session-hour exhaustion notices.
 
 const DEFAULT_UPGRADE_URL: &str = "https://jcode.sh/pricing";
 

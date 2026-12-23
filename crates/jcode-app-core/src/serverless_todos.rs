@@ -1,4 +1,24 @@
-//! Purpose: Mirror gateway card changes into the submitting session's normal Todo store.
+// Purpose: Mirror gateway todos, goals and active worker status into local session cards.
+// Invariants: Publish changes only to the bound session and clear transient worker state when its guard drops.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_todos.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_todos.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/client_writer.rs
+// ├── crates/jcode-app-core/src/server/history_timing.rs
+// ├── crates/jcode-app-core/src/serverless_client/progress_tests.rs
+// └── crates/jcode-app-core/src/serverless_runtime/conversation.rs
+//! Mirror gateway card changes into the submitting session's normal Todo store.
 use crate::todo::{self, TodoGoal, TodoItem, TodoPlan};
 use jcode_serverless::gateway::LiveTurnEvent;
 use std::collections::BTreeMap;

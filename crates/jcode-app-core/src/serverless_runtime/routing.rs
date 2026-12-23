@@ -1,4 +1,23 @@
-//! Purpose: Account-identity state shared by this tenant's provider instances. Vault slot
+// Purpose: Persist account health and choose eligible failover candidates across vault revisions.
+// Invariants: Key cooldowns by stable identity and reject stale successes and unapproved alternatives.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_runtime/routing.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tempfile [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_runtime/routing.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok/completion.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/exact_route.rs
+// └── crates/jcode-app-core/src/serverless_runtime_tests.rs
+//! Account-identity state shared by this tenant's provider instances. Vault slot
 //! positions may change on every sync and are never persisted as identities.
 use jcode_provider_core::{
     VAULT_ROUTING_MANIFEST_VERSION, VaultAccountRoute, VaultRoutingManifest, account_routing_rank,

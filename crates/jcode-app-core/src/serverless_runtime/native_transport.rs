@@ -1,4 +1,28 @@
-//! Purpose: Cloud-native transports use the same wire builders and stream parsers as local.
+// Purpose: Instantiate tenant-native providers and classify the first substantive stream event.
+// Invariants: Retry only before accepting output and redact sensitive transport errors.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/serverless_runtime/native_transport.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-provider-core/src/retry_after.rs
+// ├── crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-serverless/src/gateway.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [test]
+// ├── external: futures [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/serverless_runtime/native_transport.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/byok.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/turn_usage.rs
+// └── crates/jcode-app-core/src/serverless_runtime/turn_usage_tests.rs
+//! Cloud-native transports use the same wire builders and stream parsers as local.
 use crate::message::{Message, StreamEvent, ToolDefinition};
 use crate::provider::{
     Provider,
