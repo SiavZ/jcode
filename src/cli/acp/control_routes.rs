@@ -106,6 +106,7 @@ pub(super) async fn set_session_model(
         let previous = std::mem::replace(&mut state.selected_route, selection.clone());
         state.deferred_route = Some(DeferredRoute {
             id,
+            value: value.to_owned(),
             requested: selection,
             previous,
         });

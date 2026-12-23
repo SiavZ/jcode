@@ -57,17 +57,31 @@ impl SessionUiState {
         self.selected_route = selection;
     }
     /// Take the session's Claude Code account from a daemon snapshot. A selected
-    /// route already names its account, and a failover must not replace that.
+    /// route already names its account, and a failover must not replace that. An
+    /// unpinned session follows the default login, whatever that is called.
     pub(super) fn adopt_accounts(&mut self, accounts: &[crate::protocol::SessionAccountInfo]) {
         let account = accounts
             .iter()
-            .find(|account| account.provider == "claude-code")
-            .and_then(|account| Some((account.label.as_deref()?, account.is_default)));
-        if let (None, Some((label, is_default))) = (&self.selected_route, account) {
-            self.claude_code_method = Some(crate::provider::claude_code_api_method(
-                (!is_default).then_some(label),
-            ));
+            .find(|account| account.provider == "claude-code");
+        if let (None, Some(account)) = (&self.selected_route, account) {
+            let pinned = account.label.as_deref().filter(|_| account.pinned);
+            self.claude_code_method = pinned.map(|label| {
+                crate::provider::claude_code_api_method((!account.is_default).then_some(label))
+            });
         }
+    }
+    /// Keep the route `old` held on a daemon that went away: the account the next
+    /// daemon restored may be a failover's, not a choice. Returns the change still
+    /// queued on the old daemon, which the next one was never asked for.
+    pub(super) fn inherit_route(&mut self, old: &Self) -> Option<String> {
+        let queued = old.deferred_route.as_ref();
+        if self.model == old.model && self.provider_name == old.provider_name {
+            self.claude_code_method = old.claude_code_method.clone();
+            self.selected_route = queued
+                .map_or(&old.selected_route, |queued| &queued.previous)
+                .clone();
+        }
+        queued.map(|queued| queued.value.clone())
     }
     pub(super) fn apply_model_event(&mut self, event: &ServerEvent) -> bool {
         match event {
@@ -96,6 +110,9 @@ impl SessionUiState {
                 route_selection,
                 ..
             } => {
+                if *id != 0 && *id < self.last_model_reply {
+                    return false;
+                }
                 let deferred = self.deferred_route.take_if(|deferred| deferred.id == *id);
                 if error.is_some() {
                     // The daemon refused a change this client already showed as made.
@@ -104,6 +121,11 @@ impl SessionUiState {
                     };
                     self.selected_route = deferred.previous;
                     return true;
+                }
+                if *id != 0 {
+                    self.last_model_reply = *id;
+                    // The daemon answers in order, so an older queued change is settled.
+                    self.deferred_route.take_if(|deferred| deferred.id < *id);
                 }
                 if let Some(route) = route_selection {
                     self.select_route(Some(route.clone()));

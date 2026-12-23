@@ -223,6 +223,8 @@ struct SessionUiState {
     claude_code_method: Option<String>,
     /// A route change the daemon queued behind its running turn.
     deferred_route: Option<DeferredRoute>,
+    /// Id of the newest model reply applied. A control wait replays older ones later.
+    last_model_reply: u64,
     reasoning_effort: Option<String>,
     /// The daemon's planning mode: the ACP `plan` session mode.
     planning_mode: bool,
@@ -230,6 +232,8 @@ struct SessionUiState {
 #[derive(Clone, Debug)]
 struct DeferredRoute {
     id: u64,
+    /// What the host asked for, to ask the next daemon if this one dies first.
+    value: String,
     requested: Option<crate::provider::RouteSelection>,
     /// Restored when the daemon refuses the change.
     previous: Option<crate::provider::RouteSelection>,

@@ -6,7 +6,8 @@
 //! └── src/cli/acp.rs
 //! Inbound consuming file tree:
 //! src/cli/acp/daemon_recovery_tests.rs
-//! └── src/cli/acp.rs
+//! ├── src/cli/acp.rs
+//! └── src/cli/acp/route_pin_tests.rs
 use super::*;
 use std::time::Duration;
 
@@ -56,7 +57,7 @@ async fn prompt_survives_a_send_that_waits_past_the_deadline() {
 }
 
 /// `JCODE_SOCKET` as it was before the test pointed it at a fixture socket.
-struct RestoreSocket(Option<std::ffi::OsString>);
+pub(super) struct RestoreSocket(pub(super) Option<std::ffi::OsString>);
 impl Drop for RestoreSocket {
     fn drop(&mut self) {
         match &self.0 {
