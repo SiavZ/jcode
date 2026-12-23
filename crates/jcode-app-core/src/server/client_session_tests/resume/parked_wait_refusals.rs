@@ -53,7 +53,7 @@ fn reattach_resumes_no_unproven_record() {
             let mut client = attach(&server, &session).await;
             pass(3 * DAY).await;
             let events = std::iter::from_fn(|| client.try_recv().ok());
-            events.filter(|event| not_continued(event)).count()
+            events.filter(not_continued).count()
         });
         if provider.calls() != 1 {
             resumed.push(case);

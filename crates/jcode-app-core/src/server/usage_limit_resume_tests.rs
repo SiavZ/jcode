@@ -226,6 +226,12 @@ async fn usage_limit_recovery_resumes_server_turn_without_waiting_for_the_old_re
     provider.name = "claude-code";
     // The fixture owns the auth sandbox, so build it before touching config.
     let mut fx = Fixture::new(&provider).await;
+    // Its own account: probes of one label are at least five minutes apart.
+    std::fs::write(
+        crate::storage::jcode_dir().unwrap().join("config.toml"),
+        "[provider.claude_code]\ndefault_instance = 'recovery'\n[[provider.claude_code.instances]]\nid = 'recovery'\n",
+    )
+    .unwrap();
     crate::config::invalidate_config_cache();
     let probed = Arc::new(tokio::sync::Notify::new());
     let release = Arc::new(tokio::sync::Notify::new());
