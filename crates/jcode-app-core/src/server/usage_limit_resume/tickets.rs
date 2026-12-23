@@ -299,12 +299,14 @@ impl ResumeTicket {
         delay: Duration,
         account: Option<(String, String)>,
         since: i64,
+        margin: Duration,
     ) -> bool {
         // Keep the usage HTTP futures off each turn runner's stack.
         let probe = Box::pin(async {
             let Some((provider, label)) = account else {
                 return std::future::pending::<()>().await;
             };
+            tokio::time::sleep(margin).await;
             loop {
                 if provider == "claude-code" {
                     crate::usage::refresh_usage_limit_recovery(&provider, &label).await;

@@ -124,21 +124,31 @@ enum Action {
     Close,
 }
 
+/// A stored session whose last turn is over.
+fn idle_session() -> String {
+    let mut session = Session::create(None, None);
+    for (role, text) in [
+        (Role::User, "start the build"),
+        (Role::Assistant, "started"),
+    ] {
+        session.add_message(
+            role,
+            vec![ContentBlock::Text {
+                text: text.into(),
+                cache_control: None,
+            }],
+        );
+    }
+    session.save().unwrap();
+    session.id
+}
+
 fn run(wait: Wait, action: Action) {
     let case = format!("{wait:?} {action:?}");
     let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
     let provider = ClaudeProvider::new(1);
     let id = if wait == Wait::Live {
-        let mut session = Session::create(None, None);
-        session.add_message(
-            Role::User,
-            vec![ContentBlock::Text {
-                text: "start the build".into(),
-                cache_control: None,
-            }],
-        );
-        session.save().unwrap();
-        session.id
+        idle_session()
     } else {
         park_wake(&provider).0
     };
@@ -273,3 +283,6 @@ fn cancel_beats_a_restore_that_already_read_the_record() {
         assert!(agent.lock().await.claim_server_turn().is_ok());
     });
 }
+
+#[path = "parked_wait_replay.rs"]
+mod replay;

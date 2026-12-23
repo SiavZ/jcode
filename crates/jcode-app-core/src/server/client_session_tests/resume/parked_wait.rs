@@ -110,8 +110,8 @@ fn member(id: &str, event_tx: mpsc::UnboundedSender<ServerEvent>) -> SwarmMember
 
 /// Run `body` as one daemon. Dropping its runtime kills every task without
 /// cleanup, as a daemon death does.
-fn daemon<T: Send + 'static, F: std::future::Future<Output = T>>(
-    provider: &Arc<ClaudeProvider>,
+fn daemon<P: Provider + 'static, T: Send + 'static, F: std::future::Future<Output = T>>(
+    provider: &Arc<P>,
     body: impl FnOnce(Server) -> F + Send + 'static,
 ) -> T {
     let provider = provider.clone();

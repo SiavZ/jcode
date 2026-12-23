@@ -64,6 +64,7 @@
 
 use super::live_turn::LiveTurnSwarmContext;
 use crate::agent::Agent;
+use crate::message::{ContentBlock, Role};
 use crate::protocol::ServerEvent;
 use futures::future::BoxFuture;
 use std::sync::Arc;
@@ -123,25 +124,27 @@ const ATTACH_RESTORE_MAX_OVERDUE_SECS: i64 = 24 * 3600;
 
 /// The wait a client's cold attach resumes for `agent`, when its runner died
 /// with the previous daemon. Only a wait proven parked on this exact
-/// transcript qualifies; any other record stays as it was.
+/// transcript retries. Any other comes back `in_flight`, to be reported.
 pub(super) fn wait_to_restore_on_attach(agent: &Agent) -> Option<ResumeState> {
-    let state = orphaned_wait(agent.session_id())?;
-    match attach_restorable(state, transcript_mark(agent), chrono::Utc::now()) {
+    let mut state = orphaned_wait(agent.session_id())?;
+    state.margin = jcode_provider_core::usage_limit_resume::PAST_RESET_RESUME_DELAY;
+    match attach_restorable(state.clone(), transcript_mark(agent), agent) {
         Ok(state) => Some(state),
         Err(reason) => {
             crate::logging::warn(&format!(
                 "Not resuming the parked provider wait of {} on reattach: {reason}",
                 agent.session_id()
             ));
-            None
+            state.in_flight = true;
+            Some(state)
         }
     }
 }
 
 fn attach_restorable(
-    mut state: ResumeState,
+    state: ResumeState,
     transcript: Option<(usize, String)>,
-    now: chrono::DateTime<chrono::Utc>,
+    agent: &Agent,
 ) -> Result<ResumeState, &'static str> {
     if state.in_flight {
         // The request may have run tools: not a parked wait any more.
@@ -150,16 +153,16 @@ fn attach_restorable(
     if state.transcript.is_none() || state.transcript != transcript {
         return Err("the record is not bound to this transcript");
     }
-    if (now - state.resume_at).num_seconds() > ATTACH_RESTORE_MAX_OVERDUE_SECS {
+    if (chrono::Utc::now() - state.resume_at).num_seconds() > ATTACH_RESTORE_MAX_OVERDUE_SECS {
         return Err("its reset passed too long ago");
     }
-    // The reattaching client routes its tool approvals right after it
-    // attaches, and may send a message that replaces this wait.
-    // shortcut: a time margin, not a handshake; start from the client's
-    // approval routing instead if a client ever needs longer than this.
-    state.resume_at = state
-        .resume_at
-        .max(now + jcode_provider_core::usage_limit_resume::PAST_RESET_RESUME_DELAY);
+    // A message that joined this turn may follow the tools it already ran.
+    let tool = |b: &ContentBlock| matches!(b, ContentBlock::ToolUse { .. });
+    let reply = agent.messages().iter().rfind(|m| m.role == Role::Assistant);
+    let acted = reply.is_some_and(|m| m.content.iter().any(tool));
+    if acted || agent.last_message_role() != Some(Role::User) {
+        return Err("the turn already ran tools or answered");
+    }
     Ok(state)
 }
 

@@ -91,8 +91,9 @@ pub(super) fn restored_decision(state: &ResumeState, now: DateTime<Utc>) -> Usag
             kind: state.kind,
         }
     } else {
+        let delay = (state.resume_at - now).to_std().unwrap_or(Duration::ZERO);
         UsageLimitDecision::Resume(UsageLimitResumePlan {
-            delay: (state.resume_at - now).to_std().unwrap_or(Duration::ZERO),
+            delay: delay.max(state.margin),
             attempt: used + 1,
             resume_at: state.resume_at,
             kind: state.kind,
@@ -126,6 +127,16 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     let mut overload_used = restored.as_ref().map_or(0, |s| s.overload_resumes_used);
     let mut restored = restored;
     let mut persisted = restored.is_some();
+    let margin = restored.as_ref().map_or(Duration::ZERO, |s| s.margin);
+    let text = "This turn was waiting for a usage limit when Jcode restarted and was not continued. Send a message to continue.";
+    let stop = |guard| ResumeOutcome::Failed {
+        error: anyhow::anyhow!(text),
+        retry_after_secs: None,
+        guard,
+    };
+    if !margin.is_zero() && restored.as_ref().is_some_and(|s| s.in_flight) {
+        return stop(held);
+    }
     loop {
         let wait_started = Utc::now().timestamp_millis();
         let decision = if let Some(state) = restored.take() {
@@ -199,6 +210,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             system_reminder: system_reminder.clone(),
             in_flight: false,
             transcript: held.as_deref().and_then(transcript_mark),
+            margin,
             terminal: false,
         };
         let ticket = match register_owned_durable_resume(
@@ -265,7 +277,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
 
         if ticket
             .run_if_current(crate::runtime_activity::wait_without_activity(
-                ticket.wait_with_usage_checks(plan.delay, account, wait_started),
+                ticket.wait_with_usage_checks(plan.delay, account, wait_started, margin),
             ))
             .await
             != Some(true)
@@ -290,6 +302,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         // model as a prompt, so the turn ends having done nothing.
         if guard.pending_input_has_wake() && !super::super::background_tasks::on_claude_code(&guard)
         {
+            if !margin.is_zero() {
+                return stop(Some(guard));
+            }
             if let Err(error) = clear_current_wait(session_id, &generation) {
                 crate::logging::warn(&format!("Could not clear a dropped wake's wait: {error:#}"));
             }
@@ -403,6 +418,9 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             return ResumeOutcome::Superseded;
         };
         match result {
+            Ok(()) if !margin.is_zero() && guard.last_turn_no_reply() => {
+                return stop(Some(guard));
+            }
             Ok(()) => {
                 match clear_current_wait(session_id, &generation) {
                     Ok(true) => {}

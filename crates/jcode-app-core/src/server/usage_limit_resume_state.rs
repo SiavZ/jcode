@@ -49,6 +49,9 @@ pub struct ResumeState {
     /// client reattaches after a restart; a record without it never does.
     #[serde(default)]
     pub transcript: Option<(usize, String)>,
+    /// Least wait after an attach. shortcut: a time margin, not a handshake.
+    #[serde(skip)]
+    pub margin: std::time::Duration,
     /// Committed before unlinking. A failed unlink must never resurrect work.
     #[serde(default)]
     pub terminal: bool,
@@ -150,6 +153,9 @@ fn clear_at_with_remover(
     expected: Option<&str>,
     remove: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<bool> {
+    if expected.is_none() && read_at(path).is_err() {
+        return Ok(remove(path).map(|()| true)?);
+    }
     let Some(mut state) = read_at(path)? else {
         return Ok(false);
     };
@@ -189,6 +195,7 @@ mod tests {
             system_reminder: Some("continue original turn".into()),
             in_flight: false,
             transcript: None,
+            margin: Default::default(),
             terminal: false,
         }
     }

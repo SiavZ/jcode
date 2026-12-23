@@ -3,7 +3,16 @@
 use super::*;
 use crate::server::headless_recovery;
 
-/// Every record that is not provably the current parked wait stays put.
+fn not_continued(event: &ServerEvent) -> bool {
+    let ServerEvent::TurnEvent { event, .. } = event else {
+        return false;
+    };
+    matches!(&**event, ServerEvent::Error { message, server_resumes: false, .. }
+        if message.contains("was not continued"))
+}
+
+/// Every record that is not provably the current parked wait stays put, and
+/// the client reads once that its turn was not continued.
 #[test]
 fn reattach_resumes_no_unproven_record() {
     type Edit = fn(&mut ResumeState, &mut Session);
@@ -40,9 +49,11 @@ fn reattach_resumes_no_unproven_record() {
         let record = std::fs::read_dir(waits).unwrap().next().unwrap().unwrap();
         crate::storage::write_json(&record.path(), &state).unwrap();
         let session = id.clone();
-        daemon(&provider, move |server| async move {
-            let _client = attach(&server, &session).await;
+        let told = daemon(&provider, move |server| async move {
+            let mut client = attach(&server, &session).await;
             pass(3 * DAY).await;
+            let events = std::iter::from_fn(|| client.try_recv().ok());
+            events.filter(|event| not_continued(event)).count()
         });
         if provider.calls() != 1 {
             resumed.push(case);
@@ -50,6 +61,7 @@ fn reattach_resumes_no_unproven_record() {
         }
         let left = usage_limit_resume::pending_state(&id).unwrap();
         assert_eq!(left.is_some(), !state.terminal, "{case} keeps its record");
+        assert_eq!(told, usize::from(!state.terminal), "{case} line");
     }
     assert!(resumed.is_empty(), "resumed {resumed:?}");
 }

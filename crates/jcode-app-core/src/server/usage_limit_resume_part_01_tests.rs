@@ -127,6 +127,7 @@ fn restored_wait_keeps_absolute_deadline_and_charged_retry_budget() {
         system_reminder: Some("original reminder".into()),
         in_flight: false,
         transcript: None,
+        margin: Default::default(),
         terminal: false,
     };
     let UsageLimitDecision::Resume(plan) = restored_decision(&state, now) else {
