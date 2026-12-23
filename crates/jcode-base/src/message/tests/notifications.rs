@@ -293,6 +293,16 @@ fn parse_background_task_notification_keeps_paragraphs_inside_the_fence() {
     }
 }
 
+/// A command without a description is its own label, line breaks included.
+#[test]
+fn a_multi_line_label_still_parses_as_a_started_task() {
+    let started = "**Background task started** `bg1` · `shell: cat <<E\nhi\nE`";
+    let parsed = crate::message::parse_background_task_started_notification_markdown(started)
+        .expect("the start is reported");
+    assert_eq!(parsed.task_id, "bg1");
+    assert_eq!(parsed.label, "shell: cat <<E");
+}
+
 #[test]
 fn parse_background_task_notification_markdown_extracts_fields() -> Result<()> {
     let rendered = format_background_task_notification_markdown(&BackgroundTaskCompleted {
