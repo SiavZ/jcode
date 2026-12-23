@@ -26,7 +26,7 @@
 
 mod protocol;
 use protocol::{
-    LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
+    HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
     refuse_pending_tools, result_is_ours,
 };
 
@@ -44,10 +44,6 @@ use crate::control;
 use crate::history::NativeHistory;
 use crate::process::{self, ChildEvent, ChildHandle, INTERRUPT_GRACE};
 use crate::translate::{ClaudeCodeRateLimits, Translator};
-
-/// Emit a status heartbeat after this much silence so long tool runs do not
-/// look stalled.
-const HEARTBEAT_AFTER: Duration = Duration::from_secs(30);
 
 /// How a turn ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +91,8 @@ pub struct TurnRequest<'a> {
     pub login_hint: String,
     /// Account name in usage-limit errors, e.g. `Claude Code (claude-hiq)`.
     pub account: String,
+    /// Limits this child last reported: a repeated rejection names no reset.
+    pub known_limits: Option<ClaudeCodeRateLimits>,
     pub out: &'a mpsc::Sender<Result<StreamEvent>>,
     pub results: &'a mut mpsc::Receiver<NativeToolResult>,
     pub on_rate_limits: &'a (dyn Fn(ClaudeCodeRateLimits) + Send + Sync),
@@ -113,6 +111,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
         own_permission_mode,
         login_hint,
         account,
+        known_limits,
         out,
         results,
         on_rate_limits,
@@ -130,7 +129,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     // An adopting turn ends at the self-started turn's `result`, whatever uuid it names.
     let mut translator =
         Translator::new(login_hint.clone(), (!adopt_only).then(|| turn_uuid.clone()))
-            .for_account(account.clone());
+            .for_account(account.clone())
+            .with_known_limits(known_limits, child.model());
     // Shows Claude Code's own turns while we prompt; its error state (auth,
     // limits) must not leak into our turn's.
     let mut foreign_translator = Translator::new(login_hint, None).for_account(account);
@@ -244,6 +244,8 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
                     translator.handle(&line)
                 };
                 if let Some(limits) = outcome.rate_limits {
+                    // Claude Code's own turn reports for the same child.
+                    translator.note_limits(&limits);
                     on_rate_limits(limits);
                 }
                 let mut events = Vec::new();

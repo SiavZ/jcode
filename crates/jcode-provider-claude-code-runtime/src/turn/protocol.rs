@@ -172,6 +172,10 @@ pub(super) fn names_turn(line: &Value, turn_uuid: &str) -> bool {
 /// CLI does within milliseconds) before jcode interrupts it.
 pub(super) const LIMIT_RESULT_WAIT: Duration = Duration::from_secs(1);
 
+/// Emit a status heartbeat after this much silence so long tool runs do not
+/// look stalled.
+pub(super) const HEARTBEAT_AFTER: Duration = Duration::from_secs(30);
+
 /// Whether a `result` line ends the turn of prompt `owner` (`None`: any turn).
 /// Once the CLI has named a prompt on a result, one naming none is the CLI's
 /// own follow-up turn, never a prompt's.

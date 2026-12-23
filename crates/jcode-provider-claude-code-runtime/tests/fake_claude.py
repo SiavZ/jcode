@@ -253,10 +253,10 @@ def turn(msg):
               "rateLimitType": "five_hour", "utilization": 1.0}})
         park_until_interrupt(user_uuid)
     elif cmd == "limit":
-        # Shapes recorded from the real CLI at a usage limit (2026-12-02).
-        info = {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour",
-                "overageStatus": "rejected", "isUsingOverage": False}
-        send({"type": "rate_limit_event", "rate_limit_info": info})
+        # Real CLI shapes at a usage limit (2026-12-02). `limit N` resets at N; `limit 0` sends no event.
+        info = {"status": "rejected", "resetsAt": int(words[-1]) if words[-1].isdigit() else 4102444800,
+                "rateLimitType": "five_hour", "overageStatus": "rejected", "isUsingOverage": False}
+        if info["resetsAt"]: send({"type": "rate_limit_event", "rate_limit_info": info})
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
               "error": "rate_limit", "api_error_status": 429,
               "message": {"id": "msg_limit", "role": "assistant", "model": "<synthetic>",
@@ -436,8 +436,8 @@ def turn(msg):
         assistant_text("started")
         result(user_uuid)
         time.sleep(0.3)
-        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-              "rateLimitType": "five_hour"}})
+        if words[1:] != ["0"]:  # `selflimit 0`: the rejection repeats with no new event.
+            send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour"}})
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
               "error": "rate_limit", "api_error_status": 429,
               "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",

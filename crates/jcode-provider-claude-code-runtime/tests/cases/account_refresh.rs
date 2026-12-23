@@ -253,3 +253,54 @@ async fn live_oauth_refresh_follows_the_original_record_after_rename_and_rejects
     );
     provider.shutdown().await;
 }
+
+/// A child kept for its own follow-up after the account's token changed runs
+/// on the older credentials. Its limit is not reported as the current login's.
+#[tokio::test]
+async fn held_follow_up_on_an_older_token_reuses_no_limit_reset() {
+    let _lock = jcode_base::storage::lock_test_env();
+    let fake = Fake::new();
+    let _home = AuthHome(jcode_env::var_os("JCODE_HOME"));
+    jcode_base::env::set_var("JCODE_HOME", fake.root.join("home"));
+    let account = claude::AnthropicAccount {
+        record_id: None,
+        label: "claude-test".into(),
+        access: "fixture-original".into(),
+        refresh: "fixture-refresh".into(),
+        expires: chrono::Utc::now().timestamp_millis() + 3_600_000,
+        email: Some("fixture@example.invalid".into()),
+        subscription_type: None,
+        scopes: vec!["user:inference".into()],
+    };
+    let label = claude::upsert_account(account.clone()).unwrap();
+    let provider = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: label.clone(),
+        instances: vec![ClaudeCodeInstance {
+            id: label.clone(),
+            jcode_account: Some(label.clone()),
+            ..Default::default()
+        }],
+        ..fake.settings()
+    });
+    let mut history = vec![Message::user("limit"), Message::user("selflimit 0")];
+    let first = errors(&run_turn(&provider, &history[..1], None).await);
+    assert!(
+        first[0].1.is_some(),
+        "the child reported a reset: {first:?}"
+    );
+    let wake = wake_after_turn(&provider, "session-fake-stale-token", &history).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    claude::upsert_account(claude::AnthropicAccount {
+        label,
+        access: "fixture-rotated".into(),
+        ..account
+    })
+    .unwrap();
+    history.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    let errs = errors(&run_turn(&provider, &history, None).await);
+    assert_eq!(fake.launches().len(), 1, "the follow-up stays on its child");
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert!(errs[0].0.contains("usage limit reached"), "{errs:?}");
+    assert_eq!(errs[0].1, None, "{errs:?}");
+    provider.shutdown().await;
+}

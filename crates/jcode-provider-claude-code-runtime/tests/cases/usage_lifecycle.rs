@@ -52,3 +52,94 @@ async fn dropping_sessions_releases_only_their_own_usage_registration() {
     .await
     .expect("evicting the last session must release its quota report without shutdown");
 }
+
+/// The generic limit error: no reset time is known.
+const NO_RESET: &str = "usage limit reached. Send the message again";
+
+/// Errors of the turn that sends the last of `prompts` after the earlier ones.
+async fn limit_turn(provider: &ClaudeCodeProvider, prompts: &[&str]) -> Vec<(String, Option<u64>)> {
+    let messages: Vec<Message> = prompts.iter().map(|p| Message::user(p)).collect();
+    errors(&run_turn(provider, &messages, None).await)
+}
+
+fn assert_keeps_reset(errs: &[(String, Option<u64>)]) {
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert!(errs[0].0.contains("5-hour limit reached"), "{errs:?}");
+    assert!(
+        errs[0]
+            .0
+            .contains("[account-usage-limit resets_at=4102444800]"),
+        "{errs:?}"
+    );
+    assert!(errs[0].1.unwrap() > 3600, "{errs:?}");
+}
+
+/// Claude Code rejects a second prompt with no new `rate_limit_event`. The
+/// error keeps the reset this child reported, so the client can resume then.
+#[tokio::test]
+async fn repeated_limit_without_an_event_keeps_the_reset_time() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    assert_keeps_reset(&limit_turn(&provider, &["limit"]).await);
+    assert_keeps_reset(&limit_turn(&provider, &["limit", "limit 0"]).await);
+    assert_eq!(fake.launches().len(), 1);
+    provider.shutdown().await;
+}
+
+/// The same for Claude Code's own follow-up, held until a wake adopts it.
+#[tokio::test]
+async fn adopted_follow_up_rejected_again_keeps_the_reset_time() {
+    let fake = Fake::new();
+    let provider = fake.provider();
+    let mut history = vec![Message::user("limit"), Message::user("selflimit 0")];
+    run_turn(&provider, &history[..1], None).await;
+    let wake = wake_after_turn(&provider, "session-fake-relimit", &history).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    history.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    assert_keeps_reset(&errors(&run_turn(&provider, &history, None).await));
+    assert_eq!(fake.launches().len(), 1);
+    provider.shutdown().await;
+}
+
+/// No reset is invented or borrowed: none was reported, the reported one has
+/// passed, or it was another account's.
+#[tokio::test]
+async fn repeated_limit_reuses_no_reset_that_does_not_apply() {
+    let fake = Fake::new();
+    let silent = fake.provider();
+    let expired = fake.provider();
+    limit_turn(&expired, &["limit 1"]).await;
+    let switched = ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: "a".into(),
+        instances: ["a", "b"]
+            .map(|id| ClaudeCodeInstance {
+                id: id.into(),
+                home: Some(fake.root.join(id).display().to_string()),
+                ..Default::default()
+            })
+            .into(),
+        ..fake.settings()
+    });
+    assert_keeps_reset(&limit_turn(&switched, &["limit"]).await);
+    switched
+        .set_account_pin(
+            AccountProviderKind::ClaudeCode,
+            Some(AccountPin::new("b", None)),
+        )
+        .unwrap();
+    // Only the other account's turn starts a CLI: the expired reset is the
+    // live child's own.
+    for (provider, prompts, launches) in [
+        (&silent, &["limit 0"][..], 1),
+        (&expired, &["limit 1", "limit 0"], 0),
+        (&switched, &["limit", "limit 0"], 1),
+    ] {
+        let before = fake.launches().len();
+        let errs = limit_turn(provider, prompts).await;
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert!(errs[0].0.contains(NO_RESET), "{errs:?}");
+        assert_eq!(errs[0].1, None, "{errs:?}");
+        assert_eq!(fake.launches().len() - before, launches, "{prompts:?}");
+        provider.shutdown().await;
+    }
+}

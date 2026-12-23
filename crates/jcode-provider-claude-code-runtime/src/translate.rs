@@ -71,6 +71,10 @@ pub struct Translator {
     login_hint: String,
     /// Account name in usage-limit errors.
     account: String,
+    /// Latest limits this CLI child reported, this turn or an earlier one.
+    known_limits: Option<ClaudeCodeRateLimits>,
+    /// Model the child runs, which decides whether a per-model limit applies.
+    model: String,
     /// Our turn's user message uuid; results for other turns are ignored.
     turn_uuid: Option<String>,
     now: fn() -> i64,
@@ -163,6 +167,8 @@ impl Translator {
             last_stop_reason: None,
             login_hint: login_hint.into(),
             account: "Claude Code".into(),
+            known_limits: None,
+            model: String::new(),
             turn_uuid,
             now: unix_now,
         }
@@ -172,6 +178,24 @@ impl Translator {
     pub fn for_account(mut self, account: impl Into<String>) -> Self {
         self.account = account.into();
         self
+    }
+
+    /// Start from the limits the same CLI child last reported, running `model`.
+    /// Claude Code repeats a rejection without a new `rate_limit_event`; the
+    /// error then keeps that reset time instead of none.
+    pub fn with_known_limits(
+        mut self,
+        limits: Option<ClaudeCodeRateLimits>,
+        model: String,
+    ) -> Self {
+        self.known_limits = limits;
+        self.model = model;
+        self
+    }
+
+    /// A newer report from the same child replaces the known limits.
+    pub fn note_limits(&mut self, limits: &ClaudeCodeRateLimits) {
+        self.known_limits = Some(limits.clone());
     }
 
     #[cfg(test)]

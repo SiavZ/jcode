@@ -171,6 +171,11 @@ impl ClaudeCodeProvider {
                 ));
             }
             if reusable {
+                if !same_token {
+                    // Kept for its follow-up on an older token: limits it
+                    // reported are not known to be the current login's.
+                    *self.rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                }
                 child.set_tools(tools);
                 state.child = Some(child.clone());
                 *self.control_child.lock().unwrap_or_else(|p| p.into_inner()) =

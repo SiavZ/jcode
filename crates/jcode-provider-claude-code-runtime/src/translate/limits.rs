@@ -47,6 +47,21 @@ impl ClaudeCodeRateLimits {
         self.status == "rejected" && !self.is_using_overage
     }
 
+    /// Whether this rejection still binds a turn on `model` at `now`: its
+    /// reset lies ahead and its window covers the model. A window of unknown
+    /// reach never does, so a reused reset is one the CLI gave for this case.
+    pub fn still_rejects(&self, model: &str, now: i64) -> bool {
+        self.is_rejected()
+            && self.resets_at.is_some_and(|at| at > now)
+            && match self.rate_limit_type.as_deref() {
+                Some("five_hour" | "seven_day") => true,
+                Some(kind) => kind
+                    .strip_prefix("seven_day_")
+                    .is_some_and(|family| !family.is_empty() && model.contains(family)),
+                None => false,
+            }
+    }
+
     pub fn from_event(info: &Value, now: i64) -> Self {
         let window = |key: &str| {
             info.get("unifiedWindows")

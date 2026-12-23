@@ -235,10 +235,19 @@ pub(super) async fn wake_after(
     session: &str,
     prompt: &str,
 ) -> String {
+    wake_after_turn(provider, session, &[Message::user(prompt)]).await
+}
+
+/// [`wake_after`] for a prompt that follows earlier turns.
+pub(super) async fn wake_after_turn(
+    provider: &ClaudeCodeProvider,
+    session: &str,
+    messages: &[Message],
+) -> String {
     use jcode_base::bus::{Bus, BusEvent};
     provider.bind_session(session);
     let mut bus = Bus::global().subscribe();
-    run_turn(provider, &[Message::user(prompt)], None).await;
+    run_turn(provider, messages, None).await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
         let event = tokio::time::timeout_at(deadline, bus.recv())

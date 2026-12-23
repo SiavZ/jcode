@@ -379,3 +379,96 @@ fn separate_messages_get_paragraph_break() {
     let all: Vec<_> = a.events.into_iter().chain(b.events).collect();
     assert_eq!(text(&all), "one\n\ntwo");
 }
+
+const OPUS: &str = "claude-opus-4-8";
+const NO_RESET: &str =
+    "Claude Code usage limit reached. Send the message again once the limit resets.";
+
+fn rejected(kind: &str, resets_in: i64) -> ClaudeCodeRateLimits {
+    ClaudeCodeRateLimits {
+        status: "rejected".into(),
+        rate_limit_type: Some(kind.into()),
+        resets_at: Some(clock() + resets_in),
+        ..Default::default()
+    }
+}
+
+type Limits = Option<ClaudeCodeRateLimits>;
+
+/// The one error of a turn on a child that last reported `known` and runs
+/// `model`. After `first`, Claude Code rejects the turn with no
+/// `rate_limit_event` of its own.
+fn repeated_rejection(known: Limits, model: &str, first: Value) -> (String, Option<u64>) {
+    let limit = json!({"type":"assistant","error":"rate_limit","message":{"id":"m","content":[]}});
+    let result = json!({"type":"result","is_error":true,"api_error_status":429});
+    turn_error(known, model, &[first, limit, result])
+}
+
+fn turn_error(known: Limits, model: &str, lines: &[Value]) -> (String, Option<u64>) {
+    let mut t = Translator::new("x", None)
+        .with_clock(clock)
+        .with_known_limits(known, model.into());
+    let events = lines.iter().flat_map(|line| t.handle(line).events);
+    let errors: Vec<_> = events
+        .filter_map(|event| match event {
+            StreamEvent::Error {
+                message,
+                retry_after_secs,
+            } => Some((message, retry_after_secs)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    errors[0].clone()
+}
+
+#[test]
+fn repeated_rejection_keeps_the_known_reset() {
+    let sonnet = "claude-sonnet-5";
+    for (kind, model) in [
+        ("five_hour", sonnet),
+        ("seven_day", OPUS),
+        ("seven_day_opus", OPUS),
+    ] {
+        let (message, retry) = repeated_rejection(Some(rejected(kind, 7200)), model, json!({}));
+        assert_eq!(retry, Some(7200), "{message}");
+        let marker = format!("[account-usage-limit resets_at={}]", clock() + 7200);
+        assert!(message.contains(&marker), "{message}");
+    }
+}
+
+#[test]
+fn repeated_rejection_never_borrows_a_reset_that_does_not_apply() {
+    let changes: [fn(&mut ClaudeCodeRateLimits); 6] = [
+        |l| l.resets_at = Some(clock()),
+        |l| l.status = "allowed".into(),
+        |l| l.is_using_overage = true,
+        |l| l.rate_limit_type = None,
+        // Windows of unknown reach, and another model's.
+        |l| l.rate_limit_type = Some("overage".into()),
+        |l| l.rate_limit_type = Some("seven_day_sonnet".into()),
+    ];
+    let mut cases = vec![None];
+    cases.extend(changes.map(|change| {
+        let mut limits = rejected("five_hour", 7200);
+        change(&mut limits);
+        Some(limits)
+    }));
+    let no_reset = (NO_RESET.to_string(), None);
+    for known in cases {
+        let error = repeated_rejection(known.clone(), OPUS, json!({}));
+        assert_eq!(error, no_reset, "{known:?}");
+    }
+    // A fresh report in this turn outranks the known rejection.
+    let allowed = json!({"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}});
+    let known = Some(rejected("five_hour", 7200));
+    assert_eq!(repeated_rejection(known, OPUS, allowed), no_reset);
+}
+
+#[test]
+fn a_known_limit_leaves_other_errors_alone() {
+    let failed = json!({"type":"result","subtype":"error_during_execution","is_error":true,
+        "errors":["boom"]});
+    let error = turn_error(Some(rejected("five_hour", 7200)), OPUS, &[failed]);
+    assert_eq!(error, ("Claude Code error: boom".to_string(), None));
+}
