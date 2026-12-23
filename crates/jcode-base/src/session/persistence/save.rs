@@ -134,10 +134,16 @@ impl Session {
         session_path(session_id).is_ok_and(|path| rewind_pending_path(&path).exists())
     }
 
+    /// Every save waits on a process-wide lock and then on the filesystem.
+    /// Agent turns call this from Tokio workers, so keep the scheduler free.
     fn save_inner(&mut self, force: bool) -> Result<()> {
         if self.externally_stored {
             return Ok(());
         }
+        crate::util::run_blocking_io(|| self.save_blocking(force))
+    }
+
+    fn save_blocking(&mut self, force: bool) -> Result<()> {
         let _ownership = Self::lock_persistence(&self.id)?;
         // Shutdown waits for this guard so it cannot exit mid-checkpoint.
         let pre_start = Instant::now();

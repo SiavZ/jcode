@@ -36,7 +36,7 @@ use super::Session;
 use super::storage_paths::{file_len_or_zero, session_journal_path_from_snapshot, session_path};
 use crate::storage;
 
-static REWIND_PERSIST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(super) static REWIND_PERSIST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn rewind_pending_path(snapshot: &Path) -> PathBuf {
     snapshot.with_extension("rewind-pending.json")
@@ -71,11 +71,14 @@ fn finish_pending_rewind_unlocked(snapshot: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Every load waits here while any session's save is stalled.
 fn finish_pending_rewind(snapshot: &Path) -> Result<()> {
-    let _guard = REWIND_PERSIST_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    finish_pending_rewind_unlocked(snapshot)
+    crate::util::run_blocking_io(|| {
+        let _guard = REWIND_PERSIST_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        finish_pending_rewind_unlocked(snapshot)
+    })
 }
 
 /// Held (shared) for the duration of every session save. Shutdown takes it

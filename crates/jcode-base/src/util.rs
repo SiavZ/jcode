@@ -52,6 +52,19 @@
 pub use jcode_core::util::*;
 pub use jcode_provider_core::http_error_body;
 
+/// Run synchronous filesystem work or lock waits without holding a Tokio
+/// worker. A worker stuck in a stalled `open` can leave the whole runtime with
+/// no thread polling I/O, even while other workers are idle. A current-thread
+/// runtime runs inline because block_in_place would panic.
+pub fn run_blocking_io<R>(f: impl FnOnce() -> R) -> R {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(f)
+        }
+        _ => f(),
+    }
+}
+
 /// Format an anyhow error including its full cause chain.
 ///
 /// This preserves actionable upstream details such as HTTP status/body instead of
