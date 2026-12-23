@@ -9,6 +9,8 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
 // ├── crates/jcode-app-core/src/server/debug.rs
 // ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/swarm_mutation_state.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
@@ -89,6 +91,25 @@ impl Provider for RewindEditingProvider {
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(self.clone())
     }
+}
+
+/// The intent a daemon leaves for a turn its exit cut.
+fn persist_shutdown_intent(session_id: &str) {
+    use crate::server::reload_recovery::{
+        ReloadRecoveryRole, persist_intent, shutdown::SHUTDOWN_REASON,
+    };
+    let directive = crate::protocol::ReloadRecoverySnapshot {
+        reconnect_notice: None,
+        continuation_message: "continue the cut turn".into(),
+    };
+    persist_intent(
+        "shutdown-1",
+        session_id,
+        ReloadRecoveryRole::InterruptedPeer,
+        directive,
+        SHUTDOWN_REASON,
+    )
+    .unwrap();
 }
 
 async fn send_checkpoint_request(
@@ -270,6 +291,7 @@ async fn checkpoint_socket_restores_files_and_conversation_and_rejects_conflicts
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "version two\n");
 
     let _held_resume = crate::server::usage_limit_resume::register_pending_resume(&session_id);
+    persist_shutdown_intent(&session_id);
     send_checkpoint_request(
         &mut writer,
         json!({"type":"rewind_checkpoint","id":6,"checkpoint_id":second.id,"mode":"files_only"}),
@@ -293,6 +315,9 @@ async fn checkpoint_socket_restores_files_and_conversation_and_rejects_conflicts
         crate::server::usage_limit_resume::has_pending_resume(&session_id),
         "files-only keeps the held conversation"
     );
+    assert!(crate::server::reload_recovery::has_pending_for_session(
+        &session_id
+    ));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "version one\n");
 
     while let Ok(event) = peer_rx.try_recv() {
@@ -347,8 +372,14 @@ async fn checkpoint_socket_restores_files_and_conversation_and_rejects_conflicts
     })
     .await;
     assert!(
-        matches!(event, ServerEvent::History { .. }),
-        "replacement history must precede completion: {event:?}"
+        matches!(
+            event,
+            ServerEvent::History {
+                reload_recovery: None,
+                ..
+            }
+        ),
+        "replacement history precedes completion and continues no removed turn: {event:?}"
     );
     let ServerEvent::RewindComplete { result, .. } = checkpoint_event(&mut reader, |event| {
         matches!(event, ServerEvent::RewindComplete { id: 9, .. })
@@ -362,6 +393,14 @@ async fn checkpoint_socket_restores_files_and_conversation_and_rejects_conflicts
     assert!(
         !crate::server::usage_limit_resume::has_pending_resume(&session_id),
         "removed turns must never auto-resume"
+    );
+    assert!(
+        crate::server::reload_recovery::is_delivered_continuation(
+            &session_id,
+            "continue the cut turn"
+        )
+        .unwrap(),
+        "a continuation from an older History is a replay"
     );
     assert!(result.removed_messages >= 2);
     assert_eq!(result.restored_files, 1);

@@ -12,6 +12,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
 // ├── crates/jcode-app-core/src/server/client_processing.rs
 // ├── crates/jcode-app-core/src/server/lifecycle.rs
@@ -21,7 +23,7 @@
 use super::*;
 
 /// Marks an intent written because the daemon exited, not because it reloaded.
-pub(super) const SHUTDOWN_REASON: &str = "attached turn running at daemon shutdown";
+pub(in crate::server) const SHUTDOWN_REASON: &str = "attached turn running at daemon shutdown";
 
 /// A turn the exit really cuts: registered, not being stopped, running for an
 /// attached client and not parked in a provider wait. Swarm status alone can
@@ -108,13 +110,30 @@ pub(in crate::server) fn settle_on_accepted_message(
     {
         return Ok(());
     }
-    if peek_for_session(session_id)?.is_some_and(|record| {
-        record.status == ReloadRecoveryStatus::Pending && record.reason == SHUTDOWN_REASON
-    }) {
-        remove_record_files(&path_for_session(session_id)?)?;
-        crate::logging::info(&format!(
-            "reload recovery store: retired shutdown intent session={session_id}, the client sent another message"
-        ));
+    retire_shutdown_intent(session_id, "superseded_by_message")
+}
+
+/// The conversation moved past the cut turn. Keep the record as delivered, not
+/// deleted: a client may still send the continuation from an older History,
+/// and without the record History could infer the same continuation again.
+fn retire_shutdown_intent(session_id: &str, retired_by: &str) -> Result<()> {
+    if let Some(record) =
+        peek_for_session(session_id)?.filter(|record| record.reason == SHUTDOWN_REASON)
+    {
+        mark_delivered_if_matching_continuation(
+            session_id,
+            &record.directive.continuation_message,
+            retired_by,
+        )?;
     }
     Ok(())
+}
+
+/// A rewind or undo replaced the transcript the cut turn belonged to.
+pub(in crate::server) fn retire_on_replaced_transcript(session_id: &str) {
+    if let Err(error) = retire_shutdown_intent(session_id, "transcript_replaced") {
+        crate::logging::warn(&format!(
+            "Failed to retire shutdown recovery intent session={session_id}: {error}"
+        ));
+    }
 }

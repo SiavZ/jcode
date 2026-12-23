@@ -122,6 +122,7 @@ pub(super) async fn restore_and_undo(
     })
     .await;
 
+    persist_shutdown_intent(session_id);
     send_checkpoint_request(writer, json!({"type":"rewind_undo", "id":34})).await;
     let event = checkpoint_event(reader, |event| {
         matches!(
@@ -131,8 +132,14 @@ pub(super) async fn restore_and_undo(
     })
     .await;
     assert!(
-        matches!(event, ServerEvent::History { .. }),
-        "existing rewind undo must restore the picker rewind: {event:?}"
+        matches!(
+            event,
+            ServerEvent::History {
+                reload_recovery: None,
+                ..
+            }
+        ),
+        "undo restores the picker rewind and continues no older turn: {event:?}"
     );
     let undone = Session::load(session_id).unwrap();
     assert_eq!(

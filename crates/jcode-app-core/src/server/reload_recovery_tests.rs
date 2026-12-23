@@ -357,11 +357,13 @@ fn accepted_message_settles_a_shutdown_intent_once() -> Result<()> {
         "a later prompt must not reopen the delivered continuation"
     );
 
-    // Any other accepted message retires it: the client moved on.
+    // Any other accepted message retires it: the client moved on. The
+    // continuation of a History already in flight then counts as a replay.
     for reminder in [None, Some("another reminder")] {
         cut("moved-on")?;
         shutdown::settle_on_accepted_message("moved-on", reminder, "test")?;
-        assert!(peek_for_session("moved-on")?.is_none(), "{reminder:?}");
+        assert!(!has_pending_for_session("moved-on"), "{reminder:?}");
+        assert!(is_delivered_continuation("moved-on", continuation)?);
     }
 
     // A reload intent keeps its own delivery rules.
@@ -373,6 +375,7 @@ fn accepted_message_settles_a_shutdown_intent_once() -> Result<()> {
         "reload",
     )?;
     shutdown::settle_on_accepted_message("reloaded", None, "test")?;
+    shutdown::retire_on_replaced_transcript("reloaded");
     assert!(has_pending_for_session("reloaded"));
     Ok(())
 }
