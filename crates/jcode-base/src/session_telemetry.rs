@@ -19,8 +19,11 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/messages/attempt_usage.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/response.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/response.rs
+// ├── crates/jcode-app-core/src/agent_tests/network_disconnect_recovery/usage_history.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview.rs
 // ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs

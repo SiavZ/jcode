@@ -13,6 +13,11 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/subscription_notice.rs
+// ├── crates/jcode-app-core/src/agent/turn_loop_policy.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast.rs
 // ├── crates/jcode-base/src/jev/transport.rs
 // ├── crates/jcode-base/src/jev/transport_tests.rs
 // ├── crates/jcode-base/src/lib.rs

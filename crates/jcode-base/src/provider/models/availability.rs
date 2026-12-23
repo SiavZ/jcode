@@ -20,6 +20,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/models/availability.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/native.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/openrouter.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/picker.rs

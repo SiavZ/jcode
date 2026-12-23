@@ -12,6 +12,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/hooks/dispatch.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
 // ├── crates/jcode-base/src/hooks.rs
 // ├── crates/jcode-base/src/hooks/observer_dispatch_tests.rs
 // ├── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs

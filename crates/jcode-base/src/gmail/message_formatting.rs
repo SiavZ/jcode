@@ -5,6 +5,7 @@
 // └── crates/jcode-base/src/gmail/messages.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/gmail/message_formatting.rs
+// ├── crates/jcode-app-core/src/tool/gmail.rs
 // ├── crates/jcode-base/src/gmail.rs
 // ├── crates/jcode-base/src/gmail/mime_tests.rs
 // └── crates/jcode-base/src/gmail/tests.rs

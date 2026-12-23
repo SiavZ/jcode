@@ -15,6 +15,10 @@
 //! └── external: tokio [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/gateway.rs
+//! ├── crates/jcode-app-core/src/server/initialization.rs
+//! ├── crates/jcode-app-core/src/server/instance.rs
+//! ├── crates/jcode-app-core/src/server/runtime.rs
+//! ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
 //! ├── crates/jcode-base/src/gateway/lifecycle_tests.rs
 //! ├── crates/jcode-base/src/gateway_tests.rs
 //! └── crates/jcode-base/src/lib.rs

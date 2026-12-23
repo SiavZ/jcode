@@ -15,8 +15,14 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/terminal_launch.rs
 // ├── crates/jcode-app-core/src/notifications/desktop.rs
+// ├── crates/jcode-app-core/src/server/client_api.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/session_end_identity_tests.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
 // ├── crates/jcode-app-core/src/session_launch/runtime_context_tests.rs
 // ├── crates/jcode-app-core/src/session_launch/windows.rs
+// ├── crates/jcode-app-core/src/ssh_remote.rs
+// ├── crates/jcode-app-core/src/tool/bash_utf8_truncation_tests.rs
 // ├── crates/jcode-base/src/companion_client/tests.rs
 // ├── crates/jcode-base/src/hooks.rs
 // ├── crates/jcode-base/src/hooks/context.rs
@@ -31,6 +37,7 @@
 // ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
 // ├── crates/jcode-tui/src/tui/app/helpers_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_panel.rs
+// ├── crates/jcode-tui/src/tui/app/update_rehearsal.rs
 // └── crates/jcode-tui/src/tui/backend/startup_connection.rs
 use anyhow::{Result, bail};
 pub use jcode_terminal_launch::{

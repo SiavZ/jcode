@@ -7,6 +7,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/config/tools.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/config/default_file.rs
 // ├── crates/jcode-base/src/config/display_summary.rs

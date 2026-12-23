@@ -18,6 +18,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/browser_session.rs
+// ├── crates/jcode-app-core/src/tool/browser/bridge.rs
 // ├── crates/jcode-base/src/browser.rs
 // ├── crates/jcode-base/src/browser_session_tests.rs
 // ├── crates/jcode-base/src/browser_tests/installation.rs

@@ -7,6 +7,38 @@
 // └── external: dirs [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_plan_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/selection.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests/access.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_cascade_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-app-core/src/server/swarm_mutation_state_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests/status.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_status_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/tests/assignments.rs
+// ├── crates/jcode-app-core/src/tool/browser_session_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_task_contract_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests/provider.rs
+// ├── crates/jcode-app-core/src/tool/browser_user_browser_tests.rs
 // ├── crates/jcode-base/src/applets.rs
 // ├── crates/jcode-base/src/client_focus.rs
 // ├── crates/jcode-base/src/goal_tests.rs

@@ -55,91 +55,55 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/mod.rs
-// ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
-// ├── crates/jcode-app-core/src/server/debug_model_choice/tests.rs
-// ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
-// ├── crates/jcode-base/src/auth/account_control.rs
-// ├── crates/jcode-base/src/auth/account_pin_tests.rs
-// ├── crates/jcode-base/src/auth/account_pins.rs
-// ├── crates/jcode-base/src/auth/account_pool_rename_tests.rs
-// ├── crates/jcode-base/src/auth/account_store/tests.rs
-// ├── crates/jcode-base/src/auth/antigravity/login.rs
-// ├── crates/jcode-base/src/auth/gemini/login.rs
-// ├── crates/jcode-base/src/auth/google/login.rs
-// ├── crates/jcode-base/src/auth/oauth/claude_login.rs
-// ├── crates/jcode-base/src/auth/oauth/openai_login_helpers.rs
-// ├── crates/jcode-base/src/auth/oauth_source_refresh.rs
-// ├── crates/jcode-base/src/auth/status_assessment.rs
-// ├── crates/jcode-base/src/auth/status_cache.rs
-// ├── crates/jcode-base/src/auth/tests.rs
-// ├── crates/jcode-base/src/browser_gx_tests.rs
-// ├── crates/jcode-base/src/companion_client.rs
-// ├── crates/jcode-base/src/lib.rs
-// ├── crates/jcode-base/src/memory/extraction_tests.rs
-// ├── crates/jcode-base/src/provider/auth_change.rs
-// ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
-// ├── crates/jcode-base/src/provider/catalog_routes.rs
-// ├── crates/jcode-base/src/provider/catalog_routes/full.rs
-// ├── crates/jcode-base/src/provider/catalog_routes/native.rs
-// ├── crates/jcode-base/src/provider/catalog_routes/picker.rs
-// ├── crates/jcode-base/src/provider/catalog_routes_tests.rs
-// ├── crates/jcode-base/src/provider/mod.rs
-// ├── crates/jcode-base/src/provider/model_picker_routes.rs
-// ├── crates/jcode-base/src/provider/models.rs
-// ├── crates/jcode-base/src/provider/multi_provider/pool.rs
-// ├── crates/jcode-base/src/provider/routing.rs
-// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
-// ├── crates/jcode-base/src/provider/startup_account_pins.rs
-// ├── crates/jcode-base/src/provider/state.rs
-// ├── crates/jcode-base/src/provider/tests/anthropic_scopes.rs
-// ├── crates/jcode-base/src/provider/tests/auth_refresh.rs
-// ├── crates/jcode-base/src/provider/tests/catalog_memo.rs
-// ├── crates/jcode-base/src/provider/tests/external_auth_refresh.rs
-// ├── crates/jcode-base/src/provider/tests/model_resolution.rs
-// ├── crates/jcode-base/src/provider/tests/openai_credentials.rs
-// ├── crates/jcode-base/src/provider_catalog_muse_tests.rs
-// ├── crates/jcode-base/src/sidecar/client.rs
-// ├── crates/jcode-base/src/sidecar/response_helpers.rs
-// ├── crates/jcode-base/src/sidecar/transport.rs
-// ├── crates/jcode-base/src/terminal_launch.rs
-// ├── crates/jcode-base/src/usage.rs
-// ├── crates/jcode-base/tests/header_cost_probe.rs
-// ├── crates/jcode-provider-copilot-runtime/src/enterprise_tests.rs
-// ├── crates/jcode-provider-doctor/src/lifecycle_driver.rs
-// ├── crates/jcode-provider-doctor/src/lifecycle_driver/tests/cerebras.rs
-// ├── crates/jcode-provider-openai-runtime/src/account_binding.rs
-// ├── crates/jcode-provider-openai-runtime/src/account_binding_tests.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_credentials.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_tests/account_refresh.rs
-// ├── crates/jcode-provider-openrouter-runtime/src/muse_native_tests.rs
-// ├── crates/jcode-tui/src/tui/app/auth_account_management/actions.rs
-// ├── crates/jcode-tui/src/tui/app/helpers.rs
-// ├── crates/jcode-tui/src/tui/app/inline_interactive/openers.rs
-// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options.rs
-// ├── crates/jcode-tui/src/tui/app/inline_interactive_model_options_tests.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/errors.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_overlay_regressions.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/accounts_persistent_workflow.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/remote_account_switch_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/usage_details.rs
-// ├── crates/jcode-tui/src/tui/app/tests/local_account_route_pins.rs
-// ├── crates/jcode-tui/src/tui/app/tests/onboarding_sim.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/login_and_usage.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/token_cost.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes_helpers_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/picker_route_priority.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/provider_route_picker_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/subscription_routes.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/model_completion.rs
-// ├── crates/jcode-tui/src/tui/app/tests/support_failover/out_of_credit_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01/test_environment.rs
-// ├── crates/jcode-tui/src/tui/login_picker.rs
-// ├── crates/jcode-tui/src/tui/login_picker/tests.rs
-// ├── crates/jcode-tui/src/tui/panel_state.rs
-// ├── crates/jcode-tui/src/tui/render_state.rs
-// └── src/cli/dispatch/server_lifecycle.rs
+// ├── ./crates/jcode-app-core/src/agent_tests/{account_rename.rs} ./crates/jcode-app-core/src/server/{account_usage.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions_metadata_tests.rs, client_lifecycle_part_05_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_tests.rs, credential_watch.rs, gateway_consent_tests.rs, reload.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_special_commands.rs, runtime_ssh_accounts.rs}
+// ├── ./crates/jcode-app-core/src/server/account_usage/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/debug_model_choice/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{auth_change.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_accounts/{settings.rs} ./crates/jcode-app-core/src/{session_accounts.rs}
+// ├── ./crates/jcode-app-core/src/tool/{bash_utf8_truncation_tests.rs, gmail.rs, mcp_ordering_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{mcp_remote_management_tests.rs, mcp_tests.rs, registry_mcp_ready_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{account_pin_tests.rs, account_pins.rs, account_pool_rename_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{oauth_source_refresh.rs, status_cache.rs, tests.rs}
+// ├── ./crates/jcode-base/src/auth/account_store/{tests.rs} ./crates/jcode-base/src/auth/antigravity/{login.rs}
+// ├── ./crates/jcode-base/src/auth/gemini/{login.rs} ./crates/jcode-base/src/auth/google/{login.rs}
+// ├── ./crates/jcode-base/src/auth/oauth/{claude_login.rs, openai_login_helpers.rs}
+// ├── ./crates/jcode-base/src/{browser_gx_tests.rs, companion_client.rs, lib.rs, provider_catalog_muse_tests.rs}
+// ├── ./crates/jcode-base/src/{terminal_launch.rs, usage.rs} ./crates/jcode-base/src/memory/{extraction_tests.rs}
+// ├── ./crates/jcode-base/src/provider/{auth_change.rs, catalog_remote_routes.rs, catalog_routes.rs, catalog_routes_tests.rs}
+// ├── ./crates/jcode-base/src/provider/{mod.rs, model_picker_routes.rs, models.rs, routing.rs, startup_account_pins.rs}
+// ├── ./crates/jcode-base/src/provider/{state.rs} ./crates/jcode-base/src/provider/catalog_routes/{full.rs, native.rs}
+// ├── ./crates/jcode-base/src/provider/catalog_routes/{picker.rs} ./crates/jcode-base/src/provider/multi_provider/{pool.rs}
+// ├── ./crates/jcode-base/src/provider/startup/{bootstrap.rs} ./crates/jcode-base/src/provider/tests/{anthropic_scopes.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{auth_refresh.rs, catalog_memo.rs, external_auth_refresh.rs, model_resolution.rs}
+// ├── ./crates/jcode-base/src/provider/tests/{openai_credentials.rs} ./crates/jcode-base/src/sidecar/{client.rs}
+// ├── ./crates/jcode-base/src/sidecar/{response_helpers.rs, transport.rs} ./crates/jcode-base/tests/{header_cost_probe.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{enterprise_tests.rs}
+// ├── ./crates/jcode-provider-doctor/src/{lifecycle_driver.rs}
+// ├── ./crates/jcode-provider-doctor/src/lifecycle_driver/tests/{cerebras.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{account_binding.rs, account_binding_tests.rs, openai_credentials.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_tests/{account_refresh.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{muse_native_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_management/{actions.rs} ./crates/jcode-tui/src/tui/app/{helpers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options.rs, inline_interactive_model_options_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{openers.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{errors.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{accounts_overlay_regressions.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{accounts_persistent_workflow.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{remote_account_switch_tests.rs, usage_details.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{local_account_route_pins.rs, onboarding_sim.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes_helpers_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{login_and_usage.rs, token_cost.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{picker_route_priority.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{part_01.rs, provider_route_picker_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{subscription_routes.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_02/{model_completion.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{out_of_credit_tests.rs, part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/part_01/{test_environment.rs}
+// ├── ./crates/jcode-tui/src/tui/{login_picker.rs, panel_state.rs, render_state.rs}
+// └── ./crates/jcode-tui/src/tui/login_picker/{tests.rs} ./src/cli/dispatch/{server_lifecycle.rs}
 pub mod account_control;
 pub mod account_pins;
 pub mod account_pool;
@@ -275,38 +239,9 @@ fn env_truthy(key: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn summarize_sources(
-    sources: Vec<Option<(AuthCredentialSource, String)>>,
-) -> (AuthCredentialSource, String) {
-    let mut collected = Vec::new();
-    for source in sources.into_iter().flatten() {
-        if !collected.iter().any(|(_, detail)| detail == &source.1) {
-            collected.push(source);
-        }
-    }
-    match collected.len() {
-        0 => (AuthCredentialSource::None, "not configured".to_string()),
-        1 => {
-            let mut iter = collected.into_iter();
-            if let Some(only) = iter.next() {
-                only
-            } else {
-                unreachable!("collected.len() == 1 but no source was present")
-            }
-        }
-        _ => (
-            AuthCredentialSource::Mixed,
-            collected
-                .into_iter()
-                .map(|(_, detail)| detail)
-                .collect::<Vec<_>>()
-                .join(" + "),
-        ),
-    }
-}
-
-#[path = "credential_sources.rs"]
 mod credential_sources;
+use credential_sources::summarize_sources;
+
 #[cfg(test)]
 mod hidden_provider_tests {
     use super::*;

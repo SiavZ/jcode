@@ -14,6 +14,7 @@
 // crates/jcode-base/src/client_focus.rs
 // ├── crates/jcode-app-core/src/server/debug/clients.rs
 // ├── crates/jcode-app-core/src/server/debug_tests/transcript_routing_tests.rs
+// ├── crates/jcode-app-core/src/session_window.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-companion/src/jarvis_target.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui.rs

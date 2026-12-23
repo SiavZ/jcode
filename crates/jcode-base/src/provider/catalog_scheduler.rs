@@ -11,6 +11,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/catalog_scheduler.rs
+// ├── crates/jcode-app-core/src/server/provider_control_tests.rs
 // ├── crates/jcode-base/src/provider/catalog_memo.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/model_provider_availability.rs

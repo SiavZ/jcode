@@ -21,6 +21,7 @@
 // ├── crates/jcode-app-core/src/tool/lsp/config.rs
 // ├── crates/jcode-app-core/src/tool/lsp_special_file_tests.rs
 // ├── crates/jcode-app-core/src/tool/lsp_tests.rs
+// ├── crates/jcode-app-core/src/tool/plugin_mcp_refresh.rs
 // ├── crates/jcode-app-core/src/tool/skill_generation.rs
 // ├── crates/jcode-base/src/agent_profile.rs
 // ├── crates/jcode-base/src/agent_profile_plugin_tests.rs

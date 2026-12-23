@@ -18,6 +18,9 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/applets.rs
+// ├── crates/jcode-app-core/src/server/client_notify.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// ├── crates/jcode-app-core/src/server/client_state/live_history.rs
 // ├── crates/jcode-app-core/src/tool/applet.rs
 // ├── crates/jcode-app-core/src/tool/applet_tests.rs
 // ├── crates/jcode-base/src/artifacts/migration_tests.rs

@@ -18,6 +18,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/memory_jev.rs
+// ├── crates/jcode-app-core/src/tool/memory.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/memory/retrieval.rs
 // ├── crates/jcode-base/src/memory_jev/selection_tests.rs

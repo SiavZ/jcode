@@ -15,6 +15,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/jev/transport.rs
+// ├── crates/jcode-app-core/src/tool/browser_jev.rs
 // ├── crates/jcode-base/src/jev.rs
 // ├── crates/jcode-base/src/jev/route_tests.rs
 // ├── crates/jcode-base/src/jev/tests.rs

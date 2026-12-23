@@ -10,6 +10,7 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/browser_chromium_diag.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
 // ├── crates/jcode-base/src/browser.rs
 // └── crates/jcode-base/src/browser/setup.rs
 //! Explain why a Chromium browser's bridge extension is not answering.

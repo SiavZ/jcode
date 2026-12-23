@@ -5,10 +5,24 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/messages/attempt_usage.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/response.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/receive.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/response.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/tool_round.rs
+// ├── crates/jcode-app-core/src/agent_tests/network_disconnect_recovery.rs
+// ├── crates/jcode-app-core/src/agent_tests/network_disconnect_recovery/usage_history.rs
+// ├── crates/jcode-app-core/src/server/client_comm_channels.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/server/recovered_assignment.rs
+// ├── crates/jcode-app-core/src/server/swarm/progress.rs
+// ├── crates/jcode-app-core/src/server/swarm/status_broadcast.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
 // └── crates/jcode-base/src/lib.rs
 //! Lock-free per-session runtime metrics.
 //!

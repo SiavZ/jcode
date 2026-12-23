@@ -13,6 +13,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/gmail/transport.rs
+// ├── crates/jcode-app-core/src/tool/gmail.rs
 // ├── crates/jcode-base/src/gmail.rs
 // ├── crates/jcode-base/src/gmail/operations.rs
 // └── crates/jcode-base/src/gmail/tests.rs

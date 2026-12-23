@@ -14,6 +14,21 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_watchdog.rs
+// ├── crates/jcode-app-core/src/server/worker_revive.rs
+// ├── crates/jcode-app-core/src/tool/communicate/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/assignment.rs
+// ├── crates/jcode-app-core/src/tool/websearch.rs
 // ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/config_color_tests.rs
 // ├── crates/jcode-base/src/config_tests/default_provider.rs

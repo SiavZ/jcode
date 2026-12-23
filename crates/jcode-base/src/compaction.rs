@@ -21,10 +21,16 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/compaction.rs
 // ├── crates/jcode-app-core/src/agent/compaction/image_recovery.rs
 // ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/server/client_event_control.rs
+// ├── crates/jcode-app-core/src/server/client_transfer.rs
 // ├── crates/jcode-app-core/src/session_commands/compaction.rs
+// ├── crates/jcode-app-core/src/session_commands/compaction_outcome_tests.rs
 // ├── crates/jcode-app-core/src/tool/batch_tests.rs
+// ├── crates/jcode-app-core/src/tool/conversation_search.rs
 // ├── crates/jcode-app-core/src/tool/conversation_search/tests.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // ├── crates/jcode-app-core/src/tool/registry_builtins.rs
@@ -45,9 +51,10 @@
 // ├── crates/jcode-base/src/compaction_tests_additional_tests.rs
 // ├── crates/jcode-base/src/compaction_transfer.rs
 // ├── crates/jcode-base/src/lib.rs
-// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/cache_usage.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state.rs
+// ├── crates/jcode-tui/src/tui/app/prelude.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/actions.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/usage.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_usage.rs

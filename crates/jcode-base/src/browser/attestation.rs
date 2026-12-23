@@ -12,6 +12,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/browser/attestation.rs
+// ├── crates/jcode-app-core/src/tool/browser_macos_live_tests.rs
 // ├── crates/jcode-base/src/browser.rs
 // ├── crates/jcode-base/src/browser/bridge_cli.rs
 // ├── crates/jcode-base/src/browser/readiness.rs

@@ -6,6 +6,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/client_input.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
 // ├── crates/jcode-base/src/lib.rs
 // └── crates/jcode-tui/src/tui/app/state_ui_startup_input.rs
 //! Client-input handoff files (`~/.jcode/client-input-<session>`).

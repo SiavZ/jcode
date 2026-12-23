@@ -45,11 +45,24 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/usage.rs
+// ├── crates/jcode-app-core/src/account_slot_tests.rs
 // ├── crates/jcode-app-core/src/overnight/preflight.rs
+// ├── crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/account_usage.rs
+// ├── crates/jcode-app-core/src/server/account_usage/tests.rs
+// ├── crates/jcode-app-core/src/server/client_interrupt.rs
+// ├── crates/jcode-app-core/src/server/credential_watch.rs
 // ├── crates/jcode-app-core/src/server/debug_command_exec/diagnostics.rs
 // ├── crates/jcode-app-core/src/server/provider_control/accounts.rs
 // ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_accounts.rs
+// ├── crates/jcode-app-core/src/server/state.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume/tickets.rs
+// ├── crates/jcode-app-core/src/server/usage_limit_resume_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_manifest.rs
+// ├── crates/jcode-app-core/src/usage_display.rs
+// ├── crates/jcode-app-core/src/usage_tests.rs
+// ├── crates/jcode-app-core/src/usage_tests/provider_reports.rs
 // ├── crates/jcode-base/src/auth/account_pool.rs
 // ├── crates/jcode-base/src/auth/claude_usage_rotation_tests.rs
 // ├── crates/jcode-base/src/auth/oauth/claude_tokens.rs

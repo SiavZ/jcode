@@ -12,9 +12,25 @@
 // └── external: windows-sys [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/platform.rs
+// ├── crates/jcode-app-core/src/agent/handoff_deadline_cleanup_tests.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs
 // ├── crates/jcode-app-core/src/ambient/persistence.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
+// ├── crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/server/lifecycle/shutdown.rs
+// ├── crates/jcode-app-core/src/server/lifecycle/tests.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/server_name_config.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
 // ├── crates/jcode-app-core/src/session_launch/windows.rs
+// ├── crates/jcode-app-core/src/session_rebuild.rs
+// ├── crates/jcode-app-core/src/ssh_remote.rs
 // ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_environment.rs
+// ├── crates/jcode-app-core/src/tool/bash_promoted_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-app-core/src/tool/bridge_reload.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_tests.rs
 // ├── crates/jcode-base/src/auth/copilot_login.rs
 // ├── crates/jcode-base/src/auth/grok_build.rs
 // ├── crates/jcode-base/src/background.rs

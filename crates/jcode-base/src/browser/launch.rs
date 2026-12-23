@@ -13,6 +13,7 @@
 // └── external: url [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/browser/launch.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
 // ├── crates/jcode-base/src/browser.rs
 // ├── crates/jcode-base/src/browser/setup.rs
 // └── crates/jcode-base/src/browser_tests/launch.rs

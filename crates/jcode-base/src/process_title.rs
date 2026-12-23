@@ -16,6 +16,8 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/process_title.rs
 // ├── crates/jcode-app-core/src/mobile_push/payload.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/launch.rs
 // └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime.rs

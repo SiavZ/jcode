@@ -10,6 +10,7 @@
 // └── external: systemd-inhibit and caffeinate [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/power_inhibit.rs
+// ├── crates/jcode-app-core/src/server/power_activity.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/power_inhibit/tests.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs

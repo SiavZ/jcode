@@ -14,6 +14,7 @@
 // └── crates/jcode-selfdev-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/prompt/sections.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
 // ├── crates/jcode-base/src/prompt.rs
 // ├── crates/jcode-base/src/prompt/session.rs
 // ├── crates/jcode-base/src/prompt_tests.rs

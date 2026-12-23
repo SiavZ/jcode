@@ -6,12 +6,20 @@
 // ├── crates/jcode-base/src/artifacts/mod.rs
 // ├── crates/jcode-base/src/artifacts/schema.rs
 // ├── crates/jcode-base/src/side_panel/document.rs
+// ├── crates/jcode-base/src/side_panel/status.rs
 // ├── crates/jcode-base/src/side_panel_tests.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-side-panel-types/src/lib.rs
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-app-core/src/protocol_tests/core_events.rs
+// ├── crates/jcode-app-core/src/server/client_state/history.rs
+// ├── crates/jcode-app-core/src/server/client_state/live_history.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests/history_snapshot.rs
+// ├── crates/jcode-app-core/src/server/client_writer.rs
+// ├── crates/jcode-app-core/src/tool/goal.rs
+// ├── crates/jcode-app-core/src/tool/goal_tests.rs
 // ├── crates/jcode-app-core/src/tool/panel.rs
 // ├── crates/jcode-app-core/src/tool/panel_tests.rs
 // ├── crates/jcode-app-core/src/tool/side_panel.rs
@@ -26,9 +34,15 @@
 // ├── crates/jcode-tui/src/tui/app/commands/goals.rs
 // ├── crates/jcode-tui/src/tui/app/commands_review/controls.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/recovery.rs
+// ├── crates/jcode-tui/src/tui/app/debug/scroll_state.rs
+// ├── crates/jcode-tui/src/tui/app/debug_bench_fixture.rs
 // ├── crates/jcode-tui/src/tui/app/navigation_repository_links.rs
+// ├── crates/jcode-tui/src/tui/app/observe.rs
+// ├── crates/jcode-tui/src/tui/app/observe/events.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests.rs
 // ├── crates/jcode-tui/src/tui/app/session_fields.rs
+// ├── crates/jcode-tui/src/tui/app/split_view.rs
+// ├── crates/jcode-tui/src/tui/app/split_view/panel.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_panels.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs
 // ├── crates/jcode-tui/src/tui/app/tests/issue_1642_panel_dismiss.rs
@@ -271,41 +285,8 @@ pub fn delete_page(session_id: &str, page_id: &str) -> Result<SidePanelSnapshot>
     hydrate_snapshot(state)
 }
 
-pub fn status_output(snapshot: &SidePanelSnapshot) -> String {
-    if snapshot.pages.is_empty() {
-        return "Side panel: empty".to_string();
-    }
-
-    let focused = snapshot
-        .focused_page()
-        .map(|page| page.id.as_str())
-        .unwrap_or("none");
-    let mut out = format!(
-        "Side panel: {} page{}\nFocused: {}\n",
-        snapshot.pages.len(),
-        if snapshot.pages.len() == 1 { "" } else { "s" },
-        focused
-    );
-
-    for page in &snapshot.pages {
-        let focus_marker = if snapshot.focused_page_id.as_deref() == Some(page.id.as_str()) {
-            "*"
-        } else {
-            " "
-        };
-        out.push_str(&format!(
-            "{} {} ({})\n  title: {}\n  source: {}\n  file: {}\n",
-            focus_marker,
-            page.id,
-            page.format.as_str(),
-            page.title,
-            page.source.as_str(),
-            page.file_path
-        ));
-    }
-
-    out.trim_end().to_string()
-}
+mod status;
+pub use status::status_output;
 
 fn write_page(
     session_id: &str,

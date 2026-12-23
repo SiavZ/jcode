@@ -15,6 +15,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-app-core/src/agent/startup_accounts.rs
+// ├── crates/jcode-app-core/src/server/account_startup_cli_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_replay_tests.rs
 // ├── crates/jcode-base/src/auth/account_pool_rename_tests.rs
 // ├── crates/jcode-base/src/auth/account_selector_tests.rs
 // ├── crates/jcode-base/src/auth/account_selectors.rs

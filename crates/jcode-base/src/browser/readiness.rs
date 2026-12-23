@@ -15,6 +15,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/browser/readiness.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
 // ├── crates/jcode-base/src/browser.rs
 // ├── crates/jcode-base/src/browser/launch.rs
 // ├── crates/jcode-base/src/browser/setup.rs

@@ -19,6 +19,13 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_memory_extraction.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/debug_session_admin.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/dispatch.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/memory_agent_tests.rs
 // ├── crates/jcode-tui/src/tui/app/conversation_state/features.rs

@@ -23,6 +23,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/gemini.rs
+// ├── crates/jcode-app-core/src/serverless_client_helpers_01.rs
 // ├── crates/jcode-base/src/account_login/local_identity.rs
 // ├── crates/jcode-base/src/auth/credential_sources.rs
 // ├── crates/jcode-base/src/auth/gemini/login.rs

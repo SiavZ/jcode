@@ -5,6 +5,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session_list_cache.rs
+// ├── crates/jcode-app-core/src/server/client_settings.rs
 // ├── crates/jcode-app-core/src/server/session_metadata.rs
 // ├── crates/jcode-base/src/import/claude.rs
 // └── crates/jcode-base/src/lib.rs

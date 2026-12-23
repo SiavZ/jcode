@@ -26,6 +26,24 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session/persistence/load.rs
+// ├── crates/jcode-app-core/src/server/comm_await/status.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/selection.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests/access.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/commands.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/destination.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/spawn_model_selection.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
+// ├── crates/jcode-app-core/src/server/worker_revive.rs
 // ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
 // ├── crates/jcode-base/src/mobile_sync_tests/notifications.rs
 // ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs

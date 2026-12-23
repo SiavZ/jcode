@@ -13,10 +13,29 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-app-core/examples/browser_size_probe.rs
+// ├── crates/jcode-app-core/src/agent/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/server/client_turn_execution.rs
 // ├── crates/jcode-app-core/src/server/debug_command_exec/diagnostics.rs
+// ├── crates/jcode-app-core/src/server/debug_server_memory_efficiency_tests.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/commands.rs
 // ├── crates/jcode-app-core/src/server/debug_server_state/incident.rs
 // ├── crates/jcode-app-core/src/server/debug_server_state/incident/tests.rs
 // ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
+// ├── crates/jcode-app-core/src/server/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// ├── crates/jcode-app-core/src/server/memory_monitor.rs
+// ├── crates/jcode-app-core/src/server/runtime_memory_sampling.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-app-core/src/server/turn_failover_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast/evidence.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_actions.rs
+// ├── crates/jcode-app-core/src/tool/browser_jev.rs
+// ├── crates/jcode-app-core/src/tool/browser_size_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle_tests.rs
 // ├── crates/jcode-base/src/embedding.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/mcp/client/handle.rs
@@ -36,6 +55,9 @@
 // ├── crates/jcode-base/src/session_tests/shared_payload.rs
 // ├── crates/jcode-tui/src/tui/app/debug_cmds/debug_render_stats.rs
 // ├── crates/jcode-tui/src/tui/app/debug_profile/owned.rs
+// ├── crates/jcode-tui/src/tui/app/idle_heap_release/tick.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation.rs
+// ├── crates/jcode-tui/src/tui/app/idle_hibernation/lifecycle.rs
 // ├── crates/jcode-tui/src/tui/app/idle_hibernation/tests.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
 // ├── crates/jcode-tui/src/tui/app/remote/server_events/terminal.rs

@@ -52,6 +52,36 @@ fn config_file_contains_assignment(path: &Path, env_key: &str) -> bool {
     })
 }
 
+pub(super) fn summarize_sources(
+    sources: Vec<Option<(AuthCredentialSource, String)>>,
+) -> (AuthCredentialSource, String) {
+    let mut collected = Vec::new();
+    for source in sources.into_iter().flatten() {
+        if !collected.iter().any(|(_, detail)| detail == &source.1) {
+            collected.push(source);
+        }
+    }
+    match collected.len() {
+        0 => (AuthCredentialSource::None, "not configured".to_string()),
+        1 => {
+            let mut iter = collected.into_iter();
+            if let Some(only) = iter.next() {
+                only
+            } else {
+                unreachable!("collected.len() == 1 but no source was present")
+            }
+        }
+        _ => (
+            AuthCredentialSource::Mixed,
+            collected
+                .into_iter()
+                .map(|(_, detail)| detail)
+                .collect::<Vec<_>>()
+                .join(" + "),
+        ),
+    }
+}
+
 pub(super) fn env_source(env_key: &str) -> Option<(AuthCredentialSource, String)> {
     env_var_nonempty(env_key).then(|| {
         (

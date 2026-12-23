@@ -9,6 +9,7 @@
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/agent_profile/worker.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
 // ├── crates/jcode-base/src/agent_profile.rs
 // └── crates/jcode-base/src/agent_profile_tools_tests.rs
 use super::ToolNarrowing;

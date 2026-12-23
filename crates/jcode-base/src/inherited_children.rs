@@ -8,6 +8,7 @@
 // └── external: libc [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/inherited_children.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/mcp/client/stdio.rs
 // └── crates/jcode-provider-antigravity-runtime/src/transport.rs

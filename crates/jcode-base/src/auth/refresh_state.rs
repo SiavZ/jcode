@@ -11,6 +11,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/refresh_state.rs
+// ├── crates/jcode-app-core/src/server/turn_failover_instance_tests.rs
 // ├── crates/jcode-base/src/auth/antigravity.rs
 // ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
 // ├── crates/jcode-base/src/auth/claude_refresh_transaction.rs
@@ -35,6 +36,7 @@
 // ├── crates/jcode-base/src/usage/anthropic_response.rs
 // ├── crates/jcode-base/src/usage/disk_cache.rs
 // ├── crates/jcode-tui/src/tui/app/auth_account_commands/diagnostics.rs
+// ├── crates/jcode-tui/src/tui/app/commands_auto_poke_errors.rs
 // └── crates/jcode-tui/src/tui/app/onboarding_flow_control/readiness.rs
 use anyhow::Result;
 use std::collections::BTreeMap;

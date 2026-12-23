@@ -14,6 +14,11 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/claude_code.rs
 // ├── crates/jcode-app-core/src/agent/provider/accounts.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_accounts.rs
+// ├── crates/jcode-app-core/src/server/turn_failover.rs
+// ├── crates/jcode-app-core/src/server/turn_failover/tests/claude_code.rs
+// ├── crates/jcode-app-core/src/session_account_routes.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
 // ├── crates/jcode-base/src/auth/account_pins.rs
 // ├── crates/jcode-base/src/auth/account_selector_tests.rs
 // ├── crates/jcode-base/src/auth/account_selectors.rs

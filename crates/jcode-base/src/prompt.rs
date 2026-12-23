@@ -10,8 +10,19 @@
 // └── crates/jcode-base/src/util.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/prompting_profile_tests.rs
+// ├── crates/jcode-app-core/src/agent/stream_request_preparation.rs
+// ├── crates/jcode-app-core/src/agent/swarm_reminder_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_announcements.rs
 // ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/agent/turn_history.rs
+// ├── crates/jcode-app-core/src/mission.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_host.rs
+// ├── crates/jcode-app-core/src/tool/communicate_schema_tests.rs
 // ├── crates/jcode-base/src/config_tests/persistence.rs
 // ├── crates/jcode-base/src/instruction_sources_tests.rs
 // ├── crates/jcode-base/src/lib.rs
@@ -28,6 +39,7 @@
 // ├── crates/jcode-provider-openrouter-runtime/src/chat_completion.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_provider_impl.rs
 // ├── crates/jcode-tui/src/tui/app/commands/agents.rs
+// ├── crates/jcode-tui/src/tui/app/commands_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 // ├── crates/jcode-tui/src/tui/app/turn_fields.rs

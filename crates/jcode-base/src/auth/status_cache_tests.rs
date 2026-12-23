@@ -1,3 +1,16 @@
+// Purpose: Check mobile presence against cached authentication state and reject expired full snapshots during fast checks.
+// Invariants: Presence must return promptly on contention and must never reuse stale snapshots or snapshots from another home.
+// Outbound module/file tree:
+// crates/jcode-base/src/auth/status_cache_tests.rs
+// ├── crates/jcode-base/src/auth/status_cache.rs
+// ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/mobile_runner_usage.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use crate::auth::test_sandbox;
 

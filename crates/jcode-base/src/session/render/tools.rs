@@ -9,6 +9,7 @@
 // └── crates/jcode-session-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/session/render/tools.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
 // ├── crates/jcode-base/src/session/render.rs
 // ├── crates/jcode-base/src/session/render/final_text_original.rs
 // ├── crates/jcode-base/src/session/render/history.rs

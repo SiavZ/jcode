@@ -23,7 +23,10 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands.rs
 // ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mcp_inspect.rs
+// ├── crates/jcode-app-core/src/tool/mcp_remote_management_tests.rs
 // ├── crates/jcode-base/src/mcp/mod.rs
 // ├── crates/jcode-base/src/mcp/oauth/login.rs
 // ├── crates/jcode-base/src/mcp/oauth/token.rs

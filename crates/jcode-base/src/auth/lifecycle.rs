@@ -22,8 +22,12 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/account_switch.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
 // ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
+// ├── crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
 // ├── crates/jcode-app-core/src/server/provider_control_tests/provider_hints.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_catalog.rs
 // ├── crates/jcode-base/src/auth/copilot_enterprise_tests.rs
 // ├── crates/jcode-base/src/auth/doctor.rs
 // ├── crates/jcode-base/src/auth/lifecycle/selection.rs
@@ -52,7 +56,8 @@
 // ├── crates/jcode-tui/src/tui/app/auth.rs
 // ├── crates/jcode-tui/src/tui/app/auth/activation.rs
 // ├── crates/jcode-tui/src/tui/app/auth/external_import.rs
-// └── crates/jcode-tui/src/tui/app/onboarding_flow_control/imports.rs
+// ├── crates/jcode-tui/src/tui/app/onboarding_flow_control/imports.rs
+// └── crates/jcode-tui/src/tui/app/saved_account_route_tests.rs
 use crate::protocol::{AuthChanged, CatalogNamespace, RuntimeProviderKey};
 use crate::provider::activation::{ProviderActivation, RuntimeProviderId};
 use crate::provider::{ModelRoute, copilot::selectable_route};

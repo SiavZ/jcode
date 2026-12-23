@@ -5,6 +5,7 @@
 // └── crates/jcode-memory-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/memory_types.rs
+// ├── crates/jcode-app-core/src/tool/memory.rs
 // ├── crates/jcode-base/src/embedding_backend.rs
 // ├── crates/jcode-base/src/embedding_backend/tests.rs
 // ├── crates/jcode-base/src/lib.rs

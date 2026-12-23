@@ -6,6 +6,7 @@
 // ├── crates/jcode-base/src/provider/accessors.rs
 // ├── crates/jcode-base/src/provider/dispatch_estimation_tests.rs
 // ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/multi_provider.rs
 // ├── crates/jcode-compaction-core/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── external: anyhow [runtime]

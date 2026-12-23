@@ -19,6 +19,11 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/model_usage.rs
+// ├── crates/jcode-app-core/src/agent/provider.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/server/client_state/catalog.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/model_usage/serving_route_tests.rs
 // ├── crates/jcode-base/src/model_usage/tests.rs

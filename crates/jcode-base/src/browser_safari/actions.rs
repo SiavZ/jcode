@@ -9,6 +9,7 @@
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/browser_safari/actions.rs
+// ├── crates/jcode-app-core/src/tool/browser_safari.rs
 // ├── crates/jcode-base/src/browser_safari.rs
 // ├── crates/jcode-base/src/browser_safari/navigation_tests.rs
 // └── crates/jcode-base/src/browser_safari/tests.rs

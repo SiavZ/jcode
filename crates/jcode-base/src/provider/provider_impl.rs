@@ -11,20 +11,16 @@
 // ├── crates/jcode-base/src/provider/compaction.rs
 // ├── crates/jcode-base/src/provider/conversation_lifecycle.rs
 // ├── crates/jcode-base/src/provider/dispatch.rs
-// ├── crates/jcode-base/src/provider/failover.rs
 // ├── crates/jcode-base/src/provider/fork.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/multi_provider.rs
-// ├── crates/jcode-base/src/provider/profile_switch.rs
 // ├── crates/jcode-base/src/provider/request.rs
 // ├── crates/jcode-base/src/provider/route_switch.rs
 // ├── crates/jcode-base/src/provider/runtime_catalog.rs
 // ├── crates/jcode-base/src/provider/runtime_features.rs
 // ├── crates/jcode-base/src/provider/runtime_identity.rs
 // ├── crates/jcode-base/src/provider/runtime_options.rs
-// ├── crates/jcode-base/src/provider/selection.rs
 // ├── crates/jcode-base/src/provider/startup.rs
-// ├── crates/jcode-base/src/provider/startup/bootstrap.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── external: anyhow [runtime]
 // ├── external: async_trait [runtime]
@@ -45,12 +41,6 @@
 // ├── crates/jcode-base/src/provider/tests/pool_targets.rs
 // └── crates/jcode-base/src/provider/tests/runtime_delegation.rs
 use super::*;
-
-impl Default for MultiProvider {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
 #[async_trait]
 impl Provider for MultiProvider {
@@ -498,15 +488,6 @@ impl Provider for MultiProvider {
     }
 
     fn switch_active_provider_to(&self, provider: &str) -> Result<()> {
-        let target = Self::parse_provider_hint(provider)
-            .ok_or_else(|| anyhow::anyhow!("Unknown provider `{}`", provider))?;
-        if !self.provider_is_configured(target) {
-            anyhow::bail!(
-                "Provider `{}` is not configured in this session",
-                Self::provider_key(target)
-            );
-        }
-        self.set_active_provider(target);
-        Ok(())
+        self.switch_configured_provider(provider)
     }
 }

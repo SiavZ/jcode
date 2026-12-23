@@ -14,6 +14,9 @@
 // └── external: sha2 [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/project_trust.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy_tests.rs
 // ├── crates/jcode-base/src/agent_def.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/mcp/project_approval.rs

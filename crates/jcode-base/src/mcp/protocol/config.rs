@@ -12,6 +12,10 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/mcp/protocol/config.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
 // ├── crates/jcode-base/src/mcp/channel_project_tests.rs
 // ├── crates/jcode-base/src/mcp/manager.rs
 // ├── crates/jcode-base/src/mcp/manager/connect.rs

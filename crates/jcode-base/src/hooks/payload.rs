@@ -5,6 +5,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/hooks/payload.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
 // └── crates/jcode-base/src/hooks.rs
 //! Claude-shaped JSON payloads for hooks that receive a document on stdin.
 //!

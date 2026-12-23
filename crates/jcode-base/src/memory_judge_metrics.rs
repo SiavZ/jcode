@@ -9,6 +9,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/memory_judge_metrics.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/commands.rs
 // └── crates/jcode-base/src/lib.rs
 //! Attribution + measurement of "no-LLM memory mode" conversions.
 //!

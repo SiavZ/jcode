@@ -20,28 +20,62 @@
 // └── crates/jcode-config-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/config.rs
-// ├── ./crates/jcode-app-core/src/agent/{construction.rs, history_state.rs}
+// ├── ./crates/jcode-app-core/src/{agent.rs, agent_tests.rs, agent_tests_additional_tests.rs}
+// ├── ./crates/jcode-app-core/src/{agent_tests_credential_route_tests.rs, channel.rs, mobile_push.rs, notifications.rs}
+// ├── ./crates/jcode-app-core/src/{perf.rs, serverless_client_helpers_01.rs, session_account_routes.rs, session_accounts.rs}
+// ├── ./crates/jcode-app-core/src/{session_launch.rs, session_window.rs} ./crates/jcode-app-core/src/agent/{compaction.rs}
+// ├── ./crates/jcode-app-core/src/agent/{compaction_context_limit_tests.rs, construction.rs, history_state.rs, provider.rs}
+// ├── ./crates/jcode-app-core/src/agent/{tool_handoff.rs, tool_unlock.rs, turn_announcements.rs, turn_streaming_mpsc_tests.rs}
 // ├── ./crates/jcode-app-core/src/agent/turn_execution/{tool_access.rs, tool_definitions.rs}
-// ├── ./crates/jcode-app-core/src/agent/turn_loops/{events.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_loops/{driver.rs, events.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{driver.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{account_rename.rs, checkpoint_input.rs, compile_remote.rs, deferred_tools.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{desktop_selfdev.rs, mcp_exposure.rs, mcp_remote_cache.rs, memory_history.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{rewind.rs, session_restore.rs, stream_events.rs, tool_policy.rs}
 // ├── ./crates/jcode-app-core/src/agent_tests/deferred_tools/{announcements.rs}
-// ├── ./crates/jcode-app-core/src/agent_tests/{mcp_exposure.rs, memory_history.rs, session_restore.rs, stream_events.rs}
-// ├── ./crates/jcode-app-core/src/agent_tests/{tool_policy.rs}
 // ├── ./crates/jcode-app-core/src/agent_tests/mcp_remote_cache/{refresh.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/native_agent_route/{serverless_relay.rs}
 // ├── ./crates/jcode-app-core/src/agent_tests/rewind/{recovery.rs}
 // ├── ./crates/jcode-app-core/src/agent_tests/session_accounts/{identity.rs} ./crates/jcode-app-core/src/ambient/{manager.rs}
 // ├── ./crates/jcode-app-core/src/ambient/{runner.rs, runner_cycle.rs, runner_projection.rs, runner_tests.rs}
-// ├── ./crates/jcode-app-core/src/catchup/{markdown.rs} ./crates/jcode-app-core/src/server/account_startup/{pin_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_runtime.rs, client_lifecycle_startup.rs}
-// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_subscribe.rs, session_transfer_snapshot.rs}
+// ├── ./crates/jcode-app-core/src/catchup/{markdown.rs} ./crates/jcode-app-core/src/perf/{tests.rs}
+// ├── ./crates/jcode-app-core/src/protocol_tests/{core_events.rs}
+// ├── ./crates/jcode-app-core/src/server/account_startup/{pin_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_cli_tests.rs, account_startup_tests.rs, background_wake.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions.rs, client_comm_message.rs, client_lifecycle_runtime.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_startup.rs, client_lifecycle_subscribe.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lightweight_control.rs, comm_session.rs, debug_model_choice.rs}
+// ├── ./crates/jcode-app-core/src/server/{feedback_role_tests.rs, headless.rs, headless_durable_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{headless_recovery_tests.rs, idle_hibernation.rs, initialization.rs}
+// ├── ./crates/jcode-app-core/src/server/{lightweight_member.rs, live_context_tests.rs, maintenance.rs, power_activity.rs}
+// ├── ./crates/jcode-app-core/src/server/{provider_control_busy_tests.rs, runtime_special_commands.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_ssh_accounts.rs, runtime_ssh_host.rs, runtime_ssh_loops_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_transfer_snapshot.rs, tests.rs, turn_failover.rs}
+// ├── ./crates/jcode-app-core/src/server/{turn_failover_instance_tests.rs, usage_limit_resume_tests.rs, util.rs}
+// ├── ./crates/jcode-app-core/src/server/client_state/{history.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session_tests/{model_updates.rs}
 // ├── ./crates/jcode-app-core/src/server/debug_model_choice/{tests.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/{auth_change.rs, routes.rs, settings.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{failover.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_commands/{dispatch.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_accounts/{settings.rs, tests.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_host/{files.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops/{followups.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops_tests/{interruption.rs, progress.rs, turn_end.rs, worker_lanes.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops_tests/{workflow.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/tests/{claude_code.rs, message_turns.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{completion.rs, routing_catalog.rs, routing_manifest.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/conversation/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/conversation/{native_history_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation_part_01.rs}
 // ├── ./crates/jcode-app-core/src/tool/ambient/{channel.rs} ./crates/jcode-app-core/src/tool/{codemode.rs}
-// ├── ./crates/jcode-app-core/src/tool/{config_edit_notice.rs, config_edit_notice_tests.rs, tests_part_02.rs}
-// ├── ./crates/jcode-app-core/src/tool/{tests_part_05.rs} ./crates/jcode-app-core/src/tool/policy/{effect_tests.rs}
-// ├── ./crates/jcode-base/src/auth/account_pool/{routes.rs} ./crates/jcode-base/src/auth/{account_selector_tests.rs}
-// ├── ./crates/jcode-base/src/auth/{claude_cli_completion.rs, claude_cli_completion_tests.rs, claude_code.rs}
-// ├── ./crates/jcode-base/src/auth/{claude_credential_source.rs, claude_external_refresh.rs}
+// ├── ./crates/jcode-app-core/src/tool/{communicate_schema_tests.rs, config_edit_notice.rs, config_edit_notice_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{swarm_model_schema.rs, tests_part_02.rs, tests_part_05.rs}
+// ├── ./crates/jcode-app-core/src/tool/policy/{effect_tests.rs} ./crates/jcode-app-core/src/tool/selfdev/{mod.rs}
+// ├── ./crates/jcode-app-core/src/update/{checks.rs} ./crates/jcode-base/src/auth/account_pool/{routes.rs}
+// ├── ./crates/jcode-base/src/auth/{account_selector_tests.rs, claude_cli_completion.rs, claude_cli_completion_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_code.rs, claude_credential_source.rs, claude_external_refresh.rs}
 // ├── ./crates/jcode-base/src/auth/{claude_external_refresh_part_1_tests.rs, claude_external_refresh_tests.rs}
 // ├── ./crates/jcode-base/src/auth/{claude_external_selection_tests.rs, claude_grant_store_tests.rs}
 // ├── ./crates/jcode-base/src/auth/{claude_intermediate_grant_tests.rs, claude_publication_tests.rs, claude_refresh_cas.rs}
@@ -108,22 +142,24 @@
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{azure_wire.rs, context_limits.rs, effort_selection.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{image_input.rs, model_switching.rs}
 // ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{named_capabilities.rs, profile_options.rs}
-// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{reasoning_wire.rs} ./crates/jcode-tui/src/tui/{app.rs}
-// ├── ./crates/jcode-tui/src/tui/{info_widget_tips.rs, jarvis.rs, keybind.rs, markdown.rs, panel_state.rs, redraw_schedule.rs}
-// ├── ./crates/jcode-tui/src/tui/{render_state.rs, theme_detect.rs} ./crates/jcode-tui/src/tui/app/auth/{activation.rs}
-// ├── ./crates/jcode-tui/src/tui/app/auth/{auth_copilot_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/openrouter_tests/{reasoning_wire.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth/{activation.rs, auth_copilot_tests.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{diagnostics.rs, settings.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{account_center.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{auth_provider_settings.rs, cache_misses.rs, hotkey_feedback.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, inline_interactive_model_picker.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_tests.rs, model_context_commands.rs, model_context_countdown.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{auth_provider_settings.rs, cache_misses.rs, commands_colors.rs, commands_review.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_tests.rs, debug.rs, debug_bench.rs, effort_followup_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{hotkey_feedback.rs, inline_interactive_model_options_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_picker.rs, inline_interactive_tests.rs, jarvis_listen.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{model_context_commands.rs, model_context_countdown.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{model_context_fallback_recovery.rs, navigation_diagram_fit.rs, onboarding_flow.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{onboarding_serverless_part_01.rs, remote_tests.rs, session_fields.rs, shortcut_hints.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{onboarding_serverless_part_01.rs, prelude.rs, queued_picker_submission_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{remote_tests.rs, saved_account_route_tests.rs, session_fields.rs, shortcut_hints.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands/{display.rs, help.rs, session.rs, settings.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands_cloud_tests/{progress.rs}
-// ├── ./crates/jcode-tui/src/tui/app/commands_review/{prompts.rs} ./crates/jcode-tui/src/tui/app/debug_bench/{latency.rs}
-// ├── ./crates/jcode-tui/src/tui/app/debug_bench/{scroll.rs} ./crates/jcode-tui/src/tui/app/debug_cmds/{debug_fixtures.rs}
-// ├── ./crates/jcode-tui/src/tui/app/helpers/{effort_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_review/{prompts.rs} ./crates/jcode-tui/src/tui/app/debug/{scroll_state.rs}
+// ├── ./crates/jcode-tui/src/tui/app/debug_bench/{latency.rs, scroll.rs}
+// ├── ./crates/jcode-tui/src/tui/app/debug_cmds/{debug_fixtures.rs} ./crates/jcode-tui/src/tui/app/helpers/{effort_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/idle_hibernation/{lifecycle.rs}
 // ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{agent_models.rs, diagnostics.rs, effort.rs, effort_step.rs}
 // ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{entries.rs, helpers.rs, route_load.rs, session_load.rs}
 // ├── ./crates/jcode-tui/src/tui/app/input/{auto_poke.rs, reasoning_region.rs, shortcuts.rs, streaming.rs}
@@ -179,9 +215,11 @@
 // ├── ./crates/jcode-tui/src/tui/app/tests/swarm_plan_graph_inline/{plan_replacement.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{todo_expansion.rs, todo_hit_testing.rs}
 // ├── ./crates/jcode-tui/src/tui/app/todos_view/{panel.rs} ./crates/jcode-tui/src/tui/app/voice_input/{preview.rs}
-// ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./crates/jcode-tui/src/tui/keybind/{toggles.rs}
-// ├── ./crates/jcode-tui/src/tui/ui_pinned/{render.rs} ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs}
-// └── ./crates/jcode-voice/src/{dictation.rs} ./crates/jcode-voice/src/nari/{prompt.rs}
+// ├── ./crates/jcode-tui/src/tui/backend/{controls.rs} ./crates/jcode-tui/src/tui/{info_widget_tips.rs, jarvis.rs, keybind.rs}
+// ├── ./crates/jcode-tui/src/tui/{markdown.rs, panel_state.rs, redraw_schedule.rs, render_state.rs, theme_detect.rs}
+// ├── ./crates/jcode-tui/src/tui/keybind/{toggles.rs} ./crates/jcode-tui/src/tui/ui_pinned/{render.rs}
+// ├── ./crates/jcode-tui/src/tui/ui_tests/prepare/{thinking.rs} ./crates/jcode-voice/src/{dictation.rs}
+// └── ./crates/jcode-voice/src/nari/{prompt.rs}
 //! Configuration file support for jcode
 //!
 //! Config is loaded from `~/.jcode/config.toml` (or `$JCODE_HOME/config.toml`)

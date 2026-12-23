@@ -19,6 +19,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
 // ├── crates/jcode-base/src/recent_session_index/resume_tests.rs
 // ├── crates/jcode-base/src/session.rs
 // ├── crates/jcode-base/src/session/clone_policy_tests.rs

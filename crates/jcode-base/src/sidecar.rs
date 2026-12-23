@@ -14,6 +14,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/sidecar.rs
+// ├── crates/jcode-app-core/src/agent/session_memory_extraction.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/memory.rs
 // ├── crates/jcode-base/src/memory/extraction.rs

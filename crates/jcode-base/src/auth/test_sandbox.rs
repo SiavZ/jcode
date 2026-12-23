@@ -14,55 +14,63 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/test_sandbox.rs
-// ├── crates/jcode-app-core/src/agent/compaction/image_recovery_tests.rs
-// ├── crates/jcode-app-core/src/agent/response_recovery/malformed_tool_call_recovery_tests.rs
-// ├── crates/jcode-app-core/src/agent_tests/mcp_remote_cache/refresh.rs
-// ├── crates/jcode-app-core/src/agent_tests/session_accounts/api_routes.rs
-// ├── crates/jcode-app-core/src/agent_tests/session_accounts/identity.rs
-// ├── crates/jcode-app-core/src/server/credential_watch/tests.rs
-// ├── crates/jcode-app-core/src/session_accounts/metadata_tests.rs
-// ├── crates/jcode-app-core/src/session_accounts/migrate_pin_identity_tests.rs
-// ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
-// ├── crates/jcode-app-core/src/tool/skill_generation_tests.rs
-// ├── crates/jcode-base/src/auth/account_control_tests.rs
-// ├── crates/jcode-base/src/auth/account_pin_tests.rs
-// ├── crates/jcode-base/src/auth/account_pins_fixture_tests.rs
-// ├── crates/jcode-base/src/auth/account_store/tests.rs
-// ├── crates/jcode-base/src/auth/claude_cli_completion_tests.rs
-// ├── crates/jcode-base/src/auth/claude_external_refresh_part_1_tests.rs
-// ├── crates/jcode-base/src/auth/claude_external_refresh_tests.rs
-// ├── crates/jcode-base/src/auth/claude_publication_tests.rs
-// ├── crates/jcode-base/src/auth/claude_refresh_transaction_part_1_tests.rs
-// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests.rs
-// ├── crates/jcode-base/src/auth/claude_refresh_transaction_tests/aliases.rs
-// ├── crates/jcode-base/src/auth/claude_source_store_tests.rs
-// ├── crates/jcode-base/src/auth/claude_usage_rotation_tests.rs
-// ├── crates/jcode-base/src/auth/claude_validation_refresh_tests.rs
-// ├── crates/jcode-base/src/auth/google/tests.rs
-// ├── crates/jcode-base/src/auth/lifecycle_tests/activation_matrix.rs
-// ├── crates/jcode-base/src/auth/lifecycle_tests/mod.rs
-// ├── crates/jcode-base/src/auth/mod.rs
-// ├── crates/jcode-base/src/auth/muse_tests.rs
-// ├── crates/jcode-base/src/auth/oauth_tests/openai_refresh_deadline.rs
-// ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
-// ├── crates/jcode-base/src/auth/refresh_state/tests.rs
-// ├── crates/jcode-base/src/instruction_sources_tests.rs
-// ├── crates/jcode-base/src/mcp/channel_project_tests.rs
-// ├── crates/jcode-base/src/mcp/trust_compat_tests.rs
-// ├── crates/jcode-base/src/provider/multi_provider.rs
-// ├── crates/jcode-base/src/provider/tests/context_budget.rs
-// ├── crates/jcode-base/src/provider_catalog_muse_tests.rs
-// ├── crates/jcode-base/src/provider_catalog_tests/models.rs
-// ├── crates/jcode-base/src/soft_interrupt_store_tests.rs
-// ├── crates/jcode-base/src/usage/claude_refresh_source_tests.rs
-// ├── crates/jcode-base/src/usage/credential_keys.rs
-// ├── crates/jcode-base/src/usage/recovery.rs
-// ├── crates/jcode-provider-doctor/src/lifecycle_driver.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_credentials_tests.rs
-// ├── crates/jcode-provider-openai-runtime/src/openai_stream_runtime/stream_runtime_tests.rs
-// ├── crates/jcode-provider-openrouter-runtime/src/muse_native_tests.rs
-// ├── crates/jcode-tui/src/tui/app/auth_claude_cli_tests.rs
-// └── crates/jcode-voice/src/tests.rs
+// ├── ./crates/jcode-app-core/src/{account_slot_tests.rs, agent_tests_credential_route_tests.rs}
+// ├── ./crates/jcode-app-core/src/{serverless_reverse_worker_tests.rs, serverless_runtime_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/{cache_monitor_tests.rs, model_usage_tests.rs, prompting_profile_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/{prompting_recovery_tests.rs, provider_metadata_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/{retry_rollback_usage_tests.rs, serverless_route_safety_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/{swarm_reminder_tests.rs, turn_loops_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/compaction/{image_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/response_recovery/{malformed_tool_call_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{compile_remote.rs, mcp_remote_cache.rs, native_agent_route.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{session_accounts.rs, soft_interrupt_images.rs, system_prompt_reminder.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{tool_streaming.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/mcp_remote_cache/{refresh.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/native_agent_route/{serverless_relay.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/network_disconnect_recovery/{replay_guard.rs, usage_history.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/session_accounts/{api_routes.rs, identity.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/tool_streaming/{interleave.rs, usage.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_tests.rs, comm_session_inherited_policy_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_accounts_tests.rs, swarm_tests.rs, turn_failover_instance_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/account_usage/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_control_tests/{resume_bookkeeping.rs}
+// ├── ./crates/jcode-app-core/src/server/comm_session_tests/{selection.rs, visible.rs}
+// ├── ./crates/jcode-app-core/src/server/credential_watch/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops_tests/{interruption.rs, progress.rs}
+// ├── ./crates/jcode-app-core/src/server/session_accounts_tests/{pinning.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/exact_route/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/handoff/{vault_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/inference/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{inference_routing_tests.rs, routing_catalog_part_01.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{conversation_part_01.rs, hosted_search_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{rolling_handoff_tests.rs, route_restore_tests.rs}
+// ├── ./crates/jcode-app-core/src/session_accounts/{metadata_tests.rs, migrate_pin_identity_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{creation_policy_tests.rs, mcp_ordering_tests.rs, mcp_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/{registry_mcp_ready_tests.rs, skill_generation_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{account_control_tests.rs, account_pin_tests.rs, account_pins_fixture_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_cli_completion_tests.rs, claude_external_refresh_part_1_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_external_refresh_tests.rs, claude_publication_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_refresh_transaction_part_1_tests.rs, claude_refresh_transaction_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_source_store_tests.rs, claude_usage_rotation_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{claude_validation_refresh_tests.rs, mod.rs, muse_tests.rs, provider_keys_1_tests.rs}
+// ├── ./crates/jcode-base/src/auth/{status_cache_tests.rs} ./crates/jcode-base/src/auth/account_store/{tests.rs}
+// ├── ./crates/jcode-base/src/auth/claude_refresh_transaction_tests/{aliases.rs}
+// ├── ./crates/jcode-base/src/auth/google/{tests.rs} ./crates/jcode-base/src/auth/lifecycle_tests/{activation_matrix.rs}
+// ├── ./crates/jcode-base/src/auth/lifecycle_tests/{mod.rs}
+// ├── ./crates/jcode-base/src/auth/oauth_tests/{openai_refresh_deadline.rs}
+// ├── ./crates/jcode-base/src/auth/refresh_state/{tests.rs} ./crates/jcode-base/src/{instruction_sources_tests.rs}
+// ├── ./crates/jcode-base/src/{provider_catalog_muse_tests.rs, soft_interrupt_store_tests.rs}
+// ├── ./crates/jcode-base/src/mcp/{channel_project_tests.rs, trust_compat_tests.rs}
+// ├── ./crates/jcode-base/src/provider/{multi_provider.rs} ./crates/jcode-base/src/provider/tests/{context_budget.rs}
+// ├── ./crates/jcode-base/src/provider_catalog_tests/{models.rs}
+// ├── ./crates/jcode-base/src/usage/{claude_refresh_source_tests.rs, credential_keys.rs, recovery.rs}
+// ├── ./crates/jcode-provider-doctor/src/{lifecycle_driver.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/{openai_credentials_tests.rs}
+// ├── ./crates/jcode-provider-openai-runtime/src/openai_stream_runtime/{stream_runtime_tests.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{muse_native_tests.rs}
+// └── ./crates/jcode-tui/src/tui/app/{auth_claude_cli_tests.rs} ./crates/jcode-voice/src/{tests.rs}
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 

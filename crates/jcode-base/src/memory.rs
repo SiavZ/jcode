@@ -29,10 +29,17 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/memory.rs
 // ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/session_memory_extraction.rs
 // ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 // ├── crates/jcode-app-core/src/agent_tests/memory_history.rs
 // ├── crates/jcode-app-core/src/ambient/prompt/observations.rs
 // ├── crates/jcode-app-core/src/ambient/runner_cycle.rs
+// ├── crates/jcode-app-core/src/server/client_settings.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/memory.rs
 // ├── crates/jcode-base/src/goal/store.rs
 // ├── crates/jcode-base/src/goal_tests.rs
 // ├── crates/jcode-base/src/lib.rs

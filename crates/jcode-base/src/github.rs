@@ -8,6 +8,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/github.rs
+// ├── crates/jcode-app-core/src/update.rs
 // ├── crates/jcode-base/src/browser_update.rs
 // └── crates/jcode-base/src/lib.rs
 //! Helpers for talking to the public GitHub REST API.

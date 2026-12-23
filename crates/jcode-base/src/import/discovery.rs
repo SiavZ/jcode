@@ -12,6 +12,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/import/discovery.rs
+// ├── crates/jcode-app-core/src/tool/session_search/execution.rs
 // ├── crates/jcode-base/src/import.rs
 // ├── crates/jcode-base/src/import/claude.rs
 // ├── crates/jcode-base/src/import/claude_tests.rs

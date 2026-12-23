@@ -8,6 +8,7 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/openai_request.rs
+// ├── crates/jcode-app-core/src/agent/compaction/recovery.rs
 // ├── crates/jcode-app-core/src/agent/history_state.rs
 // ├── crates/jcode-app-core/src/agent_tests/native_compaction.rs
 // ├── crates/jcode-base/src/compaction.rs

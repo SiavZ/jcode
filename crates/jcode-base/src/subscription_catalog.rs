@@ -3,18 +3,23 @@
 // Outbound module/file tree:
 // crates/jcode-base/src/subscription_catalog.rs
 // ├── crates/jcode-base/src/auth/lifecycle/ranking.rs
-// ├── crates/jcode-base/src/env.rs
 // ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/subscription_catalog/runtime_env.rs
 // ├── crates/jcode-base/src/subscription_catalog/tests.rs
-// ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-provider-core/src/model_id.rs
 // ├── crates/jcode-provider-env/src/lib.rs
 // ├── external: anyhow [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/subscription_catalog.rs
+// ├── crates/jcode-app-core/src/mobile_push.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
-// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/dispatch.rs
+// ├── crates/jcode-app-core/src/serverless_client/bootstrap.rs
+// ├── crates/jcode-app-core/src/serverless_client/credential_lifecycle.rs
+// ├── crates/jcode-app-core/src/serverless_client/interactive.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/account_verifier.rs
+// ├── crates/jcode-app-core/src/serverless_runtime_tests.rs
 // ├── crates/jcode-base/src/account_login.rs
 // ├── crates/jcode-base/src/account_login/tests.rs
 // ├── crates/jcode-base/src/auth/lifecycle_activation.rs
@@ -43,6 +48,7 @@
 // ├── crates/jcode-base/src/subscription_api/login.rs
 // ├── crates/jcode-base/src/subscription_api/login/device_authorization_request_tests.rs
 // ├── crates/jcode-base/src/subscription_api_tests.rs
+// ├── crates/jcode-base/src/subscription_catalog/runtime_env.rs
 // ├── crates/jcode-base/src/subscription_catalog/tests.rs
 // ├── crates/jcode-base/src/usage/subscription_reports.rs
 // ├── crates/jcode-base/src/usage/tasks.rs
@@ -60,9 +66,12 @@
 // ├── crates/jcode-tui/src/tui/app/auth_tests.rs
 // ├── crates/jcode-tui/src/tui/app/commands_cloud/failure.rs
 // ├── crates/jcode-tui/src/tui/app/commands_cloud/request.rs
+// ├── crates/jcode-tui/src/tui/app/commands_cloud_tests/account_onboarding.rs
+// ├── crates/jcode-tui/src/tui/app/commands_remote.rs
 // ├── crates/jcode-tui/src/tui/app/onboarding_serverless_part_01.rs
 // ├── crates/jcode-tui/src/tui/app/subscribe_nudge.rs
 // ├── crates/jcode-tui/src/tui/app/subscribe_nudge/tests.rs
+// ├── crates/jcode-tui/src/tui/app/support.rs
 // ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_02.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/subscription_routes.rs
 // ├── crates/jcode-tui/src/tui/session_picker/cloud_preview/cache.rs
@@ -450,46 +459,8 @@ pub fn has_router_base() -> bool {
     configured_api_base().is_some()
 }
 
-pub fn is_runtime_mode_enabled() -> bool {
-    jcode_env::var(JCODE_SUBSCRIPTION_ACTIVE_ENV)
-        .ok()
-        .map(|value| {
-            matches!(
-                value.trim().to_ascii_lowercase().as_str(),
-                "1" | "true" | "yes"
-            )
-        })
-        .unwrap_or(false)
-}
-
-pub fn apply_runtime_env() {
-    crate::env::set_var(JCODE_SUBSCRIPTION_ACTIVE_ENV, "1");
-    crate::env::set_var(
-        "JCODE_OPENROUTER_API_BASE",
-        configured_api_base().unwrap_or_else(|| DEFAULT_JCODE_API_BASE.to_string()),
-    );
-    crate::env::set_var("JCODE_OPENROUTER_API_KEY_NAME", JCODE_API_KEY_ENV);
-    crate::env::set_var("JCODE_OPENROUTER_ENV_FILE", JCODE_ENV_FILE);
-    crate::env::set_var("JCODE_OPENROUTER_CACHE_NAMESPACE", JCODE_CACHE_NAMESPACE);
-    crate::env::set_var("JCODE_OPENROUTER_PROVIDER_FEATURES", "0");
-    crate::env::set_var("JCODE_OPENROUTER_TRANSPORT_STATE", "jcode-subscription");
-    crate::env::remove_var("JCODE_OPENROUTER_ALLOW_NO_AUTH");
-    crate::env::remove_var("JCODE_OPENROUTER_PROVIDER");
-    crate::env::remove_var("JCODE_OPENROUTER_NO_FALLBACK");
-}
-
-pub fn clear_runtime_env() {
-    crate::env::remove_var(JCODE_SUBSCRIPTION_ACTIVE_ENV);
-    crate::env::remove_var("JCODE_OPENROUTER_API_BASE");
-    crate::env::remove_var("JCODE_OPENROUTER_API_KEY_NAME");
-    crate::env::remove_var("JCODE_OPENROUTER_ENV_FILE");
-    crate::env::remove_var("JCODE_OPENROUTER_CACHE_NAMESPACE");
-    crate::env::remove_var("JCODE_OPENROUTER_PROVIDER_FEATURES");
-    crate::env::remove_var("JCODE_OPENROUTER_TRANSPORT_STATE");
-    crate::env::remove_var("JCODE_OPENROUTER_ALLOW_NO_AUTH");
-    crate::env::remove_var("JCODE_OPENROUTER_PROVIDER");
-    crate::env::remove_var("JCODE_OPENROUTER_NO_FALLBACK");
-}
+mod runtime_env;
+pub use runtime_env::{apply_runtime_env, clear_runtime_env, is_runtime_mode_enabled};
 
 #[cfg(test)]
 mod tests;

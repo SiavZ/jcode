@@ -15,6 +15,18 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/mcp/pool.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_dependency.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_metadata.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/worker_revive.rs
 // ├── crates/jcode-app-core/src/tool/registry_mcp_session.rs
 // ├── crates/jcode-app-core/src/tool/tests_part_01.rs
 // ├── crates/jcode-app-core/src/tool/tests_part_05.rs

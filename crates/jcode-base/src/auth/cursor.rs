@@ -17,6 +17,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/cursor.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
 // ├── crates/jcode-base/src/auth/api_key_login.rs
 // ├── crates/jcode-base/src/auth/credential_sources.rs
 // ├── crates/jcode-base/src/auth/cursor/direct.rs

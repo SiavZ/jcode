@@ -4,9 +4,9 @@
 //! crates/jcode-base/src/auth/status_assessment.rs
 //! ├── crates/jcode-base/src/auth/azure.rs
 //! ├── crates/jcode-base/src/auth/credential_sources.rs
-//! ├── crates/jcode-base/src/auth/mod.rs
 //! ├── crates/jcode-base/src/auth/refresh_state.rs
 //! ├── crates/jcode-base/src/auth/status_detail.rs
+//! ├── crates/jcode-base/src/auth/status_lookup.rs
 //! ├── crates/jcode-base/src/auth/status_types.rs
 //! ├── crates/jcode-base/src/auth/validation.rs
 //! ├── crates/jcode-base/src/provider/bedrock.rs

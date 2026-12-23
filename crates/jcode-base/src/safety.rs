@@ -17,9 +17,13 @@
 // ├── crates/jcode-app-core/src/ambient/prompt/observations.rs
 // ├── crates/jcode-app-core/src/ambient/runner.rs
 // ├── crates/jcode-app-core/src/ambient/runner_projection.rs
+// ├── crates/jcode-app-core/src/channel.rs
 // ├── crates/jcode-app-core/src/channel/discord.rs
 // ├── crates/jcode-app-core/src/channel/telegram.rs
+// ├── crates/jcode-app-core/src/notifications.rs
 // ├── crates/jcode-app-core/src/notifications/dispatch.rs
+// ├── crates/jcode-app-core/src/notifications_tests.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
 // ├── crates/jcode-app-core/src/tool/ambient.rs
 // ├── crates/jcode-app-core/src/tool/ambient/permission.rs
 // ├── crates/jcode-base/src/lib.rs

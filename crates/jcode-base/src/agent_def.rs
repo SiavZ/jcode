@@ -14,6 +14,12 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/tool/swarm_model_schema.rs
 // ├── crates/jcode-base/src/agent_def_tests.rs
 // └── crates/jcode-base/src/lib.rs
 //! Agent definition files.

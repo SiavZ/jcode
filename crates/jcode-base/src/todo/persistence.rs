@@ -15,6 +15,9 @@
 // └── external: chrono [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/todo/persistence.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo_pause_tests.rs
 // ├── crates/jcode-base/src/todo.rs
 // ├── crates/jcode-base/src/todo/persistence/tests.rs
 // └── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs

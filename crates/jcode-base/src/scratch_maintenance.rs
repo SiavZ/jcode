@@ -9,6 +9,7 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/scratch_maintenance.rs
+// ├── crates/jcode-app-core/src/server/daemon.rs
 // └── crates/jcode-base/src/lib.rs
 //! Background cleanup for `~/.jcode/scratch`.
 //!

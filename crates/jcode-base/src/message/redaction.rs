@@ -8,6 +8,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/message/redaction.rs
+// ├── crates/jcode-app-core/src/server/swarm.rs
+// ├── crates/jcode-app-core/src/server/swarm_text.rs
 // ├── crates/jcode-base/src/message.rs
 // ├── crates/jcode-base/src/message/parsing.rs
 // └── crates/jcode-base/src/message/tests/redaction.rs

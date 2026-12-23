@@ -14,6 +14,9 @@
 // └── external: urlencoding [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/gmail/operations.rs
+// ├── crates/jcode-app-core/src/tool/calendar.rs
+// ├── crates/jcode-app-core/src/tool/gmail.rs
+// ├── crates/jcode-app-core/src/tool/gmail/compose.rs
 // └── crates/jcode-base/src/gmail.rs
 use super::*;
 

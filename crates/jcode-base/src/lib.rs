@@ -110,6 +110,9 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/lib.rs
 // ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/server/background_wake.rs
+// ├── crates/jcode-app-core/src/server/client_comm_message.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
 // ├── crates/jcode-app-core/src/tool/feedback.rs
 // ├── crates/jcode-app-core/src/tool/feedback/report.rs
 // ├── crates/jcode-harness-api-server/src/translate_tests/history_panels.rs
@@ -137,8 +140,10 @@
 // ├── crates/jcode-provider-anthropic-runtime/src/oauth_preflight.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/provider.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/reasoning_request.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/request_repair.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_event_processing.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/sse_utf8_chunk_tests.rs
+// ├── crates/jcode-provider-anthropic-runtime/src/tenant.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/tenant_native_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/tenant_tests.rs
 // ├── crates/jcode-provider-anthropic-runtime/src/transport.rs
@@ -165,7 +170,9 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/host_file_rewind.rs
-// └── crates/jcode-provider-claude-code-runtime/tests/sidecar.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/sidecar.rs
+// ├── crates/jcode-tui/src/tui/app/commands_feedback.rs
+// └── crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
 // Tests hold the std env/home serialization lock across awaits on purpose.
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 #![allow(

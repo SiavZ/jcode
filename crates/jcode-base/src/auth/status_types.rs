@@ -22,6 +22,7 @@
 // ├── crates/jcode-base/src/auth/status_assessment.rs
 // ├── crates/jcode-base/src/auth/status_cache.rs
 // ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
+// ├── crates/jcode-base/src/auth/status_cache_tests.rs
 // ├── crates/jcode-base/src/auth/status_detail.rs
 // ├── crates/jcode-base/src/auth/status_lookup.rs
 // ├── crates/jcode-base/src/auth/status_probes.rs

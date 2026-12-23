@@ -16,6 +16,7 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/status_lookup.rs
 // ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_assessment.rs
 // └── crates/jcode-base/src/auth/status_detail.rs
 use super::{AuthState, AuthStatus};
 use crate::provider_catalog::LoginProviderAuthStateKey;

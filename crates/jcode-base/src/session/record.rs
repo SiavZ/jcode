@@ -15,6 +15,36 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session/record.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_await/status.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_double.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/selection.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests/access.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/commands.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/destination.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/spawn_model_selection.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
+// ├── crates/jcode-app-core/src/server/worker_revive.rs
 // ├── crates/jcode-base/src/session.rs
 // ├── crates/jcode-base/src/session/agent_models.rs
 // ├── crates/jcode-base/src/session/creation.rs
@@ -29,7 +59,8 @@
 // ├── crates/jcode-base/src/session/provider_cache.rs
 // ├── crates/jcode-base/src/session/resume_cache.rs
 // ├── crates/jcode-base/src/session/rewind.rs
-// └── crates/jcode-base/src/session_redaction.rs
+// ├── crates/jcode-base/src/session_redaction.rs
+// └── crates/jcode-tui/src/tui/app/input/session_save.rs
 use super::*;
 use serde::Serialize;
 

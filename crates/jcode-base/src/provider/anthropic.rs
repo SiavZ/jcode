@@ -12,6 +12,7 @@
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/anthropic.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/dispatch.rs
 // ├── crates/jcode-base/src/auth/oauth/claude_profile.rs
 // ├── crates/jcode-base/src/auth/status_probes.rs
 // ├── crates/jcode-base/src/config_tests/persistence.rs

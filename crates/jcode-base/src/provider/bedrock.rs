@@ -5,6 +5,7 @@
 // └── crates/jcode-provider-bedrock/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/bedrock.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
 // ├── crates/jcode-base/src/auth/lifecycle_activation.rs
 // ├── crates/jcode-base/src/auth/status_assessment.rs
 // ├── crates/jcode-base/src/auth/status_detail.rs

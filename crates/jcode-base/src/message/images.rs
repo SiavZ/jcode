@@ -12,7 +12,8 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/message/images.rs
 // ├── crates/jcode-base/src/message.rs
-// └── crates/jcode-base/src/message/tests.rs
+// ├── crates/jcode-base/src/message/tests.rs
+// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
 use super::ContentBlock;
 use crate::logging;
 use base64::Engine as _;

@@ -8,6 +8,7 @@
 // ├── crates/jcode-base/src/provider/anthropic.rs
 // ├── crates/jcode-base/src/provider/catalog_memo.rs
 // ├── crates/jcode-base/src/provider/external.rs
+// ├── crates/jcode-base/src/provider/failover.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/models.rs
 // ├── crates/jcode-base/src/provider/openai.rs
@@ -16,6 +17,7 @@
 // ├── crates/jcode-base/src/provider/registry.rs
 // ├── crates/jcode-base/src/provider/route_builders.rs
 // ├── crates/jcode-base/src/provider/runtime_switch.rs
+// ├── crates/jcode-base/src/provider/selection.rs
 // ├── crates/jcode-base/src/provider/startup.rs
 // ├── crates/jcode-base/src/provider/startup/refresh.rs
 // ├── crates/jcode-provider-core/src/lib.rs
@@ -45,6 +47,19 @@
 use super::*;
 
 impl MultiProvider {
+    pub(super) fn switch_configured_provider(&self, provider: &str) -> Result<()> {
+        let target = Self::parse_provider_hint(provider)
+            .ok_or_else(|| anyhow::anyhow!("Unknown provider `{}`", provider))?;
+        if !self.provider_is_configured(target) {
+            anyhow::bail!(
+                "Provider `{}` is not configured in this session",
+                Self::provider_key(target)
+            );
+        }
+        self.set_active_provider(target);
+        Ok(())
+    }
+
     pub(super) fn switch_model(&self, model: &str) -> Result<()> {
         self.spawn_anthropic_catalog_refresh_if_needed();
         self.spawn_openai_catalog_refresh_if_needed();

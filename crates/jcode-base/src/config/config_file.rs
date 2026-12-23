@@ -18,6 +18,7 @@
 //! └── external: toml [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/config/config_file.rs
+//! ├── crates/jcode-app-core/src/tool/browser.rs
 //! ├── crates/jcode-base/src/config.rs
 //! ├── crates/jcode-base/src/config/cache.rs
 //! ├── crates/jcode-base/src/config/config_hotkeys.rs

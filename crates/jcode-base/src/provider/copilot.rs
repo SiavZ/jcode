@@ -7,6 +7,10 @@
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/copilot.rs
+// ├── crates/jcode-app-core/src/agent/provider.rs
+// ├── crates/jcode-app-core/src/server/premium_mode_control.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands.rs
+// ├── crates/jcode-app-core/src/server/runtime_special_commands/tests.rs
 // ├── crates/jcode-base/src/auth/lifecycle/selection.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs
 // ├── crates/jcode-base/src/provider/catalog_routes/native.rs

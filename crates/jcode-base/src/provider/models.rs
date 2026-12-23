@@ -24,6 +24,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/spawn_policy.rs
+// ├── crates/jcode-app-core/src/serverless_client/routing_manifest.rs
 // ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
 // ├── crates/jcode-base/src/config_tests/reload.rs
 // ├── crates/jcode-base/src/provider/catalog_remote_routes.rs

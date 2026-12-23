@@ -22,6 +22,20 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session/persistence/save.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/selection.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests/access.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/jade_relay.rs
+// ├── crates/jcode-app-core/src/server/swarm/inline.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
 // ├── crates/jcode-base/src/mobile_runner.rs
 // ├── crates/jcode-base/src/mobile_sync_backoff_tests.rs
 // ├── crates/jcode-base/src/mobile_sync_tests/notifications.rs
@@ -49,6 +63,9 @@
 // ├── crates/jcode-base/src/session_tests/compaction_elision.rs
 // ├── crates/jcode-base/src/session_tests/shared_compaction.rs
 // ├── crates/jcode-base/src/session_tests/tool_image_decay.rs
+// ├── crates/jcode-tui/src/tui/app/input/session_save.rs
+// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
+// ├── crates/jcode-tui/src/tui/app/turn/response.rs
 // ├── crates/jcode-tui/src/tui/session_picker/benchmark_io.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/mobile_inventory_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/loading/tests/benchmarks.rs

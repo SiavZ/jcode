@@ -34,7 +34,6 @@
 // crates/jcode-base/src/provider/startup/bootstrap.rs
 // ├── crates/jcode-base/src/provider/fork.rs
 // ├── crates/jcode-base/src/provider/jcode.rs
-// ├── crates/jcode-base/src/provider/provider_impl.rs
 // ├── crates/jcode-base/src/provider/startup.rs
 // ├── crates/jcode-base/src/provider/startup_account_pins.rs
 // ├── crates/jcode-base/src/provider/tests/auth_refresh.rs
@@ -455,5 +454,11 @@ impl MultiProvider {
 
     pub fn from_auth_status(auth_status: auth::AuthStatus) -> Self {
         Self::new_with_auth_status(auth_status)
+    }
+}
+
+impl Default for MultiProvider {
+    fn default() -> Self {
+        Self::new()
     }
 }

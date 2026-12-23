@@ -17,6 +17,7 @@
 // ├── crates/jcode-base/src/auth/lifecycle_tests/mod.rs
 // ├── crates/jcode-base/src/auth/mod.rs
 // ├── crates/jcode-base/src/auth/provider_keys_1_tests.rs
+// ├── crates/jcode-base/src/auth/status_cache_tests.rs
 // ├── crates/jcode-base/src/auth/tests.rs
 // ├── crates/jcode-base/src/auth/tests/commands_and_cache.rs
 // ├── crates/jcode-base/src/auth/tests/login_sources.rs

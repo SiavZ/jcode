@@ -13,6 +13,11 @@
 // └── external: urlencoding [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/google_calendar.rs
+// ├── crates/jcode-app-core/src/tool/calendar.rs
+// ├── crates/jcode-app-core/src/tool/calendar/actions.rs
+// ├── crates/jcode-app-core/src/tool/calendar_duration.rs
+// ├── crates/jcode-app-core/src/tool/calendar_http_tests.rs
+// ├── crates/jcode-app-core/src/tool/calendar_http_tests/pagination.rs
 // ├── crates/jcode-base/src/google_calendar/tests.rs
 // └── crates/jcode-base/src/lib.rs
 //! Google Calendar API client.

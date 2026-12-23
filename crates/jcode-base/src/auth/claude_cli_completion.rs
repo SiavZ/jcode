@@ -23,6 +23,8 @@
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/claude_cli_completion.rs
+// ├── crates/jcode-app-core/src/server/account_startup_choice.rs
+// ├── crates/jcode-app-core/src/server/account_startup_cli_tests.rs
 // ├── crates/jcode-base/src/auth/claude_cli_completion/validation.rs
 // ├── crates/jcode-base/src/auth/claude_cli_completion_tests.rs
 // ├── crates/jcode-base/src/auth/claude_publication_tests.rs

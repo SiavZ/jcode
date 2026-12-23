@@ -5,11 +5,32 @@
 // └── crates/jcode-core/src/id.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/id.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/idle_hibernation.rs
 // ├── crates/jcode-app-core/src/agent/tool_history.rs
 // ├── crates/jcode-app-core/src/catchup/markdown.rs
 // ├── crates/jcode-app-core/src/overnight/supervisor.rs
+// ├── crates/jcode-app-core/src/server/account_startup_replay_tests.rs
+// ├── crates/jcode-app-core/src/server/account_startup_socket_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/client_session/reload_request.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/debug_jobs.rs
+// ├── crates/jcode-app-core/src/server/debug_testers.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/reload_state_tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/dispatch.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_host.rs
+// ├── crates/jcode-app-core/src/server/runtime_ssh_host/files.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade_tests.rs
+// ├── crates/jcode-app-core/src/server/server_name_config.rs
+// ├── crates/jcode-app-core/src/server/startup_recovery_tests.rs
 // ├── crates/jcode-app-core/src/session_commands/compaction.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
 // ├── crates/jcode-app-core/src/tool/policy/grant_store.rs
 // ├── crates/jcode-base/src/import.rs
 // ├── crates/jcode-base/src/import/claude.rs
@@ -26,9 +47,14 @@
 // ├── crates/jcode-base/src/session/lookup.rs
 // ├── crates/jcode-base/src/session/messages.rs
 // ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
+// ├── crates/jcode-tui/src/tui/app/commands.rs
 // ├── crates/jcode-tui/src/tui/app/commands/navigation.rs
+// ├── crates/jcode-tui/src/tui/app/commands_compact.rs
+// ├── crates/jcode-tui/src/tui/app/commands_manual_subagent.rs
+// ├── crates/jcode-tui/src/tui/app/commands_review.rs
 // ├── crates/jcode-tui/src/tui/app/commands_review/transcript.rs
 // ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
+// ├── crates/jcode-tui/src/tui/app/prelude.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/client_commands.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/update.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs

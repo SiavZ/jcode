@@ -5,7 +5,7 @@
 //! ├── crates/jcode-base/src/auth/account_control_tests.rs
 //! ├── crates/jcode-base/src/auth/claude.rs
 //! ├── crates/jcode-base/src/auth/codex.rs
-//! ├── crates/jcode-base/src/auth/mod.rs
+//! ├── crates/jcode-base/src/auth/status_cache/invalidation.rs
 //! ├── external: anyhow [runtime]
 //! ├── external: std [runtime]
 //! └── external: uuid [runtime]

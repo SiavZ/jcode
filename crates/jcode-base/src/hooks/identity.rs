@@ -7,6 +7,22 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/hooks/identity.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/destination.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm/departure.rs
+// ├── crates/jcode-app-core/src/server/swarm_hook_identity_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_hooks.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/worker_reaper.rs
 // ├── crates/jcode-base/src/hooks.rs
 // ├── crates/jcode-base/src/hooks/plugin_hooks/qualification_tests.rs
 // └── crates/jcode-base/src/hooks/swarm_identity_gate_tests.rs

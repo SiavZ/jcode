@@ -28,6 +28,11 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/mobile_runner.rs
+// ├── crates/jcode-app-core/src/mobile_push.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// ├── crates/jcode-app-core/src/server/mobile_local.rs
+// ├── crates/jcode-app-core/src/server/mobile_local_tests.rs
+// ├── crates/jcode-app-core/src/server/power_activity.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/mobile_runner/cloud.rs
 // ├── crates/jcode-base/src/mobile_runner/tests.rs

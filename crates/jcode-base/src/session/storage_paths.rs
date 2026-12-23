@@ -9,6 +9,12 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-app-core/src/server/comm_session/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/visible.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests/access.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/commands.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
 // ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
 // ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
 // ├── crates/jcode-base/src/recent_session_index.rs

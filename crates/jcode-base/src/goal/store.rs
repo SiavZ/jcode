@@ -10,6 +10,8 @@
 // └── external: serde [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/goal/store.rs
+// ├── crates/jcode-app-core/src/tool/goal.rs
+// ├── crates/jcode-app-core/src/tool/goal_tests.rs
 // ├── crates/jcode-base/src/goal.rs
 // ├── crates/jcode-base/src/goal_tests.rs
 // └── crates/jcode-tui/src/tui/app/tests/commands_accounts_01/part_01/panel_commands.rs

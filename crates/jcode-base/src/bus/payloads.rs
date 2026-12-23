@@ -14,6 +14,16 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/bus/payloads.rs
+// ├── crates/jcode-app-core/src/server/comm_await.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_dependencies.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_recovery_spam.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_resume_expired.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/await_upgrade_background.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests/admission.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests/fanout.rs
 // ├── crates/jcode-base/src/bus.rs
 // ├── crates/jcode-base/src/bus/tests.rs
 // ├── crates/jcode-tui/src/tui/app/auth/activation.rs
@@ -44,6 +54,7 @@
 // ├── crates/jcode-tui/src/tui/app/commands/navigation.rs
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input/clipboard.rs
+// ├── crates/jcode-tui/src/tui/app/input/clipboard_paste_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/inline_tests.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_completion.rs
 // ├── crates/jcode-tui/src/tui/app/input/paste_dispatch.rs

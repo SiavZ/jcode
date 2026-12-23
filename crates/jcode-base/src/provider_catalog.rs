@@ -17,7 +17,12 @@
 // └── external: url [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider_catalog.rs
-// ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs} ./crates/jcode-base/src/auth/{account_pool.rs}
+// ├── ./crates/jcode-app-core/src/{mobile_push.rs, serverless_client_helpers_01.rs}
+// ├── ./crates/jcode-app-core/src/server/{history_provider_label.rs, jade_relay.rs, runtime_special_commands.rs}
+// ├── ./crates/jcode-app-core/src/server/{spawn_policy.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/routes/{source.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_accounts/{settings.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{credential_lifecycle.rs} ./crates/jcode-base/src/auth/{account_pool.rs}
 // ├── ./crates/jcode-base/src/auth/{api_key_login.rs, azure.rs, doctor.rs, integration.rs, lifecycle.rs}
 // ├── ./crates/jcode-base/src/auth/{lifecycle_activation.rs, provider_keys_1_tests.rs, status_assessment.rs, status_detail.rs}
 // ├── ./crates/jcode-base/src/auth/{status_lookup.rs, status_probes.rs, test_sandbox.rs}
@@ -57,7 +62,7 @@
 // ├── ./crates/jcode-tui/src/tui/{account_picker.rs, inline_picker.rs, login_picker.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth.rs, auth_account_commands.rs, auth_account_picker.rs, auth_tests.rs, auth_types.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{completion_arguments_accounts.rs, onboarding_flow.rs, onboarding_serverless_part_01.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{tui_state_identity.rs} ./crates/jcode-tui/src/tui/app/auth/{auth_events.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{support.rs, tui_state_identity.rs} ./crates/jcode-tui/src/tui/app/auth/{auth_events.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth/{auth_muse.rs, azure.rs, completion.rs, key_detection.rs, key_prompts.rs, logout.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth/{profile_input.rs, providers.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{diagnostics.rs, settings.rs, targets.rs}

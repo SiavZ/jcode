@@ -15,6 +15,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/companion_client.rs
+// ├── crates/jcode-app-core/src/server/power_activity.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
 // ├── crates/jcode-base/src/auth/antigravity/login.rs
 // ├── crates/jcode-base/src/auth/gemini/login.rs
 // ├── crates/jcode-base/src/auth/google/login.rs

@@ -12,7 +12,8 @@
 //! crates/jcode-base/src/gateway/control.rs
 //! ├── crates/jcode-base/src/gateway.rs
 //! ├── crates/jcode-base/src/gateway/control_tests.rs
-//! └── crates/jcode-base/src/gateway/lifecycle_tests.rs
+//! ├── crates/jcode-base/src/gateway/lifecycle_tests.rs
+//! └── crates/jcode-tui/src/tui/app/commands_remote.rs
 use super::{DeviceRegistry, resolve_connect_host};
 use anyhow::Result;
 #[derive(Debug, Clone, PartialEq, Eq)]

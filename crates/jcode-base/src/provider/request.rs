@@ -1,4 +1,4 @@
-// Purpose: Build catalog sharing identity, prewarm the active runtime and start unified or split completions.
+// Purpose: Identify shared catalogs, check runtime readiness, prewarm sessions and start unified or split completions.
 // Invariants: Bind the session before dispatch. Preserve split system prompts and the provider-owned agent loop.
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/request.rs
@@ -8,13 +8,14 @@
 // ├── crates/jcode-base/src/provider/catalog_scheduler.rs
 // ├── crates/jcode-base/src/provider/completion.rs
 // ├── crates/jcode-base/src/provider/dispatch.rs
+// ├── crates/jcode-base/src/provider/failover.rs
 // ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/multi_provider.rs
 // ├── crates/jcode-base/src/provider/pricing.rs
 // ├── crates/jcode-base/src/provider/runtime_identity.rs
 // ├── crates/jcode-base/src/provider/startup.rs
 // ├── crates/jcode-provider-core/src/lib.rs
-// ├── external: anyhow [runtime]
-// └── external: std [runtime]
+// └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/request.rs
 // ├── crates/jcode-base/src/provider/mod.rs

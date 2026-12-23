@@ -12,6 +12,7 @@
 //! ├── crates/jcode-base/src/hooks.rs
 //! ├── crates/jcode-base/src/hooks/dispatch.rs
 //! ├── crates/jcode-base/src/hooks/feedback.rs
+//! ├── crates/jcode-base/src/hooks/gate_verdict.rs
 //! ├── crates/jcode-base/src/hooks/observer_dispatch_tests.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks.rs
 //! ├── crates/jcode-base/src/hooks/plugin_hooks/observer_tests.rs

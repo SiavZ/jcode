@@ -19,6 +19,8 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/skill.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
 // ├── crates/jcode-app-core/src/tool/batch_tests.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // ├── crates/jcode-app-core/src/tool/registry_builtins.rs
@@ -51,8 +53,8 @@
 // ├── crates/jcode-base/src/skill_tests/discovery.rs
 // ├── crates/jcode-base/src/skill_tests/frontmatter.rs
 // ├── crates/jcode-base/src/skill_tests/plugins.rs
-// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
+// ├── crates/jcode-tui/src/tui/app/prelude.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_runtime.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs

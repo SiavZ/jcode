@@ -6,6 +6,7 @@
 // └── crates/jcode-base/src/storage.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/session/streaming.rs
+// ├── crates/jcode-app-core/src/server/swarm_tests.rs
 // ├── crates/jcode-base/src/session.rs
 // └── crates/jcode-base/src/session_tests/cases.rs
 /// RAII guard that marks a session as actively streaming for its lifetime.

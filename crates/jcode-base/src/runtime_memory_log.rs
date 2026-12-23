@@ -15,17 +15,30 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/runtime_memory_log.rs
 // ├── crates/jcode-app-core/src/agent/compaction/image_recovery.rs
+// ├── crates/jcode-app-core/src/agent/compaction/recovery.rs
 // ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_compaction.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/client_session/clear.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_settings.rs
+// ├── crates/jcode-app-core/src/server/client_turn_execution.rs
 // ├── crates/jcode-app-core/src/server/debug_server_state/incident.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/memory_monitor.rs
+// ├── crates/jcode-app-core/src/server/runtime.rs
+// ├── crates/jcode-app-core/src/server/runtime_memory_sampling.rs
+// ├── crates/jcode-app-core/src/server/turn_failover_helpers_01.rs
 // ├── crates/jcode-base/src/embedding.rs
 // ├── crates/jcode-base/src/embedding_stub.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/runtime_memory_log/journal.rs
 // ├── crates/jcode-base/src/runtime_memory_log/sampling.rs
 // ├── crates/jcode-base/src/runtime_memory_log_tests.rs
-// ├── crates/jcode-tui/src/tui/app.rs
 // ├── crates/jcode-tui/src/tui/app/debug_profile/summary.rs
+// ├── crates/jcode-tui/src/tui/app/prelude.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_memory.rs
 // ├── crates/jcode-tui/src/tui/app/runtime_memory/totals.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs

@@ -16,6 +16,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/recent_session_index.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
 // ├── crates/jcode-base/src/recent_session_index/resume_tests.rs

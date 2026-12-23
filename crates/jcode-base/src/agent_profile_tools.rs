@@ -10,6 +10,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/agent_profile_tools.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
 // ├── crates/jcode-base/src/agent_def.rs
 // ├── crates/jcode-base/src/agent_def/tool_names.rs
 // ├── crates/jcode-base/src/agent_profile.rs

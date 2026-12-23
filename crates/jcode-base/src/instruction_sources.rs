@@ -9,7 +9,12 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/prompting_profile_tests.rs
 // ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_02_tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands.rs
 // ├── crates/jcode-base/src/agent_profile.rs
 // ├── crates/jcode-base/src/instruction_sources_tests.rs
 // ├── crates/jcode-base/src/lib.rs

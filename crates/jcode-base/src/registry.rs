@@ -13,6 +13,11 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/registry.rs
+// ├── crates/jcode-app-core/src/server/initialization.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// ├── crates/jcode-app-core/src/server/server_name_config.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/registry_tests.rs
 // ├── crates/jcode-tui/src/tui/app/helpers/launch.rs

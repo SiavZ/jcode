@@ -6,6 +6,7 @@
 // ├── crates/jcode-base/src/mobile_http_tests.rs
 // ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
 // ├── crates/jcode-base/src/mobile_sync/background.rs
+// ├── crates/jcode-base/src/mobile_sync/bounded_text.rs
 // ├── crates/jcode-base/src/mobile_sync/commits.rs
 // ├── crates/jcode-base/src/mobile_sync/host.rs
 // ├── crates/jcode-base/src/mobile_sync/http.rs
@@ -38,6 +39,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/mobile_sync.rs
+// ├── crates/jcode-app-core/src/server/client_turn_runner.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-base/src/mobile_runner_local.rs
 // ├── crates/jcode-base/src/mobile_sync/auto_enable.rs
@@ -343,62 +346,8 @@ pub struct WireImage {
     pub data: String,
 }
 
-fn truncate(text: &str, max: usize) -> String {
-    let mut out = BoundedText::new(max);
-    out.push(text);
-    out.text
-}
-
 fn bounded_metadata(text: &str) -> &str {
     &text[..text.floor_char_boundary(MAX_METADATA_FIELD_BYTES.min(text.len()))]
-}
-
-/// Assemble the exact prefix of joined blocks without visiting or copying their
-/// discarded tails. Keep checking block kinds separately for role selection.
-struct BoundedText {
-    text: String,
-    remaining: usize,
-    truncated: bool,
-}
-
-impl BoundedText {
-    fn new(max: usize) -> Self {
-        Self {
-            text: String::new(),
-            remaining: max,
-            truncated: false,
-        }
-    }
-
-    fn push(&mut self, text: &str) {
-        if self.truncated {
-            return;
-        }
-        // Byte length is an inexpensive upper bound on the scalar count. Most
-        // small blocks fit immediately, without a scalar-by-scalar walk.
-        if text.len() <= self.remaining {
-            self.remaining -= text.chars().count();
-            self.text.push_str(text);
-            return;
-        }
-        // Count a bounded byte prefix with str's optimized scalar counter,
-        // then inspect only the few additional scalars needed for Unicode.
-        let mut prefix_end = self.remaining;
-        while !text.is_char_boundary(prefix_end) {
-            prefix_end -= 1;
-        }
-        let prefix_chars = text[..prefix_end].chars().count();
-        let mut chars = text[prefix_end..].char_indices();
-        if let Some((end, _)) = chars.nth(self.remaining - prefix_chars) {
-            self.text.push_str(&text[..prefix_end + end]);
-            self.text.push_str("\n… (truncated)");
-            self.remaining = 0;
-            self.truncated = true;
-        } else {
-            self.remaining -= text.chars().count();
-            self.text.push_str(text);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -428,6 +377,7 @@ pub(crate) fn valid_session_id(id: &str) -> bool {
 #[path = "mobile_sync/auto_enable.rs"]
 mod auto_enable;
 mod background;
+mod bounded_text;
 pub(crate) mod commits;
 mod host;
 mod http;
@@ -456,6 +406,7 @@ pub use auto_enable::{auto_enable_if_entitled, user_opted_out};
 #[cfg(test)]
 use background::background_sync;
 pub use background::spawn_background_sync;
+use bounded_text::{BoundedText, truncate};
 pub use host::session_source;
 pub(crate) use host::{host_name, machine_name};
 #[cfg(test)]

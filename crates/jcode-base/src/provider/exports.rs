@@ -2,7 +2,9 @@
 // Invariants: Keep the public provider paths stable and leave internal catalog storage and refresh helpers private.
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/exports.rs
+// ├── crates/jcode-base/src/provider/catalog_routes.rs
 // ├── crates/jcode-base/src/provider/models.rs
+// ├── crates/jcode-base/src/provider/route_builders.rs
 // └── crates/jcode-provider-core/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/exports.rs
@@ -30,6 +32,13 @@ pub use jcode_provider_core::{
 };
 pub use jcode_provider_core::{ProviderFailoverPrompt, parse_failover_prompt_message};
 
+pub use super::catalog_routes::{
+    append_simplified_anthropic_model_routes, claude_code_routes_for,
+    named_provider_model_supports_chat, remote_current_openai_compatible_route_for_model,
+    remote_model_is_server_copilot_only, remote_model_routes_fallback,
+    remote_model_routes_lightweight_fallback, remote_model_should_offer_copilot_route,
+    remote_openai_compatible_route_for_model, simplified_model_routes_for_picker,
+};
 pub use super::models::begin_forced_anthropic_model_catalog_refresh_for_scope;
 pub use super::models::{
     AccountModelAvailability, AccountModelAvailabilityState, AnthropicModelCatalog,
@@ -76,4 +85,10 @@ pub use super::models::{
     refresh_openai_model_catalog_in_background_at_endpoint,
     refresh_openai_model_catalog_in_background_for_scope,
     should_refresh_openai_model_catalog_for_scope,
+};
+pub use super::route_builders::{
+    build_anthropic_oauth_route, build_chatgpt_web_route, build_copilot_route,
+    build_openai_api_key_route, build_openai_oauth_route, build_openrouter_auto_route,
+    build_openrouter_endpoint_route, build_openrouter_fallback_provider_route,
+    is_listable_model_name, listable_model_names_from_routes, openrouter_catalog_model_id,
 };

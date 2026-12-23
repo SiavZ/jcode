@@ -12,7 +12,10 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/embedding.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/commands.rs
 // ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
+// ├── crates/jcode-app-core/src/server/maintenance.rs
+// ├── crates/jcode-app-core/src/server/runtime_memory_sampling.rs
 // ├── crates/jcode-base/src/compaction/strategy.rs
 // ├── crates/jcode-base/src/embedding/tests.rs
 // ├── crates/jcode-base/src/embedding_backend.rs

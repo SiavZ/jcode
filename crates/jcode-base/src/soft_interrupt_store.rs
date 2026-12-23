@@ -10,7 +10,17 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-app-core/src/agent/compaction.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
 // ├── crates/jcode-app-core/src/agent_tests/memory_history.rs
+// ├── crates/jcode-app-core/src/agent_tests/soft_interrupt_images.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/interrupt_failures.rs
+// ├── crates/jcode-app-core/src/server/queue_tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade_tests.rs
+// ├── crates/jcode-app-core/src/server/state/control.rs
+// ├── crates/jcode-app-core/src/server/state/interrupts.rs
+// ├── crates/jcode-app-core/src/server/swarm_owner_tests.rs
+// ├── crates/jcode-app-core/src/server/t3_delivery_tests.rs
 // ├── crates/jcode-base/src/lib.rs
 // └── crates/jcode-base/src/soft_interrupt_store_tests.rs
 use anyhow::Result;

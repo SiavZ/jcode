@@ -28,6 +28,10 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/browser.rs
 // ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/browser/bridge.rs
+// ├── crates/jcode-app-core/src/tool/browser/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests/provider.rs
 // ├── crates/jcode-base/src/browser/assets.rs
 // ├── crates/jcode-base/src/browser/attestation.rs
 // ├── crates/jcode-base/src/browser/bridge_cli.rs

@@ -17,73 +17,66 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/todo.rs
-// ├── crates/jcode-app-core/src/agent/interrupts/delivery.rs
-// ├── crates/jcode-app-core/src/agents_status/worker.rs
-// ├── crates/jcode-app-core/src/mobile_push/payload.rs
-// ├── crates/jcode-app-core/src/overnight/supervisor.rs
-// ├── crates/jcode-app-core/src/server/session_transfer_snapshot.rs
-// ├── crates/jcode-app-core/src/tool/communicate/workers.rs
-// ├── crates/jcode-app-core/src/tool/communicate_tests/assign_next.rs
-// ├── crates/jcode-app-core/src/tool/communicate_tests/messaging.rs
-// ├── crates/jcode-app-core/src/tool/session_search/results.rs
-// ├── crates/jcode-app-core/src/tool/todo/assessment.rs
-// ├── crates/jcode-app-core/src/tool/todo/input.rs
-// ├── crates/jcode-app-core/src/tool/todo_tests/histories.rs
-// ├── crates/jcode-app-core/src/tool/todo_tests/parsing.rs
-// ├── crates/jcode-app-core/src/tool/todo_tests/plan_writes.rs
-// ├── crates/jcode-app-core/src/tool/todo_tests/schema.rs
-// ├── crates/jcode-base/src/bus/payloads.rs
-// ├── crates/jcode-base/src/lib.rs
-// ├── crates/jcode-base/src/mobile_sync/http.rs
-// ├── crates/jcode-base/src/mobile_sync_helpers_01.rs
-// ├── crates/jcode-base/src/mobile_sync_tests_additional_tests.rs
-// ├── crates/jcode-base/src/process_title.rs
-// ├── crates/jcode-base/src/todo/lane_sync_tests.rs
-// ├── crates/jcode-base/src/todo_native_tests.rs
-// ├── crates/jcode-tui/src/tui/app/commands/poke.rs
-// ├── crates/jcode-tui/src/tui/app/commands/poke/todos.rs
-// ├── crates/jcode-tui/src/tui/app/commands_improve/prompts.rs
-// ├── crates/jcode-tui/src/tui/app/input/auto_poke.rs
-// ├── crates/jcode-tui/src/tui/app/input/ssh_loop_followup_tests.rs
-// ├── crates/jcode-tui/src/tui/app/prompt_history_peer.rs
-// ├── crates/jcode-tui/src/tui/app/remote/key_handling/planning_commands.rs
-// ├── crates/jcode-tui/src/tui/app/remote/server_events/injections.rs
-// ├── crates/jcode-tui/src/tui/app/remote/tick/idle.rs
-// ├── crates/jcode-tui/src/tui/app/remote_stall_guard_tests.rs
-// ├── crates/jcode-tui/src/tui/app/replay_export_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tests/auto_poke_cycles.rs
-// ├── crates/jcode-tui/src/tui/app/tests/background_todo_dependencies.rs
-// ├── crates/jcode-tui/src/tui/app/tests/checkpoint_input.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/improvement_commands.rs
-// ├── crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_02.rs
-// ├── crates/jcode-tui/src/tui/app/tests/final_response_followup.rs
-// ├── crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/interrupted_followups.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_02.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/overload_replay.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/credential_breaker.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/completion_gates.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/ownership_followups.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_failover_routes_additional_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_reload_followup_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/composer_shortcuts.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/local_submission.rs
-// ├── crates/jcode-tui/src/tui/app/tests/rewind_recovery/remote_reconciliation.rs
-// ├── crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/remote_prompt_keys.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/command_catalog.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/session_commands_ui.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03/todo_confidence.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03_additional_tests.rs
-// ├── crates/jcode-tui/src/tui/app/tests/state_model_poke_03_turn_completion.rs
-// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
-// ├── crates/jcode-tui/src/tui/app/tests/todo_card.rs
-// ├── crates/jcode-tui/src/tui/app/tests/todo_card/pinned_layout.rs
-// ├── crates/jcode-tui/src/tui/app/tests/todo_card/todo_snapshots.rs
-// ├── crates/jcode-tui/src/tui/app/tests/todo_completion.rs
-// ├── crates/jcode-tui/src/tui/app/todos_view/payload.rs
-// └── crates/jcode-tui/src/tui/session_picker/loading/tests/native.rs
+// ├── ./crates/jcode-app-core/src/{agent.rs, serverless_todos.rs} ./crates/jcode-app-core/src/agent/interrupts/{delivery.rs}
+// ├── ./crates/jcode-app-core/src/agent/{messages.rs, swarm_reminder_tests.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_loops/{driver.rs} ./crates/jcode-app-core/src/agent_tests/{checkpoint_input.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/tool_streaming/{interleave.rs}
+// ├── ./crates/jcode-app-core/src/agents_status/{worker.rs} ./crates/jcode-app-core/src/mobile_push/{payload.rs}
+// ├── ./crates/jcode-app-core/src/overnight/{supervisor.rs} ./crates/jcode-app-core/src/server/{background_progress.rs}
+// ├── ./crates/jcode-app-core/src/server/{background_task_event_tests.rs, client_actions_part_01_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions_part_02_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_daemon_continuation_socket_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_lifecycle_socket_tests.rs, client_state_tests.rs, client_writer.rs}
+// ├── ./crates/jcode-app-core/src/server/{history_timing.rs, runtime_ssh_loops.rs, runtime_ssh_loops_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_transfer_snapshot.rs, swarm_todo_link.rs, turn_failover_helpers_01.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops/{commands.rs, followups.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops_tests/{interruption.rs, progress.rs, worker_lanes.rs, workflow.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_owner_tests/{status.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_todo_link/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/swarm_todo_link/tests/{assignments.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{completion.rs, handoff_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/swarm/{hosted_tools.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{swarm_part_01.rs}
+// ├── ./crates/jcode-app-core/src/tool/communicate/{workers.rs}
+// ├── ./crates/jcode-app-core/src/tool/communicate_tests/{assign_next.rs, messaging.rs}
+// ├── ./crates/jcode-app-core/src/tool/session_search/{results.rs} ./crates/jcode-app-core/src/tool/{todo.rs}
+// ├── ./crates/jcode-app-core/src/tool/{todo_execution_tests.rs, todo_quality_tests.rs}
+// ├── ./crates/jcode-app-core/src/tool/todo/{assessment.rs, execution.rs, input.rs}
+// ├── ./crates/jcode-app-core/src/tool/todo_tests/{completion.rs, histories.rs, parsing.rs, plan_writes.rs, schema.rs}
+// ├── ./crates/jcode-base/src/bus/{payloads.rs} ./crates/jcode-base/src/{lib.rs, mobile_sync_helpers_01.rs}
+// ├── ./crates/jcode-base/src/{mobile_sync_tests_additional_tests.rs, process_title.rs, todo_native_tests.rs}
+// ├── ./crates/jcode-base/src/mobile_sync/{http.rs} ./crates/jcode-base/src/todo/{lane_sync_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands.rs, commands_improve.rs, commands_review.rs, observe.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{prompt_history_peer.rs, remote_stall_guard_tests.rs, replay_export_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{todo_completion.rs, todos_remote_cache.rs, todos_view_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands/{poke.rs} ./crates/jcode-tui/src/tui/app/commands/poke/{todos.rs}
+// ├── ./crates/jcode-tui/src/tui/app/commands_improve/{prompts.rs} ./crates/jcode-tui/src/tui/app/input/{auto_poke.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{ssh_loop_followup_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/key_handling/{planning_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{injections.rs} ./crates/jcode-tui/src/tui/app/remote/tick/{idle.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{auto_poke_cycles.rs, background_todo_dependencies.rs, checkpoint_input.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{final_response_followup.rs, prompt_history_peer_owner.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{remote_failover_routes_additional_tests.rs, remote_reload_followup_tests.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{state_model_poke_03_additional_tests.rs, state_model_poke_03_turn_completion.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/{todo_card.rs, todo_completion.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/part_01/{improvement_commands.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/commands_accounts_02/{part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/{interrupted_followups.rs, part_02.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{overload_replay.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_04/{credential_breaker.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_05/{completion_gates.rs, ownership_followups.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_startup_input_02/{composer_shortcuts.rs, local_submission.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/rewind_recovery/{remote_reconciliation.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/scroll_copy_01/part_02/{remote_prompt_keys.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_02/part_01/{command_catalog.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/state_model_poke_03/{session_commands_ui.rs, todo_confidence.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/support_failover/{part_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/todo_card/{pinned_layout.rs, todo_snapshots.rs}
+// ├── ./crates/jcode-tui/src/tui/app/todo_completion/{report.rs} ./crates/jcode-tui/src/tui/app/todos_view/{payload.rs}
+// └── ./crates/jcode-tui/src/tui/session_picker/loading/tests/{native.rs}
 //! Todo persistence plus a re-export of the shared pure policy in
 //! `jcode-todo-policy`, so existing `crate::todo::*` callers are unchanged.
 

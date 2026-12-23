@@ -18,7 +18,20 @@
 // └── external: tempfile [test]
 // Inbound consuming file tree:
 // crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/prompting_profile_tests.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
 // ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_01_tests.rs
+// ├── crates/jcode-app-core/src/server/client_actions_part_02_tests.rs
+// ├── crates/jcode-app-core/src/server/client_subscribe_context.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands.rs
+// ├── crates/jcode-app-core/src/server/swarm_agent_defs.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+// ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
 // ├── crates/jcode-base/src/agent_profile/worker.rs
 // ├── crates/jcode-base/src/agent_profile_plugin_tests.rs
 // ├── crates/jcode-base/src/agent_profile_tools_tests.rs

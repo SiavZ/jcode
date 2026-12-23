@@ -23,10 +23,20 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/claude.rs
+// ├── ./crates/jcode-app-core/src/agent/{cache_monitor.rs} ./crates/jcode-app-core/src/agent_tests/{account_rename.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{session_accounts.rs}
 // ├── ./crates/jcode-app-core/src/agent_tests/session_accounts/{identity.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_cli_tests.rs, account_startup_replay_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_tests.rs, credential_watch.rs, runtime_special_commands.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_ssh_accounts.rs, session_accounts_tests.rs, turn_failover.rs}
+// ├── ./crates/jcode-app-core/src/server/{turn_failover_instance_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/credential_watch/{tests.rs}
-// ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs}
-// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/routes/{source.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_invalidation.rs, account_switch.rs}
+// ├── ./crates/jcode-app-core/src/server/session_accounts_tests/{pinning.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{credential_lifecycle.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/routing_catalog/{refresh.rs}
+// ├── ./crates/jcode-app-core/src/{serverless_client_helpers_01.rs, session_account_routes.rs, session_accounts.rs}
 // ├── ./crates/jcode-base/src/auth/{account_control.rs, account_control_tests.rs, account_pin_tests.rs, account_pins.rs}
 // ├── ./crates/jcode-base/src/auth/{account_pool.rs, account_pool_rename_tests.rs, account_selector_tests.rs}
 // ├── ./crates/jcode-base/src/auth/{account_selectors.rs, claude_cli_completion.rs, claude_credential_source.rs}

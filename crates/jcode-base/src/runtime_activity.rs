@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-base/src/runtime_activity.rs
 // ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/runtime_activity/spawning.rs
 // ├── crates/jcode-base/src/runtime_activity/tests.rs
 // ├── crates/jcode-logging/src/lib.rs
 // ├── external: anyhow [runtime]
@@ -10,15 +11,57 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/tool_round.rs
+// ├── crates/jcode-app-core/src/server/account_usage/runtime_reply.rs
+// ├── crates/jcode-app-core/src/server/background_tasks.rs
+// ├── crates/jcode-app-core/src/server/client_actions.rs
+// ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
+// ├── crates/jcode-app-core/src/server/client_compaction.rs
+// ├── crates/jcode-app-core/src/server/client_input_shell.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_admission.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_dispatch.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_startup.rs
+// ├── crates/jcode-app-core/src/server/client_lightweight_control.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/subscribe.rs
+// ├── crates/jcode-app-core/src/server/client_session_mcp.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/reload_signals.rs
+// ├── crates/jcode-app-core/src/server/client_turn_runner.rs
+// ├── crates/jcode-app-core/src/server/comm_await/watcher.rs
+// ├── crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/server/comm_session_stop.rs
+// ├── crates/jcode-app-core/src/server/debug/connection.rs
+// ├── crates/jcode-app-core/src/server/debug_command_exec.rs
+// ├── crates/jcode-app-core/src/server/debug_jobs.rs
+// ├── crates/jcode-app-core/src/server/debug_tests.rs
+// ├── crates/jcode-app-core/src/server/group_transfer/commands.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests/admission.rs
+// ├── crates/jcode-app-core/src/server/headless.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/lifecycle/shutdown.rs
+// ├── crates/jcode-app-core/src/server/lifecycle/tests.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/live_turn/execution.rs
+// ├── crates/jcode-app-core/src/server/provider_control.rs
 // ├── crates/jcode-app-core/src/server/provider_control/auth_change.rs
+// ├── crates/jcode-app-core/src/server/provider_control/deferred_operations.rs
 // ├── crates/jcode-app-core/src/server/provider_control/settings.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_tests.rs
+// ├── crates/jcode-app-core/src/server/runtime_mcp.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/server/startup_tests.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/client_identity.rs
 // ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
 // ├── crates/jcode-base/src/background/adoption.rs
 // ├── crates/jcode-base/src/background/registration.rs
@@ -26,6 +69,7 @@
 // ├── crates/jcode-base/src/compaction/strategy.rs
 // ├── crates/jcode-base/src/compaction/summary_generation.rs
 // ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/runtime_activity/spawning.rs
 // └── crates/jcode-base/src/runtime_activity/tests.rs
 //! Atomic runtime admission for idle upgrades and scoped session transfers.
 //!
@@ -410,48 +454,6 @@ impl ActivityGate {
             changed: self.changed.clone(),
         })
     }
-
-    #[track_caller]
-    pub fn spawn<F>(&self, future: F) -> Option<tokio::task::JoinHandle<F::Output>>
-    where
-        F: std::future::Future + Send + 'static,
-        F::Output: Send + 'static,
-    {
-        self.spawn_owned(current_session(), future)
-    }
-
-    #[track_caller]
-    pub fn spawn_session<F>(
-        &self,
-        session: &str,
-        future: F,
-    ) -> Option<tokio::task::JoinHandle<F::Output>>
-    where
-        F: std::future::Future + Send + 'static,
-        F::Output: Send + 'static,
-    {
-        self.spawn_owned(Some(session.to_owned()), future)
-    }
-
-    #[track_caller]
-    fn spawn_owned<F>(
-        &self,
-        session: Option<String>,
-        future: F,
-    ) -> Option<tokio::task::JoinHandle<F::Output>>
-    where
-        F: std::future::Future + Send + 'static,
-        F::Output: Send + 'static,
-    {
-        let reserved = match self.try_enter_owned(session) {
-            Ok(reserved) => reserved,
-            Err(error) => {
-                jcode_logging::debug(&format!("Runtime activity spawn rejected: {error}"));
-                return None;
-            }
-        };
-        Some(tokio::spawn(reserved.scope(future)))
-    }
 }
 
 pub fn global() -> &'static ActivityGate {
@@ -459,25 +461,8 @@ pub fn global() -> &'static ActivityGate {
     &GATE
 }
 
-/// Reserve synchronously before the first poll, inheriting ownership into
-/// detached callbacks. Tasks without a known owner remain globally blocking.
-#[track_caller]
-pub fn spawn<F>(future: F) -> Option<tokio::task::JoinHandle<F::Output>>
-where
-    F: std::future::Future + Send + 'static,
-    F::Output: Send + 'static,
-{
-    global().spawn(future)
-}
-
-#[track_caller]
-pub fn spawn_session<F>(session: &str, future: F) -> Option<tokio::task::JoinHandle<F::Output>>
-where
-    F: std::future::Future + Send + 'static,
-    F::Output: Send + 'static,
-{
-    global().spawn_session(session, future)
-}
+mod spawning;
+pub use spawning::{spawn, spawn_session};
 
 #[cfg(test)]
 mod tests;

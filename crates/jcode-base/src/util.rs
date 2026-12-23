@@ -7,77 +7,48 @@
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/util.rs
-// ├── crates/jcode-app-core/src/agent/status.rs
-// ├── crates/jcode-app-core/src/agent/turn_loops/events.rs
-// ├── crates/jcode-app-core/src/agent/turn_loops/receive.rs
-// ├── crates/jcode-app-core/src/agent/turn_loops/tool_round.rs
-// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/receive.rs
-// ├── crates/jcode-app-core/src/mobile_push/delivery.rs
-// ├── crates/jcode-app-core/src/overnight/supervisor.rs
-// ├── crates/jcode-app-core/src/server/client_lifecycle_session.rs
-// ├── crates/jcode-app-core/src/server/provider_control/settings.rs
-// ├── crates/jcode-app-core/src/server/usage_limit_resume/driver.rs
-// ├── crates/jcode-app-core/src/server/usage_limit_resume/policy.rs
-// ├── crates/jcode-app-core/src/tool/agentgrep.rs
-// ├── crates/jcode-app-core/src/tool/agentgrep/args.rs
-// ├── crates/jcode-app-core/src/tool/apply_patch/report.rs
-// ├── crates/jcode-app-core/src/tool/batch.rs
-// ├── crates/jcode-app-core/src/tool/bg/actions.rs
-// ├── crates/jcode-app-core/src/tool/codemode.rs
-// ├── crates/jcode-app-core/src/tool/edit.rs
-// ├── crates/jcode-app-core/src/tool/read.rs
-// ├── crates/jcode-app-core/src/tool/read/pdf.rs
-// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
-// ├── crates/jcode-app-core/src/tool/registry_output.rs
-// ├── crates/jcode-app-core/src/tool/remote_exec/dispatch.rs
-// ├── crates/jcode-app-core/src/tool/tests_part_02.rs
-// ├── crates/jcode-app-core/src/tool/write.rs
-// ├── crates/jcode-base/src/auth/antigravity.rs
-// ├── crates/jcode-base/src/auth/antigravity/login.rs
-// ├── crates/jcode-base/src/auth/copilot_protocol.rs
-// ├── crates/jcode-base/src/auth/cursor/direct.rs
-// ├── crates/jcode-base/src/auth/gemini/login.rs
-// ├── crates/jcode-base/src/auth/google_oauth.rs
-// ├── crates/jcode-base/src/auth/oauth/claude_profile.rs
-// ├── crates/jcode-base/src/background/adoption.rs
-// ├── crates/jcode-base/src/background/reconciliation.rs
-// ├── crates/jcode-base/src/background/registration.rs
-// ├── crates/jcode-base/src/background/reload.rs
-// ├── crates/jcode-base/src/background/stall_watchdog.rs
-// ├── crates/jcode-base/src/lib.rs
-// ├── crates/jcode-base/src/memory/retrieval.rs
-// ├── crates/jcode-base/src/platform.rs
-// ├── crates/jcode-base/src/prompt.rs
-// ├── crates/jcode-base/src/provider/antigravity.rs
-// ├── crates/jcode-base/src/session/metadata.rs
-// ├── crates/jcode-base/src/session/persistence/save.rs
-// ├── crates/jcode-base/src/session/render/tools.rs
-// ├── crates/jcode-base/src/sidecar/client.rs
-// ├── crates/jcode-base/src/sidecar/response_helpers.rs
-// ├── crates/jcode-provider-copilot-runtime/src/transport.rs
-// ├── crates/jcode-provider-cursor-runtime/src/catalog.rs
-// ├── crates/jcode-provider-doctor/src/live_provider_probes/antigravity.rs
-// ├── crates/jcode-provider-doctor/src/live_provider_probes/claude.rs
-// ├── crates/jcode-provider-doctor/src/live_provider_probes/compatible.rs
-// ├── crates/jcode-provider-doctor/src/live_provider_probes/native.rs
-// ├── crates/jcode-provider-doctor/src/live_provider_probes/tools.rs
-// ├── crates/jcode-provider-gemini-runtime/src/http.rs
-// ├── crates/jcode-provider-gemini-runtime/src/lib_provider_impl.rs
-// ├── crates/jcode-provider-openrouter-runtime/src/catalog_fetch.rs
-// ├── crates/jcode-provider-openrouter-runtime/src/endpoints.rs
-// ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream.rs
-// ├── crates/jcode-tui/src/tui/app/inline_interactive/resume.rs
-// ├── crates/jcode-tui/src/tui/app/input.rs
-// ├── crates/jcode-tui/src/tui/app/input/shell_commands.rs
-// ├── crates/jcode-tui/src/tui/app/input/submission.rs
-// ├── crates/jcode-tui/src/tui/app/input_helpers_01.rs
-// ├── crates/jcode-tui/src/tui/app/input_submission_limits.rs
-// ├── crates/jcode-tui/src/tui/app/local.rs
-// ├── crates/jcode-tui/src/tui/app/model_context_compaction_retry.rs
-// ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
-// ├── crates/jcode-tui/src/tui/app/remote/key_handling/rewind.rs
-// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/observe_tools.rs
-// └── crates/jcode-tui/src/tui/dialog/text.rs
+// ├── ./crates/jcode-app-core/src/agent/{interrupts.rs, messages.rs, status.rs, tool_handoff.rs, tools.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_loops/{driver.rs, events.rs, receive.rs, tool_round.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_streaming_mpsc/{driver.rs, receive.rs}
+// ├── ./crates/jcode-app-core/src/mobile_push/{delivery.rs} ./crates/jcode-app-core/src/overnight/{supervisor.rs}
+// ├── ./crates/jcode-app-core/src/server/account_usage/{runtime_reply.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_actions.rs, client_completion.rs, client_lifecycle_session.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_settings.rs, client_transfer.rs, client_turn_controls.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_turn_runner.rs, comm_control_assigned.rs, input_shell_output.rs}
+// ├── ./crates/jcode-app-core/src/server/{live_turn.rs, reload_handoff.rs, socket_endpoint.rs}
+// ├── ./crates/jcode-app-core/src/server/client_session/{restore.rs}
+// ├── ./crates/jcode-app-core/src/server/jade_relay/{delivery.rs} ./crates/jcode-app-core/src/server/live_turn/{execution.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/{settings.rs}
+// ├── ./crates/jcode-app-core/src/server/runtime_ssh_loops/{followups.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/{retry.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/tests/{claude_code.rs}
+// ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{driver.rs, policy.rs}
+// ├── ./crates/jcode-app-core/src/tool/{agentgrep.rs, bash.rs, bash_output.rs, batch.rs, bg.rs, codemode.rs}
+// ├── ./crates/jcode-app-core/src/tool/{conversation_search.rs, edit.rs, read.rs, registry_dispatch.rs, registry_output.rs}
+// ├── ./crates/jcode-app-core/src/tool/{tests_part_02.rs, write.rs} ./crates/jcode-app-core/src/tool/agentgrep/{args.rs}
+// ├── ./crates/jcode-app-core/src/tool/ambient/{tests.rs} ./crates/jcode-app-core/src/tool/apply_patch/{report.rs}
+// ├── ./crates/jcode-app-core/src/tool/bg/{actions.rs} ./crates/jcode-app-core/src/tool/communicate/{transport.rs}
+// ├── ./crates/jcode-app-core/src/tool/read/{pdf.rs} ./crates/jcode-app-core/src/tool/remote_exec/{dispatch.rs}
+// ├── ./crates/jcode-app-core/src/tool/remote_exec/worker/{local.rs} ./crates/jcode-app-core/src/tool/selfdev/{status.rs}
+// ├── ./crates/jcode-base/src/auth/{antigravity.rs, copilot_protocol.rs, google_oauth.rs}
+// ├── ./crates/jcode-base/src/auth/antigravity/{login.rs} ./crates/jcode-base/src/auth/cursor/{direct.rs}
+// ├── ./crates/jcode-base/src/auth/gemini/{login.rs} ./crates/jcode-base/src/auth/oauth/{claude_profile.rs}
+// ├── ./crates/jcode-base/src/background/{adoption.rs, reconciliation.rs, registration.rs, reload.rs, stall_watchdog.rs}
+// ├── ./crates/jcode-base/src/{lib.rs, platform.rs, prompt.rs} ./crates/jcode-base/src/memory/{retrieval.rs}
+// ├── ./crates/jcode-base/src/provider/{antigravity.rs} ./crates/jcode-base/src/session/{metadata.rs}
+// ├── ./crates/jcode-base/src/session/persistence/{save.rs} ./crates/jcode-base/src/session/render/{tools.rs}
+// ├── ./crates/jcode-base/src/sidecar/{client.rs, response_helpers.rs}
+// ├── ./crates/jcode-provider-copilot-runtime/src/{transport.rs} ./crates/jcode-provider-cursor-runtime/src/{catalog.rs}
+// ├── ./crates/jcode-provider-doctor/src/live_provider_probes/{antigravity.rs, claude.rs, compatible.rs, native.rs, tools.rs}
+// ├── ./crates/jcode-provider-gemini-runtime/src/{http.rs, lib_provider_impl.rs}
+// ├── ./crates/jcode-provider-openrouter-runtime/src/{catalog_fetch.rs, endpoints.rs, openrouter_sse_stream.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_overnight.rs, commands_remote.rs, input.rs, input_helpers_01.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{input_submission_limits.rs, local.rs, model_context_compaction_retry.rs, observe.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{response_output.rs} ./crates/jcode-tui/src/tui/app/inline_interactive/{resume.rs}
+// ├── ./crates/jcode-tui/src/tui/app/input/{shell_commands.rs, submission.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/{input_dispatch.rs} ./crates/jcode-tui/src/tui/app/remote/key_handling/{rewind.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/{observe_tools.rs}
+// └── ./crates/jcode-tui/src/tui/dialog/{text.rs}
 pub use jcode_core::util::*;
 pub use jcode_provider_core::http_error_body;
 

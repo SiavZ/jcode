@@ -164,7 +164,11 @@ fn saved_claude_accounts_each_discover_future_models_without_being_active() {
             std::mem::take(&mut *fetched.lock().unwrap())
         };
         let settings = crate::config::ClaudeCodeConfig {
-            jcode_accounts: vec!["claude-otter".into(), "claude-fox".into(), "claude-panda".into()],
+            jcode_accounts: vec![
+                "claude-otter".into(),
+                "claude-fox".into(),
+                "claude-panda".into(),
+            ],
             ..Default::default()
         };
         let accounts_offering = |model: &str| -> Vec<String> {
@@ -183,13 +187,25 @@ fn saved_claude_accounts_each_discover_future_models_without_being_active() {
 
         // The runtime's own account is left to the runtime; a fresh one is skipped.
         assert_eq!(refresh(false, "claude-future-2099"), ["claude-fox"]);
-        assert_eq!(accounts_offering("claude-future-2099"), ["claude-code:claude-fox"]);
+        assert_eq!(
+            accounts_offering("claude-future-2099"),
+            ["claude-code:claude-fox"]
+        );
 
         // An explicit refresh ignores freshness. A failure keeps the last good list.
-        assert_eq!(refresh(true, "claude-future-2100"), ["claude-fox", "claude-panda"]);
-        assert_eq!(accounts_offering("claude-future-2100"), ["claude-code:claude-fox"]);
+        assert_eq!(
+            refresh(true, "claude-future-2100"),
+            ["claude-fox", "claude-panda"]
+        );
+        assert_eq!(
+            accounts_offering("claude-future-2100"),
+            ["claude-code:claude-fox"]
+        );
         assert!(accounts_offering("claude-future-2099").is_empty());
-        assert_eq!(accounts_offering("claude-last-good"), ["claude-code:claude-panda"]);
+        assert_eq!(
+            accounts_offering("claude-last-good"),
+            ["claude-code:claude-panda"]
+        );
     });
 }
 

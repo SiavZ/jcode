@@ -27,12 +27,14 @@
 // ├── crates/jcode-base/src/provider/account_selection.rs
 // ├── crates/jcode-base/src/provider/catalog_routes_claude_code.rs
 // ├── crates/jcode-base/src/provider/completion.rs
+// ├── crates/jcode-base/src/provider/dispatch.rs
 // ├── crates/jcode-base/src/provider/failover.rs
 // ├── crates/jcode-base/src/provider/fork.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-base/src/provider/multi_provider/pool.rs
 // ├── crates/jcode-base/src/provider/multi_provider/retry.rs
 // ├── crates/jcode-base/src/provider/provider_impl.rs
+// ├── crates/jcode-base/src/provider/request.rs
 // ├── crates/jcode-base/src/provider/stream_start.rs
 // ├── crates/jcode-base/src/provider/tests/pool_billing.rs
 // ├── crates/jcode-provider-gemini-runtime/src/catalog_tests.rs
@@ -63,6 +65,19 @@ mod pool;
 mod retry;
 
 impl MultiProvider {
+    pub(super) fn bound_session_id(&self) -> Option<String> {
+        self.session_id
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    pub(super) fn bind_provider_session(&self, provider: &dyn Provider) {
+        if let Some(session_id) = self.bound_session_id() {
+            provider.set_session_id(&session_id);
+        }
+    }
+
     pub(super) fn selected_account_for_provider(&self, target: ActiveProvider) -> Option<String> {
         let runtime = match target {
             ActiveProvider::Claude => self.anthropic_provider(),

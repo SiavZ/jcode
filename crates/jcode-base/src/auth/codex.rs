@@ -21,10 +21,18 @@
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/auth/codex.rs
+// ├── ./crates/jcode-app-core/src/{account_slot_tests.rs, serverless_client_helpers_01.rs, session_account_routes.rs}
+// ├── ./crates/jcode-app-core/src/{session_accounts.rs} ./crates/jcode-app-core/src/agent/{cache_monitor.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{account_rename.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_replay_tests.rs, account_startup_socket_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_tests.rs, credential_watch.rs, runtime_special_commands.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_ssh_accounts.rs, session_transfer_snapshot.rs, turn_failover.rs}
 // ├── ./crates/jcode-app-core/src/server/credential_watch/{tests.rs}
-// ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs}
-// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs}
-// ├── ./crates/jcode-app-core/src/server/{session_transfer_snapshot.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/routes/{source.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_invalidation.rs, account_switch.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{credential_lifecycle.rs, routing_catalog.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/handoff/{vault_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/routing_catalog/{refresh.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/{byok.rs}
 // ├── ./crates/jcode-app-core/src/session_accounts/{metadata_tests.rs}
 // ├── ./crates/jcode-base/src/account_login/{local_identity.rs} ./crates/jcode-base/src/auth/{account_control.rs}
@@ -72,7 +80,7 @@
 // ├── ./crates/jcode-tui/src/tui/app/auth/{logout.rs, openai_oauth.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth_account_commands.rs, auth_account_management.rs, auth_account_picker_input.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth_account_picker_saved_accounts.rs, auth_account_usage.rs, auth_login_exchange.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{completion_arguments_accounts.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_review.rs, completion_arguments_accounts.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{targets.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_management/{actions.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{account_center.rs, combined.rs, credentials.rs, providers.rs}

@@ -15,6 +15,7 @@
 // Inbound consuming file tree:
 // crates/jcode-base/src/opencode_db.rs
 // ├── crates/jcode-app-core/src/tool/session_search/opencode.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_02_tests.rs
 // ├── crates/jcode-base/src/import.rs
 // ├── crates/jcode-base/src/import/opencode.rs
 // ├── crates/jcode-base/src/import/sqlite_resume_tests.rs

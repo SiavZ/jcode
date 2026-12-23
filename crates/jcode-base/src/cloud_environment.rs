@@ -14,10 +14,14 @@
 // └── external: sha2 [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/cloud_environment.rs
+// ├── crates/jcode-app-core/src/tool/bash_environment.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_session_tests.rs
 // ├── crates/jcode-base/src/cloud_environment/tests.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/cloud_environment.rs
-// └── crates/jcode-tui/src/tui/app/cloud_environment/tests.rs
+// ├── crates/jcode-tui/src/tui/app/cloud_environment/tests.rs
+// └── crates/jcode-tui/src/tui/app/commands_cloud_completion.rs
 //! Explicit, metadata-only environment requirements and opaque resource transfer.
 //!
 //! Request/response types intentionally cannot contain secret bytes. Only the private

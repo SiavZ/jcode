@@ -5,6 +5,7 @@
 //! └── external: serde_json [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-base/src/hooks/types.rs
+//! ├── crates/jcode-app-core/src/server/swarm_hooks.rs
 //! ├── crates/jcode-base/src/hooks.rs
 //! ├── crates/jcode-base/src/hooks/context.rs
 //! ├── crates/jcode-base/src/hooks/dispatch.rs

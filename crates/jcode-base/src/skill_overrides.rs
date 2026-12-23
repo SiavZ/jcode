@@ -16,6 +16,7 @@
 // ├── crates/jcode-app-core/src/agent/construction.rs
 // ├── crates/jcode-app-core/src/tool/skill.rs
 // ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-tui/src/tui/app/dialog_actions.rs
 // ├── crates/jcode-tui/src/tui/app/input/submission.rs
 // ├── crates/jcode-tui/src/tui/app/remote/key_handling/enter.rs
 // ├── crates/jcode-tui/src/tui/app/tui_lifecycle_initial_state.rs

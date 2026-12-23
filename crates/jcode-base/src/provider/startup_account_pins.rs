@@ -15,6 +15,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-app-core/src/agent/startup_accounts.rs
 // └── crates/jcode-base/src/provider/mod.rs
 
 //! Purpose: Construct native provider slots with captured startup account identities.

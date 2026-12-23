@@ -22,7 +22,6 @@
 // ├── crates/jcode-base/src/provider/completion.rs
 // ├── crates/jcode-base/src/provider/config_default.rs
 // ├── crates/jcode-base/src/provider/mod.rs
-// ├── crates/jcode-base/src/provider/provider_impl.rs
 // ├── crates/jcode-base/src/provider/route_switch.rs
 // ├── crates/jcode-base/src/provider/runtime_identity.rs
 // ├── crates/jcode-base/src/provider/runtime_switch.rs

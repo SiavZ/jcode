@@ -9,6 +9,8 @@
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/goal.rs
+// ├── crates/jcode-app-core/src/tool/goal.rs
+// ├── crates/jcode-app-core/src/tool/goal_tests.rs
 // ├── crates/jcode-base/src/goal_tests.rs
 // ├── crates/jcode-base/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/commands/goals.rs

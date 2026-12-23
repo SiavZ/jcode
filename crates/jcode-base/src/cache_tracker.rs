@@ -6,6 +6,16 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/compaction.rs
+// ├── crates/jcode-app-core/src/agent/compaction/recovery.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/runtime_recovery.rs
+// ├── crates/jcode-app-core/src/agent/stream_request_preparation.rs
+// ├── crates/jcode-app-core/src/agent/tool_unlock.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
 // └── crates/jcode-base/src/lib.rs
 //! Client-side cache tracking for append-only validation
 //!

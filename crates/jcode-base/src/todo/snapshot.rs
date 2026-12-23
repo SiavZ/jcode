@@ -8,6 +8,19 @@
 // └── external: anyhow [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/todo/snapshot.rs
+// ├── crates/jcode-app-core/src/server/comm_sync.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/swarm_persistence/recovery.rs
+// ├── crates/jcode-app-core/src/server/swarm_status.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/tests.rs
+// ├── crates/jcode-app-core/src/server/swarm_todo_link/tests/assignments.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/end_to_end.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo_execution_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_name_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_pause_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/completion.rs
 // ├── crates/jcode-base/src/recent_session_index.rs
 // ├── crates/jcode-base/src/todo.rs
 // ├── crates/jcode-base/src/todo/lane_sync_tests.rs

@@ -20,6 +20,10 @@
 // └── external: serde_json [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/gmail.rs
+// ├── crates/jcode-app-core/src/tool/calendar.rs
+// ├── crates/jcode-app-core/src/tool/gmail.rs
+// ├── crates/jcode-app-core/src/tool/gmail/compose.rs
+// ├── crates/jcode-app-core/src/tool/gmail/draft_merge_tests.rs
 // ├── crates/jcode-base/src/gmail/mime_helpers.rs
 // ├── crates/jcode-base/src/gmail/mime_tests.rs
 // ├── crates/jcode-base/src/gmail/operations.rs
