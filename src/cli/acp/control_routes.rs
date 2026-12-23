@@ -97,12 +97,26 @@ pub(super) async fn set_session_model(
         _ => None,
     };
     session.send(&request).await?;
-    wait_for_model_changed(session, id).await?;
-    session.ui_state.lock().await.selected_route = selection;
+    let replied = wait_for_model_changed(session, id).await?;
+    let mut state = session.ui_state.lock().await;
+    if replied {
+        state.select_route(selection);
+    } else {
+        // Shown as made at once. The late reply confirms it or restores `previous`.
+        let previous = std::mem::replace(&mut state.selected_route, selection.clone());
+        state.deferred_route = Some(DeferredRoute {
+            id,
+            requested: selection,
+            previous,
+        });
+    }
     Ok(())
 }
-/// A deferred change counts as made; its late `ModelChanged` updates the client.
-pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: u64) -> Result<()> {
+/// False when the daemon deferred the change: its late `ModelChanged` updates the client.
+pub(super) async fn wait_for_model_changed(
+    session: &DaemonSession,
+    request_id: u64,
+) -> Result<bool> {
     let Some(event) = wait_unless_deferred(
         session,
         request_id,
@@ -110,7 +124,7 @@ pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: 
     )
     .await?
     else {
-        return Ok(());
+        return Ok(false);
     };
     if let ServerEvent::ModelChanged {
         error: Some(error), ..
@@ -119,7 +133,7 @@ pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: 
         anyhow::bail!(error.clone());
     }
     session.ui_state.lock().await.apply_model_event(&event);
-    Ok(())
+    Ok(true)
 }
 /// False when the daemon deferred the change to the end of the running turn.
 pub(super) async fn wait_for_effort_changed(

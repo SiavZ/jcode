@@ -1,0 +1,284 @@
+//! Purpose: Verify an ACP session keeps reporting the account route it was assigned.
+//! Invariants: Accounts are synthetic. Protocol fixtures use private streams and never contact a daemon or provider.
+//! Outbound module/file tree:
+//! src/cli/acp/route_pin_tests.rs
+//! └── src/cli/acp/control_tests.rs
+//! Inbound consuming file tree:
+//! src/cli/acp/route_pin_tests.rs
+//! └── src/cli/acp/control_tests.rs
+use super::*;
+
+const MODEL: &str = "claude-synthetic-1";
+const OTHER_MODEL: &str = "claude-synthetic-2";
+const HOME: &str = "synthetic-home";
+const BACKUP: &str = "synthetic-backup";
+
+/// A Claude Code route: the default login for `None`, else that instance.
+fn cli_route(account: Option<&str>, model: &str) -> Value {
+    let (provider, method) = match account {
+        Some(account) => (
+            format!("Claude Code ({account})"),
+            format!("claude-code:{account}"),
+        ),
+        None => ("Claude Code".into(), "claude-code".into()),
+    };
+    json!({"model":model,"provider":provider,"api_method":method,"available":true,"detail":""})
+}
+
+fn cli_routes() -> Vec<Value> {
+    [MODEL, OTHER_MODEL]
+        .into_iter()
+        .flat_map(|model| [None, Some(HOME), Some(BACKUP)].map(|account| cli_route(account, model)))
+        .collect()
+}
+
+/// The `jcode-route:` id a host stores for `route`.
+fn id_of(route: Value) -> String {
+    SessionUiState {
+        available_model_routes: vec![serde_json::from_value(route).unwrap()],
+        ..Default::default()
+    }
+    .model_choices()[0]
+        .0
+        .clone()
+}
+
+fn selection(route: Value) -> crate::provider::RouteSelection {
+    crate::provider::RouteSelection::from_model_route(&serde_json::from_value(route).unwrap())
+}
+
+/// A session on `MODEL` through Claude Code that holds the whole catalog.
+fn cli_state() -> SessionUiState {
+    SessionUiState::from_history_fields(
+        Some("Claude Code".into()),
+        Some(MODEL.into()),
+        vec![MODEL.into(), OTHER_MODEL.into()],
+        cli_routes()
+            .into_iter()
+            .map(|route| serde_json::from_value(route).unwrap())
+            .collect(),
+        None,
+    )
+}
+
+/// A successful daemon `model_changed`, as its senders build it: no route.
+fn changed(id: u64, model: &str, provider: &str) -> ServerEvent {
+    serde_json::from_value(json!({"type":"model_changed","id":id,"model":model,
+        "provider_name":provider,"reasoning_effort":null}))
+    .unwrap()
+}
+
+/// A daemon that holds the session on `account` and applies route switches. Its
+/// attach History lists no routes, like the snapshot of a busy agent.
+fn account_daemon(
+    daemon: crate::transport::Stream,
+    provider: &'static str,
+    model: &'static str,
+    routes: Vec<Value>,
+    account: Value,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let (read, mut write) = daemon.into_split();
+        let mut read = BufReader::new(read);
+        let mut line = String::new();
+        while read.read_line(&mut line).await.unwrap() > 0 {
+            let request: Request = serde_json::from_str(&line).unwrap();
+            line.clear();
+            let history = |id: u64, routes: &[Value]| {
+                json!({"type":"history","id":id,"session_id":"fixture","messages":[],
+                    "provider_name":provider,"provider_model":model,"available_models":[model],
+                    "available_model_routes":routes,"account_labels":[account]})
+            };
+            match request {
+                Request::Subscribe { id, .. } => {
+                    emit(&mut write, history(id, &[])).await;
+                    emit(&mut write, json!({"type":"done","id":id})).await;
+                }
+                Request::GetModelCatalog { id, .. } => emit(&mut write, history(id, &routes)).await,
+                Request::SetSessionEnv { id, .. } => {
+                    emit(&mut write, json!({"type":"done","id":id})).await
+                }
+                Request::SetRoute { id, selection, .. } => {
+                    emit(
+                        &mut write,
+                        json!({"type":"model_changed","id":id,"model":selection.model,
+                        "provider_name":"Claude Code","error":null}),
+                    )
+                    .await
+                }
+                other => panic!("unexpected request {other:?}"),
+            }
+        }
+    })
+}
+
+async fn attached(
+    provider: &'static str,
+    model: &'static str,
+    routes: Vec<Value>,
+    account: Value,
+) -> DaemonSession {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+    drop(account_daemon(daemon, provider, model, routes, account));
+    runtime
+        .attach_existing_session_connected(
+            "fixture".into(),
+            PathBuf::from("/acp-test"),
+            false,
+            Default::default(),
+            reader,
+            writer,
+        )
+        .await
+        .unwrap()
+}
+
+async fn current(session: &DaemonSession) -> String {
+    session.ui_state.lock().await.current_model_id().unwrap()
+}
+
+#[test]
+fn auth_never_again_same_model_update_keeps_the_assigned_account_route() {
+    let mut state = cli_state();
+    state.selected_route = Some(selection(cli_route(Some(HOME), MODEL)));
+    let home = id_of(cli_route(Some(HOME), MODEL));
+    // A serving-identity refresh, and a failover onto the backup account: the
+    // model and provider stay, and so does the route the host assigned.
+    for label in [HOME, BACKUP] {
+        let event: ServerEvent = serde_json::from_value(json!({"type":"model_changed","id":0,
+            "model":MODEL,"provider_name":"Claude Code","reasoning_effort":null,
+            "provider_oauth_account_label":label}))
+        .unwrap();
+        assert!(state.apply_model_event(&event));
+        assert_eq!(state.current_model_id().unwrap(), home);
+    }
+    // An oversized catalog broadcast arrives without its routes.
+    let names_only = ServerEvent::AvailableModelsUpdated {
+        provider_name: Some("Claude Code".into()),
+        provider_model: Some(MODEL.into()),
+        available_models: vec![MODEL.into()],
+        available_model_routes: Vec::new(),
+    };
+    assert!(state.apply_model_event(&names_only));
+    assert_eq!(state.current_model_id().unwrap(), home);
+    assert_eq!(
+        session_config_options(&state)[0]["currentValue"],
+        Value::String(home)
+    );
+    // Another provider took over: the pin must not outlive it.
+    assert!(state.apply_model_event(&changed(0, "shared", "OpenAI")));
+    assert!(state.selected_route.is_none());
+    assert_eq!(state.current_model_id().as_deref(), Some("shared"));
+}
+
+#[tokio::test]
+async fn auth_never_again_attach_reports_the_account_the_daemon_holds() {
+    let pinned = json!({"provider":"claude-code","label":HOME,"pinned":true});
+    let session = attached("Claude Code", MODEL, cli_routes(), pinned.clone()).await;
+    assert_eq!(
+        current(&session).await,
+        id_of(cli_route(Some(HOME), MODEL)),
+        "a reattached session must not report the default login for a pinned account"
+    );
+    // The daemon changes the model itself (a fallback): the account stays.
+    let fallback = changed(0, OTHER_MODEL, "Claude Code");
+    assert!(session.ui_state.lock().await.apply_model_event(&fallback));
+    assert_eq!(
+        current(&session).await,
+        id_of(cli_route(Some(HOME), OTHER_MODEL))
+    );
+    // The host deliberately picks the default login: no account pin survives it.
+    set_session_model(&session, 40, &id_of(cli_route(None, OTHER_MODEL)), true)
+        .await
+        .unwrap();
+    assert_eq!(current(&session).await, id_of(cli_route(None, OTHER_MODEL)));
+    let back = changed(0, MODEL, "Claude Code");
+    assert!(session.ui_state.lock().await.apply_model_event(&back));
+    assert_eq!(current(&session).await, id_of(cli_route(None, MODEL)));
+
+    // A session that follows the default login reports the default route.
+    let default = json!({"provider":"claude-code","label":"synthetic-default","is_default":true});
+    let session = attached("Claude Code", MODEL, cli_routes(), default).await;
+    assert_eq!(current(&session).await, id_of(cli_route(None, MODEL)));
+
+    // The account's route is not listed: report no route instead of another account's.
+    let unlisted = json!({"provider":"claude-code","label":"synthetic-gone","pinned":true});
+    let session = attached("Claude Code", MODEL, cli_routes(), unlisted).await;
+    assert_eq!(current(&session).await, MODEL);
+
+    // Another provider's session ignores the stored Claude Code account.
+    let session = attached("OpenAI", "shared", vec![route("OpenAI")], pinned).await;
+    assert_eq!(current(&session).await, id_of(route("OpenAI")));
+}
+
+#[tokio::test]
+async fn auth_never_again_deferred_route_change_keeps_its_pin_and_a_refused_one_restores_it() {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let mut state = cli_state();
+    state.selected_route = Some(selection(cli_route(Some(HOME), MODEL)));
+    // The production control timeout: only the deferral wait may end the request.
+    let session = DaemonSession::new("fixture".into(), reader, writer, 1).with_ui_state(state);
+    let backup = id_of(cli_route(Some(BACKUP), OTHER_MODEL));
+    // The daemon is in a turn: it queues both changes and answers them later.
+    let (daemon_read, _daemon_write) = daemon.into_split();
+    let peer = tokio::spawn(requests_until_closed(daemon_read));
+    set_session_model(&session, 7, &backup, true).await.unwrap();
+    assert_eq!(current(&session).await, backup);
+    // The running turn refreshes its serving identity before the queued change lands.
+    let running = changed(0, MODEL, "Claude Code");
+    assert!(session.ui_state.lock().await.apply_model_event(&running));
+    let applied = changed(7, OTHER_MODEL, "Claude Code");
+    assert!(session.ui_state.lock().await.apply_model_event(&applied));
+    assert_eq!(
+        current(&session).await,
+        backup,
+        "the late reply to a deferred route change must not drop its account"
+    );
+
+    set_session_model(&session, 8, &id_of(cli_route(Some(HOME), MODEL)), true)
+        .await
+        .unwrap();
+    let refused: ServerEvent = serde_json::from_value(json!({"type":"model_changed","id":8,
+        "model":OTHER_MODEL,"error":"account unavailable"}))
+    .unwrap();
+    assert!(session.ui_state.lock().await.apply_model_event(&refused));
+    assert_eq!(
+        current(&session).await,
+        backup,
+        "a refused change leaves the session on the route it had"
+    );
+    // A refusal of someone else's request changes nothing.
+    let foreign: ServerEvent = serde_json::from_value(json!({"type":"model_changed","id":99,
+        "model":MODEL,"error":"rejected"}))
+    .unwrap();
+    assert!(!session.ui_state.lock().await.apply_model_event(&foreign));
+    assert_eq!(current(&session).await, backup);
+    drop(session);
+    assert_eq!(peer.await.unwrap().len(), 2);
+}
+
+#[test]
+fn auth_never_again_explicit_route_event_replaces_the_pin() {
+    let mut state = cli_state();
+    state.selected_route = Some(selection(cli_route(Some(HOME), MODEL)));
+    // External control names the exact route it applied, on the same model.
+    let event: ServerEvent = serde_json::from_value(json!({"type":"model_changed","id":0,
+        "model":MODEL,"provider_name":"Claude Code","reasoning_effort":null,
+        "route_selection":selection(cli_route(Some(BACKUP), MODEL))}))
+    .unwrap();
+    assert!(state.apply_model_event(&event));
+    assert_eq!(
+        state.current_model_id().unwrap(),
+        id_of(cli_route(Some(BACKUP), MODEL))
+    );
+    // A model change without a route drops that pin but stays on its account.
+    assert!(state.apply_model_event(&changed(0, OTHER_MODEL, "Claude Code")));
+    assert!(state.selected_route.is_none());
+    assert_eq!(
+        state.current_model_id().unwrap(),
+        id_of(cli_route(Some(BACKUP), OTHER_MODEL))
+    );
+}

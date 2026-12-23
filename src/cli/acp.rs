@@ -216,9 +216,22 @@ struct SessionUiState {
     available_models: Vec<String>,
     available_model_routes: Vec<crate::provider::ModelRoute>,
     selected_route: Option<crate::provider::RouteSelection>,
+    /// Api method of the Claude Code account the daemon holds this session on.
+    /// The daemon names every such account "Claude Code", so only this tells
+    /// their routes apart once no route is selected.
+    claude_code_method: Option<String>,
+    /// A route change the daemon queued behind its running turn.
+    deferred_route: Option<DeferredRoute>,
     reasoning_effort: Option<String>,
     /// The daemon's planning mode: the ACP `plan` session mode.
     planning_mode: bool,
+}
+#[derive(Clone, Debug)]
+struct DeferredRoute {
+    id: u64,
+    requested: Option<crate::provider::RouteSelection>,
+    /// Restored when the daemon refuses the change.
+    previous: Option<crate::provider::RouteSelection>,
 }
 #[derive(Clone)]
 struct AcpRuntime {

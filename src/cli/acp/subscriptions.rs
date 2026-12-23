@@ -238,9 +238,11 @@ pub(super) fn apply_catalog(state: &mut SessionUiState, event: ServerEvent) {
         available_models,
         available_model_routes,
         reasoning_effort,
+        account_labels,
         ..
     } = event
     {
+        state.adopt_accounts(&account_labels);
         apply_model_catalog(
             state,
             provider_name,

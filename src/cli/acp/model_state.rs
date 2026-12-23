@@ -1,5 +1,5 @@
 //! Purpose: Project daemon model catalog snapshots into ACP session state.
-//! Invariants: Missing catalog fields preserve prior selections while explicit model changes clear stale routes.
+//! Invariants: Missing catalog fields and same-model updates preserve the selected route. A model or provider change, or a named route, replaces it.
 //! Outbound module/file tree:
 //! src/cli/acp/model_state.rs
 //! ├── src/cli/acp.rs
@@ -43,6 +43,32 @@ pub(super) fn apply_model_catalog(
     }
 }
 impl SessionUiState {
+    /// Record the route the session is on, and its account when it is a Claude Code one.
+    pub(super) fn select_route(&mut self, selection: Option<crate::provider::RouteSelection>) {
+        use crate::provider::ModelRouteApiMethod;
+        if let Some(selection) = &selection
+            && matches!(
+                ModelRouteApiMethod::parse(&selection.api_method),
+                ModelRouteApiMethod::ClaudeCode { .. }
+            )
+        {
+            self.claude_code_method = Some(selection.api_method.clone());
+        }
+        self.selected_route = selection;
+    }
+    /// Take the session's Claude Code account from a daemon snapshot. A selected
+    /// route already names its account, and a failover must not replace that.
+    pub(super) fn adopt_accounts(&mut self, accounts: &[crate::protocol::SessionAccountInfo]) {
+        let account = accounts
+            .iter()
+            .find(|account| account.provider == "claude-code")
+            .and_then(|account| Some((account.label.as_deref()?, account.is_default)));
+        if let (None, Some((label, is_default))) = (&self.selected_route, account) {
+            self.claude_code_method = Some(crate::provider::claude_code_api_method(
+                (!is_default).then_some(label),
+            ));
+        }
+    }
     pub(super) fn apply_model_event(&mut self, event: &ServerEvent) -> bool {
         match event {
             ServerEvent::AvailableModelsUpdated {
@@ -62,13 +88,36 @@ impl SessionUiState {
                 true
             }
             ServerEvent::ModelChanged {
+                id,
                 model,
                 provider_name,
-                error: None,
+                error,
                 reasoning_effort,
+                route_selection,
                 ..
             } => {
-                self.selected_route = None;
+                let deferred = self.deferred_route.take_if(|deferred| deferred.id == *id);
+                if error.is_some() {
+                    // The daemon refused a change this client already showed as made.
+                    let Some(deferred) = deferred else {
+                        return false;
+                    };
+                    self.selected_route = deferred.previous;
+                    return true;
+                }
+                if let Some(route) = route_selection {
+                    self.select_route(Some(route.clone()));
+                } else if let Some(deferred) = deferred {
+                    self.select_route(deferred.requested);
+                } else if self.model.as_ref() != Some(model)
+                    || provider_name
+                        .as_ref()
+                        .is_some_and(|provider| self.provider_name.as_ref() != Some(provider))
+                {
+                    // An account failover and a serving refresh report the same
+                    // model and provider: the assigned route stays for those.
+                    self.selected_route = None;
+                }
                 self.apply_model_changed(
                     model.clone(),
                     provider_name.clone(),

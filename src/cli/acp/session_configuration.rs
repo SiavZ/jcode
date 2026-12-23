@@ -40,9 +40,20 @@ impl SessionUiState {
         if let Some(selection) = &self.selected_route {
             return Some(route_id(selection));
         }
+        let on_claude_code = self.provider_name.as_deref().is_some_and(|provider| {
+            provider.eq_ignore_ascii_case("Claude Code")
+                || provider.eq_ignore_ascii_case("claude-code")
+        });
+        let account = self
+            .claude_code_method
+            .as_deref()
+            .filter(|_| on_claude_code);
         let mut candidates = self.available_model_routes.iter().filter(|route| {
             let selection = crate::provider::RouteSelection::from_model_route(route);
             let routed = selection.routed_model_spec();
+            if let Some(method) = account {
+                return route.api_method == method && (route.model == *model || routed == *model);
+            }
             (routed != route.model && routed == *model)
                 || (route.model == *model
                     && self
