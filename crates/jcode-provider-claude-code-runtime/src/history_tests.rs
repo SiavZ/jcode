@@ -265,3 +265,63 @@ fn an_errored_turn_is_recognized_by_what_jcode_saved_of_it_and_no_other_cut() {
     assert_eq!(turn(true).missing_start(&jcode("other ")), Err(()));
     assert_eq!(turn(true).missing_start(&jcode("")), Err(()));
 }
+
+/// What jcode saved of an errored turn is all of it. A saved round taken back
+/// (a rewind into the turn) is a change, and so is any history once the CLI
+/// went on after the error: jcode had stopped listening by then.
+#[test]
+fn an_errored_turn_missing_a_saved_round_or_continued_after_the_error_is_a_change() {
+    let text = |text: &str| StreamEvent::TextDelta(text.into());
+    let error = || StreamEvent::Error {
+        message: "limit".into(),
+        retry_after_secs: None,
+    };
+    let result = |id: &str| StreamEvent::ToolResult {
+        tool_use_id: id.into(),
+        content: "output".into(),
+        is_error: false,
+    };
+    let seen = |events: &[StreamEvent]| {
+        let mut native = NativeHistory::default();
+        events.iter().for_each(|event| native.observe(event));
+        SeenHistory::new(&[Message::user("first")], native)
+    };
+    let jcode = |saved: &[Message]| {
+        let mut messages = vec![Message::user("first")];
+        messages.extend_from_slice(saved);
+        messages.push(Message::user("next"));
+        messages
+    };
+    let round = |id: &str| Message::tool_result(id, "output", false);
+    let reply = Message::assistant_text("saved ");
+
+    let two = seen(&[
+        text("saved "),
+        result("tool-1"),
+        result("tool-2"),
+        text("dropped"),
+        error(),
+    ]);
+    let both = [reply.clone(), round("tool-1"), round("tool-2")];
+    assert_eq!(two.missing_start(&jcode(&both)), Ok(4));
+    let stamped = Message::tool_result("tool-2", "[tool timing: duration=1s] output", false);
+    let both = [reply.clone(), round("tool-1"), stamped];
+    assert_eq!(two.missing_start(&jcode(&both)), Ok(4));
+    // The second round taken back, also with the first one there twice.
+    let one = [reply.clone(), round("tool-1")];
+    assert_eq!(two.missing_start(&jcode(&one)), Err(()));
+    let twice = [reply, round("tool-1"), round("tool-1")];
+    assert_eq!(two.missing_start(&jcode(&twice)), Err(()));
+
+    // A turn that began with a tool call, its only saved round taken back.
+    let tool_first = seen(&[result("tool-1"), text("dropped"), error()]);
+    assert_eq!(tool_first.missing_start(&jcode(&[round("tool-1")])), Ok(2));
+    assert_eq!(tool_first.missing_start(&jcode(&[])), Err(()));
+
+    // The CLI retried after the error, whether or not that ended in one too.
+    let retried = [text("first try"), error(), text(" replacement"), error()];
+    assert_eq!(seen(&retried[..1]).missing_start(&jcode(&[])), Err(()));
+    assert_eq!(seen(&retried[..2]).missing_start(&jcode(&[])), Ok(1));
+    assert_eq!(seen(&retried[..3]).missing_start(&jcode(&[])), Err(()));
+    assert_eq!(seen(&retried).missing_start(&jcode(&[])), Err(()));
+}

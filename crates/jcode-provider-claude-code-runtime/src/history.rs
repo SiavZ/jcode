@@ -25,7 +25,9 @@ use std::io::Write;
 use jcode_message_types::{ContentBlock, Message, Role, StreamEvent};
 use serde::Serialize;
 
-const MAX_NATIVE_TOOLS: usize = 256;
+/// Digests kept of one turn, about 150 KB at the cap. Long tool turns are
+/// common; a turn past the cap cannot be checked and forces a new session.
+const MAX_NATIVE_TOOLS: usize = 4096;
 const MAX_TOOL_INPUT_BYTES: usize = 64 * 1024;
 
 #[cfg(test)]
@@ -122,8 +124,10 @@ pub(crate) struct NativeHistory {
     /// `text` at the newest tool result. jcode saves a round when its result
     /// arrives, so this is all it keeps of a turn that ends in an error.
     saved_text: Fingerprint,
-    /// The turn carried an error: jcode dropped the output after `saved_text`.
-    cut_short: bool,
+    /// `Some(true)`: an error ended the turn, so jcode dropped the output
+    /// after `saved_text`. `Some(false)`: output followed the error (the CLI
+    /// went on); jcode stopped listening before a boundary known here.
+    cut_short: Option<bool>,
     tools: HashSet<u64>,
     results: HashSet<u64>,
     pending_tool: Option<(String, String, String)>,
@@ -132,6 +136,16 @@ pub(crate) struct NativeHistory {
 
 impl NativeHistory {
     pub(crate) fn observe(&mut self, event: &StreamEvent) {
+        if self.cut_short.is_some()
+            && matches!(
+                event,
+                StreamEvent::TextDelta(_)
+                    | StreamEvent::ToolUseStart { .. }
+                    | StreamEvent::ToolResult { .. }
+            )
+        {
+            self.cut_short = Some(false);
+        }
         match event {
             StreamEvent::TextDelta(text) => {
                 let _ = self.text.write_all(text.as_bytes());
@@ -176,7 +190,9 @@ impl NativeHistory {
                 }
                 self.saved_text = self.text.clone();
             }
-            StreamEvent::Error { .. } => self.cut_short = true,
+            StreamEvent::Error { .. } => {
+                self.cut_short.get_or_insert(true);
+            }
             _ => {}
         }
     }
@@ -186,6 +202,7 @@ impl NativeHistory {
             return false;
         }
         let mut text = Fingerprint::default();
+        let mut saved = HashSet::new();
         for message in messages.iter().filter(|message| !is_reminder(message)) {
             for block in &message.content {
                 match block {
@@ -207,20 +224,23 @@ impl NativeHistory {
                         content,
                         is_error,
                     } => {
-                        let seen = |content: &str| {
-                            self.results.contains(
-                                &fingerprint(&(tool_use_id, content, is_error.unwrap_or(false)))
-                                    .digest(),
-                            )
-                        };
                         // jcode's message_timestamps prepends "[...] " to results.
                         let unstamped = content
                             .strip_prefix('[')
                             .and_then(|rest| rest.split_once("] "))
                             .map(|(_, rest)| rest);
-                        if !seen(content) && !unstamped.is_some_and(seen) {
-                            return false;
-                        }
+                        let seen = [Some(content.as_str()), unstamped]
+                            .into_iter()
+                            .flatten()
+                            .map(|content| {
+                                fingerprint(&(tool_use_id, content, is_error.unwrap_or(false)))
+                                    .digest()
+                            })
+                            .find(|digest| self.results.contains(digest));
+                        match seen {
+                            Some(digest) => saved.insert(digest),
+                            None => return false,
+                        };
                     }
                     ContentBlock::Reasoning { .. }
                     | ContentBlock::ReasoningTrace { .. }
@@ -230,8 +250,12 @@ impl NativeHistory {
             }
         }
         // Only that one boundary of an errored turn: the CLI then holds more
-        // than jcode, nothing was edited. Any other shorter text is a change.
-        self.text.matches(&text) || self.cut_short && self.saved_text.matches(&text)
+        // than jcode, nothing was edited. Any other shorter text is a change,
+        // and so is that text with a round jcode saved taken back.
+        self.text.matches(&text)
+            || self.cut_short == Some(true)
+                && self.saved_text.matches(&text)
+                && saved.len() == self.results.len()
     }
 }
 
@@ -239,6 +263,8 @@ pub(crate) struct SeenHistory {
     len: usize,
     prefix: Fingerprint,
     native: NativeHistory,
+    /// The user cancelled the turn this checkpoint is of.
+    pub(crate) cancelled: bool,
 }
 
 impl SeenHistory {
@@ -250,6 +276,7 @@ impl SeenHistory {
                 .count(),
             prefix: prefix(messages),
             native,
+            cancelled: false,
         }
     }
 

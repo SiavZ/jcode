@@ -230,10 +230,11 @@ impl WakeTokens {
         keep(&mut self.lost, live);
     }
 
-    /// The lost wakes are of a branch jcode's history left, e.g. by a rewind.
-    /// They become unknown: nothing shows or continues that branch.
-    pub fn forget_lost(&mut self) {
-        self.lost.clear();
+    /// Take the lost wakes: one continuation answers them all, or they are
+    /// of a branch jcode's history left (e.g. by a rewind) and dropped. Not
+    /// given back, they are unknown.
+    pub fn take_lost(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.lost)
     }
 
     /// Give back wakes whose turn never reached the child.

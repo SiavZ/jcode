@@ -335,9 +335,9 @@ impl ChildHandle {
         tokens.lose_all();
     }
 
-    /// jcode's history left the branch the lost wakes belong to.
-    pub fn forget_lost_wakes(&self) {
-        lock(&self.launch.wake_tokens).forget_lost();
+    /// Every lost wake not yet asked about (see `WakeTokens::take_lost`).
+    pub fn take_lost_wakes(&self) -> Vec<String> {
+        lock(&self.launch.wake_tokens).take_lost()
     }
 
     pub(crate) fn labels_results(&self) -> bool {

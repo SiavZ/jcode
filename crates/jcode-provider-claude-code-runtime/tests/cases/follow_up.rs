@@ -399,11 +399,12 @@ pub(super) fn sent_prompts(fake: &Fake) -> Vec<String> {
 /// A wake alone, after the child that held its follow-up was replaced by a
 /// new session: that session gets jcode's history and one request to check
 /// the state and go on. Neither the wake nor an earlier prompt is sent again.
+/// Returns the reply.
 pub(super) async fn continued_in_a_new_session(
     fake: &Fake,
     provider: &ClaudeCodeProvider,
     messages: &[Message],
-) {
+) -> String {
     let before = sent_prompts(fake).len();
     let events = run_turn(provider, messages, None).await;
     assert!(errors(&events).is_empty(), "{events:?}");
@@ -424,4 +425,5 @@ pub(super) async fn continued_in_a_new_session(
     assert!(prompts.iter().all(|p| !p.contains("(wake ")), "{prompts:?}");
     let argv = fake.launches().last().unwrap()["argv"].to_string();
     assert!(!argv.contains("--resume"), "no old session resumed: {argv}");
+    text(&events)
 }

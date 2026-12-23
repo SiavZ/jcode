@@ -344,7 +344,7 @@ async fn replaced_native_response_is_not_mistaken_for_a_seen_assistant_turn() {
 
 /// A turn's rounds as jcode saves them: `text` and the tool calls whose
 /// results arrived, then those results.
-fn saved_round(events: &[StreamEvent], text: &str) -> [Message; 2] {
+pub(super) fn saved_round(events: &[StreamEvent], text: &str) -> [Message; 2] {
     let mut blocks = vec![ContentBlock::Text {
         text: text.into(),
         cache_control: None,
@@ -411,7 +411,7 @@ async fn output_dropped_at_a_usage_limit_keeps_the_child_and_its_follow_up() {
         let fake = Fake::new();
         let provider = fake.provider();
         let session = format!("session-fake-{}", prompt.replace(' ', "-"));
-        let (wake, shown) = wake_and_turn(&provider, &session, prompt).await;
+        let (wake, shown) = wake_and_turn(&provider, &session, &[Message::user(prompt)]).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let mut messages = vec![Message::user(prompt)];
         if prompt != "limitmid" {

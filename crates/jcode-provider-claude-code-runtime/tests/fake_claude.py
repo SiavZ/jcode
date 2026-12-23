@@ -31,7 +31,8 @@ first word of each user prompt:
   queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
   lateresult  -> a subagent's jcode MCP call is still open when the turn ends
   limitmid    -> our turn is rejected mid-round (a 2nd word: after a finished round), then the CLI's own
-  selfdone    -> end the turn, then a self-started turn with no tool request
+  selfdone    -> end the turn (a 2nd word: after that many tool rounds; selfstop: when
+                 interrupted), then a self-started turn with no tool request
   acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
   preack      -> a self-started turn's limit rejection lands before ours is acknowledged
   racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
@@ -129,8 +130,7 @@ def handle_host_control(msg):
         send({"type": "control_response", "response": {"subtype": "error", "request_id": rid, "error": "unsupported"}})
 
 
-mcp_tools = []
-append_system_prompt = ""
+mcp_tools, append_system_prompt, last_prompt = [], "", None
 
 
 def assistant_text(text, msg_id=None):
@@ -424,7 +424,7 @@ def turn(msg):
         lifecycle("cancelled")
     elif cmd == "queuedexit":
         # The CLI shows its own follow-up while ours is queued, then dies.
-        send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": "queued"})
+        lifecycle("queued")
         assistant_text("follow-up")
         time.sleep(0.2)
         os._exit(3)
@@ -448,13 +448,15 @@ def turn(msg):
               "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",
                           "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
         result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
-    elif cmd in ("selfexit", "selfdone"):
+    elif cmd in ("selfexit", "selfdone", "selfstop"):
         # The CLI starts its own turn, which wakes the session, then ends it or dies.
+        for i in range(int((words[1:] or [0])[0])):
+            read("toolu_many%d" % i)
         assistant_text("started")
-        result(user_uuid)
+        park_until_interrupt(user_uuid) if cmd == "selfstop" else result(user_uuid)
         time.sleep(0.3)
         assistant_text("continued")
-        if cmd == "selfdone":
+        if cmd != "selfexit":
             return result(None)
         time.sleep(0.3)
         os._exit(0)
@@ -488,8 +490,6 @@ def turn(msg):
         assistant_text("unknown command " + cmd)
         result(user_uuid)
 
-
-last_prompt = None
 
 while True:
     msg = read_line()
