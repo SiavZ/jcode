@@ -126,50 +126,169 @@ async fn adopted_follow_up_that_dies_silently_goes_on_in_its_session() {
     provider.shutdown().await;
 }
 
-/// The daemon restarts while a limited follow-up waits for the reset. Its
-/// wake alone goes on in the resumed session. A new session, which cannot
-/// tell whether the user left that branch, reports it, and so does a prompt.
+/// A follow-up of an earlier daemon is not known here, however it ended there
+/// (limited, empty, stopped): its wake is dropped, and reports and runs nothing.
 #[tokio::test]
-async fn follow_up_of_an_earlier_daemon_is_continued_or_reported_once() {
-    for (resumes, with_prompt) in [(true, false), (false, false), (true, true), (false, true)] {
+async fn wake_of_an_earlier_daemon_is_stale_and_silent() {
+    for (case, command) in ["selflimit", "selfdone quiet", "selfturn"]
+        .into_iter()
+        .enumerate()
+    {
         let fake = Fake::new();
         let provider = fake.provider();
-        let mut messages = vec![Message::user("selflimit")];
-        let session = format!("session-fake-daemon-{resumes}-{with_prompt}");
-        let (wake, first) = wake_and_turn(&provider, &session, &messages).await;
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
-        run_turn(&provider, &messages, None).await;
+        let session = format!("session-fake-earlier-daemon-{case}");
+        let (wake, first, mut messages) = held_follow_up(&provider, &session, command).await;
+        messages.push(Message::user(&wake));
+        if command == "selfturn" {
+            stop_after(&provider, &messages, "continued").await;
+        } else {
+            run_turn(&provider, &messages, None).await;
+        }
         provider.shutdown().await;
 
-        let hint = resumes.then(|| session_id(&first));
         let provider = fake.provider();
-        assert!(!provider.is_stale_wake(&wake), "jcode runs its turn");
-        if with_prompt {
-            messages.push(Message::user("text"));
-        }
+        assert!(provider.is_stale_wake(&wake), "{command}");
+        messages.push(Message::user("text"));
+        let hint = Some(session_id(&first));
         let events = collect_with_hint(&provider, &messages, hint).await;
-        assert!(errors(&events).is_empty(), "{events:?}");
-        let asked = sent(&fake);
-        let continued = resumes && !with_prompt;
-        assert_eq!(notices(&events), usize::from(!continued), "{events:?}");
-        assert_eq!(asked.len(), 1 + usize::from(continued || with_prompt));
-        if continued {
-            assert!(asked[1].contains("its notification is above"), "{asked:?}");
-        } else if with_prompt {
-            assert_eq!(text(&events), "Hello from fake claude");
-        } else {
-            assert!(rewind::not_continued(&events), "{events:?}");
-        }
+        assert_eq!(text(&events), "Hello from fake claude", "{command}");
+        assert_eq!(notices(&events), 0, "{command}: {events:?}");
+        assert_eq!(sent(&fake)[1..], ["text"], "{command}");
+        provider.shutdown().await;
+    }
+}
 
-        assert!(provider.is_stale_wake(&wake), "taken up, so spent here too");
-        messages.extend([
-            Message::assistant_text(&text(&events)),
-            Message::user(&wake),
-        ]);
-        let events = collect_with_hint(&provider, &messages, hint).await;
-        assert_eq!(notices(&events), 0, "{events:?}");
-        assert_eq!(sent(&fake).len(), asked.len(), "once");
+/// A turn Claude Code started itself after `command`, held or still running.
+async fn held_follow_up(
+    provider: &ClaudeCodeProvider,
+    session: &str,
+    command: &str,
+) -> (String, Vec<StreamEvent>, Vec<Message>) {
+    let mut messages = vec![Message::user(command)];
+    let (wake, first) = wake_and_turn(provider, session, &messages).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    messages.push(Message::assistant_text("started"));
+    (wake, first, messages)
+}
+
+/// Run the newest prompt and press Stop once `shown` is on the screen.
+async fn stop_after(provider: &ClaudeCodeProvider, messages: &[Message], shown: &str) {
+    let mut stream = provider
+        .complete(messages, &tools(), SYSTEM, None)
+        .await
+        .unwrap();
+    let mut events = Vec::new();
+    while !text(&events).contains(shown) {
+        events.push(stream.next().await.expect("shown").unwrap());
+    }
+    drop(stream);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+}
+
+/// The follow-up reached its own end, with or without output. Whatever then
+/// becomes of the prompt that showed it, the next account has nothing to report.
+#[tokio::test]
+async fn follow_up_that_reached_its_own_end_is_never_reported() {
+    for (case, (command, with_wake, prompt)) in [
+        ("selfdone", false, Some("limit")),
+        ("selfdone", true, Some("limit")),
+        ("selfdone", false, Some("authfail")),
+        ("selfdone quiet", false, Some("limit")),
+        ("selfdone quiet", true, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let fake = Fake::new();
+        let provider = two_accounts(&fake);
+        let session = format!("session-fake-own-end-{case}");
+        let (wake, _, mut messages) = held_follow_up(&provider, &session, command).await;
+        if with_wake {
+            messages.push(Message::user(&wake));
+        }
+        if let Some(prompt) = prompt {
+            messages.push(Message::user("text"));
+            play(&fake, "text", prompt);
+        }
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(errors(&events).len(), usize::from(prompt.is_some()));
+        assert_eq!(text(&events).contains("continued"), command == "selfdone");
+        if prompt.is_some() {
+            stop_playing(&fake, "text");
+        }
+        replay::use_account(&provider, "b");
+        messages.push(Message::user("text"));
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(text(&events), "Hello from fake claude", "{case}");
+        assert_eq!(notices(&events), 0, "{case}: {events:?}");
+        provider.shutdown().await;
+    }
+}
+
+/// A Stop ends the follow-up the stopped turn showed, and one a limit cut off
+/// before. jcode saved no text of that turn, so the next prompt starts a new
+/// session, also on another account.
+#[tokio::test]
+async fn follow_up_the_user_stopped_is_never_reported() {
+    for (case, (command, stopped, shown, switch)) in [
+        ("selfdone", "slow", "continued", false),
+        ("selfdone", "slow", "continued", true),
+        ("selflimit", "queuedcancel", "follow-up", false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let fake = Fake::new();
+        let provider = two_accounts(&fake);
+        let session = format!("session-fake-user-stop-{case}");
+        let (wake, _, mut messages) = held_follow_up(&provider, &session, command).await;
+        if command == "selflimit" {
+            messages.push(Message::user(&wake));
+            run_turn(&provider, &messages, None).await;
+        }
+        messages.push(Message::user(stopped));
+        stop_after(&provider, &messages, shown).await;
+        if switch {
+            replay::use_account(&provider, "b");
+        }
+        messages.push(Message::user("text"));
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(text(&events), "Hello from fake claude", "{case}");
+        assert_eq!(notices(&events), 0, "{case}: {events:?}");
+        provider.shutdown().await;
+    }
+}
+
+/// The transcript is text only, so an unanswered image is still input after a
+/// daemon restart, also with a stopped text prompt on either side of it.
+#[tokio::test]
+async fn unanswered_image_prompt_is_still_input_after_a_daemon_restart() {
+    for image_first in [true, false] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let mut messages = vec![Message::user("text")];
+        let first = run_turn(&provider, &messages, None).await;
+        provider.shutdown().await;
+        messages.push(Message::assistant_text(&text(&first)));
+        let mut image = Message::user("");
+        image.content = vec![jcode_message_types::ContentBlock::Image {
+            media_type: "image/png".into(),
+            data: "AAAA".into(),
+        }]
+        .into();
+        let mut earlier = [image, Message::user("stopped before")];
+        if !image_first {
+            earlier.reverse();
+        }
+        messages.extend(earlier);
+        messages.push(Message::user("text about it"));
+        let provider = fake.provider();
+        let events = collect_with_hint(&provider, &messages, Some(session_id(&first))).await;
+        assert!(errors(&events).is_empty(), "{events:?}");
+        let inputs = fake.inputs();
+        let is_prompt = |line: &&Value| line["message"]["type"] == "user";
+        let last = inputs.iter().rfind(is_prompt).unwrap().to_string();
+        assert!(last.contains("image/png"), "{image_first}: {last}");
         provider.shutdown().await;
     }
 }

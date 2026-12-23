@@ -5,8 +5,7 @@
 // ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs
 // ├── external: serde_json [runtime]
-// ├── external: std [runtime]
-// └── external: uuid [runtime]
+// └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-claude-code-runtime/src/self_turn.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
@@ -206,45 +205,26 @@ pub fn wake_message(token: &str) -> String {
 }
 
 /// Tokens of wakes a provider sent; they outlive the child that sent them.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct WakeTokens {
-    /// Starts every token sent here. Another start is of an earlier daemon
-    /// process, whose lists are gone.
-    owner: String,
     /// Held output still waits for these.
     live: Vec<String>,
     /// The child holding their output was replaced before showing it.
     lost: Vec<String>,
-    /// A turn took these up and has not finished them. The session that ran
-    /// it can go on; any other must be asked to, or the user told.
+    /// A turn took these up and their follow-up has not ended well. The
+    /// session that ran it can go on; any other must be asked to, or the user
+    /// told.
     unfinished: Vec<String>,
-    /// Wakes of an earlier process a turn already took up.
-    claimed: Vec<String>,
-}
-
-impl Default for WakeTokens {
-    fn default() -> Self {
-        Self {
-            owner: uuid::Uuid::new_v4().simple().to_string(),
-            live: Vec::new(),
-            lost: Vec::new(),
-            unfinished: Vec::new(),
-            claimed: Vec::new(),
-        }
-    }
 }
 
 impl WakeTokens {
-    pub fn new_token(&self) -> String {
-        format!("{}{}", self.owner, uuid::Uuid::new_v4().simple())
-    }
-
     /// `lost`: the issuing child is being replaced, so nothing can show it.
     pub fn issue(&mut self, token: String, lost: bool) {
         keep(if lost { &mut self.lost } else { &mut self.live }, [token]);
     }
 
     /// A turn took the held output, so wakes sent for it have nothing left.
+    /// They are unfinished until their follow-up's own `result` says otherwise.
     pub fn spend_all(&mut self) {
         keep(&mut self.unfinished, std::mem::take(&mut self.live));
     }
@@ -254,13 +234,12 @@ impl WakeTokens {
         keep(&mut self.lost, std::mem::take(&mut self.live));
     }
 
-    /// The turn that carried these wakes did not finish them.
-    pub fn leave_unfinished(&mut self, wakes: Wakes) {
-        keep(&mut self.unfinished, wakes.live);
-        keep(&mut self.unfinished, wakes.lost);
+    /// A turn took these up; their follow-up has not ended well (yet).
+    pub fn leave_unfinished(&mut self, wakes: Vec<String>) {
+        keep(&mut self.unfinished, wakes);
     }
 
-    /// Take what a turn left unfinished: it is finished, or its session gone.
+    /// Take what is unfinished: it is finished, stopped, or its session gone.
     pub fn take_unfinished(&mut self) -> Vec<String> {
         std::mem::take(&mut self.unfinished)
     }
@@ -280,24 +259,13 @@ impl WakeTokens {
         keep(&mut self.lost, wakes.lost);
     }
 
-    /// Whether an earlier process sent `token` and no turn took it up yet.
-    /// Tokens from before `owner` existed are a bare uuid (32 characters).
-    fn is_earlier(&self, token: &str) -> bool {
-        token.len() >= 32
-            && !token.starts_with(&self.owner)
-            && !self.claimed.iter().any(|t| t == token)
-    }
-
     /// Whether `text` is only wakes with nothing to show, to drop unrun.
     pub fn is_stale(&self, text: &str) -> bool {
         jcode_message_types::is_provider_wake(text)
             && text
                 .split("\n\n")
                 .filter_map(provider_wake_token)
-                .all(|token| {
-                    !self.live.iter().chain(&self.lost).any(|t| t == token)
-                        && !self.is_earlier(token)
-                })
+                .all(|token| !self.live.iter().chain(&self.lost).any(|t| t == token))
     }
 
     /// Whether `text` has a wake a turn left unfinished.
@@ -324,8 +292,8 @@ pub struct Wakes {
 }
 
 /// Take every wake out of a turn's input `texts`, so none reaches Claude Code
-/// as a prompt. One of an earlier process is lost, once. A wake with an
-/// unknown token (spent) has nothing to show and is dropped too.
+/// as a prompt. A wake with an unknown token (spent, or from before a
+/// restart) has nothing to show and is dropped too.
 pub fn split_wakes(texts: &mut Vec<String>, tokens: &mut WakeTokens) -> Wakes {
     let mut wakes = Wakes::default();
     let (mut found, mut other) = (false, false);
@@ -351,10 +319,6 @@ pub fn split_wakes(texts: &mut Vec<String>, tokens: &mut WakeTokens) -> Wakes {
                 if let Some(index) = from.iter().position(|t| t == token) {
                     to.push(from.remove(index));
                 }
-            }
-            if tokens.is_earlier(token) {
-                keep(&mut tokens.claimed, [token.to_string()]);
-                wakes.lost.push(token.to_string());
             }
         }
         *text = kept.join("\n\n");

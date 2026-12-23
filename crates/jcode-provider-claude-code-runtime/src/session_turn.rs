@@ -359,6 +359,8 @@ impl ClaudeCodeProvider {
                 }
                 *rate_limits.lock().unwrap_or_else(|p| p.into_inner()) = Some(limits);
             };
+            // This turn shows their follow-up, whose own end finishes them.
+            child.wake_tokens().leave_unfinished(wakes.live.clone());
             let outcome = turn::drive_turn(TurnRequest {
                 child: &child,
                 user_line,
@@ -386,15 +388,13 @@ impl ClaudeCodeProvider {
                 return;
             }
 
-            // Only output with no error after it finishes a follow-up; a user
-            // who stopped it ended it too.
-            if outcome.end == TurnEnd::Finished
-                && outcome.produced_output
-                && !outcome.native_history.errored()
-            {
+            // A Stop ends what earlier turns left unfinished, and so does the
+            // child going on. A continuation that failed is still unfinished.
+            let ended = outcome.end == TurnEnd::Finished && !outcome.native_history.errored();
+            if outcome.end == TurnEnd::Cancelled || ended && !adopt {
                 child.wake_tokens().take_unfinished();
-            } else if outcome.end != TurnEnd::Cancelled {
-                child.wake_tokens().leave_unfinished(wakes);
+            } else if !ended {
+                child.wake_tokens().leave_unfinished(wakes.lost);
             }
 
             // A prompt still queued when the child died never reached its

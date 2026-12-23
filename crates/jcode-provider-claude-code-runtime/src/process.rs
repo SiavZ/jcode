@@ -300,13 +300,12 @@ impl ChildHandle {
         let Some(session_id) = lock(&self.launch.jcode_session).clone() else {
             return false;
         };
-        let token = {
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        {
             let mut tokens = lock(&self.launch.wake_tokens);
             let retired = self.retired.load(std::sync::atomic::Ordering::Relaxed);
-            let token = tokens.new_token();
             tokens.issue(token.clone(), retired);
-            token
-        };
+        }
         jcode_base::bus::Bus::global().publish(jcode_base::bus::BusEvent::ProviderTurnStarted(
             jcode_base::bus::ProviderTurnStarted {
                 session_id,

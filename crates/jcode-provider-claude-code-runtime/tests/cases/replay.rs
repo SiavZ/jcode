@@ -355,7 +355,8 @@ async fn stop_after_the_limit_keeps_the_follow_up_dead() {
             messages.push(Message::user("text"));
         }
         let events = run_turn(&provider, &messages, None).await;
-        assert_eq!(reported(&events), 1, "{events:?}");
+        assert!(errors(&events).is_empty(), "{events:?}");
+        assert_eq!(reported(&events), 0, "the user ended it: {events:?}");
         let sent = sent(&fake);
         assert!(!sent.concat().contains("automatic message"), "{sent:?}");
         assert_eq!(sent.len(), 2 + usize::from(with_prompt), "{sent:?}");
@@ -363,7 +364,7 @@ async fn stop_after_the_limit_keeps_the_follow_up_dead() {
             assert_eq!(text(&events), "Hello from fake claude");
             assert_only_input(&sent[2], "text", "selflimit");
         } else {
-            assert!(rewind::not_continued(&events), "{events:?}");
+            assert_eq!(text(&events), "");
         }
         provider.shutdown().await;
     }

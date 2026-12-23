@@ -1410,8 +1410,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests", "relation": "module-declaration"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_message_types::is_provider_wake"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::Value"},
-        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration, std::mem::take"},
-        {"target": "external: uuid", "kind": "static", "usage": "runtime", "evidence": "uuid::Uuid::new_v4"}
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::time::Duration, std::mem::take"}
       ]
     },
     "crates/jcode-provider-claude-code-runtime/src/self_turn_tests.rs": {
