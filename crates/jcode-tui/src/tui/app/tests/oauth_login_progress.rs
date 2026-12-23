@@ -441,6 +441,14 @@ fn tui_auto_api_key_masks_secret_input_and_disambiguates_ambiguous_prefix() {
         frame.contains("••••"),
         "expected masked bullets in rendered frame:\n{frame}"
     );
+    // A mouse drag copies from this snapshot, so it must hold the mask too.
+    let copyable = crate::tui::ui::input_pane_line_text(0);
+    assert!(
+        copyable
+            .as_deref()
+            .is_some_and(|text| text.contains("••••") && !text.contains("supersecret")),
+        "secret API key leaked into the composer copy snapshot: {copyable:?}"
+    );
 
     // Commands like /cancel remain readable while secret input mode is active.
     app.input = "/cancel".to_string();
