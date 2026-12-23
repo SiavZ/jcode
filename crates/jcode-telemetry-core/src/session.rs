@@ -14,6 +14,7 @@
 // └── external: uuid [runtime]
 // Inbound consuming file tree:
 // crates/jcode-telemetry-core/src/session.rs
+// ├── crates/jcode-app-core/src/tool/todo_telemetry.rs
 // ├── crates/jcode-telemetry-core/src/lib.rs
 // ├── crates/jcode-telemetry-core/src/tests.rs
 // ├── crates/jcode-telemetry-core/src/tests/activity.rs

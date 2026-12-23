@@ -36,16 +36,31 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/agent/construction.rs
 // ├── crates/jcode-app-core/src/agent/lifecycle.rs
+// ├── crates/jcode-app-core/src/agent/messages/attempt_usage.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/streaming/usage.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/events.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/response.rs
 // ├── crates/jcode-app-core/src/agent/turn_loops/tool_round.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/events.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/response.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/tool_round.rs
+// ├── crates/jcode-app-core/src/server/client_completion.rs
 // ├── crates/jcode-app-core/src/server/debug_command_exec/diagnostics.rs
+// ├── crates/jcode-app-core/src/server/provider_control_model_events.rs
+// ├── crates/jcode-app-core/src/server/runtime_commands/dispatch.rs
+// ├── crates/jcode-app-core/src/server/turn_failover.rs
+// ├── crates/jcode-app-core/src/serverless_client/bootstrap.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
+// ├── crates/jcode-app-core/src/serverless_client/conversation/tests.rs
+// ├── crates/jcode-app-core/src/telemetry_tests.rs
 // ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/todo_telemetry.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests.rs
 // ├── crates/jcode-base/src/compaction/summary_generation.rs
 // ├── crates/jcode-base/src/memory/activity.rs
 // ├── crates/jcode-base/src/sidecar/client.rs

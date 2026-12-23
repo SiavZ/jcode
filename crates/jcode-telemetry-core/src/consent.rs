@@ -8,6 +8,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-telemetry-core/src/consent.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
 // ├── crates/jcode-telemetry-core/src/categories.rs
 // ├── crates/jcode-telemetry-core/src/concurrency.rs
 // ├── crates/jcode-telemetry-core/src/content.rs

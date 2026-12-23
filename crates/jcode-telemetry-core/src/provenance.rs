@@ -2,8 +2,10 @@
 // Invariants: Derive envelope fields from the same runtime provenance used by public callers.
 // Outbound module/file tree:
 // crates/jcode-telemetry-core/src/provenance.rs
+// ├── crates/jcode-env/src/lib.rs
 // ├── crates/jcode-telemetry-core/src/lib.rs
-// └── crates/jcode-telemetry-core/src/state_support.rs
+// ├── crates/jcode-telemetry-core/src/state_support.rs
+// └── external: std [test]
 // Inbound consuming file tree:
 // crates/jcode-telemetry-core/src/provenance.rs
 // ├── crates/jcode-telemetry-core/src/activity.rs
@@ -49,13 +51,13 @@ pub(super) fn telemetry_envelope() -> (u32, String, bool, bool, bool) {
 }
 
 #[test]
-fn installed_telemetry_ignores_the_build_checkout() {
+fn installed_telemetry_ignores_the_build_checkout() -> std::io::Result<()> {
     // Run outside the checkout without changing the other tests' working directory.
-    if std::env::var_os("JCODE_TEST_INSTALLED_TELEMETRY").is_some() {
+    if jcode_env::var_os("JCODE_TEST_INSTALLED_TELEMETRY").is_some() {
         assert!(!runtime_provenance().is_git_checkout);
-        return;
+        return Ok(());
     }
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let status = std::process::Command::new(std::env::current_exe()?)
         .args([
             "--exact",
             "provenance::installed_telemetry_ignores_the_build_checkout",
@@ -63,7 +65,7 @@ fn installed_telemetry_ignores_the_build_checkout() {
         .current_dir(std::env::temp_dir())
         .env_remove("JCODE_REPO_DIR")
         .env("JCODE_TEST_INSTALLED_TELEMETRY", "1")
-        .status()
-        .unwrap();
+        .status()?;
     assert!(status.success());
+    Ok(())
 }

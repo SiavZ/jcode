@@ -10,6 +10,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-telemetry-core/src/tools.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
 // ├── crates/jcode-telemetry-core/src/lib.rs
 // ├── crates/jcode-telemetry-core/src/tests/activity.rs
 // └── crates/jcode-telemetry-core/src/tests/todos.rs

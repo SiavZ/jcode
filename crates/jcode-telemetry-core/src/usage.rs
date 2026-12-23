@@ -20,9 +20,7 @@
 // ├── crates/jcode-telemetry-core/src/lib.rs
 // ├── crates/jcode-telemetry-core/src/tests.rs
 // ├── crates/jcode-telemetry-core/src/tests/activity.rs
-// ├── crates/jcode-telemetry-core/src/tests/reports.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// └── crates/jcode-tui/src/tui/app/turn/events.rs
+// └── crates/jcode-telemetry-core/src/tests/reports.rs
 use super::*;
 
 /// Where a provider call originated, for usage accounting.

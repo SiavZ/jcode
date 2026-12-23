@@ -19,8 +19,7 @@
 // ├── crates/jcode-telemetry-core/src/tests/activity.rs
 // ├── crates/jcode-telemetry-core/src/tests/ownership.rs
 // ├── crates/jcode-telemetry-core/tests/session_creation_latency.rs
-// ├── crates/jcode-tui/src/tui/app/turn/response.rs
-// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// └── crates/jcode-tui/src/tui/app/turn/response.rs
 use super::*;
 
 impl TurnTelemetry {

@@ -111,12 +111,12 @@ fn project_profile_at(root: &Path, home: &Path) -> ProjectProfile {
 }
 
 #[test]
-fn session_close_skips_home_and_its_ancestors_but_profiles_projects() {
-    let dir = tempfile::tempdir().unwrap();
+fn session_close_skips_home_and_its_ancestors_but_profiles_projects() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
     let home = dir.path().join("home");
     let project = home.join("project");
-    std::fs::create_dir_all(&project).unwrap();
-    std::fs::write(project.join("main.rs"), "").unwrap();
+    std::fs::create_dir_all(&project)?;
+    std::fs::write(project.join("main.rs"), "")?;
 
     assert_eq!(project_profile_at(&home, &home), ProjectProfile::default());
     assert_eq!(
@@ -124,4 +124,5 @@ fn session_close_skips_home_and_its_ancestors_but_profiles_projects() {
         ProjectProfile::default()
     );
     assert!(project_profile_at(&project, &home).lang_rust);
+    Ok(())
 }
