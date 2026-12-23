@@ -343,6 +343,7 @@ impl ClaudeCodeProvider {
                 own_permission_mode,
                 login_hint: login_hint.clone(),
                 account: account.clone(),
+                known_limits: self.rate_limit_snapshot(),
                 out: &out,
                 results: &mut results,
                 on_rate_limits: &on_rate_limits,
