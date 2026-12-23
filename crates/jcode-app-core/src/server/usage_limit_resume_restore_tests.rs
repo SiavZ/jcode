@@ -121,6 +121,7 @@ async fn disk_only_wait_restores_deadline_and_original_transcript() {
         kind: ResumeKind::UsageLimit,
         system_reminder: Some("preserved reminder".into()),
         in_flight: false,
+        transcript: None,
         terminal: false,
     };
     assert!(durable::save(&state, None).unwrap());
@@ -209,6 +210,7 @@ fn cancel_disk_only_wait_and_stale_generation_cannot_replace_successor() {
         kind: ResumeKind::UsageLimit,
         system_reminder: None,
         in_flight: false,
+        transcript: None,
         terminal: false,
     };
     durable::save(&state, None).unwrap();
@@ -280,6 +282,7 @@ async fn stop_before_first_registration_cannot_leave_durable_orphan() {
         kind: ResumeKind::UsageLimit,
         system_reminder: None,
         in_flight: false,
+        transcript: None,
         terminal: false,
     };
     assert!(

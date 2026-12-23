@@ -243,6 +243,23 @@ pub(in crate::server) fn has_pending_resume(session_id: &str) -> bool {
         }
 }
 
+/// The durable wait of a session no task in this daemon is running: its
+/// runner died with the previous daemon.
+pub(super) fn orphaned_wait(session_id: &str) -> Option<ResumeState> {
+    let pending = PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if pending.contains_key(session_id) {
+        return None;
+    }
+    pending_state(session_id).unwrap_or_else(|error| {
+        crate::logging::error(&format!(
+            "Could not inspect durable provider wait for {session_id}: {error:#}"
+        ));
+        None
+    })
+}
+
 impl ResumeTicket {
     fn is_current(&self) -> bool {
         !self.token.is_cancelled()

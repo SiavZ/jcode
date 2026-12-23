@@ -44,6 +44,11 @@ pub struct ResumeState {
     pub system_reminder: Option<String>,
     #[serde(default)]
     pub in_flight: bool,
+    /// Message count and last message id of the transcript this wait parked
+    /// on. Only a wait bound to a session's exact transcript resumes when a
+    /// client reattaches after a restart; a record without it never does.
+    #[serde(default)]
+    pub transcript: Option<(usize, String)>,
     /// Committed before unlinking. A failed unlink must never resurrect work.
     #[serde(default)]
     pub terminal: bool,
@@ -183,6 +188,7 @@ mod tests {
             kind: ResumeKind::UsageLimit,
             system_reminder: Some("continue original turn".into()),
             in_flight: false,
+            transcript: None,
             terminal: false,
         }
     }

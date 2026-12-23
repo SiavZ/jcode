@@ -40,6 +40,7 @@
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/server/headless_recovery.rs
 // ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
 // └── crates/jcode-app-core/src/server/initialization.rs
 //! Reconstruct headless runtimes, then hand their unfinished turns to the same
 //! publication, retry, and completion machinery used by ordinary server wakes.
@@ -362,6 +363,43 @@ async fn recovery_failed(server: &Server, session_id: &str, error: &anyhow::Erro
     }
 }
 
+/// A client cold-attached a session whose provider wait lost its runner with
+/// the previous daemon. Resume the wait it provably parked, once, through the
+/// machinery headless recovery uses; leave any other record as it was.
+pub(super) async fn restore_parked_wait_on_attach(
+    session_id: &str,
+    agent: &Arc<Mutex<Agent>>,
+    swarm: LiveTurnSwarmContext,
+) -> bool {
+    // A turn that already runs holds this lock, and has replaced the wait.
+    let held = Arc::clone(agent).lock_owned().await;
+    let Some(state) = usage_limit_resume::wait_to_restore_on_attach(&held) else {
+        return false;
+    };
+    let wanted = swarm
+        .members
+        .read()
+        .await
+        .get(session_id)
+        .is_some_and(|member| {
+            !member.is_headless
+                && !matches!(
+                    member.status.as_str(),
+                    "stopped" | "completed" | "done" | "suspended" | "paused"
+                )
+        });
+    if !wanted {
+        return false;
+    }
+    // Claim before opening a publication: a new publication supersedes the
+    // session's current one, and a turn that owns the agent must keep it.
+    let Ok(turn_lease) = held.claim_server_turn() else {
+        return false;
+    };
+    let publication = swarm::begin_turn_publication(session_id).await;
+    spawn_leased_wait_restore(session_id, held, state, swarm, publication, turn_lease)
+}
+
 async fn spawn_wait_restore(
     session_id: &str,
     held: tokio::sync::OwnedMutexGuard<Agent>,
@@ -369,8 +407,6 @@ async fn spawn_wait_restore(
     swarm: LiveTurnSwarmContext,
     publication: Arc<swarm::TurnPublication>,
 ) -> bool {
-    let agent = tokio::sync::OwnedMutexGuard::mutex(&held).clone();
-    let session_id = session_id.to_string();
     let turn_lease = match held.claim_server_turn() {
         Ok(lease) => lease,
         Err(error) => {
@@ -380,6 +416,19 @@ async fn spawn_wait_restore(
             return false;
         }
     };
+    spawn_leased_wait_restore(session_id, held, state, swarm, publication, turn_lease)
+}
+
+fn spawn_leased_wait_restore(
+    session_id: &str,
+    held: tokio::sync::OwnedMutexGuard<Agent>,
+    state: ResumeState,
+    swarm: LiveTurnSwarmContext,
+    publication: Arc<swarm::TurnPublication>,
+    turn_lease: crate::agent::TurnLease,
+) -> bool {
+    let agent = tokio::sync::OwnedMutexGuard::mutex(&held).clone();
+    let session_id = session_id.to_string();
     let (fallback, _) = tokio::sync::mpsc::unbounded_channel();
     let events = super::state::TurnEventChannel::new(
         session_id.clone(),

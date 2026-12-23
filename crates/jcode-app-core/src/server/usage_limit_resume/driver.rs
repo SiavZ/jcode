@@ -198,6 +198,7 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
             kind: plan.kind,
             system_reminder: system_reminder.clone(),
             in_flight: false,
+            transcript: held.as_deref().and_then(transcript_mark),
             terminal: false,
         };
         let ticket = match register_owned_durable_resume(

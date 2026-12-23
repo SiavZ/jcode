@@ -196,6 +196,7 @@ async fn rejected_startup_launch_keeps_recovery_reminder_for_retry() -> Result<(
                 kind: usage_limit_resume::ResumeKind::UsageLimit,
                 system_reminder: Some(reminder.to_string()),
                 in_flight: false,
+                transcript: None,
                 terminal: false,
             };
             let name: String = id

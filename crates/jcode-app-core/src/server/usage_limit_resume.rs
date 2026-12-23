@@ -113,6 +113,56 @@ pub(super) fn recovery_account(agent: &Agent) -> Option<(String, String)> {
     Some((kind.key().to_string(), account.label?))
 }
 
+/// Identifies the transcript a wait parks on.
+fn transcript_mark(agent: &Agent) -> Option<(usize, String)> {
+    Some((agent.message_count(), agent.messages().last()?.id.clone()))
+}
+
+/// How long past its reset a wait that lost its runner still resumes.
+const ATTACH_RESTORE_MAX_OVERDUE_SECS: i64 = 24 * 3600;
+
+/// The wait a client's cold attach resumes for `agent`, when its runner died
+/// with the previous daemon. Only a wait proven parked on this exact
+/// transcript qualifies; any other record stays as it was.
+pub(super) fn wait_to_restore_on_attach(agent: &Agent) -> Option<ResumeState> {
+    let state = orphaned_wait(agent.session_id())?;
+    match attach_restorable(state, transcript_mark(agent), chrono::Utc::now()) {
+        Ok(state) => Some(state),
+        Err(reason) => {
+            crate::logging::warn(&format!(
+                "Not resuming the parked provider wait of {} on reattach: {reason}",
+                agent.session_id()
+            ));
+            None
+        }
+    }
+}
+
+fn attach_restorable(
+    mut state: ResumeState,
+    transcript: Option<(usize, String)>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<ResumeState, &'static str> {
+    if state.in_flight {
+        // The request may have run tools: not a parked wait any more.
+        return Err("a provider request was in flight");
+    }
+    if state.transcript.is_none() || state.transcript != transcript {
+        return Err("the record is not bound to this transcript");
+    }
+    if (now - state.resume_at).num_seconds() > ATTACH_RESTORE_MAX_OVERDUE_SECS {
+        return Err("its reset passed too long ago");
+    }
+    // The reattaching client routes its tool approvals right after it
+    // attaches, and may send a message that replaces this wait.
+    // shortcut: a time margin, not a handshake; start from the client's
+    // approval routing instead if a client ever needs longer than this.
+    state.resume_at = state
+        .resume_at
+        .max(now + jcode_provider_core::usage_limit_resume::PAST_RESET_RESUME_DELAY);
+    Ok(state)
+}
+
 mod turn;
 pub(super) use turn::{
     restore_turn_after_provider_wait, resume_turn_after_usage_limit_with_publication,

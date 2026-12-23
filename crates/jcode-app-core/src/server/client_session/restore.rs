@@ -13,6 +13,7 @@
 // ├── crates/jcode-app-core/src/server/client_state/history.rs
 // ├── crates/jcode-app-core/src/server/debug/clients.rs
 // ├── crates/jcode-app-core/src/server/file_touch_service.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
 // ├── crates/jcode-app-core/src/server/history_timing.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/model_refresh.rs
@@ -393,6 +394,14 @@ pub(super) async fn restore_session(
                 let mut guard = persist_agent.lock().await;
                 crate::server::run_blocking_io(|| guard.persist_restored_session());
                 drop(guard);
+                // A wait the previous daemon parked has no runner here, and
+                // its record refuses every automatic turn below.
+                crate::server::headless_recovery::restore_parked_wait_on_attach(
+                    &drain_session_id,
+                    &persist_agent,
+                    swarm.clone(),
+                )
+                .await;
                 // A completion that found the agent locked by the history
                 // send or this persist is queued with no turn to drain it.
                 crate::server::live_turn::run_stranded_background_completions(
