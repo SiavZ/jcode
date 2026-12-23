@@ -26,8 +26,8 @@
 
 mod protocol;
 use protocol::{
-    HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control, names_turn,
-    refuse_pending_tools, result_is_ours,
+    HEARTBEAT_AFTER, LIMIT_RESULT_WAIT, PendingTools, answer_tool_call, handle_control,
+    limited_end, names_turn, refuse_pending_tools, result_is_ours,
 };
 
 use std::collections::HashMap;
@@ -354,7 +354,7 @@ pub async fn drive_turn(req: TurnRequest<'_>) -> TurnOutcome {
     .await;
     process::detach_turn(child, &mut line_rx).await;
     TurnOutcome {
-        end,
+        end: limited_end(end, translator.rate_limited(), &native_history),
         // Shown output of Claude Code's own turn counts: a retry would store
         // a checkpoint without it.
         produced_output: translator.produced_output() || foreign_translator.produced_output(),

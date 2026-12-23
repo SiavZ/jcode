@@ -211,6 +211,9 @@ pub struct WakeTokens {
     live: Vec<String>,
     /// The child holding their output was replaced before showing it.
     lost: Vec<String>,
+    /// A usage limit ended their turn. The child can still go on with it;
+    /// they are lost once it is replaced.
+    limited: Vec<String>,
 }
 
 impl WakeTokens {
@@ -224,16 +227,30 @@ impl WakeTokens {
         self.live.clear();
     }
 
-    /// The child holding the output of the live wakes is gone.
+    /// The child holding the output of the live wakes, or the unfinished turn
+    /// of the limited ones, is gone.
     pub fn lose_all(&mut self) {
         let live = std::mem::take(&mut self.live);
         keep(&mut self.lost, live);
+        keep(&mut self.lost, std::mem::take(&mut self.limited));
+    }
+
+    /// A usage limit ended the turn of these wakes.
+    pub fn limit(&mut self, wakes: Wakes) {
+        keep(&mut self.limited, wakes.live);
+        keep(&mut self.limited, wakes.lost);
+    }
+
+    /// The child went on after the limit and finished.
+    pub fn finish_limited(&mut self) {
+        self.limited.clear();
     }
 
     /// Take the lost wakes: one continuation answers them all, or they are
     /// of a branch jcode's history left (e.g. by a rewind) and dropped. Not
-    /// given back, they are unknown.
+    /// given back, they are unknown. Limited ones are not taken up either.
     pub fn take_lost(&mut self) -> Vec<String> {
+        self.limited.clear();
         std::mem::take(&mut self.lost)
     }
 
@@ -250,6 +267,13 @@ impl WakeTokens {
                 .split("\n\n")
                 .filter_map(provider_wake_token)
                 .all(|token| !self.live.iter().chain(&self.lost).any(|t| t == token))
+    }
+
+    /// Whether `text` has a wake whose turn a usage limit ended.
+    pub fn is_limited(&self, text: &str) -> bool {
+        text.split("\n\n")
+            .filter_map(provider_wake_token)
+            .any(|token| self.limited.iter().any(|t| t == token))
     }
 }
 

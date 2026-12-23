@@ -170,12 +170,13 @@ def turn(msg):
     # the first word after it.
     if "</previous_conversation>" in text:
         text = text.split("</previous_conversation>", 1)[1]
-    words = text.strip().split()
+    # A test scripts the answer to a prompt it cannot word in `play-<first word>`.
+    play = os.path.join(state_dir, "play-" + (text.split() or ["text"])[0])
+    words = (open(play).read() if os.path.exists(play) else text).split()
     cmd = words[0] if words else "text"
     def lifecycle(state):
         send({"type": "command_lifecycle", "command_uuid": user_uuid, "state": state})
-    limit = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-             "rateLimitType": "five_hour"}}
+    limit = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour"}}
     def read(tid, done="1\thello"):
         send({"type": "assistant", "parent_tool_use_id": None, "session_id": session_id,
               "message": {"id": "msg_" + tid, "role": "assistant", "content": [
@@ -256,8 +257,7 @@ def turn(msg):
         assistant_text(f"mcp:{out}")
         result(user_uuid)
     elif cmd == "ratelimit":
-        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800,
-              "rateLimitType": "five_hour", "utilization": 1.0}})
+        send({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour", "utilization": 1.0}})
         park_until_interrupt(user_uuid)
     elif cmd == "limit":
         # Real CLI shapes at a usage limit (2026-12-02). `limit N` resets at N; `limit 0` sends no event.

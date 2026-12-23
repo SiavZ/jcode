@@ -325,6 +325,16 @@ impl ChildHandle {
         lock(&self.launch.wake_tokens).restore(wakes);
     }
 
+    /// A usage limit ended the turn of `wakes`; it is not finished.
+    pub fn limit_wakes(&self, wakes: Wakes) {
+        lock(&self.launch.wake_tokens).limit(wakes);
+    }
+
+    /// The child finished what a usage limit had interrupted.
+    pub fn finish_limited_wakes(&self) {
+        lock(&self.launch.wake_tokens).finish_limited();
+    }
+
     /// This child is being replaced. Output it holds, or still sends, for a
     /// wake goes with it, so those wakes report the loss instead of being
     /// spent by the replacement as if a turn had shown them.

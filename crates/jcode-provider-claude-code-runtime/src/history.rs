@@ -12,6 +12,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/src/lib.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/session_turn.rs
 // ├── crates/jcode-provider-claude-code-runtime/src/turn.rs
+// ├── crates/jcode-provider-claude-code-runtime/src/turn/protocol.rs
 // └── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
 //! Bounded checkpoints for the history owned by a retained Claude child.
 //!
@@ -221,6 +222,11 @@ impl NativeHistory {
             }
             _ => {}
         }
+    }
+
+    /// Whether an error ended the turn.
+    pub(crate) fn errored(&self) -> bool {
+        self.cut_short == Some(true)
     }
 
     fn recognizes(&self, messages: &[Message]) -> bool {

@@ -1687,6 +1687,7 @@
       "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs", "crates/jcode-provider-claude-code-runtime/tests/fake_cli.rs"],
       "registrations": ["turn.rs mod protocol"],
       "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/src/history.rs", "kind": "static", "usage": "runtime", "evidence": "NativeHistory"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/process.rs", "kind": "static", "usage": "runtime", "evidence": "ChildHandle"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/control.rs", "kind": "static", "usage": "runtime", "evidence": "decide_permission_with_tools"},
         {"target": "crates/jcode-base/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_base::logging::info, jcode_base::logging::warn, jcode_base::logging::debug"},
@@ -1924,7 +1925,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider"},
         {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeProvider"},
         {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message, StreamEvent"},
-        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test"}
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::time::sleep, tokio::test"}
       ]
     },
     "crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs": {

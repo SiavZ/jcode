@@ -209,6 +209,10 @@ impl Translator {
         self.emitted_text || !self.tool_uses_seen.is_empty()
     }
 
+    pub fn rate_limited(&self) -> bool {
+        self.rate_limited
+    }
+
     pub fn auth_failed(&self) -> bool {
         self.auth_failed
     }

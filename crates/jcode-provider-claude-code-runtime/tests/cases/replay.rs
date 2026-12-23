@@ -190,3 +190,210 @@ async fn retry_on_a_new_session_never_repeats_saved_rounds() {
         provider.shutdown().await;
     }
 }
+
+/// A provider on account `a` of two. Another account cannot resume a session.
+fn two_accounts(fake: &Fake) -> ClaudeCodeProvider {
+    ClaudeCodeProvider::with_settings(ClaudeCodeSettings {
+        default_instance: "a".into(),
+        instances: ["a", "b"]
+            .map(|id| ClaudeCodeInstance {
+                id: id.into(),
+                home: Some(fake.root.join(id).display().to_string()),
+                ..Default::default()
+            })
+            .into(),
+        ..fake.settings()
+    })
+}
+
+fn switch_account(provider: &ClaudeCodeProvider) {
+    let pin = Some(AccountPin::new("b", None));
+    provider
+        .set_account_pin(AccountProviderKind::ClaudeCode, pin)
+        .unwrap();
+}
+
+/// The fake answers a prompt that starts with `word` as if it were `command`.
+fn play(fake: &Fake, word: &str, command: &str) {
+    std::fs::write(fake.root.join(format!("play-{word}")), command).unwrap();
+}
+
+fn reported(events: &[StreamEvent]) -> usize {
+    let lost = |event: &&StreamEvent| {
+        matches!(event,
+        StreamEvent::StatusDetail { detail } if detail.contains("was not continued"))
+    };
+    events.iter().filter(lost).count()
+}
+
+/// Claude Code's own follow-up, adopted by its wake, hit the usage limit.
+async fn limited_follow_up(
+    provider: &ClaudeCodeProvider,
+    session: &str,
+    prompt: &str,
+) -> (String, Vec<Message>) {
+    let mut messages = vec![Message::user(prompt)];
+    let (wake, _) = wake_and_turn(provider, session, &messages).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+    let events = run_turn(provider, &messages, None).await;
+    assert_eq!(errors(&events).len(), 1, "{events:?}");
+    (wake, messages)
+}
+
+/// The limit did not finish the follow-up: the next account's session goes on
+/// with it, once. `selflimit 0` is a rejection repeated with no limit event.
+#[tokio::test]
+async fn limited_adopted_follow_up_continues_after_an_account_switch() {
+    for (case, prompt) in ["selflimit", "selflimit 0"].into_iter().enumerate() {
+        let fake = Fake::new();
+        let provider = two_accounts(&fake);
+        let session = format!("session-fake-limited-adopted-{case}");
+        let (wake, mut messages) = limited_follow_up(&provider, &session, prompt).await;
+        switch_account(&provider);
+        assert!(!provider.is_stale_wake(&wake), "jcode runs its turn again");
+        let shown = follow_up::continued_in_a_new_session(&fake, &provider, &messages).await;
+        assert!(provider.is_stale_wake(&wake), "answered");
+        provider.reset_conversation_state().await.unwrap();
+        messages.extend([Message::assistant_text(&shown), Message::user("text")]);
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(reported(&events), 0, "{events:?}");
+        provider.shutdown().await;
+    }
+}
+
+/// The same for the prompt that stood in for a lost follow-up. jcode saves the
+/// rounds it ran; without them the history is a branch the user left.
+#[tokio::test]
+async fn limited_continuation_continues_after_an_account_switch() {
+    for (command, rewound) in [
+        ("limit", false),
+        ("limit 0", false),
+        ("selfwork 2", false),
+        ("selfwork 2", true),
+    ] {
+        let fake = Fake::new();
+        let provider = two_accounts(&fake);
+        let mut messages = vec![Message::user("selfdone")];
+        let session = format!("session-fake-limited-continued-{command}-{rewound}");
+        let (wake, _) = wake_and_turn(&provider, &session, &messages).await;
+        provider.reset_conversation_state().await.unwrap();
+        messages.extend([Message::assistant_text("started"), Message::user(&wake)]);
+        play(&fake, "This", command);
+        let shown = run_turn(&provider, &messages, None).await;
+        assert_eq!(errors(&shown).len(), 1, "{shown:?}");
+        assert_eq!(sent(&fake).len(), 2);
+        std::fs::remove_file(fake.root.join("play-This")).unwrap();
+        switch_account(&provider);
+        if rewound {
+            let events = run_turn(&provider, &messages, None).await;
+            assert!(rewind::not_continued(&events), "{events:?}");
+            assert_eq!(sent(&fake).len(), 2);
+        } else {
+            if command == "selfwork 2" {
+                messages.extend(history_continuity::saved_round(&shown, ""));
+            }
+            follow_up::continued_in_a_new_session(&fake, &provider, &messages).await;
+        }
+        provider.shutdown().await;
+    }
+}
+
+/// On the same child a retry only says to go on, and that finishes it. A child
+/// that dies on the retry leaves the follow-up to its resumed session.
+#[tokio::test]
+async fn limited_follow_up_runs_once_on_its_own_session() {
+    for dies in [false, true] {
+        let fake = Fake::new();
+        let provider = fake.provider();
+        let session = format!("session-fake-limited-retry-{dies}");
+        let (wake, mut messages) = limited_follow_up(&provider, &session, "selflimit").await;
+        if dies {
+            play(&fake, "Continue.", "crash");
+        }
+        let shown = text(&run_turn(&provider, &messages, None).await);
+        let sent = sent(&fake);
+        assert_eq!(sent[..2], ["selflimit", "Continue."]);
+        assert_eq!(sent.len(), 2 + usize::from(dies), "{sent:?}");
+        assert_eq!(fake.launches().len(), 1 + usize::from(dies));
+        if dies {
+            assert!(!sent[2].contains("<previous_conversation>"), "{sent:?}");
+            assert!(sent[2].len() > "Continue.".len(), "{sent:?}");
+        }
+        assert!(provider.is_stale_wake(&wake), "finished");
+        provider.reset_conversation_state().await.unwrap();
+        messages.extend([Message::assistant_text(&shown), Message::user("text")]);
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(reported(&events), 0, "{events:?}");
+        provider.shutdown().await;
+    }
+}
+
+/// The user stopped the retry after the limit, then the account changed.
+#[tokio::test]
+async fn stop_after_the_limit_keeps_the_follow_up_dead() {
+    for with_prompt in [false, true] {
+        let fake = Fake::new();
+        let provider = two_accounts(&fake);
+        let session = format!("session-fake-limited-stopped-{with_prompt}");
+        let (_, mut messages) = limited_follow_up(&provider, &session, "selflimit").await;
+        play(&fake, "Continue.", "slow");
+        let stream = provider
+            .complete(&messages, &tools(), SYSTEM, None)
+            .await
+            .unwrap();
+        while sent(&fake).len() < 2 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        drop(stream);
+        switch_account(&provider);
+        if with_prompt {
+            messages.push(Message::user("text"));
+        }
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(reported(&events), 1, "{events:?}");
+        let sent = sent(&fake);
+        assert!(!sent.concat().contains("automatic message"), "{sent:?}");
+        assert_eq!(sent.len(), 2 + usize::from(with_prompt), "{sent:?}");
+        if with_prompt {
+            assert_eq!(text(&events), "Hello from fake claude");
+            assert_only_input(&sent[2], "text", "selflimit");
+        } else {
+            assert!(rewind::not_continued(&events), "{events:?}");
+        }
+        provider.shutdown().await;
+    }
+}
+
+/// A prompt after the switch runs as the prompt, also one the old account
+/// rejected too. The follow-up is reported beside it, one time.
+#[tokio::test]
+async fn prompt_after_the_switch_reports_the_limited_follow_up_once() {
+    for rejected_before in [false, true] {
+        let fake = Fake::new();
+        let provider = two_accounts(&fake);
+        let session = format!("session-fake-limited-prompt-{rejected_before}");
+        let (_, mut messages) = limited_follow_up(&provider, &session, "selflimit").await;
+        messages.push(Message::user("text"));
+        if rejected_before {
+            play(&fake, "text", "limit");
+            let events = run_turn(&provider, &messages, None).await;
+            assert_eq!(errors(&events).len(), 1, "{events:?}");
+            std::fs::remove_file(fake.root.join("play-text")).unwrap();
+        }
+        switch_account(&provider);
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(text(&events), "Hello from fake claude");
+        assert_eq!(reported(&events), 1, "{events:?}");
+        let last = sent(&fake).pop().unwrap();
+        assert_only_input(&last, "text", "selflimit");
+        provider.reset_conversation_state().await.unwrap();
+        messages.extend([
+            Message::assistant_text(&text(&events)),
+            Message::user("text"),
+        ]);
+        let events = run_turn(&provider, &messages, None).await;
+        assert_eq!(reported(&events), 0, "{events:?}");
+        provider.shutdown().await;
+    }
+}

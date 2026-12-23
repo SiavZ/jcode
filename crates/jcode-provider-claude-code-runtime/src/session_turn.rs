@@ -136,6 +136,8 @@ impl ClaudeCodeProvider {
 
         // The prompt that stands in for a lost follow-up; a retry resends it.
         let mut continue_lost: Option<&str> = None;
+        // The follow-ups that prompt answers, when the first try did not send it.
+        let mut unanswered = Vec::new();
         // One automatic restart when the child died before producing output.
         for attempt in 0..2 {
             let mut state = self.state.lock().await;
@@ -213,6 +215,18 @@ impl ClaudeCodeProvider {
             // Claude Code already has the background event in its transcript.
             // Beside a real prompt, the prompt's turn shows the held output.
             let mut wakes = child.split_wakes(&mut input.texts);
+            wakes.lost.append(&mut unanswered);
+            // A follow-up a usage limit ended is lost with its child, but its
+            // wake was input before. With nothing new, this turn is that
+            // wake's again; beside a new prompt it is only reported.
+            let retry = start == messages.len();
+            let seen_from = if retry { resend_start } else { 0 };
+            let mut seen = prompt::turn_input(&messages[seen_from..start]).texts;
+            let seen = child.split_wakes(&mut seen);
+            if !seen.lost.is_empty() {
+                wakes.only |= retry && seen.only;
+                wakes.lost.extend(seen.lost);
+            }
             if attempt == 0 && (!continuous || cancelled) {
                 // Lost wakes that come later are of that branch, or of the
                 // work the user stopped, too. This turn's checkpoint will not
@@ -373,6 +387,16 @@ impl ClaudeCodeProvider {
                 };
                 state.history = Some(history);
             }
+            match outcome.end {
+                // Else a limited prompt, or a retry the limit ended again:
+                // what was unfinished before still is.
+                TurnEnd::RateLimited if adopt || continue_lost.is_some() => {
+                    child.limit_wakes(std::mem::take(&mut wakes));
+                }
+                // A turn with no output found nothing to adopt.
+                TurnEnd::Finished if outcome.produced_output => child.finish_limited_wakes(),
+                _ => {}
+            }
             if let Some(session_id) = outcome.session_id {
                 state.resume_id = Some(session_id);
             }
@@ -404,6 +428,9 @@ impl ClaudeCodeProvider {
                         jcode_base::logging::warn(&format!(
                             "Claude Code exited mid-turn, restarting with --resume: {tail}"
                         ));
+                        if continue_lost.is_some() {
+                            unanswered = wakes.lost;
+                        }
                         continue;
                     }
                     let detail = if tail.trim().is_empty() {
