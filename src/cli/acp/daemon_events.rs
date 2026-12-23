@@ -223,6 +223,10 @@ impl AcpRuntime {
                     && let Some(session) = runtime.reattach_after_daemon_loss(&session, false).await
                 {
                     runtime.spawn_idle_events(session);
+                } else if runtime.is_attached(&session).await
+                    && let Err(error) = runtime.end_reported_turn(&session).await
+                {
+                    crate::logging::warn(&format!("ACP turn state not written: {error:#}"));
                 }
             }
         });
@@ -345,6 +349,15 @@ impl AcpRuntime {
                 _ = tokio::time::sleep(IDLE_RECHECK) => continue,
                 event = session.read_event() => event?,
             };
+            if turn_signal::is_signal(&event) {
+                if !self.is_attached(&session).await {
+                    return Ok(());
+                }
+                if !self.hold_turn_end(&session, &event) {
+                    self.write_turn_signal(&session, &event).await?;
+                }
+                continue;
+            }
             let event = self.hold_for_wake(&session, event).await;
             drop(reading);
             let Some(event) = event else {

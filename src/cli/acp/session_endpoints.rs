@@ -120,6 +120,7 @@ impl AcpRuntime {
                 session.note_config_options(&session_config_options(&state));
                 self.write_result(id, result).await?;
                 self.write_available_commands(&session_id).await?;
+                self.restate_open_turn(&session).await?;
                 self.spawn_idle_events(session);
             }
             Err(error) => {
@@ -201,6 +202,7 @@ impl AcpRuntime {
                 )
                 .await;
             // The guard follows a reattached session through daemon restarts.
+            runtime.flush_turn_signals(&guard.0).await;
             permission::route_approvals_for_prompt(&guard.0, runtime.routes_idle_approvals(), None)
                 .await;
             drop(guard);
@@ -315,7 +317,20 @@ impl AcpRuntime {
             }
         };
         let session = self.sessions.lock().await.get(&session_id).cloned();
-        if let Some(session) = session
+        if let Some(session) = &session
+            && !session.prompt_running.load(Ordering::SeqCst)
+            && let Some(turn) = session.open_turn()
+        {
+            // No prompt drives this turn, so `cancel_requested` stays clear:
+            // it would refuse the next prompt's requests.
+            let id = session.next_id();
+            let turn = Some(turn);
+            if let Err(error) = session.send(&Request::Cancel { id, turn }).await {
+                crate::logging::warn(&format!(
+                    "ACP cancel of a running turn was not delivered to the daemon: {error:#}"
+                ));
+            }
+        } else if let Some(session) = session
             && session.prompt_running.load(Ordering::SeqCst)
         {
             session.cancel_requested.store(true, Ordering::SeqCst);
@@ -323,7 +338,7 @@ impl AcpRuntime {
             // A queued prompt has not reached the daemon; its own turn runs on.
             if !session.prompt_queued.load(Ordering::SeqCst) {
                 let id = session.next_id();
-                if let Err(error) = session.send(&Request::Cancel { id }).await {
+                if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
                     crate::logging::debug(&format!(
                         "ACP cancel was not delivered to the daemon: {error:#}"
                     ));
@@ -354,7 +369,7 @@ impl AcpRuntime {
             session.cancel_requested.store(true, Ordering::SeqCst);
             session.cancel_notify.notify_waiters();
             let id = session.next_id();
-            if let Err(error) = session.send(&Request::Cancel { id }).await {
+            if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
                 crate::logging::debug(&format!(
                     "ACP close cancellation was not delivered to the daemon: {error:#}"
                 ));

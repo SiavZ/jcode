@@ -449,7 +449,9 @@ impl TurnEventChannel {
                     let _ = fallback.send(*event);
                 }
             }
-            while let Some(event) = rx.recv().await {
+            while let Some(event) =
+                (rx.recv().await).or_else(|| stop_log.finish(&session_id, &identity))
+            {
                 stop_log.observe(&session_id, &identity, &event);
                 let event = ServerEvent::TurnEvent {
                     identity: identity.clone(),
@@ -462,7 +464,6 @@ impl TurnEventChannel {
                     let _ = fallback.send(*event);
                 }
             }
-            stop_log.finish(&session_id, &identity);
         });
         Self {
             tx,

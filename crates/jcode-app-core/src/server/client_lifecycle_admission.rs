@@ -165,8 +165,21 @@ impl Connection<'_> {
         // that writer can be busy long enough that an already-decoded cancel would sit
         // behind outbound bytes instead of signalling the agent's lock-free cancel
         // handle. Queue the Ack through the event channel and signal cancellation first.
-        if let Request::Cancel { id } = request {
+        if let Request::Cancel { id, turn } = request {
             let ack_queued = self.client_event_tx.send(ServerEvent::Ack { id }).is_ok();
+            if let Some(turn) = turn
+                && self
+                    .control
+                    .sessions
+                    .turn_observer(&self.session_control.session_id)
+                    .is_some_and(|observer| !observer.is_latest(&turn))
+            {
+                crate::logging::info(&format!(
+                    "SERVER_INTERRUPT_CANCEL_STALE_TURN id={id} session={}",
+                    self.client_session_id
+                ));
+                return Ok(ControlFlow::Continue(()));
+            }
             crate::logging::info(&format!(
                 "SERVER_INTERRUPT_CANCEL_PRE_ACK_DISPATCH id={} session={} ack_queued={} decoded_to_dispatch_ms={}",
                 id,

@@ -185,3 +185,82 @@ async fn turn_channel_fallback_and_attached_delivery_move_live_and_drained_paylo
         }
     }
 }
+
+/// A cancelled or superseded turn returns without a terminal event. Its drain
+/// still tells readers it is over, once, after its output and before the next turn.
+#[tokio::test]
+async fn a_turn_without_a_terminal_reports_its_drain_once_before_the_next_turn() {
+    let _guard = crate::storage::lock_test_env();
+    let _home = IsolatedHome::new();
+    let provider: Arc<dyn Provider> = Arc::new(UnusedProvider);
+    let registry = crate::tool::Registry::new(Arc::clone(&provider)).await;
+    let agent = crate::agent::Agent::new(provider, registry);
+    let parked = || ServerEvent::Error {
+        id: 0,
+        message: "limit".into(),
+        retry_after_secs: Some(18_000),
+        server_resumes: true,
+    };
+    let failed = ServerEvent::Error {
+        id: 0,
+        message: "limit".into(),
+        retry_after_secs: None,
+        server_resumes: false,
+    };
+    // Superseded mid-run, superseded while parked, then the two real endings.
+    for (last, drained) in [
+        (None, true),
+        (Some(parked()), true),
+        (Some(ServerEvent::Done { id: 0 }), false),
+        (Some(failed), false),
+    ] {
+        let (fallback, mut output) = mpsc::unbounded_channel();
+        let lease = agent.claim_server_turn().unwrap();
+        let identity = lease.identity().clone();
+        assert!(agent.server_turn_observer().is_latest(&identity));
+        let channel = TurnEventChannel::new(
+            "turn-drain".into(),
+            Arc::new(RwLock::new(HashMap::new())),
+            fallback,
+            &lease,
+        );
+        let sender = channel.sender();
+        sender
+            .send(ServerEvent::TextDelta {
+                text: "last output".into(),
+            })
+            .unwrap();
+        if let Some(last) = last {
+            sender.send(last).unwrap();
+        }
+        drop(lease);
+        // Dropped, not finished: the producer was aborted.
+        drop(channel);
+        let events: Vec<_> = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            let mut events = Vec::new();
+            while let Some(event) = output.recv().await {
+                events.push(event);
+            }
+            events
+        })
+        .await
+        .unwrap();
+        let ends = |event: &ServerEvent| {
+            matches!(event, ServerEvent::TurnEvent { identity: scope, event, .. }
+                if *scope == identity && matches!(event.as_ref(), ServerEvent::TurnState {
+                    turn_id: None, latest_turn_id, runtime_generation, ..
+                } if *latest_turn_id == identity.turn_id
+                    && *runtime_generation == identity.runtime_generation))
+        };
+        assert_eq!(
+            events.iter().filter(|event| ends(event)).count(),
+            usize::from(drained)
+        );
+        assert_eq!(events.last().is_some_and(ends), drained);
+
+        // A cancel naming this turn must not reach the one that follows it.
+        let next = agent.claim_server_turn().unwrap();
+        assert!(!agent.server_turn_observer().is_latest(&identity));
+        assert!(agent.server_turn_observer().is_latest(next.identity()));
+    }
+}

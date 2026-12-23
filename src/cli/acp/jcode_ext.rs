@@ -36,13 +36,16 @@ pub(super) const STEER: &str = "steer";
 pub(super) const SUBAGENTS: &str = "subagents";
 pub(super) const BACKGROUND_TASKS: &str = "background_tasks";
 pub(super) const USAGE: &str = "usage";
+/// When each daemon turn runs, waits and ends; see `turn_signal`.
+pub(super) const TURNS: &str = "turns";
 /// Marker only: `PromptResponse.usage.inputTokens` excludes cached tokens on every provider.
 const UNCACHED_PROMPT_USAGE: &str = "uncached_prompt_usage";
-const EXTENSIONS: [&str; 5] = [
+const EXTENSIONS: [&str; 6] = [
     STEER,
     SUBAGENTS,
     BACKGROUND_TASKS,
     USAGE,
+    TURNS,
     UNCACHED_PROMPT_USAGE,
 ];
 const VERSION: u64 = 1;

@@ -105,7 +105,10 @@ impl AcpRuntime {
         reader: ReadHalf,
         writer: WriteHalf,
     ) -> Result<DaemonSession> {
-        let session = DaemonSession::new(String::new(), reader, writer, 2);
+        let mut session = DaemonSession::new(String::new(), reader, writer, 2);
+        if let Some(old) = self.sessions.lock().await.get(&target) {
+            session.adopt_reported_turn(old);
+        }
         session
             .send(&subscription(
                 1,
@@ -118,9 +121,12 @@ impl AcpRuntime {
         let mut id = target;
         let mut state = SessionUiState::default();
         let mut reload_recovery = None;
+        let mut signals = Vec::new();
+        let mut named_turn = false;
         loop {
             match session.read_event().await? {
                 ServerEvent::Ack { .. } => {}
+                signal if turn_signal::is_signal(&signal) => signals.push(signal),
                 ServerEvent::History {
                     session_id,
                     messages,
@@ -166,15 +172,22 @@ impl AcpRuntime {
                 ServerEvent::Done { id: 1 } => break,
                 ServerEvent::Error { id: 1, message, .. } => anyhow::bail!(message),
                 other => {
+                    named_turn |= matches!(
+                        other,
+                        ServerEvent::TurnState { .. } | ServerEvent::TurnStarted { .. }
+                    );
                     if self.profile.is_extended() {
                         self.write_jcode_extension_event(&id, &other).await?;
                     }
                 }
             }
         }
+        if !named_turn && signals.is_empty() {
+            signals.extend(session.close_unnamed_turn());
+        }
+        session.deferred_extend(signals);
         apply_host_tool_env(&session).await;
         apply_catalog(&mut state, request_model_catalog(&session).await?);
-        let mut session = session;
         session.session_id = id;
         session.ui_state = Mutex::new(state);
         session.mcp_servers = mcp_servers;

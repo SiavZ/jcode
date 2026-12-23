@@ -184,6 +184,44 @@ impl AcpRuntime {
         });
     }
 
+    /// The end of a turn whose output is held for a wake prompt follows that
+    /// output. If no prompt takes the wake in `ADOPT_WAIT` the end goes out
+    /// alone, so the client does not keep the turn open forever.
+    pub(super) fn hold_turn_end(&self, session: &Arc<DaemonSession>, signal: &ServerEvent) -> bool {
+        if !turn_signal::is_end_signal(signal) {
+            return false;
+        }
+        match session
+            .wake
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            Some(wake) => wake.events.push(signal.clone()),
+            None => return false,
+        }
+        let (runtime, session) = (self.clone(), Arc::clone(session));
+        tokio::spawn(async move {
+            tokio::time::sleep(permission::ADOPT_WAIT).await;
+            let ends = session
+                .wake
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_mut()
+                .map_or_else(Vec::new, |wake| {
+                    wake.events
+                        .extract_if(.., |event| turn_signal::is_signal(event))
+                        .collect()
+                });
+            for end in ends {
+                if let Err(error) = runtime.write_turn_signal(&session, &end).await {
+                    crate::logging::warn(&format!("ACP turn state not written: {error:#}"));
+                }
+            }
+        });
+        true
+    }
+
     /// A prompt starts: queue the held turn ahead of the wire. Returns the turn
     /// a wake prompt adopts (it sends no message); `None` for any other prompt,
     /// which shows the held turn before its own, like a turn it queues behind.

@@ -181,6 +181,7 @@ fn announcement_and_opt_in_list_known_extensions_only() {
             "subagents",
             "background_tasks",
             "usage",
+            "turns",
             "uncached_prompt_usage"
         ])
     );

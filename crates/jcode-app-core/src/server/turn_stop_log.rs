@@ -74,6 +74,14 @@ impl StopLog {
                 self.reason = None;
             }
             ServerEvent::ProviderGuardrail { .. } => self.reason = Some("guardrail"),
+            // Parked, not ended: the same turn resumes after its provider wait.
+            ServerEvent::Error {
+                server_resumes: true,
+                ..
+            } => {
+                self.provider = None;
+                self.reason = None;
+            }
             ServerEvent::Done { id } | ServerEvent::Error { id, .. } => {
                 let reason = self.reason.unwrap_or({
                     if matches!(event, ServerEvent::Error { .. }) {
@@ -132,12 +140,22 @@ impl StopLog {
         }
     }
 
-    pub(super) fn finish(&mut self, session: &str, identity: &TurnIdentity) {
-        if !self.emitted {
-            // A missing terminal event is not evidence of a crash.
-            self.log(session, identity, None, self.reason.unwrap_or("unknown"));
-            self.emitted = true;
+    /// A cancelled or superseded turn publishes no terminal. Returns, once, the
+    /// event that says in the turn's scope that it drained. Existing readers
+    /// ignore a scoped `TurnState`, so it adds no second end for them.
+    pub(super) fn finish(&mut self, session: &str, identity: &TurnIdentity) -> Option<ServerEvent> {
+        if self.emitted {
+            return None;
         }
+        // A missing terminal event is not evidence of a crash.
+        self.log(session, identity, None, self.reason.unwrap_or("unknown"));
+        self.emitted = true;
+        Some(ServerEvent::TurnState {
+            session_id: session.to_owned(),
+            runtime_generation: identity.runtime_generation.clone(),
+            turn_id: None,
+            latest_turn_id: identity.turn_id,
+        })
     }
 }
 
@@ -185,8 +203,8 @@ mod tests {
         log.outcome(&ServerEvent::MessageEnd {
             stop_reason: Some("end_turn".into()),
         });
-        log.finish("test-session", &identity);
-        assert!(log.emitted);
+        assert!(log.finish("test-session", &identity).is_some());
+        assert!(log.finish("test-session", &identity).is_none());
         assert_eq!(log.outcome(&ServerEvent::Done { id: 1 }), None);
         assert!(StopLog::needs_investigation(
             log.reason.unwrap_or("unknown")
@@ -277,6 +295,25 @@ mod tests {
                 server_resumes: false,
             }),
             Some((2, "failure"))
+        );
+    }
+
+    #[test]
+    fn a_parked_turn_is_not_ended_until_its_resume_ends() {
+        let mut log = StopLog::default();
+        let parked = ServerEvent::Error {
+            id: 0,
+            message: "private".into(),
+            retry_after_secs: Some(18_000),
+            server_resumes: true,
+        };
+        assert_eq!(log.outcome(&parked), None);
+        log.outcome(&ServerEvent::MessageEnd {
+            stop_reason: Some("end_turn".into()),
+        });
+        assert_eq!(
+            log.outcome(&ServerEvent::Done { id: 0 }),
+            Some((0, "normal"))
         );
     }
 

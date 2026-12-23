@@ -9,7 +9,7 @@
 //! ├── external: tokio [runtime]
 //! ├── src/cli/acp.rs
 //! ├── src/cli/acp/control.rs
-//! └── src/cli/commands.rs
+//! └── src/cli/acp/turn_signal.rs
 //! Inbound consuming file tree:
 //! src/cli/acp/session_wire.rs
 //! └── src/cli/acp/control_routes.rs
@@ -50,6 +50,7 @@ impl DaemonSession {
             reload_recovery: None,
             wake: Default::default(),
             turns: Default::default(),
+            reported_turn: Default::default(),
             sent_config_options: Default::default(),
         }
     }
@@ -122,7 +123,8 @@ impl DaemonSession {
     /// daemon sends no tag, and then T3 is asked.
     pub(super) fn in_peer_turn(&self) -> bool {
         let turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
-        turns.peer.is_some() && turns.peer == turns.current
+        turns.peer.is_some()
+            && turns.peer.as_ref() == turns.tracker.last.as_ref().map(|(turn, _)| turn)
     }
 
     /// Between prompts: the turn an early-stopped prompt left running ended.
@@ -231,12 +233,8 @@ impl DaemonSession {
             tokio::select! {
                 biased;
                 result = &mut write => break result?,
-                event = self.read_wire_event(false), if draining => match event {
-                    Ok(event) => self
-                        .deferred
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .push_back(event),
+                read = self.queue_wire_frame(false), if draining => match read {
+                    Ok(()) => {}
                     // The next reader meets the same failure; the write still decides.
                     Err(error) => {
                         draining = false;
@@ -273,10 +271,20 @@ impl DaemonSession {
     }
 
     pub(super) async fn read_event(&self) -> Result<ServerEvent> {
-        if let Some(event) = self.pop_deferred() {
-            return Ok(event);
+        loop {
+            if let Some(event) = self.pop_deferred() {
+                return Ok(event);
+            }
+            self.queue_wire_frame(true).await?;
         }
-        self.read_wire_event(true).await
+    }
+
+    /// The next queued event, if it is a turn signal.
+    pub(super) fn pop_turn_signal(&self) -> Option<ServerEvent> {
+        self.deferred
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pop_front_if(|event| turn_signal::is_signal(event))
     }
 
     fn pop_deferred(&self) -> Option<ServerEvent> {
@@ -286,12 +294,19 @@ impl DaemonSession {
             .pop_front()
     }
 
-    /// `take_deferred`: a reader that waited behind a draining write takes what
-    /// that write queued first. The drain itself must not, or it re-queues them.
-    async fn read_wire_event(&self, take_deferred: bool) -> Result<ServerEvent> {
+    /// Read one frame to the back of the deferred queue, with its turn signals.
+    /// `only_if_empty`: a reader that waited behind a draining write takes what
+    /// that write queued first.
+    async fn queue_wire_frame(&self, only_if_empty: bool) -> Result<()> {
         let mut line = self.wire_frame.lock().await;
-        if take_deferred && let Some(event) = self.pop_deferred() {
-            return Ok(event);
+        if only_if_empty
+            && !self
+                .deferred
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
+        {
+            return Ok(());
         }
         let mut reader = self.reader.lock().await;
         let n = reader.read_until(b'\n', &mut line).await?;
@@ -303,20 +318,22 @@ impl DaemonSession {
         let line = String::from_utf8(std::mem::take(&mut *line))?;
         let event = serde_json::from_str(&line)
             .with_context(|| format!("failed to decode Jcode daemon event: {}", line.trim_end()))?;
-        {
+        let events = {
             let mut turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
-            match &event {
-                ServerEvent::TurnStarted { identity } | ServerEvent::TurnEvent { identity, .. } => {
-                    turns.current = Some(identity.clone())
-                }
-                // The daemon tells the other attached clients when one starts a turn.
-                ServerEvent::PeerUserMessage {
-                    turn: Some(turn), ..
-                } => turns.peer = Some(turn.clone()),
-                _ => {}
+            // The daemon tells the other attached clients when one starts a turn.
+            if let ServerEvent::PeerUserMessage {
+                turn: Some(turn), ..
+            } = &event
+            {
+                turns.peer = Some(turn.clone());
             }
-        }
-        Ok(super::super::commands::unwrap_turn_event(event))
+            turns.tracker.frame(event)
+        };
+        self.deferred
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(events);
+        Ok(())
     }
 }
 

@@ -29,6 +29,7 @@ fn initialize_standard_announces_only_opt_in_extensions() {
             "subagents",
             "background_tasks",
             "usage",
+            "turns",
             "uncached_prompt_usage"
         ])
     );
