@@ -206,12 +206,11 @@ fn read_compaction_elision_compat_fixture() -> Result<()> {
     Ok(())
 }
 
-/// The daemon stopped answering while one save sat in a journal `open` and
-/// another waited for the lock that save held. Loads and rewinds take the same
-/// lock. None of them may hold a worker.
+/// One save sat in a journal `open` and the whole daemon stopped answering.
+/// Only access to that session may wait, and never on a Tokio worker.
 #[cfg(unix)]
 #[test]
-fn stalled_journal_open_leaves_the_runtime_responsive() -> Result<()> {
+fn stalled_journal_open_only_delays_its_own_session() -> Result<()> {
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
@@ -221,26 +220,23 @@ fn stalled_journal_open_leaves_the_runtime_responsive() -> Result<()> {
         .tempdir()
         .map_err(|e| anyhow!(e))?;
     let _home = EnvVarGuard::set("JCODE_HOME", temp_home.path().as_os_str());
-    let text = |text: &str| {
-        vec![ContentBlock::Text {
-            text: text.to_string(),
-            cache_control: None,
-        }]
+    let session = |id: &str| {
+        let mut session = Session::create_with_id(id.to_string(), None, None);
+        add_text(&mut session, "first");
+        session
     };
 
-    let mut stalled =
-        Session::create_with_id("session_stalled_journal_test".to_string(), None, None);
-    stalled.add_message(Role::User, text("first"));
+    let mut stalled = session("session_stalled_test");
     stalled.save()?;
-    stalled.add_message(Role::Assistant, text("second"));
-    let mut queued = Session::create_with_id("session_queued_save_test".to_string(), None, None);
-    queued.add_message(Role::User, text("queued"));
-    let mut rewound = Session::create_with_id("session_rewound_test".to_string(), None, None);
-    rewound.add_message(Role::User, text("rewound"));
-    rewound.save()?;
+    let mut copy = stalled.clone();
+    let mut rewound = stalled.clone();
+    add_text(&mut stalled, "second");
+    let mut unrelated = session("session_unrelated_test");
+    unrelated.save()?;
+    add_text(&mut unrelated, "second");
 
     // Opening a FIFO for append blocks until a reader arrives.
-    let journal = session_journal_path("session_stalled_journal_test")?;
+    let journal = session_journal_path("session_stalled_test")?;
     assert!(
         jcode_env::command("mkfifo")
             .arg(&journal)
@@ -262,87 +258,87 @@ fn stalled_journal_open_leaves_the_runtime_responsive() -> Result<()> {
         ping.recv_timeout(wait).is_ok()
     };
 
-    // First everything waits for the lock, as the second worker did.
-    let lock = crate::session::persistence::REWIND_PERSIST_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    let (entered_tx, entered) = channel();
-    let stalled_entered = entered_tx.clone();
-    let load_entered = entered_tx.clone();
-    let rewind_entered = entered_tx.clone();
-    let stalled_save = runtime.spawn(async move {
-        let _ = stalled_entered.send(());
-        stalled.save()
+    let stalled_save = runtime.spawn(async move { stalled.save() });
+    let ran_during_open = timer_runs();
+    // The same session waits, whichever way it is reached.
+    let same_load = runtime.spawn(async {
+        Session::load("session_stalled_test").map(|session| session.messages.len())
     });
-    let stalled_ran = entered.recv_timeout(wait).is_ok();
-    let queued_save = runtime.spawn(async move {
-        let _ = entered_tx.send(());
-        queued.save()
+    let ran_during_load = timer_runs();
+    let same_save = runtime.spawn(async move { copy.save() });
+    let ran_during_save = timer_runs();
+    let same_rewind = runtime.spawn(async move { rewound.persist_conversation_rewind() });
+    let ran_during_rewind = timer_runs();
+    // Another session saves and loads as usual.
+    let (other_tx, other) = channel();
+    runtime.spawn(async move {
+        let result = unrelated
+            .save()
+            .and_then(|()| Session::load("session_unrelated_test"))
+            .map(|session| session.messages.len());
+        let _ = other_tx.send(result);
     });
-    let queued_ran = entered.recv_timeout(wait).is_ok();
-    let load = runtime.spawn(async move {
-        let _ = load_entered.send(());
-        Session::load("session_rewound_test").map(|session| session.messages.len())
-    });
-    let load_ran = entered.recv_timeout(wait).is_ok();
-    let rewind = runtime.spawn(async move {
-        let _ = rewind_entered.send(());
-        rewound.persist_conversation_rewind()
-    });
-    let rewind_ran = entered.recv_timeout(wait).is_ok();
-    let timer_ran_during_lock_wait = timer_runs();
-    let all_waited = !stalled_save.is_finished()
-        && !queued_save.is_finished()
-        && !load.is_finished()
-        && !rewind.is_finished();
-    drop(lock);
-    // Then the first save sits in the journal open, as the first worker did.
-    let timer_ran_during_open = timer_runs();
-    let open_stalled = !stalled_save.is_finished();
+    let other = other.recv_timeout(wait);
+    let same_session_waited = !stalled_save.is_finished()
+        && !same_load.is_finished()
+        && !same_save.is_finished()
+        && !same_rewind.is_finished();
 
     // Release the open, then stop the runtime, before anything can fail: a
     // dropped runtime waits forever for a worker that is still in `open`.
+    // Moving the FIFO away first gives the waiting accesses a normal journal.
+    let released = journal.with_extension("released");
+    std::fs::rename(&journal, &released)?;
     let (line_tx, line) = channel();
-    std::thread::spawn(move || line_tx.send(std::fs::read_to_string(journal)));
+    std::thread::spawn(move || line_tx.send(std::fs::read_to_string(released)));
     let line = line.recv_timeout(wait);
     let results = runtime.block_on(async {
         tokio::time::timeout(wait, async {
             (
                 stalled_save.await,
-                queued_save.await,
-                load.await,
-                rewind.await,
+                same_load.await,
+                same_save.await,
+                same_rewind.await,
             )
         })
         .await
     });
     runtime.shutdown_timeout(wait);
 
-    assert!(stalled_ran, "the first save never started");
+    assert!(ran_during_open, "a stalled open stopped the timer");
+    assert!(ran_during_load, "a waiting load stopped the timer");
+    assert!(ran_during_save, "a waiting save stopped the timer");
+    assert!(ran_during_rewind, "a waiting rewind stopped the timer");
     assert!(
-        queued_ran,
-        "a save waiting for the lock held the only worker"
+        same_session_waited,
+        "the stalled session was accessed concurrently"
     );
-    assert!(load_ran, "a queued save held the only worker");
-    assert!(rewind_ran, "a waiting load held the only worker");
-    assert!(timer_ran_during_lock_wait, "a rewind stopped the timer");
-    assert!(all_waited, "something did not wait for the lock");
-    assert!(timer_ran_during_open, "a stalled open stopped the timer");
-    assert!(open_stalled, "the journal open did not stall");
-    let (stalled_result, queued_result, load_result, rewind_result) = results?;
+    let other = other.expect("a stalled save blocked an unrelated session");
+    assert_eq!(other?, 2);
+    let (stalled_result, load_result, save_result, rewind_result) = results?;
     stalled_result??;
-    queued_result??;
-    assert_eq!(load_result??, 1);
+    load_result??;
+    save_result??;
     rewind_result??;
-    // The stalled save appended its one new message exactly once.
-    let line = line??;
-    assert_eq!(line.lines().count(), 1);
-    let entry: serde_json::Value = serde_json::from_str(&line)?;
-    let appended = entry["append_messages"].as_array().map(Vec::len);
-    assert_eq!(appended, Some(1), "{line}");
-    assert!(line.contains("second"));
-    let loaded = Session::load("session_queued_save_test")?;
-    assert_eq!(loaded.messages.len(), 1);
-    assert_eq!(loaded.messages[0].content_preview(), "queued");
+    // Each save appended its one new message exactly once.
+    let unrelated_line = std::fs::read_to_string(session_journal_path("session_unrelated_test")?)?;
+    for line in [line??, unrelated_line] {
+        assert_eq!(line.lines().count(), 1);
+        let entry: serde_json::Value = serde_json::from_str(&line)?;
+        let appended = entry["append_messages"].as_array().map(Vec::len);
+        assert_eq!(appended, Some(1), "{line}");
+        assert!(line.contains("second"));
+    }
     Ok(())
+}
+
+#[cfg(unix)]
+fn add_text(session: &mut Session, text: &str) {
+    session.add_message(
+        Role::User,
+        vec![ContentBlock::Text {
+            text: text.to_string(),
+            cache_control: None,
+        }],
+    );
 }

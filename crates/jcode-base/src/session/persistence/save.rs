@@ -104,7 +104,9 @@ impl Session {
         let _save_guard = SAVES_IN_FLIGHT
             .read()
             .unwrap_or_else(|error| error.into_inner());
-        let _rewind_guard = REWIND_PERSIST_LOCK
+        let path = session_path(&self.id)?;
+        let rewind_lock = rewind_persist_lock(&path);
+        let _rewind_guard = rewind_lock
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         anyhow::ensure!(
@@ -116,7 +118,6 @@ impl Session {
             "Session is owned by another machine"
         );
         self.updated_at = Utc::now();
-        let path = session_path(&self.id)?;
         let journal_path = session_journal_path_from_snapshot(&path);
         self.guard_snapshot_shrink(&path, &journal_path);
         storage::write_json_secret(&rewind_pending_path(&path), self)?;
@@ -134,7 +135,7 @@ impl Session {
         session_path(session_id).is_ok_and(|path| rewind_pending_path(&path).exists())
     }
 
-    /// Every save waits on a process-wide lock and then on the filesystem.
+    /// Every save waits on its session's locks and then on the filesystem.
     /// Agent turns call this from Tokio workers, so keep the scheduler free.
     fn save_inner(&mut self, force: bool) -> Result<()> {
         if self.externally_stored {
@@ -150,10 +151,12 @@ impl Session {
         let _save_guard = SAVES_IN_FLIGHT
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let _rewind_guard = REWIND_PERSIST_LOCK
+        let path = session_path(&self.id)?;
+        let rewind_lock = rewind_persist_lock(&path);
+        let _rewind_guard = rewind_lock
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        finish_pending_rewind_unlocked(&session_path(&self.id)?)?;
+        finish_pending_rewind_unlocked(&path)?;
         let guard_ms = pre_start.elapsed().as_millis();
         self.refresh_agent_model_overrides()?;
         let overrides_ms = pre_start.elapsed().as_millis() - guard_ms;
@@ -176,7 +179,6 @@ impl Session {
             return Ok(());
         }
         self.updated_at = Utc::now();
-        let path = session_path(&self.id)?;
         let journal_path = session_journal_path_from_snapshot(&path);
 
         // A newly opened panel contains only its hidden session-context message.

@@ -23,19 +23,26 @@ use super::*;
 
 impl crate::session::Session {
     pub fn create_rewind_checkpoint(&mut self, prompt: &str) -> Result<RewindCheckpoint> {
-        checkpoint_with_anchor(
-            &self.id,
-            self.messages.len(),
-            prompt,
-            self.messages.last().map(|message| message.id.clone()),
-        )
+        crate::util::run_blocking_io(|| {
+            checkpoint_with_anchor(
+                &self.id,
+                self.messages.len(),
+                prompt,
+                self.messages.last().map(|message| message.id.clone()),
+            )
+        })
     }
 
     pub fn rewind_checkpoints(&self) -> std::result::Result<Vec<RewindCheckpoint>, String> {
-        conversation::checkpoints(self).map_err(|error| format!("{error:#}"))
+        crate::util::run_blocking_io(|| conversation::checkpoints(self))
+            .map_err(|error| format!("{error:#}"))
     }
 
     pub fn bind_rewind_checkpoint(&mut self, checkpoint_id: &str, message_id: &str) -> Result<()> {
+        crate::util::run_blocking_io(|| self.bind_checkpoint_blocking(checkpoint_id, message_id))
+    }
+
+    fn bind_checkpoint_blocking(&self, checkpoint_id: &str, message_id: &str) -> Result<()> {
         let _guard = HISTORY_LOCK
             .lock()
             .unwrap_or_else(|error| error.into_inner());

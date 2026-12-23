@@ -156,7 +156,7 @@ async fn automatic_input_does_not_fail_checkpoint_binding() {
     assert!(checkpoints[0].can_restore_files);
 }
 
-struct ContinuationProvider(Arc<std::sync::atomic::AtomicUsize>);
+pub(super) struct ContinuationProvider(pub(super) Arc<std::sync::atomic::AtomicUsize>);
 
 struct BindingFailureProvider {
     delegate: ContinuationProvider,
