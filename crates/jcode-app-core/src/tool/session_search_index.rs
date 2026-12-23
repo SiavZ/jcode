@@ -1,3 +1,23 @@
+// Purpose: Cache per-file Bloom filters, refresh changed entries in parallel and persist the versioned index.
+// Invariants: Preserve candidate recall for unreadable files, overflow and long terms and replace the index via a temporary file.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_index.rs
+// ├── crates/jcode-app-core/src/tool/session_search_index/cursor.rs
+// ├── crates/jcode-app-core/src/tool/session_search_index/tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search_index_normalization_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-session-types/src/search.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/session_search_index.rs
+// ├── crates/jcode-app-core/src/server/debug_server_state/memory.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search/external.rs
+// ├── crates/jcode-app-core/src/tool/session_search/local.rs
+// ├── crates/jcode-app-core/src/tool/session_search_index/tests.rs
+// └── crates/jcode-app-core/src/tool/session_search_index_normalization_tests.rs
 //! Incremental hashed-token index used by `session_search` to pre-filter
 //! candidate files before any expensive parsing.
 //!

@@ -1,5 +1,15 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
-
+// Purpose: Check grouped hits, context, locators, date and role filters and imported Codex, Cursor and OpenCode sessions.
+// Invariants: Hide system reminders by default and find external matches even without a local sessions directory.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_part_02_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_01_tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/opencode_db.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 #[test]
 fn system_reminders_are_hidden_by_default_and_opt_in_searchable() {
     with_temp_home(|home| {

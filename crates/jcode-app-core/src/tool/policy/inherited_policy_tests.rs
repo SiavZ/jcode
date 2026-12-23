@@ -1,4 +1,9 @@
-//! Purpose: Preserve every SDK/immutable tool ceiling and distinguish absence from an explicitly empty grant during child capture.
+// Purpose: Exercise child policy snapshots and re-registration under SDK and parent restrictions.
+// Invariants: Intersect all ceilings, union denials and keep absent and empty allowlists distinct.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/policy/inherited_policy_tests.rs
+// ├── crates/jcode-app-core/src/tool/policy/session.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

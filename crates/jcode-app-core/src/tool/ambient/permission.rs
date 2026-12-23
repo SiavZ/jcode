@@ -14,7 +14,8 @@
 //! └── external: serde_json [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/ambient/permission.rs
-//! └── crates/jcode-app-core/src/tool/ambient.rs
+//! ├── crates/jcode-app-core/src/tool/ambient.rs
+//! └── crates/jcode-app-core/src/tool/ambient/tests.rs
 use super::*;
 
 pub struct RequestPermissionTool;

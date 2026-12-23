@@ -1,3 +1,34 @@
+// Purpose: Decode task operations, normalize status filters and format task metadata, previews and missing receipt notices.
+// Invariants: Reject blank intent, bound previews and preserve unknown outcomes when an agent waits for an unconfirmed command.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bg.rs
+// ├── crates/jcode-app-core/src/tool/bg/actions.rs
+// ├── crates/jcode-app-core/src/tool/bg/tests.rs
+// ├── crates/jcode-app-core/src/tool/bg/wait.rs
+// ├── crates/jcode-app-core/src/tool/bg_delivery.rs
+// ├── crates/jcode-app-core/src/tool/bg_delivery_tests.rs
+// ├── crates/jcode-app-core/src/tool/bg_ownership_tests.rs
+// ├── crates/jcode-app-core/src/tool/bg_selection.rs
+// ├── crates/jcode-app-core/src/tool/bg_wait.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/bg.rs
+// ├── crates/jcode-app-core/src/tool/bg/actions.rs
+// ├── crates/jcode-app-core/src/tool/bg/tests.rs
+// ├── crates/jcode-app-core/src/tool/bg/wait.rs
+// ├── crates/jcode-app-core/src/tool/bg_delivery_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 //! Background task management tool
 //!
 //! Allows the agent to list, wait on, inspect, read output from, and manage

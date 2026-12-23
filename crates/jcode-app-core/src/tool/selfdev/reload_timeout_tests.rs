@@ -1,3 +1,11 @@
+// Purpose: Check the default deadline and numeric environment overrides.
+// Invariants: Restore the environment and fall back to fifteen seconds for empty, invalid or zero settings.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/reload_timeout_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// └── crates/jcode-base/src/storage.rs
 use super::*;
 
 #[test]

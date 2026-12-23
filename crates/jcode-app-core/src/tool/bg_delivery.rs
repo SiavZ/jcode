@@ -1,4 +1,15 @@
-//! Purpose: Retain foreground wait delivery ownership through preview reads and abandoned replies.
+// Purpose: Hold a background completion while reading a preview and reconcile late terminal results.
+// Invariants: Release explicit deliveries once and return an abandoned hold to the background manager on drop.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bg_delivery.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/bg_delivery.rs
+// ├── crates/jcode-app-core/src/tool/bg.rs
+// ├── crates/jcode-app-core/src/tool/bg/wait.rs
+// └── crates/jcode-app-core/src/tool/bg_delivery_tests.rs
 use super::*;
 /// A `bg wait` delivery hold. Dropped without [`Self::release`] (the wait was
 /// abandoned), it hands a completion that arrived meanwhile back to the model.

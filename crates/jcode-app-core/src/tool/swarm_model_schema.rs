@@ -1,3 +1,12 @@
+// Purpose: Expose authorized worker routes and describe user-level agent definitions in spawn parameters.
+// Invariants: Hide model selection without explicit authorization and keep project agent names open for runtime resolution.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/swarm_model_schema.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
+// ├── crates/jcode-base/src/agent_def.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// └── external: serde_json [runtime]
 use super::*;
 
 pub(super) fn apply_swarm_model_policy(schema: &mut Value, agents: &crate::config::AgentsConfig) {

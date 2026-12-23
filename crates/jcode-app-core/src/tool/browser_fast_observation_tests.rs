@@ -1,3 +1,10 @@
+// Purpose: Check read-only retries before a decision and replanning when a document changes at the same URL.
+// Invariants: A replacement document invalidates the previous target even when URL and selector match.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_fast_observation_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_tests.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

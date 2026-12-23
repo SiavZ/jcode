@@ -1,3 +1,24 @@
+// Purpose: Check prompt size, advertised actions, spawn requirements, allowlisted routes and legacy report input.
+// Invariants: Keep effort user-controlled and reject stale model requests before contacting a server.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/communicate_schema_tests.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
+// ├── crates/jcode-app-core/src/tool/communicate/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/communicate/input.rs
+// ├── crates/jcode-app-core/src/tool/communicate/output.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests.rs
+// ├── crates/jcode-app-core/src/tool/swarm_model_schema.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-schema-dialect/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

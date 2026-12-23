@@ -1,3 +1,18 @@
+// Purpose: Run AppleScript and JavaScript for Automation with bounded child process waits and classified errors.
+// Invariants: Distinguish permission denial from missing UI objects and terminate timed out commands.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-env/src/process.rs
+// ├── external: anyhow [runtime]
+// └── external: osascript [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-app-core/src/tool/computer/ax.rs
+// ├── crates/jcode-app-core/src/tool/computer/mod.rs
+// ├── crates/jcode-app-core/src/tool/computer/screen.rs
+// ├── crates/jcode-app-core/src/tool/computer/setup.rs
+// ├── crates/jcode-app-core/src/tool/computer/sys.rs
+// └── crates/jcode-app-core/src/tool/computer/win.rs
 //! Centralized `osascript` / JXA execution for the `macos_computer_use` tool.
 //!
 //! Many macOS capabilities (Accessibility actions, window/app management, system

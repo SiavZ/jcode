@@ -1,3 +1,39 @@
+// Purpose: Serve workspace calls, probes, hooks and session-bound callbacks over framed worker streams.
+// Invariants: Enforce binding and routing checks, cancel outstanding tasks on disconnect and drain terminal replies on retirement.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/protocol.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/receipt_images.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/speech.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/transport.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/video.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker/local.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker_callbacks.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: futures [runtime]
+// ├── external: git [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio_util [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/inference.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
+// └── crates/jcode-app-core/src/tool/remote_exec_tests.rs
 //! Worker side of the remote execution seam: serve tool calls, hooks and env
 //! probes inside the execution environment.
 
@@ -43,75 +79,9 @@ where
     .await
 }
 
-/// Run a routed call so Alt+B/Ctrl+B can hand it off to the background.
-///
-/// For hosted (serverless) sessions the agent loop lives in the gateway, so
-/// the local agent never registers the call it is "awaiting". Without this,
-/// the server answered every background request with "No running tool to
-/// move to background" while e.g. a long `bg wait` blocked the turn.
-async fn execute_backgroundable(
-    registry: &Registry,
-    name: String,
-    input: serde_json::Value,
-    ctx: ToolContext,
-) -> Result<ToolOutput> {
-    let session_id = ctx.session_id.clone();
-    let Some(signal) = crate::server::background_tool_signal_for_session(&session_id) else {
-        return registry.execute_local(&name, input, ctx).await;
-    };
-    let display_name = input
-        .get("intent")
-        .and_then(|v| v.as_str())
-        .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|s| !s.is_empty())
-        .map(|s| crate::util::truncate_str(&s, 28).to_string());
-    let call_id = ctx.tool_call_id.clone();
-    let registry = registry.clone();
-    let tool_name = name.clone();
-    let notify = input.get("notify").and_then(Value::as_bool).unwrap_or(true);
-    let wake = input.get("wake").and_then(Value::as_bool).unwrap_or(notify);
-    let owner = Arc::new(crate::background::ToolHandoff::default());
-    let requested = owner.request_signal();
-    let call = async move { registry.execute_local(&tool_name, input, ctx).await };
-    let work = if name == "bash" {
-        tokio::spawn(owner.scope(call))
-    } else {
-        tokio::spawn(call)
-    };
-    let mut work = tokio_util::task::AbortOnDropHandle::new(work);
-    signal.reset();
-    let running = crate::running_tool_registry::register(&session_id, &call_id, &name);
-    let manual = tokio::select! {
-        biased;
-        res = &mut work => return res.context("Tool task panicked")?,
-        _ = signal.notified() => true,
-        _ = requested.notified() => false,
-    };
-    drop(running);
-    signal.reset();
-    let (notify, wake, reason) = if manual {
-        (true, false, "by user request")
-    } else {
-        (notify || wake, wake, "after its foreground timeout")
-    };
-    let info = crate::background::global()
-        .adopt_handoff(
-            Some(owner),
-            &name,
-            display_name,
-            &session_id,
-            notify,
-            wake,
-            work.detach(),
-        )
-        .await;
-    Ok(ToolOutput::new(format!(
-        "Tool '{name}' was moved to background {reason} (task_id: {}).\n\n{}",
-        info.task_id,
-        crate::tool::BACKGROUND_WAIT_GUIDANCE
-    ))
-    .with_metadata(serde_json::json!({"background": true, "task_id": info.task_id})))
-}
+#[path = "worker/local.rs"]
+mod local;
+use local::execute_backgroundable;
 
 pub(super) async fn run_worker_bound<R, W>(
     reader: R,
@@ -477,76 +447,11 @@ pub(super) async fn collect_worker_env(working_dir: Option<PathBuf>) -> WorkerEn
     }
 }
 
-impl Registry {
-    /// Execute a tool in this process with no hooks, policy, telemetry or
-    /// context guard. The runtime applies all of those around the remote call.
-    async fn execute_local(
-        &self,
-        name: &str,
-        input: Value,
-        ctx: ToolContext,
-    ) -> Result<ToolOutput> {
-        let tool: Arc<dyn Tool> = self
-            .tools
-            .read()
-            .await
-            .get(name)
-            .cloned()
-            .with_context(|| format!("unknown tool `{name}`"))?;
-        tool.execute(input, ctx).await
-    }
-}
-
 /// `jcode server exec-worker`: the worker over this process's stdin/stdout.
 pub async fn run_worker_stdio() -> Result<()> {
     run_worker(tokio::io::stdin(), tokio::io::stdout()).await
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::io::AsyncReadExt;
-    use tokio::time::{Duration, timeout};
-
-    #[tokio::test]
-    async fn retiring_worker_flushes_a_backpressured_terminal_reply_before_eof() {
-        let (mut input, reader) = tokio::io::duplex(1024);
-        let (writer, mut output) = tokio::io::duplex(1);
-        let lifecycle = WorkerLifecycle::default();
-        let retire = lifecycle.retire.clone();
-        let mut worker = tokio::spawn(run_worker_bound(reader, writer, false, None, lifecycle));
-        // An unsupported tool gives a deterministic terminal result without
-        // invoking any local tools. Only one byte can reach the peer at a time.
-        let call = serde_json::json!({
-            "type": "call", "id": 7, "name": "unsupported", "input": {},
-            "session_id": "s", "message_id": "m", "tool_call_id": "t"
-        });
-        input
-            .write_all(format!("{call}\n").as_bytes())
-            .await
-            .unwrap();
-        let mut bytes = vec![0];
-        timeout(Duration::from_secs(5), output.read_exact(&mut bytes))
-            .await
-            .unwrap()
-            .unwrap();
-        retire.cancel();
-        tokio::time::pause();
-        assert!(timeout(Duration::from_secs(1), &mut worker).await.is_err());
-        tokio::time::resume();
-        timeout(Duration::from_secs(5), output.read_to_end(&mut bytes))
-            .await
-            .unwrap()
-            .unwrap();
-        worker.await.unwrap().unwrap();
-        assert_eq!(bytes.last(), Some(&b'\n'));
-        assert!(matches!(
-            serde_json::from_slice::<Frame>(&bytes).unwrap(),
-            Frame::Result {
-                id: 7,
-                error: Some(_),
-                ..
-            }
-        ));
-    }
-}
+#[path = "worker/tests.rs"]
+mod tests;

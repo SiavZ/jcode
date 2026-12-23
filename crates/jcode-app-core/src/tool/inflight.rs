@@ -6,6 +6,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/inflight.rs
+// ├── crates/jcode-app-core/src/agent/idle_hibernation.rs
 // ├── crates/jcode-app-core/src/agent/tool_history.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // ├── crates/jcode-app-core/src/tool/registry_dispatch.rs

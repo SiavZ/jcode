@@ -1,3 +1,25 @@
+// Purpose: Collect server status, scope, configuration provenance and authentication state for registry and dialog consumers.
+// Invariants: Expose display endpoints and credential state without returning stored secrets.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/mcp_inspect.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/mcp_inspect.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mcp_ordering_tests.rs
+// └── crates/jcode-app-core/src/tool/mcp_tests.rs
 //! `inspect` action: structured server state for the TUI `/mcp` dialog. It is
 //! deliberately absent from the tool schema; the `mcp` runtime command is the
 //! only caller, so the model never pays for these schemas.

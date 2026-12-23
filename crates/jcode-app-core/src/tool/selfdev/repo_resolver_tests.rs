@@ -1,3 +1,10 @@
+// Purpose: Compare the session checkout with a different binary-origin checkout.
+// Invariants: Resolve the session working directory to its own repository before considering the binary origin.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/repo_resolver_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// └── external: std [test]
 use super::*;
 
 /// The reload must publish from the same checkout the build used. A primary

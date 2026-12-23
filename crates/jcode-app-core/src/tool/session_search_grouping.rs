@@ -1,4 +1,11 @@
-// Purpose: Group, order and cap session search results per session.
+// Purpose: Rank results and cap repeated hits per session before applying the overall limit.
+// Invariants: Break score ties by update time, session ID and message position and preserve ranked order during grouping.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_grouping.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-session-types/src/search_results.rs
+// └── external: std [runtime]
 use super::*;
 
 pub(super) fn group_and_limit_results(

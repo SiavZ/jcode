@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
 // ├── crates/jcode-background-types/src/lib.rs
 // ├── crates/jcode-base/src/background.rs
 // ├── crates/jcode-base/src/logging.rs

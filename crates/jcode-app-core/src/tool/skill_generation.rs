@@ -14,6 +14,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/skill_generation.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
 // └── crates/jcode-app-core/src/tool/mod.rs
 
 use super::Registry;

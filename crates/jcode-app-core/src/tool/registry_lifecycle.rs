@@ -1,3 +1,23 @@
+// Purpose: Collect call size, path and latency fields and dispatch post-tool hooks and feedback.
+// Invariants: Bound serialized hook input and append successful feedback without discarding existing output.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/registry_lifecycle.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_touched_paths.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/registry_lifecycle.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle_tests.rs
+// └── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
 //! Tool lifecycle telemetry, hooks, and feedback.
 
 use super::*;

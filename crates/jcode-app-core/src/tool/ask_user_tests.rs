@@ -1,3 +1,14 @@
+// Purpose: Exercise invalid questions, quoted answer lists, dismissal, unavailable clients and interrupted dialogs.
+// Invariants: Pair each synthetic request with a private reply channel and verify interruption closes the outstanding request.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/ask_user_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/ask_user.rs
+// ├── crates/jcode-core/src/id.rs
+// ├── crates/jcode-message-types/src/ask_user.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 use tokio::sync::mpsc;
 

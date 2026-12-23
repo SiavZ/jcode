@@ -1,3 +1,17 @@
+// Purpose: Exercise proxy alias precedence, bypass rules, authentication, environment replacement and eviction on local listeners.
+// Invariants: Keep concurrent credentials isolated and preserve the redirect chain’s original client after a proxy change.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_http_tests.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/session_http.rs
+// ├── crates/jcode-app-core/src/tool/session_http/selection.rs
+// ├── crates/jcode-app-core/src/tool/webfetch.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: base64 [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use crate::session_env::{remove_session_env, set_session_env};
 use tokio::{

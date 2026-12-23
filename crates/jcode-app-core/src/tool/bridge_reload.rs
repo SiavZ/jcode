@@ -1,3 +1,28 @@
+// Purpose: Replace a running CLI or Desktop bridge in a daemon-owned task and verify socket readiness.
+// Invariants: Preflight the replacement before stopping the listener and retry the previous launch if startup fails.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bridge_reload.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/tool/bridge_reload/tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-harness-api/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: Unix process control [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: libc [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/bridge_reload.rs
+// ├── crates/jcode-app-core/src/tool/bridge_reload/tests.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/selfdev/dispatch.rs
 //! `reload-bridge`: restart the harness API bridge onto a new binary. Shared by
 //! `selfdev` (CLI checkout) and `desktop_selfdev` (Desktop checkout).
 //!

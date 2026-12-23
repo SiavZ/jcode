@@ -15,11 +15,27 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-app-core/src/agent/planning.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/swarm_reminder_tests.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs
 // ├── crates/jcode-app-core/src/agent/turn_execution/tool_access.rs
 // ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
 // ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/tool_round.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests/dispatch.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_agent_route.rs
 // ├── crates/jcode-app-core/src/agent_tests/prompt_state.rs
+// ├── crates/jcode-app-core/src/agent_tests/sdk_prompt_tests.rs
 // ├── crates/jcode-app-core/src/agent_tests/stream_events.rs
+// ├── crates/jcode-app-core/src/screen_context.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/sdk_callbacks.rs
+// ├── crates/jcode-app-core/src/server/client_session/restore.rs
+// ├── crates/jcode-app-core/src/server/client_session/resume.rs
+// ├── crates/jcode-app-core/src/server/runtime_upgrade.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
 // ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
 // ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
@@ -27,6 +43,7 @@
 // ├── crates/jcode-app-core/src/tool/policy/session.rs
 // ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 // ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
 // ├── crates/jcode-app-core/src/tool/sdk_tests.rs
 // ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
 // ├── crates/jcode-app-core/src/tool/tests/sdk.rs

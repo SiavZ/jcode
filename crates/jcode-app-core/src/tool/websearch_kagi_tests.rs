@@ -1,3 +1,13 @@
+// Purpose: Check sensitive request headers, result limits, response mapping and local redirect failures.
+// Invariants: Keep credentials synthetic and prove zero-result searches avoid both key resolution and transport.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/websearch_kagi_tests.rs
+// ├── crates/jcode-app-core/src/tool/websearch/results.rs
+// ├── crates/jcode-app-core/src/tool/websearch_kagi.rs
+// ├── external: loopback [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

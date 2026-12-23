@@ -1,3 +1,12 @@
+// Purpose: Construct plain, mixed, large and tool-bearing transcript cases for projection comparisons.
+// Invariants: Keep original payloads alive for pointer checks and exercise both tool visibility modes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// └── external: serde_json [test]
 use super::{ContentBlock, StoredMessage};
 use serde_json::json;
 

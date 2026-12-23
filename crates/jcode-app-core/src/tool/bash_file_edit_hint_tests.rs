@@ -1,3 +1,8 @@
+// Purpose: Exercise in-place shell edits and read-only lookalikes.
+// Invariants: Require hints for rewrite examples without flagging inspection commands.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_file_edit_hint_tests.rs
+// └── crates/jcode-app-core/src/tool/bash_file_edit_hint.rs
 use super::file_edit_hint;
 
 #[test]

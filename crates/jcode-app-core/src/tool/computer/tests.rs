@@ -1,3 +1,14 @@
+// Purpose: Verify input validation, dry-run classification, output limits, discovery and schema coverage.
+// Invariants: Keep workflows that manipulate the live desktop ignored unless explicitly requested.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/tests.rs
+// ├── crates/jcode-app-core/src/tool/computer/mod.rs
+// ├── crates/jcode-app-core/src/tool/computer/schema.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Tests for the macos_computer_use tool. Pure-logic tests run anywhere on macOS; live
 //! tests that synthesize events / capture the screen are `#[ignore]`d.
 

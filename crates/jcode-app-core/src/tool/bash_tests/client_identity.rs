@@ -1,3 +1,23 @@
+// Purpose: Check terminal identity across direct, detached and background shells.
+// Invariants: The active client takes precedence over saved identity and an empty client clears inherited values.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_tests/client_identity.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! A shared server's commands carry the identity of the client whose turn ran
 //! them, never that of the pane that happened to start the server.
 

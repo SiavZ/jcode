@@ -1,3 +1,22 @@
+// Purpose: Translate browser actions into extension commands, argument objects and result titles.
+// Invariants: Keep explicit frame and tab targeting, escape injected script literals and preserve the direct click dispatch convention.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_request.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── external: anyhow [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/browser_request.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast/scope.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs
+// ├── crates/jcode-app-core/src/tool/browser_safari.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests/provider.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests/targeting.rs
+// └── crates/jcode-app-core/src/tool/browser_user_browser_tests.rs
 use super::*;
 
 pub(super) fn bridge_request(

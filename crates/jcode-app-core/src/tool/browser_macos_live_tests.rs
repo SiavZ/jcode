@@ -1,3 +1,17 @@
+// Purpose: Drive the selected native browser through a short-lived loopback page and verify action results.
+// Invariants: Keep real browser control opt-in and stop the fixture listener when its guard drops.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_macos_live_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/dispatch.rs
+// ├── crates/jcode-base/src/browser/attestation.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-env/src/unicode.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Opt-in checks against the actual macOS browser tool, without model credentials.
 //! Run one browser at a time with JCODE_BROWSER_LIVE_BROWSER set. The test creates
 //! only a disposable loopback tab and never acts on an existing user page.

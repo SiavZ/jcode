@@ -1,4 +1,28 @@
-// Purpose: Check worker inference, dispatch selection, hook cancellation and background handoff.
+// Purpose: Check dispatch selection, hook input and cancellation, isolated workspace operations and background adoption.
+// Invariants: Refuse fallback to host or global workers for private sessions and preserve concurrent hook processes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/running_tool_registry.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/environments.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/policy.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/protocol.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/routing.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

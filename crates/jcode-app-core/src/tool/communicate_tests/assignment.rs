@@ -1,3 +1,18 @@
+// Purpose: Exercise fallback worker creation and explicit fresh-worker preference when assigning a task.
+// Invariants: Isolate configuration from developer model pins and confirm the selected worker joins the swarm.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/communicate_tests/assignment.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
+// ├── crates/jcode-app-core/src/tool/communicate/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests.rs
+// ├── crates/jcode-base/src/config/cache.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

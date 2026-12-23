@@ -1,3 +1,13 @@
+// Purpose: Exercise assessment diffs and deferred observations for active, newly closed and previously closed groups.
+// Invariants: Observe newly closed groups once and reserve immediate continuation for severe first intent failures.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_quality_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo/assessment.rs
+// ├── crates/jcode-app-core/src/tool/todo_execution_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/histories.rs
+// ├── crates/jcode-base/src/todo.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

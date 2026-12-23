@@ -1,3 +1,25 @@
+// Purpose: Queue, deduplicate and cancel builds while tracking attached watchers and background delivery.
+// Invariants: Scope deduplication to the requested worktree and source, and persist request identity before spawning.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/build_queue.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_execution.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_lock.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/selfdev/build_queue.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/dispatch.rs
+// └── crates/jcode-app-core/src/tool/selfdev/mod.rs
 use super::*;
 
 impl SelfDevTool {

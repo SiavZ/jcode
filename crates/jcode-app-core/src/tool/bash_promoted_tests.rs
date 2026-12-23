@@ -1,3 +1,21 @@
+// Purpose: Observe progress and explicit exit codes across piped and detached command promotion.
+// Invariants: Wait for intermediate progress before completion and check the eventual status of the original shell.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_promoted_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash/streams.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 /// The bug this guards against: a foreground command promoted to background at

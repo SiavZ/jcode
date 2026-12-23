@@ -1,3 +1,28 @@
+// Purpose: Compare registry snapshots at prompt boundaries and refresh proxies for changed plugin servers.
+// Invariants: Retry on lock contention without blocking the prompt and preserve unrelated offline proxies.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/plugin_mcp_refresh.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_surface.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/plugin.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/plugin_mcp_refresh.rs
+// ├── crates/jcode-app-core/src/tool/mcp_ordering_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// └── crates/jcode-app-core/src/tool/registry_mcp_session.rs
 //! Plugin registry changes are observed only at a new prompt boundary.
 use super::*;
 use std::path::PathBuf;

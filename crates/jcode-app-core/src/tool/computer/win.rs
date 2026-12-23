@@ -1,3 +1,14 @@
+// Purpose: List running apps and windows and apply requested focus, geometry and lifecycle changes.
+// Invariants: Quote application names and keep window identifiers available to screenshot callers.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/win.rs
+// ├── crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: macOS [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/win.rs
+// └── crates/jcode-app-core/src/tool/computer/mod.rs
 //! Tier 2: application and window management via System Events / NSWorkspace.
 
 use super::osa;

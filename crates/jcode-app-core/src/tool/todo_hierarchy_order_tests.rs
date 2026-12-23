@@ -1,4 +1,10 @@
-// Purpose: Test that hierarchical todo input keeps declared order and rejects empty ids.
+// Purpose: Check flattening order across phases, lanes and items and validate supplied IDs.
+// Invariants: Preserve declaration order even when phase numbers descend and reject empty item IDs.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_hierarchy_order_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo/input.rs
+// ├── crates/jcode-app-core/src/tool/todo/patch.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

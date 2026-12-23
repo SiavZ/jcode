@@ -1,3 +1,15 @@
+// Purpose: Check inherited ordering, worker ownership, cancellation and public dependency aliases.
+// Invariants: Apply lane-wide edits to every member, preserve legacy prerequisites and reject conflicting aliases.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_lane_dependency_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo/input.rs
+// ├── crates/jcode-app-core/src/tool/todo/patch.rs
+// ├── crates/jcode-app-core/src/tool/todo_names.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// ├── crates/jcode-todo-policy/src/stages/layout.rs
+// └── external: serde_json [test]
 use super::*;
 
 fn item(id: &str, phase: u32, lane: &str) -> Value {

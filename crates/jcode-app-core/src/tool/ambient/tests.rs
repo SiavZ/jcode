@@ -1,3 +1,18 @@
+// Purpose: Check cycle handoff, lenient numeric inputs, permission context and the ambient session registry.
+// Invariants: Consume the stored cycle result once and reject permission requests from unregistered sessions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/ambient/tests.rs
+// ├── crates/jcode-app-core/src/ambient.rs
+// ├── crates/jcode-app-core/src/tool/ambient.rs
+// ├── crates/jcode-app-core/src/tool/ambient/permission.rs
+// ├── crates/jcode-app-core/src/tool/ambient/schedule.rs
+// ├── crates/jcode-app-core/src/tool/ambient/schedule_tests.rs
+// ├── crates/jcode-app-core/src/tool/ambient/session_registry.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

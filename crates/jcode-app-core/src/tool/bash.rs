@@ -1,3 +1,60 @@
+// Purpose: Build noninteractive shell commands and decode BashTool options for foreground, detached and background execution.
+// Invariants: Apply terminal identity, scratch paths and prompt suppression to contained shells and honor explicit background timeouts.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash/progress.rs
+// ├── crates/jcode-app-core/src/tool/bash/streams.rs
+// ├── crates/jcode-app-core/src/tool/bash_destructive_gate.rs
+// ├── crates/jcode-app-core/src/tool/bash_environment.rs
+// ├── crates/jcode-app-core/src/tool/bash_file_edit_hint.rs
+// ├── crates/jcode-app-core/src/tool/bash_file_edit_hint_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash_output.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash_utf8_truncation_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/sandbox.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: chrono [runtime]
+// ├── external: libc [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash/progress.rs
+// ├── crates/jcode-app-core/src/tool/bash/streams.rs
+// ├── crates/jcode-app-core/src/tool/bash_destructive_gate.rs
+// ├── crates/jcode-app-core/src/tool/bash_output.rs
+// ├── crates/jcode-app-core/src/tool/bash_promoted_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/client_identity.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/delete_gate.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/handoff.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/session_environment.rs
+// ├── crates/jcode-app-core/src/tool/bash_utf8_truncation_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_session_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// └── crates/jcode-app-core/src/tool/remote_exec/dispatch.rs
 use super::policy::sandbox::{self, SandboxPlan};
 use super::{BACKGROUND_WAIT_GUIDANCE, Tool, ToolContext, ToolOutput};
 use crate::background::TaskResult;

@@ -9,6 +9,7 @@
 // ├── crates/jcode-app-core/src/tool/selfdev/logs.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/setup.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/status.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/ui_diff.rs

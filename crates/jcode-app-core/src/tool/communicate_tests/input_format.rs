@@ -1,3 +1,14 @@
+// Purpose: Check prompt aliases, delivery flags, cleanup candidates and status summaries for swarm members.
+// Invariants: Prefer the explicit initial message and disambiguate duplicate display names without losing activity details.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/communicate_tests/input_format.rs
+// ├── crates/jcode-app-core/src/tool/communicate/input.rs
+// ├── crates/jcode-app-core/src/tool/communicate/output.rs
+// ├── crates/jcode-app-core/src/tool/communicate/workers.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

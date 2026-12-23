@@ -1,3 +1,15 @@
+// Purpose: Exercise navigation, nested controls, sensitive pages and script assistance in disposable browser tabs.
+// Invariants: Require an existing session and validate the loopback fixture before allowing the ignored live handoffs.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_fast_live_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/dispatch.rs
+// ├── crates/jcode-env/src/unicode.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: browser-agent-bridge [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Opt-in acceptance tests against a caller-owned local Firefox fixture.
 //!
 //! These tests never create, select, focus, or close a tab/window. The caller must

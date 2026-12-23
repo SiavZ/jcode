@@ -1,4 +1,17 @@
-// Purpose: Merge, prune and annotate todo goals when the todo tool updates a plan.
+// Purpose: Merge assessments by group, clear resumed blockers and report ignored or orphaned goals.
+// Invariants: Keep untouched groups and tool-owned histories, retaining goals for an empty list while pruning obsolete groups from populated lists.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_goals.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo_telemetry.rs
+// ├── crates/jcode-todo-policy/src/quality.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/todo_goals.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests.rs
+// └── crates/jcode-app-core/src/tool/todo_tests/histories.rs
 use super::*;
 
 pub(super) fn clear_resumed_goal_cannot_complete(

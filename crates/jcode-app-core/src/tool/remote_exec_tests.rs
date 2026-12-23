@@ -1,4 +1,26 @@
-//! Purpose: verify remote worker routing, protocol ownership and local tool effects.
+// Purpose: Exercise pipelined upgrades, call ownership compatibility, worker isolation and remote deadlines.
+// Invariants: Keep the first buffered request, reject runtime-only tools and ensure timeout cancellation reaches descendants.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/protocol.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/routing.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// ├── external: tokio_util [test]
+// └── external: uuid [test]
 use super::*;
 
 #[tokio::test]

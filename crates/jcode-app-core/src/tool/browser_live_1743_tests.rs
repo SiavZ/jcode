@@ -1,3 +1,16 @@
+// Purpose: Exercise session recovery, tab listing, slow loads and upload through the public tool and DevTools.
+// Invariants: Require an explicitly enabled isolated Chromium fixture and keep the live test ignored by default.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_live_1743_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/dispatch.rs
+// ├── crates/jcode-env/src/unicode.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: Chromium [test]
+// ├── external: reqwest [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Live acceptance checks for #1743 through the public `browser` tool against
 //! a real bridge and a real Chromium. Each check prints `REQ <id> PASS|FAIL`
 //! so the same file runs on the pre-fix tree for a before/after comparison.

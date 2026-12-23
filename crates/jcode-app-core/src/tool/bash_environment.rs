@@ -1,4 +1,21 @@
-//! Purpose: Load saved cloud command environment without exposing values in transcripts.
+// Purpose: Read the working directory cloud environment and wrap repository Cargo invocations with the local logging helper.
+// Invariants: Keep environment values out of errors, quote wrapper paths and kill armed Unix groups on drop.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_environment.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-base/src/cloud_environment.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── external: anyhow [runtime]
+// ├── external: libc [runtime]
+// ├── external: std [runtime]
+// └── scripts/dev_cargo.sh
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/bash_environment.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// └── crates/jcode-app-core/src/tool/bash_tests.rs
 use super::*;
 /// Keep cloud environment values out of tool arguments and transcript output.
 /// Read on each spawn so a just-completed opaque transfer is available to the

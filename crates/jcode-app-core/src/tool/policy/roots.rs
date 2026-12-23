@@ -9,7 +9,9 @@
 //! crates/jcode-app-core/src/tool/policy/roots.rs
 //! ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
 //! ├── crates/jcode-app-core/src/tool/policy/mod.rs
-//! └── crates/jcode-app-core/src/tool/policy/roots_tests.rs
+//! ├── crates/jcode-app-core/src/tool/policy/roots_tests.rs
+//! ├── crates/jcode-app-core/src/tool/policy/sandbox.rs
+//! └── crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
 
 use std::collections::HashMap;
 use std::fs::Metadata;

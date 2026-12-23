@@ -20,6 +20,7 @@
 //! ├── crates/jcode-app-core/src/tool/policy/approval_tests.rs
 //! ├── crates/jcode-app-core/src/tool/policy/guard_tests.rs
 //! ├── crates/jcode-app-core/src/tool/policy/mod.rs
+//! ├── crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
 //! └── crates/jcode-app-core/src/tool/registry_dispatch.rs
 
 use super::super::{Registry, ToolContext};

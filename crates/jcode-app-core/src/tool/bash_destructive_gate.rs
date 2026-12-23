@@ -1,3 +1,14 @@
+// Purpose: Assess the requested command against protected paths and build the shell parameter schema.
+// Invariants: Use the actual scratch directory during assessment and preserve hard denials even when reflection is disabled.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_destructive_gate.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-command-risk/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 //! The destructive-command gate for the `bash` tool (issue #604).
 //!
 //! Kept in its own file so the policy seam is easy to find and review: this is

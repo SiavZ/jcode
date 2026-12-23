@@ -1,4 +1,16 @@
-//! Purpose: Format completed shell output and its exit metadata, including a signal-killed shell.
+// Purpose: Format bounded shell output and attach the exit status to failed command results.
+// Invariants: Truncate on UTF-8 boundaries and preserve a missing exit code as null metadata.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_output.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/bash_output.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// └── crates/jcode-app-core/src/tool/bash_utf8_truncation_tests.rs
 use super::{MAX_OUTPUT_LEN, ToolOutput, truncate_str};
 use serde_json::json;
 

@@ -1,3 +1,10 @@
+// Purpose: Advance paused time through repeated and pending observation reconnects.
+// Invariants: Keep the prior connection error and never dispatch a decision or a mutating action on timeout.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_fast_tests/reconnect_timeout.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_tests.rs
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test(start_paused = true)]

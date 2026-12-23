@@ -13,6 +13,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/client_approval.rs
+// ├── crates/jcode-app-core/src/agent/planning.rs
 // ├── crates/jcode-app-core/src/tool/client_approval_tests.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // └── crates/jcode-app-core/src/tool/registry_dispatch.rs

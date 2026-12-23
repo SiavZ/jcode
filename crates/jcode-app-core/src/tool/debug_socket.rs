@@ -16,7 +16,8 @@
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/debug_socket.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
-// └── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// └── crates/jcode-app-core/src/tool/selfdev/ui_diff.rs
 //! Debug socket tool - send commands to the jcode debug socket
 //!
 //! This tool provides direct access to the debug socket API, allowing the agent

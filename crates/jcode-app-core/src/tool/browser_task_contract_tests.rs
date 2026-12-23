@@ -1,3 +1,12 @@
+// Purpose: Check optional context decoding, schema limits and task completion instructions.
+// Invariants: Use a scoped opt-in override and keep context optional and the model description bounded.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_task_contract_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

@@ -1,14 +1,34 @@
+// Purpose: Connect a managed mailbox, search messages and threads, and dispatch drafts, sends and label operations.
+// Invariants: Allow connection before the configured gate, retain the list alias and enforce access and confirmation checks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/gmail.rs
+// ├── crates/jcode-app-core/src/tool/gmail/compose.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/gmail.rs
+// ├── crates/jcode-base/src/gmail/message_formatting.rs
+// ├── crates/jcode-base/src/gmail/messages.rs
+// ├── crates/jcode-base/src/gmail/operations.rs
+// ├── crates/jcode-base/src/gmail/transport.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/gmail.rs
+// ├── crates/jcode-app-core/src/tool/gmail/draft_merge_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 use super::{Tool, ToolContext, ToolOutput};
 use anyhow::Result;
 use async_trait::async_trait;
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::gmail::{self, GmailClient, MessageFormat};
 
-pub struct GmailTool {
-    client: GmailClient,
-}
+mod compose;
+use compose::GmailInput;
+pub use compose::GmailTool;
 
 impl GmailTool {
     pub fn new() -> Self {
@@ -16,86 +36,6 @@ impl GmailTool {
             client: GmailClient::new(),
         }
     }
-
-    /// Resolve reply parameters into a usable (In-Reply-To header, threadId).
-    ///
-    /// Models pass Gmail API message IDs (hex, from search/read output) as
-    /// `in_reply_to`, but MIME threading needs the RFC 5322 Message-ID header
-    /// and the Gmail API needs the containing threadId. Silently sending
-    /// without either starts a new conversation, so look the message up and
-    /// fail loudly when it cannot be resolved.
-    async fn resolve_reply(
-        &self,
-        in_reply_to: Option<&str>,
-        thread_id: Option<&str>,
-    ) -> Result<(Option<String>, Option<String>)> {
-        let Some(reply_ref) = in_reply_to else {
-            return Ok((None, thread_id.map(str::to_string)));
-        };
-        // Already an RFC 5322 Message-ID (contains '@', usually in <...>).
-        if reply_ref.contains('@') {
-            return Ok((Some(reply_ref.to_string()), thread_id.map(str::to_string)));
-        }
-        let msg = self
-            .client
-            .get_message(reply_ref, MessageFormat::Metadata)
-            .await
-            .map_err(|e| {
-                anyhow::anyhow!(
-                    "in_reply_to '{}' is not an RFC 5322 Message-ID and could not be \
-                     resolved as a Gmail message ID: {}. The reply was NOT sent.",
-                    reply_ref,
-                    e
-                )
-            })?;
-        let header_id = msg.header("Message-ID").map(str::to_string);
-        let resolved_thread = thread_id.map(str::to_string).or(msg.thread_id.clone());
-        if header_id.is_none() && resolved_thread.is_none() {
-            anyhow::bail!(
-                "Message '{}' has no Message-ID header or threadId; cannot thread the reply. \
-                 The reply was NOT sent.",
-                reply_ref
-            );
-        }
-        Ok((header_id, resolved_thread))
-    }
-}
-
-#[derive(Deserialize)]
-struct GmailInput {
-    action: String,
-    #[serde(default)]
-    query: Option<String>,
-    #[serde(default)]
-    message_id: Option<String>,
-    #[serde(default)]
-    thread_id: Option<String>,
-    #[serde(default)]
-    draft_id: Option<String>,
-    #[serde(default)]
-    to: Option<String>,
-    #[serde(default)]
-    cc: Option<String>,
-    #[serde(default)]
-    bcc: Option<String>,
-    #[serde(default)]
-    subject: Option<String>,
-    #[serde(default)]
-    body: Option<String>,
-    #[serde(default)]
-    in_reply_to: Option<String>,
-    #[serde(default)]
-    max_results: Option<u32>,
-    #[serde(default)]
-    label_ids: Option<Vec<String>>,
-    #[serde(default)]
-    add_labels: Option<Vec<String>>,
-    #[serde(default)]
-    remove_labels: Option<Vec<String>>,
-    #[serde(default)]
-    confirmed: Option<bool>,
-    #[serde(default)]
-    attachments: Option<Vec<String>>,
 }
 
 #[async_trait]
@@ -372,256 +312,9 @@ impl Tool for GmailTool {
                 Ok(ToolOutput::new(format!("Labels:\n{}", results.join("\n"))))
             }
 
-            "draft" => {
-                let to = params
-                    .to
-                    .as_deref()
-                    .ok_or_else(|| anyhow::anyhow!("'to' is required for draft action"))?;
-                let subject = params.subject.as_deref().unwrap_or("");
-                let body = params.body.as_deref().unwrap_or("");
-
-                let attachments: Vec<std::path::PathBuf> = params
-                    .attachments
-                    .as_deref()
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(std::path::PathBuf::from)
-                    .collect();
-                for path in &attachments {
-                    if !path.is_file() {
-                        return Ok(ToolOutput::new(format!(
-                            "Attachment not found or not a file: {}",
-                            path.display()
-                        )));
-                    }
-                }
-
-                let (reply_header, reply_thread) = self
-                    .resolve_reply(params.in_reply_to.as_deref(), params.thread_id.as_deref())
-                    .await?;
-                let recipients = gmail::Recipients {
-                    to,
-                    cc: params.cc.as_deref(),
-                    bcc: params.bcc.as_deref(),
-                };
-                let draft = self
-                    .client
-                    .create_draft_with_attachments(
-                        &recipients,
-                        subject,
-                        body,
-                        reply_header.as_deref(),
-                        reply_thread.as_deref(),
-                        &attachments,
-                    )
-                    .await?;
-
-                let attach_line = if attachments.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "Attachments ({}):\n{}\n",
-                        attachments.len(),
-                        attachments
-                            .iter()
-                            .map(|p| format!("  - {}", p.display()))
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    )
-                };
-                Ok(ToolOutput::new(format!(
-                    "Draft created successfully.\nDraft ID: {}\n{}\nSubject: {}\n{}\nTo send this draft, use action 'send_draft' with draft_id '{}' and confirmed: true.",
-                    draft.id,
-                    recipient_summary(&recipients),
-                    subject,
-                    attach_line,
-                    draft.id
-                )))
-            }
-
-            "send" => {
-                if !self.client.can_send() {
-                    return Ok(ToolOutput::new(
-                        "Send is not available. Your Gmail access is configured as Read & Draft Only (API-level restriction).\n\
-                         The draft has been created - open Gmail to send it manually.\n\
-                         To enable sending, rerun `jcode login google --google-access-tier full`.",
-                    ));
-                }
-
-                let to = params
-                    .to
-                    .as_deref()
-                    .ok_or_else(|| anyhow::anyhow!("'to' is required for send action"))?;
-                let subject = params.subject.as_deref().unwrap_or("");
-                let body = params.body.as_deref().unwrap_or("");
-                let recipients = gmail::Recipients {
-                    to,
-                    cc: params.cc.as_deref(),
-                    bcc: params.bcc.as_deref(),
-                };
-
-                let attachments: Vec<std::path::PathBuf> = params
-                    .attachments
-                    .as_deref()
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(std::path::PathBuf::from)
-                    .collect();
-                for path in &attachments {
-                    if !path.is_file() {
-                        return Ok(ToolOutput::new(format!(
-                            "Attachment not found or not a file: {}",
-                            path.display()
-                        )));
-                    }
-                }
-
-                if params.confirmed != Some(true) {
-                    let attach_line = if attachments.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            "Attachments:\n{}\n",
-                            attachments
-                                .iter()
-                                .map(|p| format!("  - {}", p.display()))
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        )
-                    };
-                    return Ok(ToolOutput::new(format!(
-                        "CONFIRMATION REQUIRED: Send this email?\n\n\
-                         {}\n\
-                         Subject: {}\n\
-                         {}\
-                         Body:\n{}\n\n\
-                         To confirm, call gmail again with the same parameters and confirmed: true.",
-                        recipient_summary(&recipients),
-                        subject,
-                        attach_line,
-                        body
-                    )));
-                }
-
-                let (reply_header, reply_thread) = self
-                    .resolve_reply(params.in_reply_to.as_deref(), params.thread_id.as_deref())
-                    .await?;
-                let msg = self
-                    .client
-                    .send_message_with_attachments(
-                        &recipients,
-                        subject,
-                        body,
-                        reply_header.as_deref(),
-                        reply_thread.as_deref(),
-                        &attachments,
-                    )
-                    .await?;
-
-                Ok(ToolOutput::new(format!(
-                    "Email sent successfully.\nMessage ID: {}\nThread ID: {}\n{}\nSubject: {}\nAttachments: {}",
-                    msg.id,
-                    msg.thread_id.as_deref().unwrap_or("(new thread)"),
-                    recipient_summary(&recipients),
-                    subject,
-                    attachments.len()
-                )))
-            }
-
-            "update_draft" => {
-                let draft_id = params.draft_id.as_deref().ok_or_else(|| {
-                    anyhow::anyhow!("'draft_id' is required for update_draft action")
-                })?;
-
-                let attachments: Vec<std::path::PathBuf> = params
-                    .attachments
-                    .as_deref()
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(std::path::PathBuf::from)
-                    .collect();
-                for path in &attachments {
-                    if !path.is_file() {
-                        return Ok(ToolOutput::new(format!(
-                            "Attachment not found or not a file: {}",
-                            path.display()
-                        )));
-                    }
-                }
-
-                // Merge: any field the caller omits keeps the draft's current
-                // value, including reply threading, so a revision stays a reply.
-                let existing = self.client.get_draft(draft_id).await?;
-                let current = existing.message.as_ref();
-                let merged = merge_draft_fields(
-                    current,
-                    DraftFieldInput {
-                        to: params.to.as_deref(),
-                        cc: params.cc.as_deref(),
-                        bcc: params.bcc.as_deref(),
-                        subject: params.subject.as_deref(),
-                        body: params.body.as_deref(),
-                    },
-                );
-                let Some(to) = merged.to else {
-                    anyhow::bail!(
-                        "Draft {} has no recipient; pass 'to' to update it.",
-                        draft_id
-                    );
-                };
-
-                let (reply_header, reply_thread) = if params.in_reply_to.is_some() {
-                    self.resolve_reply(params.in_reply_to.as_deref(), params.thread_id.as_deref())
-                        .await?
-                } else {
-                    (
-                        merged.in_reply_to,
-                        params
-                            .thread_id
-                            .clone()
-                            .or_else(|| current.and_then(|m| m.thread_id.clone())),
-                    )
-                };
-
-                let dropped_attachments = attachments.is_empty()
-                    && current
-                        .map(|m| !m.attachments().is_empty())
-                        .unwrap_or(false);
-
-                let recipients = gmail::Recipients {
-                    to: &to,
-                    cc: merged.cc.as_deref(),
-                    bcc: merged.bcc.as_deref(),
-                };
-                let draft = self
-                    .client
-                    .update_draft(
-                        draft_id,
-                        &recipients,
-                        &merged.subject,
-                        &merged.body,
-                        reply_header.as_deref(),
-                        reply_thread.as_deref(),
-                        &attachments,
-                    )
-                    .await?;
-
-                let warn = if dropped_attachments {
-                    "\nNote: the previous draft had attachments; they were not carried over. Pass 'attachments' to re-attach."
-                } else {
-                    ""
-                };
-                Ok(ToolOutput::new(format!(
-                    "Draft updated in place.\nDraft ID: {}\n{}\nSubject: {}\nBody:\n{}{}\n\nTo send this draft, use action 'send_draft' with draft_id '{}' and confirmed: true.",
-                    draft.id,
-                    recipient_summary(&recipients),
-                    merged.subject,
-                    merged.body,
-                    warn,
-                    draft.id
-                )))
-            }
-
+            "draft" => self.draft(&params).await,
+            "send" => self.send(&params).await,
+            "update_draft" => self.update_draft(&params).await,
             "list_drafts" => {
                 let drafts = self.client.list_drafts(max).await?;
                 if drafts.is_empty() {
@@ -757,176 +450,5 @@ impl Tool for GmailTool {
                 other
             ))),
         }
-    }
-}
-
-/// "To: ..." plus Cc/Bcc lines when set, for tool confirmations.
-fn recipient_summary(recipients: &gmail::Recipients<'_>) -> String {
-    let mut out = format!("To: {}", recipients.to);
-    for (name, value) in [("Cc", recipients.cc), ("Bcc", recipients.bcc)] {
-        if let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) {
-            out.push_str(&format!("\n{}: {}", name, v));
-        }
-    }
-    out
-}
-
-/// Caller-supplied fields for a draft update. `None` keeps the draft's
-/// current value; for Cc/Bcc an empty string clears the header.
-#[derive(Default)]
-struct DraftFieldInput<'a> {
-    to: Option<&'a str>,
-    cc: Option<&'a str>,
-    bcc: Option<&'a str>,
-    subject: Option<&'a str>,
-    body: Option<&'a str>,
-}
-
-/// Resolved fields for a draft update after merging caller input over the
-/// draft's current content.
-#[derive(Debug, PartialEq)]
-struct MergedDraft {
-    to: Option<String>,
-    cc: Option<String>,
-    bcc: Option<String>,
-    subject: String,
-    body: String,
-    in_reply_to: Option<String>,
-}
-
-fn merge_draft_fields(current: Option<&gmail::Message>, input: DraftFieldInput<'_>) -> MergedDraft {
-    let keep = |value: Option<&str>, header: &str| -> Option<String> {
-        value
-            .map(str::to_string)
-            .or_else(|| current.and_then(|m| m.header(header)).map(str::to_string))
-            .filter(|v| !v.trim().is_empty())
-    };
-    MergedDraft {
-        to: keep(input.to, "To"),
-        cc: keep(input.cc, "Cc"),
-        bcc: keep(input.bcc, "Bcc"),
-        subject: input
-            .subject
-            .map(str::to_string)
-            .or_else(|| current.and_then(|m| m.subject()).map(str::to_string))
-            .unwrap_or_default(),
-        body: input
-            .body
-            .map(str::to_string)
-            .or_else(|| current.and_then(|m| m.body_text()))
-            .unwrap_or_default(),
-        in_reply_to: current
-            .and_then(|m| m.header("In-Reply-To"))
-            .map(str::to_string),
-    }
-}
-
-#[cfg(test)]
-mod draft_merge_tests {
-    use super::*;
-
-    #[test]
-    fn schema_advertises_search_without_legacy_list_alias() {
-        let schema = GmailTool::new().parameters_schema();
-        let actions = schema["properties"]["action"]["enum"].as_array().unwrap();
-        assert!(actions.contains(&json!("search")));
-        assert!(!actions.contains(&json!("list")));
-        // The runtime deserializer still accepts old transcripts. Execution
-        // continues to route both spellings through the same list_messages arm.
-        let legacy: GmailInput = serde_json::from_value(json!({
-            "action": "list", "query": "is:unread", "label_ids": ["INBOX"], "max_results": 5
-        }))
-        .unwrap();
-        assert_eq!(legacy.action, "list");
-        assert_eq!(legacy.query.as_deref(), Some("is:unread"));
-        assert_eq!(legacy.label_ids.unwrap(), vec!["INBOX"]);
-        assert_eq!(legacy.max_results, Some(5));
-    }
-
-    fn draft_message() -> gmail::Message {
-        serde_json::from_value(json!({
-            "id": "m1",
-            "threadId": "t1",
-            "payload": {
-                "headers": [
-                    {"name": "To", "value": "richard@varrock.vc"},
-                    {"name": "Bcc", "value": "bflora@ycombinator.com"},
-                    {"name": "Subject", "value": "Re: Intro"},
-                    {"name": "In-Reply-To", "value": "<abc@mail.gmail.com>"}
-                ],
-                "mimeType": "text/plain",
-                "body": {"data": "SGVsbG8"}
-            }
-        }))
-        .unwrap()
-    }
-
-    #[test]
-    fn omitted_fields_keep_current_values_and_threading() {
-        let msg = draft_message();
-        let merged = merge_draft_fields(
-            Some(&msg),
-            DraftFieldInput {
-                body: Some("New body"),
-                ..Default::default()
-            },
-        );
-        assert_eq!(merged.to.as_deref(), Some("richard@varrock.vc"));
-        assert_eq!(merged.bcc.as_deref(), Some("bflora@ycombinator.com"));
-        assert_eq!(merged.cc, None);
-        assert_eq!(merged.subject, "Re: Intro");
-        assert_eq!(merged.body, "New body");
-        assert_eq!(merged.in_reply_to.as_deref(), Some("<abc@mail.gmail.com>"));
-    }
-
-    #[test]
-    fn explicit_fields_override() {
-        let msg = draft_message();
-        let merged = merge_draft_fields(
-            Some(&msg),
-            DraftFieldInput {
-                to: Some("a@b.c"),
-                cc: Some("c@d.e"),
-                subject: Some("Hi"),
-                ..Default::default()
-            },
-        );
-        assert_eq!(merged.to.as_deref(), Some("a@b.c"));
-        assert_eq!(merged.cc.as_deref(), Some("c@d.e"));
-        assert_eq!(merged.subject, "Hi");
-        assert_eq!(merged.body, "Hello");
-    }
-
-    #[test]
-    fn empty_bcc_clears_existing() {
-        let msg = draft_message();
-        let merged = merge_draft_fields(
-            Some(&msg),
-            DraftFieldInput {
-                bcc: Some(""),
-                ..Default::default()
-            },
-        );
-        assert_eq!(merged.bcc, None);
-    }
-
-    #[test]
-    fn recipient_summary_lists_only_set_headers() {
-        let r = gmail::Recipients {
-            to: "david@hey.com",
-            cc: Some(" "),
-            bcc: Some("bflora@ycombinator.com"),
-        };
-        assert_eq!(
-            recipient_summary(&r),
-            "To: david@hey.com\nBcc: bflora@ycombinator.com"
-        );
-    }
-
-    #[test]
-    fn no_current_message() {
-        let merged = merge_draft_fields(None, DraftFieldInput::default());
-        assert_eq!(merged.to, None);
-        assert_eq!(merged.subject, "");
     }
 }

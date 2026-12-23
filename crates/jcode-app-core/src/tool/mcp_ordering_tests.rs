@@ -1,4 +1,25 @@
-//! Purpose: order MCP connection changes through catalog publication while inspection remains available.
+// Purpose: Race disconnect, reconnect, registration replacement and policy changes with catalog publication.
+// Invariants: Reject retired management calls and recheck planning restrictions after acquiring the mutation lock.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/mcp_ordering_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mcp/connections.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mcp_inspect.rs
+// ├── crates/jcode-app-core/src/tool/plugin_mcp_refresh.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 fn context() -> ToolContext {

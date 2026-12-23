@@ -1,3 +1,11 @@
+// Purpose: Compute the original allocated search text as a comparison oracle.
+// Invariants: Preserve block order, whitespace and conditional tool content independently of the borrowing optimization.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search/searchable_text_legacy.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// └── external: serde_json [test]
 //! Frozen projection oracle from before the borrowed projection change.
 use super::{ContentBlock, StoredMessage};
 

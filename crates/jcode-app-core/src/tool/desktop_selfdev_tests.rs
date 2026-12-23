@@ -1,4 +1,17 @@
+// Purpose: Verify checkout detection, command profiles, authenticated reloads, timeouts and screenshot composition.
+// Invariants: Use temporary projects, fixture scripts and local sockets without contacting a running Desktop instance.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/desktop_selfdev_tests.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/host.rs
+// ├── crates/jcode-app-core/src/tool/desktop_selfdev/process.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: local [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
+use std::time::Duration;
 
 fn input(action: &str) -> Input {
     serde_json::from_value(json!({"action":action})).unwrap()
@@ -252,7 +265,7 @@ async fn process_output_is_bounded() {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 async fn reload_sends_c_and_requires_completion_acknowledgement() {
-    use tokio::io::AsyncWriteExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let root = checkout();
     for (reply, expected_ok) in [
         (&b"ok\n"[..], true),

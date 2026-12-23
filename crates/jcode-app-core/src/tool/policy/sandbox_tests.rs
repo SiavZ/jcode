@@ -1,17 +1,25 @@
-//! Purpose: Prove Off leaves the shell unchanged, Required contains bash writes on every spawn path, fails closed before spawning, and refuses uncontained tools.
-//! Invariants: Required is triggered by per-session write roots, never by mutating JCODE_SANDBOX; test directories live under /tmp, outside the allowed macOS user temp dir.
-//! Outbound module/file tree:
-//! crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
-//! ├── crates/jcode-app-core/src/tool/bash.rs
-//! ├── crates/jcode-app-core/src/tool/mod.rs
-//! ├── crates/jcode-app-core/src/tool/policy/roots.rs
-//! ├── crates/jcode-app-core/src/tool/policy/sandbox.rs
-//! ├── crates/jcode-base/src/background.rs
-//! ├── crates/jcode-base/src/storage.rs
-//! ├── external: serde_json [test]
-//! ├── external: std [test]
-//! ├── external: tempfile [test]
-//! └── external: tokio [test]
+// Purpose: Exercise platform probes, root checks and write attempts through all shell launch modes.
+// Invariants: Use temporary session roots and prove that missing required backends prevent spawning.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
+// ├── crates/jcode-app-core/src/tool/policy/roots.rs
+// ├── crates/jcode-app-core/src/tool/policy/sandbox.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 
 // Env lock serializes BashTool runs against HOME/JCODE_HOME swaps in sibling tests.
 #![allow(clippy::await_holding_lock)]

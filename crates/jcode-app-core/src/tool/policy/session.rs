@@ -9,6 +9,9 @@
 //! └── external: std [runtime]
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/policy/session.rs
+//! ├── crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+//! ├── crates/jcode-app-core/src/server/swarm_spawn_profile.rs
+//! ├── crates/jcode-app-core/src/server/swarm_spawn_profile_tests.rs
 //! ├── crates/jcode-app-core/src/tool/codemode_tests.rs
 //! ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
 //! ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
@@ -17,6 +20,7 @@
 //! ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
 //! ├── crates/jcode-app-core/src/tool/policy/grant_store.rs
 //! ├── crates/jcode-app-core/src/tool/policy/grant_store_tests.rs
+//! ├── crates/jcode-app-core/src/tool/policy/inherited_policy_tests.rs
 //! ├── crates/jcode-app-core/src/tool/policy/mod.rs
 //! ├── crates/jcode-app-core/src/tool/registry_catalog.rs
 //! ├── crates/jcode-app-core/src/tool/registry_dispatch.rs

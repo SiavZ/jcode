@@ -1,3 +1,9 @@
+// Purpose: Check explicit markers, counts, percentages, phases and byte ratios from command output.
+// Invariants: Preserve reported progress and inferred units and distinguish heuristics from explicit signals.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_tests/progress_parsing.rs
+// ├── crates/jcode-app-core/src/tool/bash/progress.rs
+// └── crates/jcode-base/src/bus.rs
 use super::*;
 
 #[test]

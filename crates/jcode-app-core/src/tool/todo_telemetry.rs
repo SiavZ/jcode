@@ -1,3 +1,19 @@
+// Purpose: Merge tool-owned confidence histories and summarize task transitions, groups and assessment scores.
+// Invariants: Track tasks by ID across regrouping, preserve worker ownership and append only distinct score observations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_telemetry.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-telemetry-core/src/session.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/todo_telemetry.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/assessment.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo_goals.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests.rs
+// └── crates/jcode-app-core/src/tool/todo_tests/histories.rs
 //! Todo goal telemetry and score observation tracking.
 
 use super::*;

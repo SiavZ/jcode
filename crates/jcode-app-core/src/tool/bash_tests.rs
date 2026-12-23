@@ -1,3 +1,44 @@
+// Purpose: Check BashTool defaults, repository wrappers, command environment, progress classification and background handoff guidance.
+// Invariants: Serialize process environment overrides and use a session-keyed gate to control deferred launches.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/progress.rs
+// ├── crates/jcode-app-core/src/tool/bash_environment.rs
+// ├── crates/jcode-app-core/src/tool/bash_promoted_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/client_identity.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/delete_gate.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/handoff.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/progress_parsing.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/session_environment.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/cloud_environment.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash_promoted_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/background_timeouts.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/client_identity.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/handoff.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests/progress_reporting.rs
+// └── crates/jcode-app-core/src/tool/bash_tests/session_environment.rs
 // Bash-running tests hold the JCODE_HOME lock across awaits: every spawn reads it.
 #![allow(clippy::await_holding_lock)]
 use super::*;

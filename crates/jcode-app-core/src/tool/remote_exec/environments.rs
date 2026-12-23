@@ -1,4 +1,21 @@
-// Purpose: Implement environments behavior for Jcode.
+// Purpose: List, switch and await named execution environments for a session.
+// Invariants: Pin swarm and managed workspaces, reject offline switches and register notifications before rechecking availability.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec/environments.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/sandbox.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/remote_exec/environments.rs
+// ├── crates/jcode-app-core/src/tool/env.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/inference.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/swarm_binding_tests.rs
+// └── crates/jcode-app-core/src/tool/remote_exec/tests.rs
 use super::*;
 
 /// Public view of one execution environment.

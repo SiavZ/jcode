@@ -1,3 +1,25 @@
+// Purpose: Submit bounded hook requests and run shell hooks with piped input and captured output on the worker.
+// Invariants: Require a matching reply, finish stdin delivery and terminate and reap the Unix process group on cancellation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/protocol.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/transport.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: libc [runtime]
+// ├── external: sh [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// └── crates/jcode-app-core/src/tool/remote_exec_tests.rs
 use super::*;
 
 /// Keep hooks in the execution environment. Bound both process execution and

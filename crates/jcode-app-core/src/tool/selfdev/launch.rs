@@ -1,4 +1,43 @@
+// Purpose: Create a self-development session in the resolved checkout and deliver an optional prompt through the debug client.
+// Invariants: Fall back to a fresh session if the parent is missing and bound retries while the new terminal connects.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/launch.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/selfdev/launch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/dispatch.rs
+// └── crates/jcode-app-core/src/tool/selfdev/mod.rs
 use super::*;
+
+#[derive(Debug, Clone)]
+pub struct SelfDevLaunchResult {
+    pub session_id: String,
+    pub repo_dir: PathBuf,
+    pub launched: bool,
+    pub test_mode: bool,
+    pub exe: Option<PathBuf>,
+    pub inherited_context: bool,
+}
+
+impl SelfDevLaunchResult {
+    pub fn command_preview(&self) -> Option<String> {
+        self.exe
+            .as_ref()
+            .map(|exe| format!("{} --resume {} self-dev", exe.display(), self.session_id))
+    }
+}
 
 pub fn enter_selfdev_session(
     parent_session_id: Option<&str>,

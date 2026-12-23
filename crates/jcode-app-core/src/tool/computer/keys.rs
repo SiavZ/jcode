@@ -1,3 +1,12 @@
+// Purpose: Map named keys and ANSI characters to Core Graphics virtual keycodes.
+// Invariants: Leave unknown keys unmapped so the caller can reject an unsupported chord.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/keys.rs
+// └── external: core-graphics [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/keys.rs
+// ├── crates/jcode-app-core/src/tool/computer/input.rs
+// └── crates/jcode-app-core/src/tool/computer/mod.rs
 //! Layout-independent virtual keycode mapping for key chords.
 
 use core_graphics::event::CGKeyCode;

@@ -1,3 +1,23 @@
+// Purpose: Route browser status, setup and session actions through native Safari automation.
+// Invariants: Pass the session owner into requests and leave permission changes to explicit setup.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_safari.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/output.rs
+// ├── crates/jcode-app-core/src/tool/browser_request.rs
+// ├── crates/jcode-base/src/browser_safari.rs
+// ├── crates/jcode-base/src/browser_safari/actions.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async-trait [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/browser_safari.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// └── crates/jcode-app-core/src/tool/browser/dispatch.rs
+use super::output::{attach_browser_metadata, render_browser_output};
+use super::request::bridge_request;
 use super::*;
 
 pub(super) struct SafariProvider;

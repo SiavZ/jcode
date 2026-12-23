@@ -1,3 +1,27 @@
+// Purpose: Resolve layered proxy settings and retain bounded, profile-specific clients for session web tools.
+// Invariants: Redact proxy values, reject unsupported schemes and prune unused cache entries without revoking in-flight clones.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_http.rs
+// ├── crates/jcode-app-core/src/tool/session_http/selection.rs
+// ├── crates/jcode-app-core/src/tool/session_http_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib_http_client.rs
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: std [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/session_http.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/session_http/selection.rs
+// ├── crates/jcode-app-core/src/tool/session_http_tests.rs
+// ├── crates/jcode-app-core/src/tool/webfetch.rs
+// ├── crates/jcode-app-core/src/tool/websearch.rs
+// ├── crates/jcode-app-core/src/tool/websearch/custom.rs
+// └── crates/jcode-app-core/src/tool/websearch/custom/tests.rs
 //! Session tool HTTP only. Never use these clients for provider or daemon work.
 use anyhow::{Result, anyhow};
 use std::{

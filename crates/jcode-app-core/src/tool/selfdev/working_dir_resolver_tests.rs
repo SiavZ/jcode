@@ -1,3 +1,10 @@
+// Purpose: Resolve a nested session directory without a detected binary checkout.
+// Invariants: Return the enclosing fixture repository when primary detection is absent.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/working_dir_resolver_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// └── external: std [test]
 use super::*;
 
 #[test]

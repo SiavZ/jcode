@@ -1,3 +1,20 @@
+// Purpose: Check prerequisites, locate source and configuration paths and request an in-place daemon upgrade.
+// Invariants: Validate existing and cloned checkouts and await acknowledgement when a newer server is available.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/setup.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: git [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 use super::*;
 
 /// A single dependency check performed by `selfdev setup`.

@@ -1,3 +1,12 @@
+// Purpose: Resolve local event timestamps against bundled IANA time zone rules.
+// Invariants: Reject unknown zones, gaps and folds without changing the process time zone.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/calendar_zone.rs
+// ├── external: anyhow [runtime]
+// └── external: chrono-tz [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/calendar_zone.rs
+// └── crates/jcode-app-core/src/tool/calendar_duration.rs
 //! IANA zone resolution from the bundled chrono-tz database, so local calendar
 //! times resolve the same on every OS (Windows ships no zoneinfo files). No
 //! process-global TZ changes: concurrent tools must not affect each other.

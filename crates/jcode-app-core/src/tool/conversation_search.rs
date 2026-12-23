@@ -1,3 +1,26 @@
+// Purpose: Search the active conversation, retrieve turn ranges and report compaction statistics.
+// Invariants: Map lowercase matches back to original UTF-8 boundaries and keep statistics available if history loading fails.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/conversation_search.rs
+// ├── crates/jcode-app-core/src/tool/conversation_search/tests.rs
+// ├── crates/jcode-base/src/compaction.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/conversation_search.rs
+// ├── crates/jcode-app-core/src/tool/conversation_search/tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 //! Conversation search tool - RAG for compacted conversation history

@@ -1,4 +1,21 @@
-//! Purpose: Verify MCP readiness follows the active registration and reconnect barrier.
+// Purpose: Exercise fresh, reused and replaced MCP registrations with an empty manager.
+// Invariants: Expect readiness from the active registration and silence from its predecessor.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/registry_mcp_ready_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp/readiness.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

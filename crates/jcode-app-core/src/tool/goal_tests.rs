@@ -1,3 +1,19 @@
+// Purpose: Check project goal creation, resume, schema constraints and overview refresh.
+// Invariants: Keep default listing out of the side panel and preserve focus when refreshing an open overview.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/goal_tests.rs
+// ├── crates/jcode-app-core/src/tool/goal.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/goal.rs
+// ├── crates/jcode-base/src/goal/store.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use tokio::time::{Duration, timeout};
 

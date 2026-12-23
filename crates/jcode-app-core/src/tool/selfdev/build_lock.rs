@@ -5,6 +5,7 @@
 // ├── crates/jcode-app-core/src/build.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
 // ├── crates/jcode-base/src/session.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-sys/src/lib.rs

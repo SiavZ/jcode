@@ -1,3 +1,18 @@
+// Purpose: Send a bounded Kagi v1 search and normalize valid web results.
+// Invariants: Resolve credentials only for positive limits and keep the sensitive bearer header out of diagnostics.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/websearch_kagi.rs
+// ├── crates/jcode-app-core/src/tool/websearch/results.rs
+// ├── crates/jcode-app-core/src/tool/websearch_kagi_tests.rs
+// ├── crates/jcode-env/src/unicode.rs
+// ├── external: Kagi [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: reqwest [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/websearch_kagi.rs
+// ├── crates/jcode-app-core/src/tool/websearch.rs
+// └── crates/jcode-app-core/src/tool/websearch_kagi_tests.rs
 //! Kagi's v1 Search API. Keep credentials out of URLs, diagnostics, and redirects.
 use super::SearchResult;
 use anyhow::{Result, anyhow, ensure};

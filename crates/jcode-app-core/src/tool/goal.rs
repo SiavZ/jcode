@@ -1,3 +1,20 @@
+// Purpose: Create, attach, resume and update goals and optionally refresh their side panel pages.
+// Invariants: Default updates refresh open pages without taking focus and preserve the session attachment when display is disabled.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/goal.rs
+// ├── crates/jcode-app-core/src/tool/goal_tests.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/goal.rs
+// ├── crates/jcode-base/src/goal/store.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/side_panel.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 use super::{Tool, ToolContext, ToolOutput};

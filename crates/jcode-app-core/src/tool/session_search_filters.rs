@@ -1,6 +1,32 @@
+// Purpose: Validate search limits, source aliases, roles and dates and match local and external session attributes.
+// Invariants: Treat all roles as unrestricted, normalize Claude aliases and reject external records for required local-only flags.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-import-core/src/lib.rs
+// ├── crates/jcode-session-types/src/search.rs
+// ├── external: chrono [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search/execution.rs
+// ├── crates/jcode-app-core/src/tool/session_search/external.rs
+// ├── crates/jcode-app-core/src/tool/session_search/local.rs
+// ├── crates/jcode-app-core/src/tool/session_search/opencode.rs
+// ├── crates/jcode-app-core/src/tool/session_search/results.rs
+// ├── crates/jcode-app-core/src/tool/session_search_grouping.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_02_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_03_tests.rs
+// └── crates/jcode-app-core/src/tool/session_search_part_04_tests.rs
 //! Input filter parsing and validation for session search.
 
-use super::*;
+use crate::session::{Session, StoredMessage};
+use chrono::{DateTime, NaiveDate, Utc};
+use jcode_import_core::ExternalSessionRecord;
+use jcode_session_types::session_search_field_filter_matches as field_filter_matches;
 
 pub(super) fn validate_bounded_usize(
     value: Option<i64>,

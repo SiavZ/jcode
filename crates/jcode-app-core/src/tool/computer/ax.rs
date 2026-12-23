@@ -1,3 +1,16 @@
+// Purpose: Inspect application accessibility trees and operate on elements or menus through System Events.
+// Invariants: Resolve one-based element paths from the front window and quote caller-provided script strings.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/ax.rs
+// ├── crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: macOS [runtime]
+// ├── external: serde [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/ax.rs
+// └── crates/jcode-app-core/src/tool/computer/mod.rs
 //! Tier 1: Accessibility (AX) read + action.
 //!
 //! This is the *background* control path. It drives other apps' UI elements by

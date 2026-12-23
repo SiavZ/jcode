@@ -1,3 +1,20 @@
+// Purpose: Describe visible controls with a trusted script and enumerate conservative actions from caller material and page structure.
+// Invariants: Never interpolate page text into the observer or read form values. Reserve four decision slots for completion and help.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_fast_actions.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast/scope.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── external: anyhow [runtime]
+// ├── external: browser [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/browser_fast_actions.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_tests/candidates.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_tests/progress.rs
+// └── crates/jcode-app-core/src/tool/browser_size_tests.rs
 //! Trusted DOM observations and conservative automatically enumerated browser actions.
 use super::*;
 

@@ -9,22 +9,41 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_double.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/overload.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
 // ├── crates/jcode-app-core/src/tool/batch.rs
 // ├── crates/jcode-app-core/src/tool/batch_tests.rs
 // ├── crates/jcode-app-core/src/tool/codemode.rs
 // ├── crates/jcode-app-core/src/tool/codemode_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
 // ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mcp_inspect.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/plugin_mcp_refresh.rs
 // ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp/readiness.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_ready_tests.rs
 // ├── crates/jcode-app-core/src/tool/registry_mcp_session.rs
 // ├── crates/jcode-app-core/src/tool/registry_mcp_surface.rs
+// ├── crates/jcode-app-core/src/tool/registry_touched_paths.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker/local.rs
 // ├── crates/jcode-app-core/src/tool/skill_generation_tests.rs
 // ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
 // ├── crates/jcode-app-core/src/tool/tests/sdk.rs
 // ├── crates/jcode-app-core/src/tool/tests_additional_tests.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// ├── crates/jcode-tui/src/tui/app/turn/execute.rs
-// └── crates/jcode-tui/src/tui/app/turn/tool_events.rs
+// └── crates/jcode-app-core/src/tool/user_response.rs
 use super::*;
 
 /// Registry of available tools (Arc-wrapped for sharing)

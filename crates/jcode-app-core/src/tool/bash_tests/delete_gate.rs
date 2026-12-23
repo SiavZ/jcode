@@ -1,4 +1,17 @@
-//! Purpose: Destructive-command gate integration (#604).
+// Purpose: Exercise refused home deletion, justified temporary deletes and ordinary commands through the shell tool.
+// Invariants: Refuse unsafe operations before spawn even through indirect dispatch.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_tests/delete_gate.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash_destructive_gate.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //!
 //! The unit-level policy is covered in jcode-command-risk. These tests pin the
 //! wiring: that the gate actually sits in the bash tool's execute path, that it

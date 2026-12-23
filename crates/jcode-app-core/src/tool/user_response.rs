@@ -1,3 +1,20 @@
+// Purpose: Return Markdown content and an optional title to the inline Desktop renderer.
+// Invariants: Reject unknown arguments and keep Desktop registration reversible and isolated from terminal sessions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/user_response.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/user_response.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 //! User-facing Markdown responses rendered inline by Desktop from tool input.
 use super::{Tool, ToolContext, ToolOutput};
 use anyhow::Result;

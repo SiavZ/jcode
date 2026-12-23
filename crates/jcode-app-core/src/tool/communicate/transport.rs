@@ -1,3 +1,29 @@
+// Purpose: Route swarm requests through the hosted endpoint or a request-scoped daemon socket.
+// Invariants: Forbid daemon fallback in an unbound gateway, retry a missing socket only with an owned spawner and ignore unrelated events.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/communicate/transport.rs
+// ├── crates/jcode-app-core/src/server/socket.rs
+// ├── crates/jcode-app-core/src/server_spawn.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/communicate/transport.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
+// ├── crates/jcode-app-core/src/tool/communicate/directory.rs
+// ├── crates/jcode-app-core/src/tool/communicate/messaging.rs
+// ├── crates/jcode-app-core/src/tool/communicate/plans.rs
+// ├── crates/jcode-app-core/src/tool/communicate/status.rs
+// └── crates/jcode-app-core/src/tool/communicate/workers.rs
 use crate::protocol::{Request, ServerEvent};
 use anyhow::Result;
 use serde_json::Value;

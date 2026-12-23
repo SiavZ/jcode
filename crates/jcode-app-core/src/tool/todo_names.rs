@@ -1,5 +1,24 @@
+// Purpose: Resolve public task names, renames and lane dependencies to storage IDs and project saved tasks back to public fields.
+// Invariants: Reject blank and ambiguous names and resolve references against the original catalog plus additions before committing edits.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_names.rs
+// ├── crates/jcode-app-core/src/tool/todo_normalize.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/todo_names.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/input.rs
+// ├── crates/jcode-app-core/src/tool/todo/patch.rs
+// └── crates/jcode-app-core/src/tool/todo_lane_dependency_tests.rs
 //! Model-facing names are resolved at the tool boundary. Storage and swarm keep IDs.
-use super::*;
+use super::normalize::normalize_todo_input;
+use crate::todo::TodoItem;
+use anyhow::{Result, bail};
+use serde_json::{Value, json};
 
 /// Keep the existing leniency for providers that stringify tool arguments.
 /// Item fields where an explicit null is a documented "clear" instruction.

@@ -11,7 +11,9 @@
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/feedback/report.rs
 //! ├── crates/jcode-app-core/src/tool/feedback.rs
-//! └── crates/jcode-app-core/src/tool/feedback/report_tests.rs
+//! ├── crates/jcode-app-core/src/tool/feedback/report_tests.rs
+//! ├── crates/jcode-tui/src/tui/app/commands_feedback.rs
+//! └── crates/jcode-tui/src/tui/app/commands_feedback_tests.rs
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 

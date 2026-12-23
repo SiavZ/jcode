@@ -1,3 +1,10 @@
+// Purpose: Check saved pages for leaked markup and measure extracted text and Markdown sizes.
+// Invariants: Read the supplied corpus locally and reserve output dumps for the explicitly selected harness.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/webfetch_corpus_tests.rs
+// ├── crates/jcode-app-core/src/tool/webfetch.rs
+// ├── crates/jcode-env/src/unicode.rs
+// └── scripts/webfetch_corpus.sh
 //! Corpus-driven evaluation of the webfetch HTML extractor.
 //!
 //! These tests validate extraction against a *diverse corpus* of real pages

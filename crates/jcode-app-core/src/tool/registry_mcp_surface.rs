@@ -10,6 +10,8 @@
 // crates/jcode-app-core/src/tool/registry_mcp_surface.rs
 // ├── crates/jcode-app-core/src/tool/mcp/connections.rs
 // ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/plugin_mcp_refresh.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
 // └── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
 use super::*;
 

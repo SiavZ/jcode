@@ -1,3 +1,16 @@
+// Purpose: Capture client cell data and invoke the repository composer for screenshots and before-after comparisons.
+// Invariants: Validate debug responses and the composer manifest and propagate failed rendering commands.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/ui_diff.rs
+// ├── crates/jcode-app-core/src/tool/debug_socket.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-compose/src/main.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 //! One-command TUI screenshot and Before/After comparison helpers for `selfdev`.
 
 use crate::tool::debug_socket::execute_debug_command;

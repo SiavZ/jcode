@@ -15,7 +15,8 @@
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/ambient/schedule.rs
 //! ├── crates/jcode-app-core/src/tool/ambient.rs
-//! └── crates/jcode-app-core/src/tool/ambient/schedule_tests.rs
+//! ├── crates/jcode-app-core/src/tool/ambient/schedule_tests.rs
+//! └── crates/jcode-app-core/src/tool/ambient/tests.rs
 use super::*;
 
 pub struct ScheduleTool;

@@ -1,5 +1,17 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
-
+// Purpose: Exercise public OpenCode searches across restored files, duplicate histories and SQLite records.
+// Invariants: Prefer database copies, apply the cap to distinct sessions by stored recency and load only matching histories.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_part_03_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search/execution.rs
+// ├── crates/jcode-app-core/src/tool/session_search/opencode.rs
+// ├── crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_02_tests.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 fn run_opencode_public_search(fixture: OpenCodePublicFixture) -> String {
     with_temp_home(|home| {
         match fixture {

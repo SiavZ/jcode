@@ -1,3 +1,12 @@
+// Purpose: Compare borrowed projections against the legacy oracle across individual cases and block pairs.
+// Invariants: Check pointer identity for borrowed text and tool results as well as equality of projected strings.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search/searchable_text_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_fixtures.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_legacy.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// └── external: std [test]
 use super::*;
 #[path = "searchable_text_fixtures.rs"]
 mod fixtures;

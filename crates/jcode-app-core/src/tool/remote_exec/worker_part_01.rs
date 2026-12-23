@@ -1,3 +1,25 @@
+// Purpose: Establish a TCP or TLS gateway connection and upgrade it to a bound worker stream.
+// Invariants: Validate upgrade fields, require HTTP 101 and retain buffered bytes preceding the first request.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-serverless/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: gateway worker transport [runtime]
+// ├── external: socket2 [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// ├── external: tokio_rustls [runtime]
+// ├── external: uuid [runtime]
+// └── external: webpki_roots [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// └── crates/jcode-app-core/src/tool/remote_exec_tests.rs
 use super::worker::{WorkerLifecycle, run_worker_bound};
 use super::*;
 

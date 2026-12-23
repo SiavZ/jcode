@@ -1,3 +1,18 @@
+// Purpose: Run a fake CLI and daemon to check reuse, concurrent startup, worker responsiveness and Bash integration.
+// Invariants: Serialize environment changes, isolate the fixture home and clean up spawned fixture daemons.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_session_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/browser/bridge.rs
+// ├── crates/jcode-base/src/cloud_environment.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-sys/src/unix.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #![allow(clippy::await_holding_lock)]
 use super::*;
 use std::os::unix::fs::PermissionsExt;

@@ -1,3 +1,38 @@
+// Purpose: Persist session recovery context, describe unfinished work and coordinate validated binary activation with the daemon.
+// Invariants: Check source and authentication before activation, preserve rollback state and scope recovery to the intended session.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload/finished_member_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_target.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-selfdev-types/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/server/session_lifecycle.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload/finished_member_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_manifest_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/repo_resolver_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// └── crates/jcode-app-core/src/tool/selfdev/working_dir_resolver_tests.rs
 use super::*;
 pub use jcode_selfdev_types::ReloadRecoveryDirective;
 
@@ -276,29 +311,6 @@ pub(super) fn resolve_selfdev_reload_repo_dir_from(
     working_dir
         .and_then(build::find_repo_in_ancestors)
         .or(primary)
-}
-
-impl BuildRequest {
-    pub(super) fn reload_target(
-        &self,
-        source: &build::SourceState,
-    ) -> Result<(String, Option<String>)> {
-        let version = self
-            .published_version
-            .as_deref()
-            .ok_or_else(|| anyhow::anyhow!("Build has no published version. Reload skipped."))?;
-        anyhow::ensure!(
-            self.validated
-                && self.built_source.as_ref() == Some(source)
-                && build::read_current_version()?.as_deref() == Some(version)
-                && jcode_build_support::local_binary_version(
-                    &build::current_binary_path()?,
-                    &source.version_label,
-                )? == version,
-            "The source or current build changed before reload. Reload skipped."
-        );
-        Ok((version.to_owned(), self.previous_current_version.clone()))
-    }
 }
 
 impl SelfDevTool {

@@ -1,4 +1,8 @@
-// Purpose: Implement bash file edit hint behavior for Jcode.
+// Purpose: Recognize shell rewrites that warrant a suggestion to use edit or apply_patch.
+// Invariants: Return advice only and leave command execution and read-only invocations unchanged.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_file_edit_hint.rs
+// └── none
 const FILE_EDIT_HINT: &str = "Note: this command edits files in place. Next time use `edit` \
 (exact replacements, all-or-nothing, pass `edits` for several) or `apply_patch` \
 (multi-file patches). They fail loudly on a missed match \

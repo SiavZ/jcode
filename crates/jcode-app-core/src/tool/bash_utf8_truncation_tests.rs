@@ -1,3 +1,17 @@
+// Purpose: Exercise Unicode output limits, platform shell selection, scratch storage and environment overlay ordering.
+// Invariants: Keep UTF-8 output valid and let launch sanitizers override saved environment values.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_utf8_truncation_tests.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash_output.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/terminal_launch.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 #[cfg(any(windows, unix))]
 use super::build_shell_command;
 use super::format_command_output;

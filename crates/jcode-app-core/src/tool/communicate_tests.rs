@@ -1,3 +1,34 @@
+// Purpose: Provide isolated environment overrides, a delayed provider and a line-oriented test client for swarm scenarios.
+// Invariants: Restore overridden variables on drop, correlate replies by request ID and bound socket and membership waits.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/communicate_tests.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
+// ├── crates/jcode-app-core/src/tool/communicate/input.rs
+// ├── crates/jcode-app-core/src/tool/communicate/output.rs
+// ├── crates/jcode-app-core/src/tool/communicate/workers.rs
+// ├── crates/jcode-app-core/src/tool/communicate_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/communicate_schema_tests.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/actions.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/assign_next.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/assignment.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/end_to_end.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/input_format.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/messaging.rs
+// ├── crates/jcode-app-core/src/tool/communicate_tests/spawn_lanes.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/transport/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::{
     CommunicateInput, CommunicateTool, canonical_swarm_action, cleanup_candidate_session_ids,
     default_cleanup_target_statuses, format_awaited_members, format_awaited_members_with_reports,

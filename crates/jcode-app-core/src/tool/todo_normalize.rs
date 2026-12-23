@@ -1,3 +1,14 @@
+// Purpose: Decode stringified todo arguments, canonicalize recognized statuses and normalize empty optional values.
+// Invariants: Retain malformed values for downstream validation and keep an empty todos string compatible with reads.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_normalize.rs
+// ├── crates/jcode-todo-policy/src/quality.rs
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/todo_normalize.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/input.rs
+// └── crates/jcode-app-core/src/tool/todo_names.rs
 use serde_json::Value;
 
 /// Leniently normalize raw todo-tool arguments before strict deserialization.

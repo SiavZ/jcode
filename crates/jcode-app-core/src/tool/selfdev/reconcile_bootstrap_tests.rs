@@ -1,3 +1,17 @@
+// Purpose: Reconcile a running status file before the task enters the live task map.
+// Invariants: Retain the fresh queued request during the bootstrap grace period.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/reconcile_bootstrap_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

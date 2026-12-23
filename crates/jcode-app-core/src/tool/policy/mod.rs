@@ -17,17 +17,25 @@
 //! Inbound consuming file tree:
 //! crates/jcode-app-core/src/tool/policy/mod.rs
 //! ├── crates/jcode-app-core/src/agent/construction.rs
+//! ├── crates/jcode-app-core/src/agent/messages.rs
+//! ├── crates/jcode-app-core/src/agent/planning.rs
+//! ├── crates/jcode-app-core/src/agent/session_restore.rs
+//! ├── crates/jcode-app-core/src/agent/turn_announcements.rs
 //! ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
 //! ├── crates/jcode-app-core/src/agent_tests/tool_policy.rs
+//! ├── crates/jcode-app-core/src/server/runtime_commands.rs
+//! ├── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
 //! ├── crates/jcode-app-core/src/tool/creation_policy_tests.rs
 //! ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+//! ├── crates/jcode-app-core/src/tool/mcp_ordering_tests.rs
 //! ├── crates/jcode-app-core/src/tool/mod.rs
 //! ├── crates/jcode-app-core/src/tool/policy/approval.rs
 //! ├── crates/jcode-app-core/src/tool/policy/approval_tests.rs
 //! ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
 //! ├── crates/jcode-app-core/src/tool/policy/grant_store.rs
 //! ├── crates/jcode-app-core/src/tool/policy/management.rs
-//! └── crates/jcode-app-core/src/tool/policy/tests.rs
+//! ├── crates/jcode-app-core/src/tool/policy/tests.rs
+//! └── crates/jcode-tui/src/tui/app/commands_plan.rs
 
 mod approval;
 mod execution_guard;

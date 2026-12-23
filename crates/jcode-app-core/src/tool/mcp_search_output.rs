@@ -1,4 +1,16 @@
-//! Purpose: Fit MCP schemas and optional server guidance within one discovery output budget.
+// Purpose: Fit discovery results and optional server instructions within a shared token budget.
+// Invariants: Clip descriptions at character boundaries before dropping schemas and add guidance only within the remaining budget.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/mcp_search_output.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/mcp_search_output.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+// └── crates/jcode-app-core/src/tool/mcp_tests/discovery.rs
 use super::*;
 
 pub(super) fn append_server_instructions(

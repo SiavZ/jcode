@@ -1,0 +1,473 @@
+// Purpose: Verify request mappings, compact schema, browser selection, setup messaging and stale readiness checks.
+// Invariants: Disable browser launch and auto-update for the fake bridge and reject mismatched explicit identities.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_tests/provider.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/browser/firefox.rs
+// ├── crates/jcode-app-core/src/tool/browser/output.rs
+// ├── crates/jcode-app-core/src/tool/browser_request.rs
+// ├── crates/jcode-app-core/src/tool/browser_tests.rs
+// ├── crates/jcode-base/src/browser.rs
+// ├── crates/jcode-base/src/browser_detect.rs
+// ├── crates/jcode-base/src/browser_safari.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+use super::firefox::{ensure_firefox_ready, ready_in_requested_browser};
+use super::output::format_content_result;
+use super::*;
+
+#[test]
+fn press_script_uses_selector_when_present() {
+    let script = build_press_script(Some("Enter"), Some("#email")).unwrap();
+    assert!(script.contains("document.querySelector"));
+    assert!(script.contains("Enter"));
+}
+
+#[test]
+fn content_formatter_prefers_content_text() {
+    let rendered = format_content_result(&json!({"content": "hello", "title": "x"}));
+    assert_eq!(rendered, "hello");
+}
+
+#[test]
+fn snapshot_maps_to_annotated_get_content() {
+    let input = BrowserInput {
+        action: "snapshot".into(),
+        browser: None,
+        provider_action: None,
+        params: None,
+        url: None,
+        tab_id: Some(7),
+        window_id: None,
+        frame_id: Some(3),
+        all_frames: Some(true),
+        selector: None,
+        text: None,
+        contains: None,
+        script: None,
+        key: None,
+        x: None,
+        y: None,
+        format: None,
+        wait: None,
+        new_tab: None,
+        focus: None,
+        clear: None,
+        submit: None,
+        page_world: None,
+        position: None,
+        behavior: None,
+        timeout_ms: None,
+        path: None,
+        fields: None,
+        scroll_to: None,
+        ..Default::default()
+    };
+
+    let (action, params, _) = bridge_request("snapshot", &input).unwrap();
+    assert_eq!(action, "getContent");
+    assert_eq!(params["format"], "annotated");
+    assert_eq!(params["tabId"], 7);
+    assert_eq!(params["frameId"], 3);
+    assert_eq!(params["allFrames"], true);
+}
+
+#[test]
+fn eval_maps_script_and_page_world() {
+    let input = BrowserInput {
+        action: "eval".into(),
+        browser: None,
+        provider_action: None,
+        params: None,
+        url: None,
+        tab_id: None,
+        window_id: None,
+        frame_id: None,
+        all_frames: None,
+        selector: None,
+        text: None,
+        contains: None,
+        script: Some("return document.title".into()),
+        key: None,
+        x: None,
+        y: None,
+        format: None,
+        wait: None,
+        new_tab: None,
+        focus: None,
+        clear: None,
+        submit: None,
+        page_world: Some(true),
+        position: None,
+        behavior: None,
+        timeout_ms: None,
+        path: None,
+        fields: None,
+        scroll_to: None,
+        ..Default::default()
+    };
+
+    let (action, params, _) = bridge_request("eval", &input).unwrap();
+    assert_eq!(action, "evaluate");
+    assert_eq!(params["script"], "return document.title");
+    assert_eq!(params["pageWorld"], true);
+}
+
+#[test]
+fn interactables_maps_to_bridge_action() {
+    let input = BrowserInput {
+        action: "interactables".into(),
+        browser: None,
+        provider_action: None,
+        params: None,
+        url: None,
+        tab_id: Some(9),
+        window_id: None,
+        frame_id: None,
+        all_frames: None,
+        selector: Some("main".into()),
+        text: None,
+        contains: None,
+        script: None,
+        key: None,
+        x: None,
+        y: None,
+        format: None,
+        wait: None,
+        new_tab: None,
+        focus: None,
+        clear: None,
+        submit: None,
+        page_world: None,
+        position: None,
+        behavior: None,
+        timeout_ms: None,
+        path: None,
+        fields: None,
+        scroll_to: None,
+        ..Default::default()
+    };
+
+    let (action, params, _) = bridge_request("interactables", &input).unwrap();
+    assert_eq!(action, "getInteractables");
+    assert_eq!(params["tabId"], 9);
+    assert_eq!(params["selector"], "main");
+}
+
+#[test]
+fn model_definition_size_budget() {
+    let _guard = jcode_base::storage::lock_test_env();
+    let _disabled = HandoffEnvGuard::set("JCODE_BROWSER_HANDOFF_DISABLED", "1");
+    let tool = BrowserTool::new();
+    let definition = json!({
+        "name": tool.name(),
+        "description": tool.description(),
+        "parameters": tool.parameters_schema(),
+    })
+    .to_string();
+    println!("BROWSER_DEFINITION={definition}");
+    assert!(
+        definition.len() < 1_400,
+        "browser definition: {} bytes",
+        definition.len()
+    );
+}
+
+#[test]
+fn schema_exposes_advanced_browser_fields() {
+    let schema = BrowserTool::new().parameters_schema();
+    let props = schema["properties"]
+        .as_object()
+        .expect("browser schema should have properties");
+
+    assert!(props.contains_key("action"));
+    assert!(props.contains_key("browser"));
+    assert!(props.contains_key("url"));
+    assert!(props.contains_key("tab_id"));
+    assert!(props.contains_key("frame_id"));
+    assert!(props.contains_key("selector"));
+    assert!(props.contains_key("text"));
+    assert!(props.contains_key("script"));
+    assert!(props.contains_key("key"));
+    assert!(props.contains_key("x"));
+    assert!(props.contains_key("y"));
+    assert!(props.contains_key("wait"));
+    assert!(props.contains_key("new_tab"));
+    assert!(props.contains_key("timeout_ms"));
+    assert!(props.contains_key("path"));
+    assert!(props.contains_key("provider_action"));
+    assert!(props.contains_key("params"));
+    assert!(props.contains_key("all_frames"));
+    assert!(props.contains_key("focus"));
+    assert!(props.contains_key("clear"));
+    assert!(props.contains_key("submit"));
+    assert!(props.contains_key("page_world"));
+    for field in [
+        "contains",
+        "format",
+        "fields",
+        "position",
+        "behavior",
+        "scroll_to",
+    ] {
+        assert!(!props.contains_key(field), "redundant field: {field}");
+    }
+    let actions = props["action"]["enum"].as_array().unwrap();
+    for action in [
+        "get_content",
+        "interactables",
+        "fill_form",
+        "select",
+        "wait",
+        "scroll",
+    ] {
+        assert!(
+            !actions.contains(&json!(action)),
+            "redundant action: {action}"
+        );
+    }
+    for action in [
+        "eval",
+        "snapshot",
+        "click",
+        "type",
+        "press",
+        "upload",
+        "screenshot",
+    ] {
+        assert!(actions.contains(&json!(action)), "missing action: {action}");
+    }
+}
+
+#[test]
+fn resolve_provider_accepts_every_supported_browser() {
+    for browser in [
+        "auto", "firefox", "chrome", "chromium", "edge", "brave", "opera", "safari",
+    ] {
+        assert!(resolve_provider(Some(browser)).is_ok(), "{browser}");
+    }
+}
+
+#[test]
+fn resolve_provider_rejects_unknown_browser() {
+    let err = resolve_provider(Some("netscape"))
+        .err()
+        .expect("unknown browsers must not resolve");
+    assert!(err.to_string().contains("Unknown browser 'netscape'"));
+}
+
+#[test]
+fn safari_uses_native_backend_and_exposes_limits() {
+    assert_eq!(
+        resolve_provider(Some("safari")).unwrap().id(),
+        "safari_applescript"
+    );
+    assert_eq!(
+        resolve_provider(Some("opera")).unwrap().id(),
+        "firefox_agent_bridge"
+    );
+    let capabilities = crate::browser_safari::capabilities();
+    assert_eq!(capabilities["extension_required"], false);
+    assert!(
+        capabilities["unsupported"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("screenshot"))
+    );
+    assert!(
+        BrowserTool::new().parameters_schema()["properties"]["browser"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("opera"))
+    );
+}
+
+#[test]
+fn explicit_browser_request_refuses_a_different_connected_browser() {
+    let status = jcode_base::browser::BrowserStatus {
+        backend: "firefox_agent_bridge",
+        browser: "chrome",
+        detected_via: "requested explicitly",
+        connected_browser: Some("firefox".into()),
+        setup_complete: true,
+        binary_installed: true,
+        responding: true,
+        compatible: true,
+        missing_actions: vec![],
+        ready: true,
+    };
+    let err = ready_in_requested_browser(&status, BrowserKind::Chrome, true)
+        .expect_err("explicit chrome must not silently drive firefox");
+    assert!(
+        err.to_string()
+            .contains("connected to Firefox, not Google Chrome")
+    );
+    // Auto mode drives whichever browser owns the bridge.
+    assert!(ready_in_requested_browser(&status, BrowserKind::Chrome, false).is_ok());
+    // Sharing an extension build does not make browser identities interchangeable.
+    let edge = jcode_base::browser::BrowserStatus {
+        connected_browser: Some("edge".into()),
+        ..status
+    };
+    assert!(ready_in_requested_browser(&edge, BrowserKind::Chrome, true).is_err());
+    let brave = jcode_base::browser::BrowserStatus {
+        connected_browser: Some("brave".into()),
+        ..edge
+    };
+    assert!(ready_in_requested_browser(&brave, BrowserKind::Chrome, true).is_err());
+    assert!(ready_in_requested_browser(&brave, BrowserKind::Brave, true).is_ok());
+    let incompatible_wrong_browser = jcode_base::browser::BrowserStatus {
+        compatible: false,
+        ready: false,
+        ..brave
+    };
+    let message =
+        ready_in_requested_browser(&incompatible_wrong_browser, BrowserKind::Chrome, true)
+            .unwrap_err()
+            .to_string();
+    assert!(
+        message.contains("connected to Brave, not Google Chrome"),
+        "{message}"
+    );
+    assert!(!message.contains("missing required actions"));
+    assert!(!message.contains("Only one browser"));
+    let unidentified = jcode_base::browser::BrowserStatus {
+        connected_browser: None,
+        ..incompatible_wrong_browser
+    };
+    assert!(
+        ready_in_requested_browser(&unidentified, BrowserKind::Chrome, true)
+            .unwrap_err()
+            .to_string()
+            .contains("unverified browser")
+    );
+}
+
+#[test]
+fn prepend_setup_message_preserves_images_and_metadata() {
+    let output = ToolOutput::new("done")
+        .with_title("browser screenshot")
+        .with_metadata(json!({"backend": "firefox_agent_bridge"}))
+        .with_labeled_image("image/png", "abc", "shot");
+
+    let output = prepend_setup_message(output, "setup log");
+    assert!(output.output.starts_with("setup log\n\ndone"));
+    assert_eq!(output.images.len(), 1);
+    assert_eq!(output.title.as_deref(), Some("browser screenshot"));
+    assert_eq!(output.metadata.as_ref().unwrap()["setup_ran"], true);
+    assert_eq!(
+        output.metadata.as_ref().unwrap()["backend"],
+        "firefox_agent_bridge"
+    );
+}
+
+#[test]
+fn description_tells_models_to_check_status_before_setup() {
+    let tool = BrowserTool::new();
+    let description = tool.description();
+    assert!(description.contains("Check status first"));
+    assert!(description.contains("setup only if not ready"));
+}
+
+#[test]
+fn hidden_dom_helpers_remain_compatible_with_existing_callers() {
+    for (input, expected) in [
+        (
+            json!({"action":"get_content", "format":"title"}),
+            "getContent",
+        ),
+        (json!({"action":"interactables"}), "getInteractables"),
+        (
+            json!({"action":"fill_form", "fields":[{"selector":"#name", "value":"test"}]}),
+            "fillForm",
+        ),
+        (
+            json!({"action":"select", "selector":"#choice", "text":"one"}),
+            "fillForm",
+        ),
+        (
+            json!({"action":"wait", "contains":"ready", "timeout_ms":100}),
+            "waitFor",
+        ),
+        (
+            json!({"action":"scroll", "scroll_to":{"y":100}, "behavior":"instant"}),
+            "scroll",
+        ),
+    ] {
+        let input: BrowserInput = serde_json::from_value(input).unwrap();
+        let (action, _, _) = bridge_request(&input.action, &input).unwrap();
+        assert_eq!(action, expected, "{}", input.action);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn readiness_does_not_trust_a_stale_setup_marker() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _guard = jcode_base::storage::lock_test_env();
+    let prev_home = jcode_env::var_os("JCODE_HOME");
+    let prev_autolaunch = jcode_env::var_os("JCODE_BROWSER_AUTOLAUNCH");
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    jcode_base::env::set_var("JCODE_HOME", temp.path());
+    let prev_auto_update = jcode_env::var_os("JCODE_BROWSER_AUTO_UPDATE");
+    // Keep the test hermetic: never launch a real Firefox or query GitHub.
+    jcode_base::env::set_var("JCODE_BROWSER_AUTOLAUNCH", "0");
+    jcode_base::env::set_var("JCODE_BROWSER_AUTO_UPDATE", "0");
+
+    let browser_dir = temp.path().join("browser");
+    std::fs::create_dir_all(&browser_dir).expect("create browser dir");
+    let browser = browser_dir.join("browser");
+    std::fs::write(&browser, "#!/bin/sh\nexit 1\n").expect("write fake browser");
+    let mut perms = std::fs::metadata(&browser)
+        .expect("stat fake browser")
+        .permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&browser, perms).expect("chmod fake browser");
+    std::fs::write(browser_dir.join("firefox-agent-bridge-host"), "host").expect("write fake host");
+    std::fs::write(browser_dir.join(".setup-complete"), "complete").expect("write setup marker");
+
+    // Pin the target so the test does not depend on this machine's browsers.
+    let target = jcode_base::browser::resolve_target_browser(Some("firefox")).expect("firefox");
+    let error = ensure_firefox_ready(&target, false)
+        .await
+        .expect_err("stale setup marker must not bypass live readiness");
+    let message = error.to_string();
+    assert!(message.contains("not responding"), "{message}");
+    assert!(
+        message.contains("Do not retry browser actions"),
+        "{message}"
+    );
+    assert!(message.contains("capability discovery"), "{message}");
+
+    if let Some(prev_home) = prev_home {
+        jcode_base::env::set_var("JCODE_HOME", prev_home);
+    } else {
+        jcode_base::env::remove_var("JCODE_HOME");
+    }
+    if let Some(prev_autolaunch) = prev_autolaunch {
+        jcode_base::env::set_var("JCODE_BROWSER_AUTOLAUNCH", prev_autolaunch);
+    } else {
+        jcode_base::env::remove_var("JCODE_BROWSER_AUTOLAUNCH");
+    }
+    match prev_auto_update {
+        Some(v) => jcode_base::env::set_var("JCODE_BROWSER_AUTO_UPDATE", v),
+        None => jcode_base::env::remove_var("JCODE_BROWSER_AUTO_UPDATE"),
+    }
+}
+
+#[test]
+fn ordinary_click_preserves_existing_bridge_dispatch() {
+    let input = BrowserInput {
+        action: "click".into(),
+        selector: Some("#next".into()),
+        ..Default::default()
+    };
+    let (_, params, _) = bridge_request("click", &input).unwrap();
+    assert!(params.get("dispatchEvents").is_none());
+}

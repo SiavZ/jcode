@@ -1,3 +1,12 @@
+// Purpose: Acquire a worktree build lock, drop it and attempt to acquire it again.
+// Invariants: The guard must remove its lock path and allow a subsequent owner.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_lock.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 
 #[test]

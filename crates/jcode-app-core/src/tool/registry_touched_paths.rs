@@ -1,3 +1,16 @@
+// Purpose: Resolve direct input paths, bounded path arrays and patch headers against the session directory.
+// Invariants: Retain deletion paths, ignore /dev/null and avoid repeated patch paths.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/registry_touched_paths.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/registry_touched_paths.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle.rs
+// └── crates/jcode-app-core/src/tool/touched_path_tests.rs
 //! Path attribution for tool calls and patch headers.
 
 use super::*;

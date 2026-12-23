@@ -1,3 +1,20 @@
+// Purpose: Exercise connection options, local OAuth status and logout, and loopback discovery and calls.
+// Invariants: Reject ambiguous transport fields and avoid interactive login or credential disclosure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/mcp_remote_management_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mcp/connections.rs
+// ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/mcp/oauth.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: loopback HTTP [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

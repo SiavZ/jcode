@@ -1,3 +1,24 @@
+// Purpose: Summarize build channels, repository state, release publication, reload status and queued requests.
+// Invariants: Reconcile pending requests before reporting active builds and their attached watchers.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/status.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: git [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/selfdev/status.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/builds.rs
+// └── crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs
 use super::*;
 
 pub fn selfdev_status_output() -> Result<ToolOutput> {

@@ -1,3 +1,16 @@
+// Purpose: Compare measured JSON sizes, key labels and hook input prefixes with owned serialization.
+// Invariants: Preserve UTF-8 boundaries and keep the CPU comparison opt-in.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/registry_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/tool/registry_lifecycle.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-sys/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 use serde_json::json;
 

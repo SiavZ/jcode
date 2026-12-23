@@ -1,21 +1,24 @@
-//! Purpose: Decide whether a session requires OS filesystem-write containment, probe the platform backend once, and build the contained shell command (macOS sandbox-exec; Linux Landlock, unqualified).
-//! Invariants: Off builds exactly `bash`; Required with no available backend fails before any spawn; only filesystem writes are contained, never reads or network.
-//! Outbound module/file tree:
-//! crates/jcode-app-core/src/tool/policy/sandbox.rs
-//! ├── crates/jcode-app-core/src/tool/mod.rs
-//! ├── crates/jcode-app-core/src/tool/policy/roots.rs
-//! ├── crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
-//! ├── crates/jcode-base/src/logging.rs
-//! ├── external: anyhow [runtime]
-//! ├── external: libc [runtime, linux]
-//! ├── external: serde_json [runtime]
-//! └── external: std [runtime]
-//! Inbound consuming file tree:
-//! crates/jcode-app-core/src/tool/policy/sandbox.rs
-//! ├── crates/jcode-app-core/src/tool/bash.rs
-//! ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
-//! ├── crates/jcode-app-core/src/tool/policy/mod.rs
-//! └── crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
+// Purpose: Plan and annotate required shell write containment using macOS profiles or Linux Landlock.
+// Invariants: Leave unconstrained commands unchanged and fail before spawn when required containment is unavailable.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/policy/sandbox.rs
+// ├── crates/jcode-app-core/src/tool/policy/roots.rs
+// ├── crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: libc [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/policy/sandbox.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// └── crates/jcode-app-core/src/tool/policy/sandbox_tests.rs
 
 use super::super::ToolOutput;
 use super::roots::{self, RootAccess};

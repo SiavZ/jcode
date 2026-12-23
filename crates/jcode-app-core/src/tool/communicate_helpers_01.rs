@@ -1,3 +1,8 @@
+// Purpose: Map alternate inbox, messaging, directory and task verbs onto canonical swarm actions.
+// Invariants: Trim and fold case for alias matching while returning unknown inputs unchanged.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/communicate_helpers_01.rs
+// └── none
 /// Map common action synonyms/typos to the canonical swarm action name. Models
 /// frequently invent near-miss verbs (e.g. `inbox` for reading messages, `send`
 /// for `message`), which previously produced an "Unknown action" error. Unknown

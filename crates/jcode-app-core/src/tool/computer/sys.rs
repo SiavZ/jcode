@@ -1,3 +1,16 @@
+// Purpose: Read or write the clipboard, run scripts, notify, poll application text and inspect or adjust system state.
+// Invariants: Bound each wait poll by the remaining deadline and report unavailable brightness controls.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/sys.rs
+// ├── crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-env/src/process.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: macOS [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/sys.rs
+// └── crates/jcode-app-core/src/tool/computer/mod.rs
 //! Tier 3/4: clipboard, scripting bridge, waits, notifications, system state.
 
 use super::osa;

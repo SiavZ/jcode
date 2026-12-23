@@ -8,6 +8,7 @@
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // ├── crates/jcode-app-core/src/tool/policy/session.rs
 // ├── crates/jcode-app-core/src/tool/registry_catalog.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_allow_list_tests.rs
 // ├── crates/jcode-app-core/src/tool/sdk.rs
 // └── crates/jcode-app-core/src/tool/tests_part_01.rs
 use std::collections::HashSet;

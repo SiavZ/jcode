@@ -1,3 +1,22 @@
+// Purpose: Verify assignment transitions, telemetry, goal pruning, plan updates and saved response cards.
+// Invariants: Preserve explicit worker assignments, count regrouped tasks once and show only changed assessment fields.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/assessment.rs
+// ├── crates/jcode-app-core/src/tool/todo/input.rs
+// ├── crates/jcode-app-core/src/tool/todo_execution_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_goals.rs
+// ├── crates/jcode-app-core/src/tool/todo_hierarchy_order_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo_telemetry.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/hierarchy.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/parsing.rs
+// ├── crates/jcode-app-core/src/tool/todo_tests/schema.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// ├── crates/jcode-telemetry-core/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: anyhow [test]
+// └── external: serde_json [test]
 use super::*;
 
 #[test]

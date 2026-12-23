@@ -1,3 +1,19 @@
+// Purpose: Verify shell overrides for isolated sessions, detached execution and deferred background starts.
+// Invariants: Capture overrides before a deferred launch and retain usable settings after invalid updates.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bash_tests/session_environment.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/bash.rs
+// ├── crates/jcode-app-core/src/tool/bash/execution.rs
+// ├── crates/jcode-app-core/src/tool/bash/foreground.rs
+// ├── crates/jcode-app-core/src/tool/bash_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

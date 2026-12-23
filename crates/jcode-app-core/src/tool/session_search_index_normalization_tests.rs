@@ -1,3 +1,9 @@
+// Purpose: Compare hashes and overflow flags against the previous query tokenizer.
+// Invariants: Lowercase Unicode consistently, deduplicate before applying the file limit and omit overlong tokens.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_index_normalization_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search_index.rs
+// └── crates/jcode-session-types/src/search.rs
 use super::*;
 
 #[test]

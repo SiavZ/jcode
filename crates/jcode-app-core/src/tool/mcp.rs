@@ -1,3 +1,49 @@
+// Purpose: Construct search, call and management tools and validate server configuration for stdio and remote transports.
+// Invariants: Keep registry references weak and reject conflicting transport fields or unsupported URL schemes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mcp/connections.rs
+// ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mcp_inspect.rs
+// ├── crates/jcode-app-core/src/tool/mcp_ordering_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp_remote_management_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp_search_output.rs
+// ├── crates/jcode-app-core/src/tool/mcp_tests.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: url [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_remote_cache/refresh.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/mcp_controls.rs
+// ├── crates/jcode-app-core/src/server/client_session_tests/resume/session_mcp.rs
+// ├── crates/jcode-app-core/src/tool/codemode_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp/connections.rs
+// ├── crates/jcode-app-core/src/tool/mcp/discovery.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mcp_inspect.rs
+// ├── crates/jcode-app-core/src/tool/mcp_ordering_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp_remote_management_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp_search_output.rs
+// ├── crates/jcode-app-core/src/tool/mcp_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp_tests/discovery.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp.rs
+// ├── crates/jcode-app-core/src/tool/registry_mcp_ready_tests.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision.rs
+// ├── crates/jcode-app-core/src/tool/tests/mcp_collision_stdio.rs
+// ├── crates/jcode-app-core/src/tool/tests/sdk.rs
+// └── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
 //! MCP management tool - stdio/remote connections and noninteractive OAuth management
 
 #[path = "mcp_inspect.rs"]

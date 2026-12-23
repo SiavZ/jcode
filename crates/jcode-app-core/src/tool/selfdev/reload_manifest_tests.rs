@@ -1,3 +1,20 @@
+// Purpose: Exercise queued rollback identity, replaced build rejection and synthetic reload behavior.
+// Invariants: Preserve the manifest for synthetic reloads with or without a home override.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/reload_manifest_tests.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_target.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-build-support/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

@@ -1,4 +1,21 @@
-//! Purpose: Verify wait-preview abandonment restores held background completions exactly once.
+// Purpose: Pause preview reads and exercise completion delivery when the wait or its release is cancelled.
+// Invariants: Run the blocking file fixture in an isolated child and require exactly one completion owner.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/bg_delivery_tests.rs
+// ├── crates/jcode-app-core/src/tool/bg.rs
+// ├── crates/jcode-app-core/src/tool/bg/actions.rs
+// ├── crates/jcode-app-core/src/tool/bg/wait.rs
+// ├── crates/jcode-app-core/src/tool/bg_delivery.rs
+// ├── crates/jcode-app-core/src/wait_registry.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::bus::{BackgroundTaskCompleted, Bus, BusEvent};
 

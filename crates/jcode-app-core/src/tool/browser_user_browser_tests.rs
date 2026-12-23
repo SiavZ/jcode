@@ -1,3 +1,19 @@
+// Purpose: Exercise stale-window recovery, explicit tab failures, all-window listing and direct upload with a fake bridge.
+// Invariants: Never reroute explicit targets to a new session or create an agent window just to list tabs.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_user_browser_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser/bridge.rs
+// ├── crates/jcode-app-core/src/tool/browser_request.rs
+// ├── crates/jcode-base/src/storage/test_support.rs
+// ├── crates/jcode-env/src/overlay.rs
+// ├── crates/jcode-env/src/process.rs
+// ├── crates/jcode-sys/src/unix.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 //! Regressions for #1743: browser control of the user's own browser.
 #![allow(clippy::await_holding_lock)]
 use super::*;

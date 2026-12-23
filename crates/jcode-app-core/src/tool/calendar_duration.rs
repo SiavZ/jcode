@@ -1,3 +1,17 @@
+// Purpose: Build sparse event bodies and preserve existing duration when an update supplies only a new start.
+// Invariants: Use exclusive dates for all-day spans and elapsed instants for timed spans. Reject invalid or unknown durations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/calendar_duration.rs
+// ├── crates/jcode-app-core/src/tool/calendar.rs
+// ├── crates/jcode-app-core/src/tool/calendar_zone.rs
+// ├── crates/jcode-base/src/google_calendar.rs
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/calendar_duration.rs
+// ├── crates/jcode-app-core/src/tool/calendar.rs
+// └── crates/jcode-app-core/src/tool/calendar/actions.rs
 //! Duration-preserving start-only updates. All-day durations are exclusive-end
 //! date spans; timed durations are elapsed instants, including across DST.
 use super::*;
@@ -107,3 +121,93 @@ impl CalendarTool {
 
 #[path = "calendar_zone.rs"]
 mod zone;
+
+impl CalendarTool {
+    /// Resolve the time zone for naive times: explicit param, else the
+    /// calendar's own default zone.
+    async fn resolve_time_zone(
+        &self,
+        params: &CalendarInput,
+        calendar_id: &str,
+        times: &[&ParsedTime],
+    ) -> Result<Option<String>> {
+        if let Some(tz) = params.time_zone.as_deref().filter(|t| !t.trim().is_empty()) {
+            return Ok(Some(tz.trim().to_string()));
+        }
+        if times.iter().any(|t| matches!(t, ParsedTime::Naive(_))) {
+            return self
+                .client
+                .calendar_time_zone(calendar_id)
+                .await
+                .map(Some)
+                .context("Could not look up the calendar's time zone; pass time_zone explicitly");
+        }
+        Ok(None)
+    }
+
+    /// Fields shared by create and update. Only supplied fields are set.
+    pub(super) async fn event_body(
+        &self,
+        params: &CalendarInput,
+        calendar_id: &str,
+        require_times: bool,
+    ) -> Result<Map<String, Value>> {
+        let mut body = Map::new();
+        if let Some(v) = &params.summary {
+            body.insert("summary".into(), json!(v));
+        }
+        if let Some(v) = &params.description {
+            body.insert("description".into(), json!(v));
+        }
+        if let Some(v) = &params.location {
+            body.insert("location".into(), json!(v));
+        }
+        if let Some(v) = &params.attendees {
+            body.insert("attendees".into(), attendees_json(v));
+        }
+        if let Some(v) = &params.reminder_minutes {
+            body.insert("reminders".into(), reminders_json(v));
+        }
+
+        let start = params
+            .start
+            .as_deref()
+            .map(google_calendar::parse_time)
+            .transpose()?;
+        let end = params
+            .end
+            .as_deref()
+            .map(google_calendar::parse_time)
+            .transpose()?;
+        if require_times && start.is_none() {
+            anyhow::bail!("start is required for create");
+        }
+        if start.is_none() && end.is_some() {
+            anyhow::bail!("Pass start together with end when changing an event's time");
+        }
+        if let Some(start) = start {
+            if !require_times && end.is_none() {
+                let (start, end) = self.preserved_times(params, calendar_id, &start).await?;
+                body.insert("start".into(), start);
+                body.insert("end".into(), end);
+                return Ok(body);
+            }
+            let end = match end {
+                Some(end) => end,
+                None => default_end(&start)?,
+            };
+            if matches!(start, ParsedTime::Date(_)) != matches!(end, ParsedTime::Date(_)) {
+                anyhow::bail!("start and end must both be dates (all-day) or both be times");
+            }
+            let tz = self
+                .resolve_time_zone(params, calendar_id, &[&start, &end])
+                .await?;
+            body.insert(
+                "start".into(),
+                to_event_time(&start, tz.as_deref())?.to_json(),
+            );
+            body.insert("end".into(), to_event_time(&end, tz.as_deref())?.to_json());
+        }
+        Ok(body)
+    }
+}

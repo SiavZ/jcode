@@ -10,6 +10,7 @@
 //! ├── crates/jcode-app-core/src/ambient/runner_cycle.rs
 //! ├── crates/jcode-app-core/src/tool/ambient.rs
 //! ├── crates/jcode-app-core/src/tool/ambient/permission.rs
+//! ├── crates/jcode-app-core/src/tool/ambient/tests.rs
 //! └── crates/jcode-tui/src/tui/app/tui_lifecycle_startup.rs
 
 use crate::tool::ToolContext;

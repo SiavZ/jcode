@@ -1,3 +1,20 @@
+// Purpose: Project stored message blocks into searchable text with optional tool details.
+// Invariants: Borrow single plain payloads and keep raw tool arguments hidden by default while retaining intents and todo descriptions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search/searchable_text.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search/searchable_text_tests.rs
+// ├── crates/jcode-message-types/src/blocks.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/session_search/searchable_text.rs
+// ├── crates/jcode-app-core/examples/search_projection_probe.rs
+// ├── crates/jcode-app-core/examples/tool_projection_probe.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search/results.rs
+// └── crates/jcode-app-core/src/tool/session_search/searchable_text_tests.rs
 //! Searchable text projection for transcript and tool messages.
 
 use super::{ContentBlock, StoredMessage};

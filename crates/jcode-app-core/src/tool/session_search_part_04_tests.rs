@@ -1,5 +1,12 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
-
+// Purpose: Search mixed legacy and database OpenCode records alongside matching external JSONL sources.
+// Invariants: Share one allowance between OpenCode stores while keeping later Cursor matches visible.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_part_04_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search_part_02_tests.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 #[test]
 fn opencode_sources_share_one_scan_allowance_and_keep_cursor_matches() {
     with_temp_home(|home| {

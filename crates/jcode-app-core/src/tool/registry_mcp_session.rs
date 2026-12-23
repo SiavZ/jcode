@@ -12,6 +12,7 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/tool/registry_mcp_session.rs
+// ├── crates/jcode-app-core/src/server/client_session/clear.rs
 // └── crates/jcode-app-core/src/tool/mod.rs
 use super::*;
 

@@ -1,3 +1,27 @@
+// Purpose: Submit model requests to the originating reverse worker and route native tool callback receipts.
+// Invariants: Reject overlapping callbacks and close the sender on cancellation or deadline even when the stream is not being polled.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec/inference.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/environments.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/protocol.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/transport.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_stream [runtime]
+// ├── external: futures [test]
+// ├── external: serde [runtime]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// ├── external: tokio_util [runtime]
+// └── external: uuid [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/remote_exec/inference.rs
+// └── crates/jcode-app-core/src/tool/remote_exec.rs
 use super::*;
 use crate::message::{Message, StreamEvent, ToolDefinition};
 use crate::provider::EventStream;

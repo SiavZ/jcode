@@ -1,3 +1,18 @@
+// Purpose: Capture the display or a window and run Vision text recognition on the requested region.
+// Invariants: Convert display points to pixel bounds using the captured dimensions and preserve image attachments.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/screen.rs
+// ├── crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-env/src/process.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: Swift [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: core-graphics [runtime]
+// ├── external: screencapture [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/screen.rs
+// └── crates/jcode-app-core/src/tool/computer/mod.rs
 //! Screen observation: full-screen + per-window screenshots and OCR.
 
 use super::osa;

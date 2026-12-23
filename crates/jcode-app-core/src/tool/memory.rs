@@ -1,3 +1,25 @@
+// Purpose: Store, recall, search, tag, link and forget memories in a session-selected scope.
+// Invariants: Resolve project storage from the call working directory and send queried recall aliases through JEV.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/memory.rs
+// ├── crates/jcode-app-core/src/tool/memory/tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory_jev.rs
+// ├── crates/jcode-base/src/memory_types.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/memory.rs
+// ├── crates/jcode-app-core/src/tool/memory/tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/effect_tests.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 //! Memory tool for storing and recalling information across sessions
 

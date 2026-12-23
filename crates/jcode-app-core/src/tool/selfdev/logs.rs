@@ -1,3 +1,18 @@
+// Purpose: Combine local build records with reachable public release history and commit subjects.
+// Invariants: Exclude unpublished subjects and stop pagination only after older release pages cannot improve the selection.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/logs.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: GitHub API [runtime]
+// ├── external: anyhow [runtime]
+// ├── external: chrono [runtime]
+// ├── external: git [runtime]
+// ├── external: reqwest [runtime]
+// ├── external: serde [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 use super::*;
 use anyhow::{Context, ensure};
 use chrono::DateTime;

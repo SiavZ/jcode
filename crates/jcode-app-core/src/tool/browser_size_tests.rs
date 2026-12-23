@@ -1,3 +1,17 @@
+// Purpose: Compare wire estimates and retained evidence with serialized reference implementations at exact limits.
+// Invariants: Include Unicode and nested escaping, preserve failure semantics and leave the Linux CPU probe opt-in.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/browser_size_tests.rs
+// ├── crates/jcode-app-core/src/tool/browser.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast/evidence.rs
+// ├── crates/jcode-app-core/src/tool/browser_fast_actions.rs
+// ├── crates/jcode-app-core/src/tool/browser_jev.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-sys/src/unix_io.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: serde [test]
+// └── external: serde_json [test]
 //! Exact legacy-wire and retention parity checks for allocation-free size guards.
 use super::*;
 

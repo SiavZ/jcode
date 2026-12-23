@@ -1,3 +1,22 @@
+// Purpose: Verify named creation, replacement, insertion, renaming and dependency references across public and legacy input shapes.
+// Invariants: Retain IDs on rename, reject ambiguous references and keep internal identifiers out of returned public tasks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/todo_name_tests.rs
+// ├── crates/jcode-app-core/src/tool/todo.rs
+// ├── crates/jcode-app-core/src/tool/todo/execution.rs
+// ├── crates/jcode-app-core/src/tool/todo/input.rs
+// ├── crates/jcode-app-core/src/tool/todo/patch.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo/snapshot.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// ├── crates/jcode-todo-policy/src/stages/layout.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 fn named(name: &str) -> Value {

@@ -1,3 +1,20 @@
+// Purpose: Exercise management schemas, local server configuration, alias mapping and OAuth isolation.
+// Invariants: Restore project configuration and prefer server-scoped authentication while retaining legacy URL fallback.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/mcp_tests.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mcp/connections.rs
+// ├── crates/jcode-app-core/src/tool/mcp/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/mcp_inspect.rs
+// ├── crates/jcode-app-core/src/tool/mcp_tests/discovery.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use crate::tool::Tool;
 use std::fs;

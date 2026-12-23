@@ -1,3 +1,97 @@
+// Purpose: Define build and reload state, action schemas, session checks and source checkout resolution.
+// Invariants: Limit actions by session mode, prefer the working checkout and use a positive reload timeout.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/session_launch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_execution.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_lock.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_queue.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/launch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/logs.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_target.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/setup.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/status.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/ui_diff.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: chrono [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+// ├── crates/jcode-app-core/src/server/client_resume_all.rs
+// ├── crates/jcode-app-core/src/server/client_state.rs
+// ├── crates/jcode-app-core/src/server/client_state_tests/recovery.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
+// ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_snapshots.rs
+// ├── crates/jcode-app-core/src/server/session_lifecycle.rs
+// ├── crates/jcode-app-core/src/server/startup_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_builtins.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_execution.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_lock.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_queue.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/launch.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reconcile_bootstrap_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_manifest_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_target.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_timeout_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/session_support.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/setup.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/status.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/builds.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/session_actions.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests_additional_tests.rs
+// ├── crates/jcode-tui/src/tui/app/commands/goals.rs
+// ├── crates/jcode-tui/src/tui/app/prelude.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect/attach.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect_context_tests.rs
+// ├── crates/jcode-tui/src/tui/app/remote/reconnect_helpers_01.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events.rs
+// ├── crates/jcode-tui/src/tui/app/remote/server_events/history/transcript.rs
+// ├── crates/jcode-tui/src/tui/app/remote_tests/reload.rs
+// ├── crates/jcode-tui/src/tui/app/runtime_types.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/post_connect_recovery.rs
+// ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tests/support_failover/part_01.rs
+// ├── crates/jcode-tui/src/tui/app/tui_lifecycle_runtime_session.rs
+// └── crates/jcode-tui/src/tui/app/window_fields.rs
 #![cfg_attr(test, allow(clippy::await_holding_lock))]
 
 //! Self-development tool - manage canary builds when working on jcode itself
@@ -29,13 +123,15 @@ mod dispatch;
 mod launch;
 mod logs;
 mod reload;
+mod reload_target;
+mod session_support;
 mod setup;
 mod status;
 #[cfg(test)]
 mod tests;
 mod ui_diff;
 
-pub use launch::{enter_selfdev_session, schedule_selfdev_prompt_delivery};
+pub use launch::{SelfDevLaunchResult, enter_selfdev_session, schedule_selfdev_prompt_delivery};
 pub use reload::{ReloadRecoveryDirective, persisted_background_tasks_note};
 pub use status::selfdev_status_output;
 
@@ -134,24 +230,6 @@ pub struct ReloadContext {
     pub session_id: String,
     /// Timestamp
     pub timestamp: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct SelfDevLaunchResult {
-    pub session_id: String,
-    pub repo_dir: PathBuf,
-    pub launched: bool,
-    pub test_mode: bool,
-    pub exe: Option<PathBuf>,
-    pub inherited_context: bool,
-}
-
-impl SelfDevLaunchResult {
-    pub fn command_preview(&self) -> Option<String> {
-        self.exe
-            .as_ref()
-            .map(|exe| format!("{} --resume {} self-dev", exe.display(), self.session_id))
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -367,66 +445,5 @@ impl SelfDevTool {
                 "required": ["action"]
             })
         }
-    }
-}
-
-impl SelfDevTool {
-    fn is_test_session() -> bool {
-        build::is_selfdev_test_session()
-    }
-
-    fn reload_timeout_secs() -> u64 {
-        jcode_env::var("JCODE_SELFDEV_RELOAD_TIMEOUT_SECS")
-            .ok()
-            .and_then(|raw| raw.trim().parse::<u64>().ok())
-            .filter(|secs| *secs > 0)
-            .unwrap_or(15)
-    }
-
-    /// How long `build-reload` waits inline for the queued build (and any
-    /// builds ahead of it in the queue) to finish before giving up and telling
-    /// the agent to reload manually.
-    fn build_reload_wait_secs() -> u64 {
-        jcode_env::var("JCODE_SELFDEV_BUILD_WAIT_SECS")
-            .ok()
-            .and_then(|raw| raw.trim().parse::<u64>().ok())
-            .filter(|secs| *secs > 0)
-            .unwrap_or(1800)
-    }
-
-    fn session_is_selfdev(session_id: &str) -> bool {
-        session::Session::load(session_id)
-            .map(|session| session.is_canary)
-            .unwrap_or(false)
-    }
-
-    /// Guidance returned when a self-dev-only action is requested from a regular
-    /// session. Points the agent at `selfdev enter` to get the full toolset.
-    fn selfdev_only_action_message(action: &str) -> String {
-        format!(
-            "`selfdev {action}` is only available inside a self-dev session. \
-             Run `selfdev enter` first (optionally with a `prompt`) to open a \
-             self-dev session, which exposes builds, tests, reloads, and the \
-             debug socket."
-        )
-    }
-
-    fn resolve_repo_dir(working_dir: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
-        if let Some(dir) = working_dir {
-            for ancestor in dir.ancestors() {
-                if build::is_jcode_repo(ancestor) {
-                    return Some(ancestor.to_path_buf());
-                }
-            }
-        }
-
-        build::get_repo_dir()
-    }
-
-    fn launch_binary() -> Result<std::path::PathBuf> {
-        build::client_update_candidate(true)
-            .map(|(path, _label)| path)
-            .or_else(|| std::env::current_exe().ok())
-            .ok_or_else(|| anyhow::anyhow!("Could not resolve jcode executable to launch"))
     }
 }

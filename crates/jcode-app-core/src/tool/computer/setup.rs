@@ -1,3 +1,17 @@
+// Purpose: Check accessibility, capture and OCR readiness and guide explicit setup through System Settings.
+// Invariants: Open only missing permission panes and bound the wait for accessibility approval.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/setup.rs
+// ├── crates/jcode-app-core/src/tool/computer/osa.rs
+// ├── crates/jcode-env/src/process.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: macOS [runtime]
+// ├── external: screencapture [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/setup.rs
+// └── crates/jcode-app-core/src/tool/computer/mod.rs
 //! Permission setup: check, request, deep-link, and poll the macOS TCC grants
 //! needed for desktop control.
 

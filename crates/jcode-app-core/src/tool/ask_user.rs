@@ -1,3 +1,23 @@
+// Purpose: Validate structured questions and route each dialog to the most recently active capable client in its session.
+// Invariants: Keep connections unique across sessions, distinguish dismissal from disconnection and close pending dialogs when interrupted.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/ask_user.rs
+// ├── crates/jcode-app-core/src/tool/ask_user_tests.rs
+// ├── crates/jcode-core/src/id.rs
+// ├── crates/jcode-message-types/src/ask_user.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/ask_user.rs
+// ├── crates/jcode-app-core/src/tool/ask_user_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// └── crates/jcode-app-core/src/tool/registry_builtins.rs
 //! Multiple-choice questions answered in the attached TUI.
 use super::{AskUserInputRequest, ClientInputRequest, Tool, ToolContext, ToolOutput};
 use anyhow::{Result, bail};

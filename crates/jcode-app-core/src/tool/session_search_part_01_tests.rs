@@ -1,4 +1,21 @@
-// Purpose: Preserve runtime regression items without growing the parent test module.
+// Purpose: Exercise journal hits, metadata, current-session exclusion, token overlap and opt-in tool details.
+// Invariants: Restore the temporary home across panics and keep the real-corpus benchmark opt-in.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/session_search_part_01_tests.rs
+// ├── crates/jcode-app-core/src/tool/session_search.rs
+// ├── crates/jcode-app-core/src/tool/session_search/local.rs
+// ├── crates/jcode-app-core/src/tool/session_search_filters.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/todo/persistence.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-task-types/src/todo.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tempfile [test]
 use super::*;
 use crate::message::{ContentBlock, Role};
 use crate::session::{Session, StoredDisplayRole};

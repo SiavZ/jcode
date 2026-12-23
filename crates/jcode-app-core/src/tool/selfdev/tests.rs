@@ -1,3 +1,42 @@
+// Purpose: Prepare isolated repository and request fixtures and check archival, reload recovery and action schemas.
+// Invariants: Restore environment variables on drop and keep active requests out of terminal history pruning.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/selfdev/tests.rs
+// ├── crates/jcode-app-core/src/build.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/build_requests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reconcile_bootstrap_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_manifest_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_timeout_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/repo_resolver_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/builds.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/session_actions.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/working_dir_resolver_tests.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── external: chrono [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/selfdev/tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reconcile_bootstrap_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_manifest_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/reload_timeout_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/repo_resolver_tests.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/builds.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/reconciliation.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/tests/session_actions.rs
+// └── crates/jcode-app-core/src/tool/selfdev/working_dir_resolver_tests.rs
 use super::*;
 use crate::bus::BackgroundTaskStatus;
 use std::ffi::OsStr;

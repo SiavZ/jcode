@@ -1,3 +1,12 @@
+// Purpose: Return the requested category of macOS actions or the combined reference.
+// Invariants: Keep the action catalog available without performing any of the listed operations.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/discover.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/computer/discover.rs
+// └── crates/jcode-app-core/src/tool/computer/mod.rs
 //! Progressive disclosure: return full specs for advanced actions on demand,
 //! so the always-on tool schema stays small.
 

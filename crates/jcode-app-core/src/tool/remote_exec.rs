@@ -1,3 +1,75 @@
+// Purpose: Manage command and reverse worker registrations, swarm slot ownership and submitting-client selection.
+// Invariants: Keep swarm children bound to one parent slot and reject ambiguous submitting workers instead of selecting the active workspace.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/registry_handles.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/delivery_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/environments.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/inference.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/policy.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/protocol.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/receipt_images.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/routing.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/sandbox.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/speech.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/swarm_binding_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/transport.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/video.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker_callbacks.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: async_trait [runtime]
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/agent/handoff_deadline_cleanup_tests.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/tools.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests/dispatch.rs
+// ├── crates/jcode-app-core/src/serverless_client/exec_worker.rs
+// ├── crates/jcode-app-core/src/serverless_client/exec_worker_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_client/interactive.rs
+// ├── crates/jcode-app-core/src/serverless_reverse_worker_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/conversation.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/rolling_handoff_tests.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/swarm_part_01.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/turn_handoff.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/worker_inference.rs
+// ├── crates/jcode-app-core/src/tool/env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/registry_dispatch.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/connection.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/dispatch.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/environments.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/inference.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/routing.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/swarm_binding_tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/tests.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker/local.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/worker_part_01.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec_helpers_01.rs
+// └── crates/jcode-app-core/src/tool/remote_exec_tests.rs
 //! Remote execution seam: run workspace tools in a separate execution
 //! environment while the agent runtime (model loop, session state, hooks,
 //! telemetry, context guard) stays where it is.
@@ -328,18 +400,9 @@ pub(crate) use policy::scoped as reserved_worker_scope;
 
 use dispatch::{Target, session_worker_config};
 
-/// Whether this tool call should leave the runtime for `session_id`.
-pub(crate) fn routes(tool: &str, session_id: &str) -> bool {
-    ROUTED.contains(&tool) && has_remote_worker(session_id)
-}
-
-/// Whether `session_id` is backed by a remote execution worker (used to route
-/// shell hooks and probe the remote environment).
-pub fn has_remote_worker(session_id: &str) -> bool {
-    // Reserve the namespace even before binding and after guard teardown.
-    session_id.starts_with(SWARM_CHILD_PREFIX)
-        || !matches!(session_worker_config(session_id), Target::Local)
-}
+mod routing;
+pub use routing::has_remote_worker;
+pub(crate) use routing::routes;
 
 mod transport;
 use transport::{Client, spawn_client_io};

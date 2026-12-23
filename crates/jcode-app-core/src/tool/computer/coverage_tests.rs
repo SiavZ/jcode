@@ -1,3 +1,14 @@
+// Purpose: Exercise observation, input, accessibility, window and system actions against real applications.
+// Invariants: Keep desktop-mutating tests opt-in and use disposable TextEdit documents for editing checks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/tool/computer/coverage_tests.rs
+// ├── crates/jcode-app-core/src/tool/computer/mod.rs
+// ├── crates/jcode-app-core/src/tool/computer/schema.rs
+// ├── crates/jcode-tool-core/src/lib.rs
+// ├── crates/jcode-tool-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: serde_json [test]
+// └── external: tokio [test]
 //! Exhaustive live coverage of EVERY computer action. These mutate the desktop
 //! (open TextEdit, move windows, clipboard, etc.) so they are `#[ignore]`d and
 //! run explicitly:
