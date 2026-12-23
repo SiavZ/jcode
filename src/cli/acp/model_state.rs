@@ -1,5 +1,5 @@
 //! Purpose: Project daemon model catalog snapshots into ACP session state.
-//! Invariants: Missing catalog fields and same-model updates preserve the selected route. A model or provider change, or a named route, replaces it.
+//! Invariants: Missing catalog fields and the daemon's own same-model updates preserve the selected route. A model or provider change, a named route, or a reply to an untracked request replaces it.
 //! Outbound module/file tree:
 //! src/cli/acp/model_state.rs
 //! ├── src/cli/acp.rs
@@ -109,13 +109,16 @@ impl SessionUiState {
                     self.select_route(Some(route.clone()));
                 } else if let Some(deferred) = deferred {
                     self.select_route(deferred.requested);
-                } else if self.model.as_ref() != Some(model)
+                } else if *id != 0
+                    || self.model.as_ref() != Some(model)
                     || provider_name
                         .as_ref()
                         .is_some_and(|provider| self.provider_name.as_ref() != Some(provider))
                 {
-                    // An account failover and a serving refresh report the same
-                    // model and provider: the assigned route stays for those.
+                    // Id 0 with the same model and provider reaches this client from
+                    // a turn only: a serving refresh or an automatic account failover.
+                    // Neither is a choice, so the assigned route stays. A reply to a
+                    // request this client does not track is one it cannot explain.
                     self.selected_route = None;
                 }
                 self.apply_model_changed(

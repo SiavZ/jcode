@@ -216,7 +216,8 @@ struct SessionUiState {
     available_models: Vec<String>,
     available_model_routes: Vec<crate::provider::ModelRoute>,
     selected_route: Option<crate::provider::RouteSelection>,
-    /// Api method of the Claude Code account the daemon holds this session on.
+    /// Api method of the Claude Code account assigned to this session: the
+    /// host's last confirmed route, else the account the daemon held at attach.
     /// The daemon names every such account "Claude Code", so only this tells
     /// their routes apart once no route is selected.
     claude_code_method: Option<String>,

@@ -144,16 +144,30 @@ fn auth_never_again_same_model_update_keeps_the_assigned_account_route() {
     let mut state = cli_state();
     state.selected_route = Some(selection(cli_route(Some(HOME), MODEL)));
     let home = id_of(cli_route(Some(HOME), MODEL));
+    // What a turn sends with id 0: the same model and provider, another serving label.
+    let from_turn = |label: &str| -> ServerEvent {
+        serde_json::from_value(json!({"type":"model_changed","id":0,
+            "model":MODEL,"provider_name":"Claude Code","reasoning_effort":null,
+            "provider_oauth_account_label":label}))
+        .unwrap()
+    };
     // A serving-identity refresh, and a failover onto the backup account: the
     // model and provider stay, and so does the route the host assigned.
     for label in [HOME, BACKUP] {
-        let event: ServerEvent = serde_json::from_value(json!({"type":"model_changed","id":0,
-            "model":MODEL,"provider_name":"Claude Code","reasoning_effort":null,
-            "provider_oauth_account_label":label}))
-        .unwrap();
-        assert!(state.apply_model_event(&event));
+        assert!(state.apply_model_event(&from_turn(label)));
         assert_eq!(state.current_model_id().unwrap(), home);
     }
+    // A session with no assigned route stays on the default route through the same failover.
+    let mut unpinned = cli_state();
+    assert!(unpinned.apply_model_event(&from_turn(BACKUP)));
+    assert_eq!(
+        unpinned.current_model_id().unwrap(),
+        id_of(cli_route(None, MODEL))
+    );
+    // A reply to a request this client did not make is a change it cannot explain: no guess.
+    let mut foreign = state.clone();
+    assert!(foreign.apply_model_event(&changed(99, MODEL, "Claude Code")));
+    assert!(foreign.selected_route.is_none());
     // An oversized catalog broadcast arrives without its routes.
     let names_only = ServerEvent::AvailableModelsUpdated {
         provider_name: Some("Claude Code".into()),
@@ -207,6 +221,25 @@ async fn auth_never_again_attach_reports_the_account_the_daemon_holds() {
     let unlisted = json!({"provider":"claude-code","label":"synthetic-gone","pinned":true});
     let session = attached("Claude Code", MODEL, cli_routes(), unlisted).await;
     assert_eq!(current(&session).await, MODEL);
+
+    // No routes are listed yet: the bare model, then the account's own route once they arrive.
+    let session = attached("Claude Code", MODEL, Vec::new(), pinned.clone()).await;
+    assert_eq!(current(&session).await, MODEL);
+    let listed = ServerEvent::AvailableModelsUpdated {
+        provider_name: None,
+        provider_model: None,
+        available_models: vec![MODEL.into()],
+        available_model_routes: cli_state().available_model_routes,
+    };
+    assert!(session.ui_state.lock().await.apply_model_event(&listed));
+    assert_eq!(current(&session).await, id_of(cli_route(Some(HOME), MODEL)));
+
+    // Two routes of another provider share the model and nothing tells them apart: no guess.
+    let twins = ["openai-oauth", "openai-api"]
+        .map(|method| json!({"model":"shared","provider":"OpenAI","api_method":method,"available":true,"detail":""}))
+        .to_vec();
+    let session = attached("OpenAI", "shared", twins, pinned.clone()).await;
+    assert_eq!(current(&session).await, "shared");
 
     // Another provider's session ignores the stored Claude Code account.
     let session = attached("OpenAI", "shared", vec![route("OpenAI")], pinned).await;
