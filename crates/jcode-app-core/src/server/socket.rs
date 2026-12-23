@@ -227,6 +227,34 @@ pub(super) fn try_acquire_daemon_lock(path: &std::path::Path) -> Result<Option<D
     }
 }
 
+/// True when another process holds this socket's daemon lock.
+///
+/// The holder owns the socket even while nothing can connect to it: it may be
+/// between taking the lock and binding, or wedged with a full accept backlog.
+/// A server spawned then can only fail on the lock, after provider startup.
+/// This says nothing about readiness, and never creates or unlinks the lock.
+#[cfg(unix)]
+pub fn daemon_lock_is_held(socket: &std::path::Path) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    // O_NONBLOCK: a FIFO planted at the lock path must not hang the caller.
+    let Ok(file) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(daemon_lock_path_for(socket))
+    else {
+        return false;
+    };
+    // shortcut: flock has no query, so a free lock is held shared until `file`
+    // drops, and a daemon taking the lock in that instant exits as a duplicate
+    // (the spawn after a free result races it the same way). Record the
+    // holder's pid in the lock file if a contention-free probe is ever needed.
+    matches!(
+        jcode_sys::flock(&file, libc::LOCK_SH | libc::LOCK_NB),
+        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock
+    )
+}
+
 #[cfg(unix)]
 pub(super) fn acquire_daemon_lock_for(socket: &std::path::Path) -> Result<DaemonLockGuard> {
     let path = daemon_lock_path_for(socket);

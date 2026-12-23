@@ -160,6 +160,63 @@ fn spawn_lock_serializes_shared_server_bootstrap() {
     );
 }
 
+/// A wedged daemon kept its lock while its full accept backlog refused every
+/// connect, and each spawn attempt left one more `serve` child behind.
+#[cfg(unix)]
+#[tokio::test]
+async fn spawn_server_waits_on_a_held_daemon_lock_instead_of_spawning() {
+    use super::super::server_lifecycle::spawn_server_with_executable;
+    use std::os::unix::fs::PermissionsExt;
+
+    let _guard = crate::storage::lock_test_env();
+    let env = ReloadTestEnv::new();
+    let dir = env.socket_path.parent().unwrap().to_path_buf();
+    // A socket path nothing can connect to.
+    std::fs::write(&env.socket_path, b"").unwrap();
+
+    let spawned = dir.join("serve-was-spawned");
+    let fake_server = dir.join("fake-jcode");
+    std::fs::write(
+        &fake_server,
+        format!("#!/bin/sh\n: > '{}'\n", spawned.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake_server, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let spawn = || {
+        spawn_server_with_executable(&ProviderChoice::Auto, None, None, Some(fake_server.clone()))
+    };
+
+    // ReloadTestEnv dials the shared socket, whose lock is runtime-dir scoped.
+    let lock_path = dir.join("jcode-daemon.lock");
+    let lock = std::fs::File::create(&lock_path).unwrap();
+    jcode_sys::flock(&lock, libc::LOCK_EX | libc::LOCK_NB).unwrap();
+    assert!(server::daemon_lock_is_held(&env.socket_path));
+    let isolated = dir.join("isolated.sock");
+    assert!(!server::daemon_lock_is_held(&isolated));
+
+    let error = spawn()
+        .await
+        .expect_err("an unreachable lock holder is not a ready server");
+    assert!(
+        !spawned.exists(),
+        "spawned a second server while the daemon lock was held: {error:#}"
+    );
+    assert!(lock_path.exists(), "a lock in use must not be unlinked");
+
+    // A stale socket with a free lock still gets its replacement server, and
+    // an isolated server's own lock does not stand in its way.
+    drop(lock);
+    let isolated_lock = std::fs::File::create(dir.join("isolated.sock.daemon.lock")).unwrap();
+    jcode_sys::flock(&isolated_lock, libc::LOCK_EX | libc::LOCK_NB).unwrap();
+    assert!(server::daemon_lock_is_held(&isolated));
+    assert!(!server::daemon_lock_is_held(&env.socket_path));
+    let _ = spawn().await;
+    assert!(
+        spawned.exists(),
+        "a free daemon lock must not block a spawn"
+    );
+}
+
 #[test]
 fn resolve_resume_id_imports_raw_codex_session_ids() {
     let _guard = crate::storage::lock_test_env();
