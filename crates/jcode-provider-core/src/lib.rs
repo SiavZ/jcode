@@ -50,17 +50,42 @@
 // └── crates/jcode-usage-types/src/lib.rs
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/lib.rs
-// ├── ./crates/jcode-app-core/src/agent/provider/{accounts.rs, settings.rs} ./crates/jcode-app-core/src/agent/{status.rs}
-// ├── ./crates/jcode-app-core/src/agent/turn_execution/{tool_definitions.rs}
+// ├── ./crates/jcode-app-core/examples/{serverless_parity_acceptance.rs} ./crates/jcode-app-core/src/agent/{cache_monitor.rs}
+// ├── ./crates/jcode-app-core/src/agent/{cache_monitor_tests.rs, model_usage_tests.rs, planning.rs, provider.rs}
+// ├── ./crates/jcode-app-core/src/agent/{startup_accounts.rs, status.rs, streaming.rs, turn_streaming_mpsc_helpers.rs}
+// ├── ./crates/jcode-app-core/src/agent/messages/{attempt_usage.rs} ./crates/jcode-app-core/src/agent/provider/{accounts.rs}
+// ├── ./crates/jcode-app-core/src/agent/provider/{selection.rs, settings.rs}
+// ├── ./crates/jcode-app-core/src/agent/turn_execution/{tool_definitions.rs} ./crates/jcode-app-core/src/{agent_tests.rs}
+// ├── ./crates/jcode-app-core/src/{agent_tests_credential_route_tests.rs, mobile_push_summary.rs, network_retry.rs}
+// ├── ./crates/jcode-app-core/src/{serverless_client_helpers_02.rs, serverless_client_tests.rs, serverless_runtime.rs}
+// ├── ./crates/jcode-app-core/src/{session_account_routes.rs, session_env.rs}
+// ├── ./crates/jcode-app-core/src/agent_tests/{account_rename.rs}
 // ├── ./crates/jcode-app-core/src/agent_tests/session_accounts/{api_routes.rs}
-// ├── ./crates/jcode-app-core/src/ambient/{scheduler.rs} ./crates/jcode-app-core/src/server/account_startup/{identity.rs}
-// ├── ./crates/jcode-app-core/src/server/account_startup/{pin_tests.rs}
+// ├── ./crates/jcode-app-core/src/ambient/{scheduler.rs} ./crates/jcode-app-core/src/server/{account_startup.rs}
+// ├── ./crates/jcode-app-core/src/server/{account_startup_socket_tests.rs, account_startup_tests.rs, account_switch.rs}
+// ├── ./crates/jcode-app-core/src/server/{client_completion.rs, client_lifecycle_part_05_tests.rs, client_state.rs}
+// ├── ./crates/jcode-app-core/src/server/{gateway_consent_tests.rs, headless_durable_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{headless_recovery_tests.rs, history_provider_label.rs, model_refresh.rs}
+// ├── ./crates/jcode-app-core/src/server/{provider_control.rs, provider_control_model_events.rs, runtime_ssh_accounts.rs}
+// ├── ./crates/jcode-app-core/src/server/{turn_failover.rs, turn_failover_instance_tests.rs, usage_limit_resume.rs}
+// ├── ./crates/jcode-app-core/src/server/account_startup/{identity.rs, pin_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/client_state_tests/{discovery.rs}
 // ├── ./crates/jcode-app-core/src/server/debug_command_exec/{diagnostics.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control/{routes.rs}
+// ├── ./crates/jcode-app-core/src/server/provider_control/routes/{source.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control_busy_tests/{failover.rs}
 // ├── ./crates/jcode-app-core/src/server/provider_control_tests/{account_switch.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/{tests.rs}
+// ├── ./crates/jcode-app-core/src/server/turn_failover/tests/{claude_code.rs}
 // ├── ./crates/jcode-app-core/src/server/usage_limit_resume/{policy.rs, tickets.rs}
-// ├── ./crates/jcode-app-core/src/{serverless_runtime.rs} ./crates/jcode-app-core/src/serverless_runtime/{byok.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{credential_lifecycle.rs, exact_route.rs, gateway_provider.rs, handoff.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{inference.rs, routing_capability.rs, routing_catalog.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/{routing_catalog_part_01.rs, routing_consent.rs, routing_manifest.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/exact_route/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/exact_route/tests/{receipts.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/handoff/{resume_tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_client/inference/{tests.rs}
+// ├── ./crates/jcode-app-core/src/serverless_runtime/{byok.rs, exact_route.rs, native_transport.rs, routing.rs, turn_usage.rs}
 // ├── ./crates/jcode-app-core/src/serverless_runtime/byok/{completion.rs}
 // ├── ./crates/jcode-app-core/src/tool/{client_approval.rs, edit_tests.rs, tests_part_05.rs}
 // ├── ./crates/jcode-app-core/src/tool/communicate/{output.rs} ./crates/jcode-app-core/src/tool/tests/{mcp_collision.rs}
@@ -116,8 +141,8 @@
 // ├── ./crates/jcode-provider-anthropic-runtime/src/{error_classification.rs, instance.rs, lib.rs, lib_stream_retries.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/{message_cases_1_tests.rs, messages.rs, oauth_credentials.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/{oauth_credentials_tests.rs, provider.rs, reasoning_request.rs}
-// ├── ./crates/jcode-provider-anthropic-runtime/src/{sse_event_processing.rs, transport.rs, usage_limit_reset_tests.rs}
-// ├── ./crates/jcode-provider-anthropic-runtime/src/{usage_recording.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{request_repair.rs, sse_event_processing.rs, tenant_native_tests.rs}
+// ├── ./crates/jcode-provider-anthropic-runtime/src/{transport.rs, usage_limit_reset_tests.rs, usage_recording.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/account_failover_tests/{wire.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/anthropic_tests/{accounts.rs, endpoint.rs, quota.rs, reasoning_tests.rs}
 // ├── ./crates/jcode-provider-anthropic-runtime/src/anthropic_tests/{stream.rs, thinking.rs}
@@ -168,10 +193,11 @@
 // ├── ./crates/jcode-serverless/src/gateway/turns/{client_error_body_tests.rs, errors.rs}
 // ├── ./crates/jcode-telemetry-core/src/{http.rs, usage.rs} ./crates/jcode-telemetry-core/src/tests/{reports.rs}
 // ├── ./crates/jcode-tui/src/tui/app/{auth.rs, auth_account_picker.rs, auth_claude_cli.rs, auth_types.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive.rs, inline_interactive_catalog_validation.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options.rs, inline_interactive_model_options_tests.rs}
-// ├── ./crates/jcode-tui/src/tui/app/{oauth_telemetry.rs, remote_header_hint.rs, session_fields.rs}
-// ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{parser.rs, settings.rs, targets.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{commands_compact_tests.rs, debug_cmds.rs, inline_interactive.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_catalog_validation.rs, inline_interactive_model_options.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{inline_interactive_model_options_tests.rs, oauth_telemetry.rs, remote_header_hint.rs}
+// ├── ./crates/jcode-tui/src/tui/app/{session_fields.rs} ./crates/jcode-tui/src/tui/app/auth_account_commands/{parser.rs}
+// ├── ./crates/jcode-tui/src/tui/app/auth_account_commands/{settings.rs, targets.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_management/{actions.rs}
 // ├── ./crates/jcode-tui/src/tui/app/auth_account_picker/{credentials.rs, cycle.rs}
 // ├── ./crates/jcode-tui/src/tui/app/commands/{poke.rs} ./crates/jcode-tui/src/tui/app/inline_interactive/{catalog_tests.rs}

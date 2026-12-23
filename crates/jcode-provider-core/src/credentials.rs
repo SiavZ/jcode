@@ -16,6 +16,7 @@
 // ├── crates/jcode-provider-gemini-runtime/src/catalog_tests.rs
 // ├── crates/jcode-provider-gemini-runtime/src/lib_provider_impl.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/retained_contract_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
 // ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting/cache_reports.rs
@@ -37,7 +38,7 @@
 // ├── crates/jcode-tui/src/tui/app/tui_state_remote_identity.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_sidebar_usage_tests.rs
 // ├── crates/jcode-tui/src/tui/app/usage_remote_recovery.rs
-// ├── crates/jcode-tui/src/tui/app/usage_reset_tests.rs
+// ├── crates/jcode-tui/src/tui/app/usage_reset_widget_tests.rs
 // ├── crates/jcode-tui/src/tui/session_picker/preview_chrome.rs
 // ├── crates/jcode-tui/src/tui/session_picker/preview_chrome_tests.rs
 // └── crates/jcode-tui/src/tui/session_picker/preview_telemetry_tests.rs

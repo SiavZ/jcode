@@ -25,6 +25,31 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/provider.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control/assign.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_double.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_dependency.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/assign_next_metadata.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/cancellation.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/overload.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
+// ├── crates/jcode-app-core/src/server/comm_control_tests/usage_limit_resume.rs
+// ├── crates/jcode-app-core/src/server/comm_report_durability_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session.rs
+// ├── crates/jcode-app-core/src/server/comm_session/spawn.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_def_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_hook_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_agent_policy_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_session_tests/model_updates.rs
+// ├── crates/jcode-app-core/src/server/comm_spawn_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/comm_sync_summary_tests.rs
+// ├── crates/jcode-app-core/src/server/group_transfer_tests/admission.rs
+// ├── crates/jcode-app-core/src/server/lane_dispatch.rs
+// ├── crates/jcode-app-core/src/server/swarm_completion_tests/resume.rs
+// ├── crates/jcode-app-core/src/server/worker_revive.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/antigravity_tests.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/lib.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/session_restore_tests.rs

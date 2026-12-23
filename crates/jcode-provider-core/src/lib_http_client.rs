@@ -6,6 +6,10 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/lib_http_client.rs
+// ├── crates/jcode-app-core/src/server/jade_relay/launcher.rs
+// ├── crates/jcode-app-core/src/server/jade_relay/listener.rs
+// ├── crates/jcode-app-core/src/tool/session_http.rs
+// ├── crates/jcode-app-core/src/tool/websearch.rs
 // ├── crates/jcode-base/src/model_pricing.rs
 // ├── crates/jcode-base/src/subscription_api.rs
 // ├── crates/jcode-base/src/usage/anthropic_fetch.rs

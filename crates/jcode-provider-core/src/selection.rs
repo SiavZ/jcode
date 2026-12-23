@@ -11,6 +11,7 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/selection.rs
+// ├── crates/jcode-app-core/src/server/spawn_model_selection.rs
 // ├── crates/jcode-provider-antigravity-runtime/src/lib.rs
 // ├── crates/jcode-provider-copilot-runtime/src/lib.rs
 // ├── crates/jcode-provider-copilot-runtime/src/lib_provider_impl.rs

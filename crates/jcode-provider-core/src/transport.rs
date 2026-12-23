@@ -8,6 +8,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/transport.rs
+// ├── crates/jcode-app-core/src/serverless_client_helpers_02.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/native_transport.rs
 // ├── crates/jcode-provider-copilot-runtime/src/routing.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-gemini-runtime/src/lib.rs

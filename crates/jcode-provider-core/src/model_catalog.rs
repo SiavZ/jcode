@@ -8,6 +8,9 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/model_catalog.rs
+// ├── crates/jcode-app-core/src/server/available_models_cache.rs
+// ├── crates/jcode-app-core/src/server/available_models_dedup.rs
+// ├── crates/jcode-app-core/src/tool/communicate_schema_tests.rs
 // ├── crates/jcode-base/src/model_usage.rs
 // ├── crates/jcode-base/src/model_usage/serving_route_tests.rs
 // ├── crates/jcode-base/src/model_usage/tests.rs

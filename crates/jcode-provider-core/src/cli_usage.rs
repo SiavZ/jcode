@@ -7,9 +7,11 @@
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/cli_usage.rs
+// ├── crates/jcode-app-core/src/server/account_usage.rs
 // ├── crates/jcode-protocol/src/wire/events/stream_events.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage.rs
+// ├── crates/jcode-tui/src/tui/app/tui_state_widget_usage_tests.rs
 // └── crates/jcode-tui/src/tui/app/usage_reset/state.rs
 //! Keep the quota windows a provider CLI reported about its own login, in the account-usage shape.
 //! Only reported values are stored; one entry per CLI instance, replaced on each report.

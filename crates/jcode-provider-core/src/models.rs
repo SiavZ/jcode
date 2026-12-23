@@ -8,6 +8,7 @@
 // └── crates/jcode-provider-core/src/models/tests.rs
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/models.rs
+// ├── crates/jcode-app-core/src/serverless_runtime/native_transport.rs
 // ├── crates/jcode-base/src/provider/models/catalog_metadata.rs
 // ├── crates/jcode-base/src/provider_catalog/static_models.rs
 // ├── crates/jcode-base/src/provider_catalog_tests/models.rs

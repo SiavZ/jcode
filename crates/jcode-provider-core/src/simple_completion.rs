@@ -9,9 +9,7 @@
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-core/src/lib_tests.rs
 // ├── crates/jcode-provider-core/src/provider.rs
-// ├── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
-// ├── crates/jcode-tui/src/tui/app/turn.rs
-// └── crates/jcode-tui/src/tui/app/turn/events.rs
+// └── crates/jcode-tui/src/tui/app/tests/cache_prompt_accounting.rs
 use crate::SimpleCompletionUsage;
 
 /// True when a provider stop reason is a model-side refusal, safety, or

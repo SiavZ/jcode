@@ -8,12 +8,15 @@
 // Inbound consuming file tree:
 // crates/jcode-provider-core/src/failover.rs
 // ├── crates/jcode-app-core/src/mobile_push_tests/payload_tests.rs
+// ├── crates/jcode-app-core/src/serverless_client/completion.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference.rs
+// ├── crates/jcode-app-core/src/serverless_client/inference/tests.rs
 // ├── crates/jcode-provider-core/src/failover/tests.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── crates/jcode-provider-openrouter-runtime/src/openrouter_sse_stream/retry_policy.rs
 // ├── crates/jcode-tui/src/tui/app/helpers_rate_limit_parse.rs
 // ├── crates/jcode-tui/src/tui/app/model_context.rs
-// ├── crates/jcode-tui/src/tui/app/model_context_countdown.rs
+// ├── crates/jcode-tui/src/tui/app/model_context_failover_notices.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_fallback_recovery.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_offers.rs
 // ├── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
