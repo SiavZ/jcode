@@ -1,3 +1,17 @@
+// Purpose: Check picker widths, account rows, column alignment and route notices.
+// Invariants: Share sample pickers with the label and hint tests.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_inline_interactive_tests.rs
+// ├── crates/jcode-tui/src/tui/inline_picker.rs
+// ├── crates/jcode-tui/src/tui/inline_picker/schema.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive.rs
+// ├── crates/jcode-tui/src/tui/ui_inline_interactive_tests/hints.rs
+// └── crates/jcode-tui/src/tui/ui_inline_interactive_tests/labels.rs
+#[path = "ui_inline_interactive_tests/hints.rs"]
+mod hints_tests;
+#[path = "ui_inline_interactive_tests/labels.rs"]
+mod labels_tests;
+
 use super::*;
 
 #[test]
@@ -50,15 +64,6 @@ fn format_elapsed_uses_whole_seconds_below_one_minute() {
     assert_eq!(format_elapsed(1.2), "1s");
     assert_eq!(format_elapsed(59.9), "59s");
     assert_eq!(format_elapsed(61.2), "1m 1s");
-}
-
-#[test]
-fn fallback_route_details_are_warning_limited() {
-    assert!(route_detail_is_limited(
-        "https://mkp-api.fptcloud.com; fallback: static provider model list"
-    ));
-    assert_eq!(picker_row_marker(true, false, true), "⚠");
-    assert_eq!(picker_row_marker(false, false, true), "⚠");
 }
 
 #[test]
@@ -272,39 +277,6 @@ fn sample_agent_target_picker() -> crate::tui::InlineInteractiveState {
 }
 
 #[test]
-fn picker_row_marker_uses_explicit_unavailable_marker() {
-    assert_eq!(picker_row_marker(true, true, false), "×");
-    assert_eq!(picker_row_marker(false, true, false), "×");
-    // Limited routes keep their warning marker even when selected, so the
-    // fallback/limited signal never disappears while navigating.
-    assert_eq!(picker_row_marker(true, false, true), "⚠");
-    assert_eq!(picker_row_marker(false, false, true), "⚠");
-    assert_eq!(picker_row_marker(true, false, false), "▸");
-    assert_eq!(picker_row_marker(false, false, false), " ");
-}
-
-#[test]
-fn route_detail_display_text_prefixes_unavailable_reason() {
-    assert_eq!(
-        route_detail_display_text("credentials expired", true).as_deref(),
-        Some("unavailable · credentials expired")
-    );
-    assert_eq!(
-        route_detail_display_text("no matching configured provider route", true).as_deref(),
-        Some("unavailable · no matching configured provider route")
-    );
-    assert_eq!(
-        route_detail_display_text("", true).as_deref(),
-        Some("unavailable")
-    );
-    assert_eq!(route_detail_display_text("", false), None);
-    assert_eq!(
-        route_detail_display_text("catalog still loading", false).as_deref(),
-        Some("catalog still loading")
-    );
-}
-
-#[test]
 fn selected_model_route_notice_explains_unavailable_and_limited_routes() {
     let mut picker = sample_picker();
     picker.entries[0].options[0].available = false;
@@ -376,30 +348,6 @@ fn picker_render_area_centers_in_centered_mode() {
 }
 
 #[test]
-fn model_picker_method_display_uses_user_friendly_labels() {
-    assert_eq!(api_method_display("openai-oauth@work"), "oauth");
-    assert_eq!(api_method_display("claude-oauth@personal"), "oauth");
-    assert_eq!(api_method_display("openai-oauth"), "oauth");
-    assert_eq!(api_method_display("openai-api-key"), "api key");
-    assert_eq!(api_method_display("openai-compatible:comtegra"), "api key");
-}
-
-#[test]
-fn oauth_row_displays_email_instead_of_account_label() {
-    let mut picker = sample_picker();
-    let route = &mut picker.entries[0].options[0];
-    route.api_method = "openai-oauth@work".into();
-    route.detail = "account f***n@example.com · expired".into();
-    assert_eq!(route_method_display(route), "oauth · f***n@example.com");
-    route.detail = "account work · quota reached, contact support@example.com".into();
-    assert_eq!(route_method_display(route), "oauth · Email unavailable");
-    route.detail = "[global] account f***n@example.com".into();
-    assert!(route_method_display(route).contains("f***n@example.com"));
-    route.api_method = "openai-api-key".into();
-    assert_eq!(route_method_display(route), "api key");
-}
-
-#[test]
 fn oauth_email_is_visible_in_unselected_suggestion_rows_and_width_scan() {
     let mut picker = sample_picker();
     picker.entries.push(picker.entries[0].clone());
@@ -421,201 +369,6 @@ fn oauth_email_is_visible_in_unselected_suggestion_rows_and_width_scan() {
     let shortened = truncate_display("oauth · f***n@example.com", 20);
     assert!(shortened.ends_with('…'));
     assert!(display_width(&shortened) <= 24);
-}
-
-#[test]
-fn picker_entry_display_name_labels_recently_added_models_as_new() {
-    let mut picker = sample_picker();
-    let entry = &mut picker.entries[0];
-    entry.is_current = false;
-    entry.options[0].detail = "recently added · https://llm.comtegra.cloud/v1".to_string();
-
-    assert!(picker_entry_display_name(entry).contains(" new"));
-}
-
-#[test]
-fn picker_entry_display_name_labels_recommended_even_when_current() {
-    let mut picker = sample_picker();
-    let entry = &mut picker.entries[0];
-    entry.is_current = true;
-    entry.recommended = true;
-
-    assert!(picker_entry_display_name(entry).contains("★"));
-}
-
-#[test]
-fn picker_entry_display_name_labels_default_models_explicitly() {
-    let mut picker = sample_picker();
-    let entry = &mut picker.entries[0];
-    entry.is_default = true;
-
-    assert!(picker_entry_display_name(entry).contains(" default"));
-}
-
-#[test]
-fn model_picker_shows_default_shortcut_hint() {
-    let picker = sample_picker();
-
-    assert!(picker.shows_default_shortcut_hint());
-}
-
-#[test]
-fn model_picker_keybind_hint_mentions_default_and_favorites() {
-    let picker = sample_picker();
-    let hint = model_picker_top_hint(&picker).expect("active model picker should show hint");
-
-    assert!(hint.contains("Ctrl+O set default"));
-    assert!(hint.contains("Ctrl+N favorite"));
-}
-
-#[test]
-fn swarm_agent_model_picker_permanently_links_to_swarm_prompt_command() {
-    let mut picker = sample_picker();
-    for entry in &mut picker.entries {
-        entry.action = crate::tui::PickerAction::AgentModelChoice {
-            target: crate::tui::AgentModelTarget::Swarm,
-            clear_override: false,
-        };
-    }
-
-    let hint = model_picker_top_hint(&picker).expect("swarm picker should show prompt hint");
-    assert!(hint.contains("/swarm-prompt"));
-    assert!(hint.contains("swarm routing"));
-}
-
-#[test]
-fn account_picker_hint_separates_window_choice_from_default() {
-    let mut picker = sample_account_picker(false);
-    let hint = model_picker_top_hint(&picker).expect("account instructions");
-    assert!(hint.contains("Enter use in this window"));
-    assert!(hint.contains("Ctrl+D default for new windows"));
-    assert!(hint.contains("type to search"));
-    picker.entries[0].action =
-        crate::tui::PickerAction::Account(crate::tui::AccountPickerAction::Switch {
-            provider_id: "claude-code".to_string(),
-            label: "work".to_string(),
-        });
-    let hint = model_picker_top_hint(&picker).expect("Claude Code instructions");
-    assert!(hint.contains("default: config.toml"));
-    assert!(!hint.contains("Ctrl+D"));
-}
-
-#[test]
-fn account_picker_hint_describes_actions_without_offering_default_shortcut() {
-    use crate::tui::{AccountPickerAction, PickerAction};
-    let mut picker = sample_account_picker(false);
-    for (action, expected) in [
-        (
-            AccountPickerAction::Add {
-                provider_id: "claude".to_string(),
-            },
-            "Enter sign in to another account",
-        ),
-        (
-            AccountPickerAction::Replace {
-                provider_id: "claude".to_string(),
-                label: "claude-otter".to_string(),
-            },
-            "Enter refresh this saved login",
-        ),
-        (
-            AccountPickerAction::OpenCenter {
-                provider_filter: None,
-            },
-            "Enter open account center",
-        ),
-    ] {
-        picker.entries[0].action = PickerAction::Account(action);
-        let hint = model_picker_top_hint(&picker).unwrap();
-        assert!(hint.contains(expected), "{hint}");
-        assert!(!hint.contains("Ctrl+D"), "{hint}");
-    }
-    picker.filtered.clear();
-    let hint = model_picker_top_hint(&picker).unwrap();
-    assert!(hint.contains("Esc clear filter"));
-    assert!(!hint.contains("Enter"));
-}
-
-/// `/agents` must say which settings a choice changes and how to switch:
-/// the hint follows the `[session]` / `[global]` tags on the rows.
-#[test]
-fn agents_pickers_name_their_scope_and_the_toggle() {
-    let mut picker = sample_picker();
-    for entry in &mut picker.entries {
-        entry.action = crate::tui::PickerAction::AgentModelChoice {
-            target: crate::tui::AgentModelTarget::Review,
-            clear_override: false,
-        };
-        for option in &mut entry.options {
-            option.detail = format!("[session] {}", option.detail);
-        }
-    }
-    let hint = model_picker_top_hint(&picker).expect("session hint");
-    assert!(hint.contains("THIS SESSION ONLY"), "{hint}");
-    assert!(hint.contains("Ctrl+G global default"), "{hint}");
-
-    for entry in &mut picker.entries {
-        for option in &mut entry.options {
-            option.detail = option.detail.replacen("[session]", "[global]", 1);
-        }
-    }
-    let hint = model_picker_top_hint(&picker).expect("global hint");
-    assert!(hint.contains("GLOBAL DEFAULT"), "{hint}");
-    assert!(hint.contains("Ctrl+G this session"), "{hint}");
-
-    // The role list carries the scope in its row names.
-    let mut roles = sample_picker();
-    for entry in &mut roles.entries {
-        entry.name = "Swarm [global]".to_string();
-        entry.action = crate::tui::PickerAction::AgentTarget(crate::tui::AgentModelTarget::Swarm);
-    }
-    let hint = model_picker_top_hint(&roles).expect("role list hint");
-    assert!(hint.contains("GLOBAL DEFAULT"), "{hint}");
-
-    // The plain /model picker keeps its own key hint.
-    let hint = model_picker_top_hint(&sample_picker()).expect("model hint");
-    assert!(hint.contains("Ctrl+O set default"), "{hint}");
-}
-
-#[test]
-fn picker_entry_display_name_prettifies_known_model_families() {
-    let mut picker = sample_picker();
-    let entry = &mut picker.entries[0];
-    entry.recommended = false;
-    entry.is_current = false;
-    entry.name = "claude-opus-4-8".to_string();
-    assert_eq!(picker_entry_display_name(entry), "Claude Opus 4.8");
-
-    entry.name = "gpt-5.5".to_string();
-    assert_eq!(picker_entry_display_name(entry), "GPT-5.5");
-}
-
-#[test]
-fn picker_entry_display_name_keeps_unknown_and_namespaced_ids_verbatim() {
-    let mut picker = sample_picker();
-    let entry = &mut picker.entries[0];
-    entry.recommended = false;
-    entry.is_current = false;
-    for raw in [
-        "deepseek-ai/DeepSeek-V3",
-        "qwen3-coder-plus",
-        "openai/gpt-5.5",
-        "gpt-oss-120b",
-        "GLM-5.1",
-    ] {
-        entry.name = raw.to_string();
-        assert_eq!(picker_entry_display_name(entry), raw);
-    }
-}
-
-#[test]
-fn picker_entry_display_name_labels_favorites() {
-    let mut picker = sample_picker();
-    let entry = &mut picker.entries[0];
-    entry.is_favorite = true;
-    entry.recommended = true;
-
-    assert!(picker_entry_display_name(entry).contains("♥"));
 }
 
 #[test]
