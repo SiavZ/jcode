@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-base/src/env.rs
 // ├── crates/jcode-base/src/storage.rs
@@ -324,5 +325,54 @@ fn persist_intent_overwrites_prior_record_for_same_session() -> Result<()> {
     assert_eq!(record.role, ReloadRecoveryRole::Headless);
     assert_eq!(record.directive.continuation_message, "new continuation");
     assert_eq!(record.status, ReloadRecoveryStatus::Pending);
+    Ok(())
+}
+
+#[test]
+fn accepted_message_settles_a_shutdown_intent_once() -> Result<()> {
+    let _lock = crate::storage::lock_test_env();
+    let _home = IsolatedHome::new();
+    let continuation = "continue the cut turn";
+    let cut = |session_id: &str| {
+        persist_intent(
+            "shutdown-1",
+            session_id,
+            ReloadRecoveryRole::InterruptedPeer,
+            directive(continuation),
+            shutdown::SHUTDOWN_REASON,
+        )
+    };
+
+    // The continuation delivers it, and a replay is then recognised.
+    cut("continued")?;
+    shutdown::settle_on_accepted_message("continued", Some(continuation), "test")?;
+    assert_eq!(
+        peek_for_session("continued")?.unwrap().status,
+        ReloadRecoveryStatus::Delivered
+    );
+    assert!(is_delivered_continuation("continued", continuation)?);
+    shutdown::settle_on_accepted_message("continued", None, "test")?;
+    assert!(
+        is_delivered_continuation("continued", continuation)?,
+        "a later prompt must not reopen the delivered continuation"
+    );
+
+    // Any other accepted message retires it: the client moved on.
+    for reminder in [None, Some("another reminder")] {
+        cut("moved-on")?;
+        shutdown::settle_on_accepted_message("moved-on", reminder, "test")?;
+        assert!(peek_for_session("moved-on")?.is_none(), "{reminder:?}");
+    }
+
+    // A reload intent keeps its own delivery rules.
+    persist_intent(
+        "reload-1",
+        "reloaded",
+        ReloadRecoveryRole::InterruptedPeer,
+        directive(continuation),
+        "reload",
+    )?;
+    shutdown::settle_on_accepted_message("reloaded", None, "test")?;
+    assert!(has_pending_for_session("reloaded"));
     Ok(())
 }

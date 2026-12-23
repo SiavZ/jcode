@@ -2,6 +2,7 @@
 // Invariants: Reading a pending directive does not consume it and delivery requires an exact continuation match.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_trace.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
@@ -27,7 +28,9 @@
 // ├── crates/jcode-app-core/src/server/live_turn/eligibility.rs
 // ├── crates/jcode-app-core/src/server/live_turn/execution.rs
 // ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_snapshots.rs
 // ├── crates/jcode-app-core/src/server/reload_tests.rs
 // ├── crates/jcode-app-core/src/server/startup_recovery_tests.rs
@@ -38,6 +41,9 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
+
+#[path = "reload_recovery_shutdown.rs"]
+pub(super) mod shutdown;
 
 const PENDING_RECORD_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 

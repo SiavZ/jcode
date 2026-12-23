@@ -666,9 +666,10 @@
       "purpose": "Store, inspect, deliver and collect per-session reload recovery records.",
       "invariants": "Reading a pending directive does not consume it and delivery requires an exact continuation match.",
       "public_api": ["ReloadRecoveryRole", "ReloadRecoveryStatus", "ReloadRecoveryRecord", "GarbageCollectionStats", "path_for_session", "collect_garbage", "persist_intent", "peek_for_session", "has_pending_for_session", "pending_directive_for_session", "is_delivered_continuation", "mark_delivered_if_matching_continuation"],
-      "tests": ["crates/jcode-app-core/src/server/client_actions_resume_tests.rs", "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "crates/jcode-app-core/src/server/reload_tests.rs"],
+      "tests": ["crates/jcode-app-core/src/server/client_actions_resume_tests.rs", "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs", "crates/jcode-app-core/src/server/reload_tests.rs"],
       "registrations": ["server.rs mod reload_recovery"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/server/reload_recovery_shutdown.rs", "kind": "declaration", "usage": "runtime", "evidence": "mod shutdown via reload_recovery_shutdown.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod tests via reload_recovery_tests.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/reload_trace.rs", "kind": "static", "usage": "runtime", "evidence": "super::reload_trace::record_value"},
         {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "runtime", "evidence": "crate::tool::selfdev, ReloadRecoveryDirective, ReloadContext"},
@@ -679,6 +680,28 @@
         {"target": "external: serde", "kind": "static", "usage": "runtime", "evidence": "serde::{Deserialize"},
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::json!"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::path::PathBuf, PathBuf, Duration, Path"}
+      ]
+    },
+    "crates/jcode-app-core/src/server/reload_recovery_shutdown.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "shutdown recovery intents",
+      "build_identity": "jcode-app-core",
+      "reusable": true,
+      "purpose": "Record attached turns cut by a daemon exit and settle their intents when a client message is accepted.",
+      "invariants": "Only a registered, uncancelled turn of an attached client gets an intent, and an intent never outlives the turn it stands for.",
+      "public_api": ["persist_shutdown_intents", "record_cut_turns", "settle_on_accepted_message"],
+      "tests": ["crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs", "crates/jcode-app-core/src/server/reload_recovery_tests.rs", "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs"],
+      "registrations": ["reload_recovery.rs mod shutdown"],
+      "outbound": [
+        {"target": "crates/jcode-app-core/src/server/live_turn.rs", "kind": "static", "usage": "runtime", "evidence": "crate::server::live_turn::member_accepts_automatic_turn"},
+        {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "runtime", "evidence": "use super::*, persist_intent, peek_for_session, remove_record_files, mark_delivered_if_matching_continuation"},
+        {"target": "crates/jcode-app-core/src/server/state/swarm.rs", "kind": "static", "usage": "runtime", "evidence": "crate::server::SwarmMember"},
+        {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "runtime", "evidence": "crate::tool::selfdev::ReloadContext, ReloadRecoveryDirective"},
+        {"target": "crates/jcode-app-core/src/turn_cancel_registry.rs", "kind": "static", "usage": "runtime", "evidence": "crate::turn_cancel_registry::has_active_turn, crate::turn_cancel_registry::active_turn_signals"},
+        {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "crate::logging::warn, crate::logging::info"},
+        {"target": "external: anyhow", "kind": "static", "usage": "runtime", "evidence": "anyhow::Result"},
+        {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::process::id"}
       ]
     },
     "crates/jcode-app-core/src/server/reload_recovery_tests.rs": {
@@ -694,6 +717,7 @@
       "registrations": ["reload_recovery.rs mod tests"],
       "outbound": [
         {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "test", "evidence": "persist_intent,collect_garbage_at"},
+        {"target": "crates/jcode-app-core/src/server/reload_recovery_shutdown.rs", "kind": "static", "usage": "test", "evidence": "settle_on_accepted_message, shutdown::SHUTDOWN_REASON"},
         {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "test", "evidence": "ReloadRecoveryDirective"},
         {"target": "crates/jcode-base/src/env.rs", "kind": "static", "usage": "test", "evidence": "crate::env::set_var, crate::env::remove_var"},
         {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::lock_test_env, crate::storage::write_json"},
@@ -724,6 +748,33 @@
         {"target": "external: serde_json", "kind": "static", "usage": "runtime", "evidence": "serde_json::json!"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "std::collections::HashSet, Arc, HashMap, Duration, HashSet, Instant"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "tokio::time::timeout, RwLock, broadcast, tokio"}
+      ]
+    },
+    "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs": {
+      "owner": "phase00-crate-jcode-app-core",
+      "kind": "first-party",
+      "role": "shutdown intent tests",
+      "build_identity": "jcode-app-core",
+      "reusable": false,
+      "purpose": "Check which swarm members get a recovery intent at daemon exit.",
+      "invariants": "Idle, completed, cancelled, parked, headless and detached members get none, and a turn that ends during the write loses its intent.",
+      "public_api": [],
+      "tests": ["crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs"],
+      "registrations": ["reload_tests.rs mod shutdown_intents"],
+      "outbound": [
+        {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "InterruptSignal"},
+        {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "test", "evidence": "crate::server::reload_recovery::has_pending_for_session, pending_directive_for_session, peek_for_session"},
+        {"target": "crates/jcode-app-core/src/server/reload_recovery_shutdown.rs", "kind": "static", "usage": "test", "evidence": "persist_shutdown_intents, record_cut_turns"},
+        {"target": "crates/jcode-app-core/src/server/reload_tests.rs", "kind": "static", "usage": "test", "evidence": "use super::* from reload_tests.rs mod shutdown_intents, member"},
+        {"target": "crates/jcode-app-core/src/server/state.rs", "kind": "static", "usage": "test", "evidence": "SwarmMember"},
+        {"target": "crates/jcode-app-core/src/tool/selfdev/mod.rs", "kind": "static", "usage": "test", "evidence": "crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message"},
+        {"target": "crates/jcode-app-core/src/turn_cancel_registry.rs", "kind": "static", "usage": "test", "evidence": "crate::turn_cancel_registry::register_active_turn"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "test", "evidence": "crate::storage::lock_test_env"},
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::EnvVarGuard::set"},
+        {"target": "external: anyhow", "kind": "static", "usage": "test", "evidence": "anyhow::Result"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::cell::Cell"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempfile::TempDir::new"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "mpsc"}
       ]
     },
     "crates/jcode-app-core/src/server/reload_shutdown_tests.rs": {
@@ -850,13 +901,14 @@
       "purpose": "Check hosted admission fencing, signal receipt, recovery intent creation and shutdown selection.",
       "invariants": "Include an already pending signal and ensure idle or unsignalled sessions do not exhaust the grace period.",
       "public_api": [],
-      "tests": ["crates/jcode-app-core/src/server/reload_shutdown_tests.rs", "crates/jcode-app-core/src/server/reload_tests.rs"],
+      "tests": ["crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs", "crates/jcode-app-core/src/server/reload_shutdown_tests.rs", "crates/jcode-app-core/src/server/reload_tests.rs"],
       "registrations": ["reload.rs mod reload_tests"],
       "outbound": [
         {"target": "crates/jcode-agent-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "InterruptSignal, jcode_agent_runtime::InterruptSignal"},
         {"target": "crates/jcode-app-core/src/server/reload.rs", "kind": "static", "usage": "test", "evidence": "receive_reload_signal,wait_for_hosted_idle"},
         {"target": "crates/jcode-app-core/src/server/reload_recovery.rs", "kind": "static", "usage": "test", "evidence": "crate::server::reload_recovery::pending_directive_for_session"},
         {"target": "crates/jcode-app-core/src/server/reload_shutdown.rs", "kind": "static", "usage": "test", "evidence": "graceful_shutdown_sessions"},
+        {"target": "crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod shutdown_intents via reload_shutdown_intent_tests.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/reload_shutdown_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod shutdown via reload_shutdown_tests.rs", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/reload_snapshots.rs", "kind": "static", "usage": "test", "evidence": "persist_reload_recovery_intents"},
         {"target": "crates/jcode-app-core/src/server/session_manager.rs", "kind": "static", "usage": "test", "evidence": "crate::server::session_manager::SessionManager"},

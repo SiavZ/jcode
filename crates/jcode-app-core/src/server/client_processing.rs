@@ -14,6 +14,7 @@
 // ├── crates/jcode-app-core/src/server/client_turn_runner.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/request_watchdog.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
@@ -337,15 +338,13 @@ async fn start_processing_turn(
         return None;
     }
 
-    if let Some(reminder) = message.system_reminder.as_deref()
-        && let Err(error) = super::super::reload_recovery::mark_delivered_if_matching_continuation(
-            client_session_id,
-            reminder,
-            "client_message_accepted",
-        )
-    {
+    if let Err(error) = super::super::reload_recovery::shutdown::settle_on_accepted_message(
+        client_session_id,
+        message.system_reminder.as_deref(),
+        "client_message_accepted",
+    ) {
         crate::logging::warn(&format!(
-            "Failed to mark reload recovery intent delivered for accepted message session={} id={}: {}",
+            "Failed to settle reload recovery intent for accepted message session={} id={}: {}",
             client_session_id, id, error
         ));
     }

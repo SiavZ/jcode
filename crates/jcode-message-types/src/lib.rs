@@ -35,8 +35,8 @@
 // ├── ./crates/jcode-app-core/src/server/{client_session_tests.rs, client_state.rs, client_state_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{client_turn_controls.rs, turn_failover_helpers_01.rs, turn_stop_log.rs}
 // ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_race_tests.rs, usage_limit_resume_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{agent_task.rs, control_requests.rs, sdk_callbacks.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{stream_coalescing.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{agent_task.rs, continuations.rs, control_requests.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{sdk_callbacks.rs, stream_coalescing.rs, system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{readiness.rs, reload.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{busy_existing_attach.rs}
 // ├── ./crates/jcode-app-core/src/server/client_state_tests/{account_pins.rs, discovery.rs, history_delta.rs}

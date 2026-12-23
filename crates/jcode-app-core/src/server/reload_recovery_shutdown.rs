@@ -1,0 +1,120 @@
+// Purpose: Record attached turns cut by a daemon exit and settle their intents when a client message is accepted.
+// Invariants: Only a registered, uncancelled turn of an attached client gets an intent, and an intent never outlives the turn it stands for.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/server/live_turn.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/state/swarm.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/lifecycle.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
+// └── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
+use super::*;
+
+/// Marks an intent written because the daemon exited, not because it reloaded.
+pub(super) const SHUTDOWN_REASON: &str = "attached turn running at daemon shutdown";
+
+/// A turn the exit really cuts: registered, not being stopped, running for an
+/// attached client and not parked in a provider wait. Swarm status alone can
+/// be stale, and a headless worker would be started by the next daemon.
+fn exit_cuts_attached_turn(member: &crate::server::SwarmMember) -> bool {
+    let id = member.session_id.as_str();
+    !member.is_headless
+        && member.status == "running"
+        && crate::turn_cancel_registry::has_active_turn(id)
+        && !crate::turn_cancel_registry::active_turn_signals(id)
+            .iter()
+            .any(|signal| signal.is_set())
+        && crate::server::live_turn::member_accepts_automatic_turn(member)
+}
+
+/// Record the attached turns this exit cuts, so the next daemon lets each
+/// client continue once. Blocking I/O. Call it last before the exit: a turn
+/// that ends afterwards would leave a continuation nobody owes.
+#[cfg_attr(not(unix), allow(dead_code))] // only the Unix SIGTERM handler calls it
+pub(in crate::server) fn persist_shutdown_intents<'a>(
+    members: impl IntoIterator<Item = &'a crate::server::SwarmMember>,
+) -> usize {
+    record_cut_turns(members, exit_cuts_attached_turn)
+}
+
+pub(in crate::server) fn record_cut_turns<'a>(
+    members: impl IntoIterator<Item = &'a crate::server::SwarmMember>,
+    cut: impl Fn(&crate::server::SwarmMember) -> bool,
+) -> usize {
+    let reload_id = format!("shutdown-{}", std::process::id());
+    let directive = ReloadRecoveryDirective {
+        reconnect_notice: None,
+        continuation_message:
+            crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message(),
+    };
+    let written: Vec<_> = members
+        .into_iter()
+        .filter(|member| cut(member))
+        .filter(|member| {
+            persist_intent(
+                &reload_id,
+                &member.session_id,
+                ReloadRecoveryRole::InterruptedPeer,
+                directive.clone(),
+                SHUTDOWN_REASON,
+            )
+            .inspect_err(|error| {
+                crate::logging::warn(&format!(
+                    "Shutdown: no recovery intent for {}: {error:#}",
+                    member.session_id
+                ))
+            })
+            .is_ok()
+        })
+        .collect();
+    // The writes take time. A turn that ended or was stopped meanwhile owes nothing.
+    written
+        .into_iter()
+        .filter(|member| {
+            cut(member)
+                || path_for_session(&member.session_id)
+                    .and_then(|path| remove_record_files(&path))
+                    .inspect_err(|error| {
+                        crate::logging::warn(&format!(
+                            "Shutdown: stale recovery intent left for {}: {error:#}",
+                            member.session_id
+                        ))
+                    })
+                    .is_err()
+        })
+        .count()
+}
+
+/// Accepting a client message settles the session's intent. The matching
+/// continuation delivers it. Any other message shows the client moved on, and
+/// a shutdown intent must not continue the older turn after that.
+pub(in crate::server) fn settle_on_accepted_message(
+    session_id: &str,
+    reminder: Option<&str>,
+    accepted_by: &str,
+) -> Result<()> {
+    if let Some(reminder) = reminder
+        && mark_delivered_if_matching_continuation(session_id, reminder, accepted_by)?
+    {
+        return Ok(());
+    }
+    if peek_for_session(session_id)?.is_some_and(|record| {
+        record.status == ReloadRecoveryStatus::Pending && record.reason == SHUTDOWN_REASON
+    }) {
+        remove_record_files(&path_for_session(session_id)?)?;
+        crate::logging::info(&format!(
+            "reload recovery store: retired shutdown intent session={session_id}, the client sent another message"
+        ));
+    }
+    Ok(())
+}

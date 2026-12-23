@@ -20,6 +20,7 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_runtime.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/control_requests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/interrupt_failures.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/profile_validation.rs
@@ -30,6 +31,8 @@
 // ├── crates/jcode-app-core/src/server/comm_control_tests/resume_bookkeeping.rs
 // ├── crates/jcode-app-core/src/server/idle_hibernation.rs
 // ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_snapshots.rs
 // ├── crates/jcode-app-core/src/server/runtime_ssh_loops/followups.rs
 // ├── crates/jcode-app-core/src/server/session_reload_signals.rs

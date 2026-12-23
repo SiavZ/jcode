@@ -8,7 +8,8 @@
 // └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/server/runtime_support.rs
-// └── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/server.rs
+// └── crates/jcode-app-core/src/server/lifecycle.rs
 /// Pin this process's executable before asynchronous provider initialization.
 /// Repeated calls return the same launch target, even after an install moves
 /// the channel link. Binary entry points should call this before startup work.

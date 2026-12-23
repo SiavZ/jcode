@@ -41,6 +41,7 @@
 // ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
 // ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
 // ├── crates/jcode-app-core/src/server/client_resume_all.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
 // ├── crates/jcode-app-core/src/server/client_state_tests/recovery.rs
@@ -48,7 +49,9 @@
 // ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
 // ├── crates/jcode-app-core/src/server/reload.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_snapshots.rs
 // ├── crates/jcode-app-core/src/server/session_lifecycle.rs
 // ├── crates/jcode-app-core/src/server/startup_recovery_tests.rs

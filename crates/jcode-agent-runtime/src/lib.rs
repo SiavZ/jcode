@@ -22,10 +22,10 @@
 // ├── ./crates/jcode-app-core/src/server/{client_turn_controls.rs, comm_control.rs, comm_plan.rs, debug_command_exec.rs}
 // ├── ./crates/jcode-app-core/src/server/{file_activity.rs, instance.rs, jade_relay.rs, live_context_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{mobile_local.rs, mobile_local_tests.rs, queue_tests.rs, reload.rs}
-// ├── ./crates/jcode-app-core/src/server/{reload_shutdown.rs, reload_shutdown_tests.rs, reload_snapshots.rs, reload_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{runtime.rs, runtime_ssh_loops.rs, runtime_upgrade_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{session_reload_signals.rs, swarm.rs, swarm_cascade_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_completion_tests.rs, swarm_owner_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_shutdown.rs, reload_shutdown_intent_tests.rs, reload_shutdown_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_snapshots.rs, reload_tests.rs, runtime.rs, runtime_ssh_loops.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_upgrade_tests.rs, session_reload_signals.rs, swarm.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_cascade_tests.rs, swarm_completion_tests.rs, swarm_owner_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{swarm_publication_replacement_tests.rs, swarm_watchdog.rs}
 // ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_part_01_tests.rs, worker_revive.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, interrupt_failures.rs}
