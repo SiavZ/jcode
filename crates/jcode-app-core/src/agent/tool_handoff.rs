@@ -1,4 +1,42 @@
-use super::*;
+// Purpose: Decide when live tool work can move to a background task and handle reload interruption.
+// Invariants: Keep human prompts and waits in the foreground and require receipts from remote executors.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/response_recovery/continuation.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests.rs
+// ├── crates/jcode-app-core/src/tool/inline_html.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec/sandbox.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-app-core/src/wait_registry.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/runtime_activity.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: tokio_util [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/handoff_deadline_cleanup_tests.rs
+// ├── crates/jcode-app-core/src/agent/handoff_live_output_tests.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/tool_round.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/tool_round.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests/dispatch.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests/interruption.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc_tests.rs
+use crate::agent::*;
 
 pub(super) fn foreground_budget() -> Duration {
     Duration::from_millis(crate::config::config().tools.auto_background_timeout_ms)

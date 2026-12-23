@@ -1,3 +1,38 @@
+// Purpose: Release reconstructible conversation caches when a session becomes idle.
+// Invariants: Reject busy, migrating or interrupted sessions and preserve the original tool and result pairs.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/idle_hibernation.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/tool_history.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/tool/inflight.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/stream.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: chrono [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [runtime]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/idle_hibernation.rs
+// └── crates/jcode-app-core/src/agent.rs
 use super::*;
 
 /// Only derived, reproducible allocations are included here. Canonical

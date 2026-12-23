@@ -1,3 +1,29 @@
+// Purpose: Render session history, emit context events and append user input with optional display roles.
+// Invariants: Keep compacted context and rendered images aligned with the visible message sequence.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_history.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/provider.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/message/video.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/turn_history.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/swarm_reminder_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/server/comm_control/handoff.rs
+// └── crates/jcode-app-core/src/server/comm_sync.rs
 use super::*;
 
 impl Agent {

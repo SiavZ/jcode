@@ -1,3 +1,21 @@
+// Purpose: Define and validate factor coverage and scoring for a simulated return journey.
+// Invariants: A weak dimension must constrain the score and synthetic evidence must remain distinct from human retention.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/retention_readiness.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/retention_readiness/journey.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio_stream [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent_tests/retention_readiness.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// └── crates/jcode-app-core/src/agent_tests/retention_readiness/journey.rs
 use super::*;
 
 // Deterministic longitudinal synthetic-cohort evaluator for retention readiness.

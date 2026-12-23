@@ -1,4 +1,19 @@
-// Purpose: Test that an SDK system-prompt append stays session-local, static and clearable.
+// Purpose: Check the lifetime of an SDK append across prompt construction and session clearing.
+// Invariants: An append stays static and local to its owning session.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/sdk_prompt_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[test]

@@ -1,4 +1,24 @@
-//! Purpose: Apply captured account choices together before acknowledging startup or login.
+// Purpose: Apply startup account pins and reconcile completed Claude logins with the live provider.
+// Invariants: Reapply pins after model selection and propagate failures for the active account family.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/startup_accounts.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/provider.rs
+// ├── crates/jcode-app-core/src/agent/provider/accounts.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_ownership.rs
+// ├── crates/jcode-base/src/auth/account_pins.rs
+// ├── crates/jcode-base/src/auth/account_selectors.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider/startup_account_pins.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/startup_accounts.rs
+// └── crates/jcode-app-core/src/agent.rs
 use super::*;
 use crate::provider::{AccountPin, AccountProviderKind as Kind};
 use jcode_provider_core::CredentialMode;

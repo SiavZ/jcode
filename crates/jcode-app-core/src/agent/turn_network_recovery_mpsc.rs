@@ -1,3 +1,26 @@
+// Purpose: Translate connectivity notices into rollback, status and connection events.
+// Invariants: Keep cancellation distinct from retry and report disconnected receivers without aborting cleanup.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_network_recovery_mpsc.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-app-core/src/stream_batching.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/turn_network_recovery_mpsc.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_network_recovery_blocking.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 use super::*;
 
 pub(in crate::agent) enum NetworkRecoveryAction {

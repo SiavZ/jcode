@@ -1,3 +1,11 @@
+// Purpose: Exercise assistant token aggregation from a turn boundary with missing and excessive counters.
+// Invariants: Reject response-only, incomplete and overflowing totals instead of reporting partial usage.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_token_usage_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/agent/turn_usage.rs
+// ├── crates/jcode-base/src/message.rs
+// └── crates/jcode-base/src/session.rs
 use super::*;
 use crate::session::StoredTokenUsage;
 

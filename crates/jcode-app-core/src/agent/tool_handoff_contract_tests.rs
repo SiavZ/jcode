@@ -1,4 +1,27 @@
-//! Purpose: Verify shell deadlines, SDK aliases, and cancellation preserve one outer task owner.
+// Purpose: Exercise shell aliases, explicit timeouts, cancellation and persisted reload handoffs.
+// Invariants: Terminate cancelled processes and preserve exit status and delivery semantics for handed-off work.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/handoff_live_output_tests.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 #[tokio::test]
 async fn custom_sdk_shell_names_keep_default_completion_delivery() {

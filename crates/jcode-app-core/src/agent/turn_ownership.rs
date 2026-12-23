@@ -1,4 +1,31 @@
+// Purpose: Serialize turn acceptance, runtime mutation and publication using scoped reservations.
+// Invariants: Keep identities runtime-local and notify waiters only when the held reservation is released.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_ownership.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/turn_ownership/swarm_nudge.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: anyhow [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// └── external: uuid [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/turn_ownership.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/startup_accounts.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/server/comm_control.rs
+// ├── crates/jcode-app-core/src/server/comm_control_assigned.rs
+// └── crates/jcode-app-core/src/server/comm_control_tests/progress_publication.rs
 //! Runtime-local ownership protects acceptance, execution and publication.
+mod swarm_nudge;
+pub(super) use swarm_nudge::SwarmNudge;
+
 use super::InterruptSignal;
 use crate::protocol::TurnIdentity;
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
@@ -149,7 +176,7 @@ impl Drop for RuntimeMutationLease {
 pub(crate) struct TurnLease {
     reservation: Arc<Reservation>,
     interrupt_baseline: OnceLock<InterruptBaseline>,
-    pub(crate) swarm_nudge: super::interrupts::SwarmNudge,
+    pub(crate) swarm_nudge: SwarmNudge,
 }
 
 struct InterruptBaseline {

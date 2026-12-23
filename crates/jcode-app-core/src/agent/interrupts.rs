@@ -1,57 +1,49 @@
+// Purpose: Manage queued input, persisted alerts, shutdown signals and interrupt delivery.
+// Invariants: Keep urgent input observable and report frozen snapshot sizes without exposing content.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/interrupts/delivery.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_ownership.rs
+// ├── crates/jcode-app-core/src/wait_registry.rs
+// ├── crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/process_memory.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/idle_hibernation.rs
+// ├── crates/jcode-app-core/src/agent/interrupts/delivery.rs
+// ├── crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/swarm_reminder_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/checkpoint_input.rs
+// ├── crates/jcode-app-core/src/agent_tests/soft_interrupt_images.rs
+// ├── crates/jcode-app-core/src/server/comm_control_assigned.rs
+// ├── crates/jcode-app-core/src/server/comm_session_inherited_policy_tests.rs
+// └── crates/jcode-app-core/src/server/worker_revive.rs
 use super::Agent;
+use super::turn_ownership::SwarmNudge;
 use crate::logging;
-use crate::message::ToolDefinition;
 use jcode_agent_runtime::{
     InterruptSignal, SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
-
-/// Bound by the runtime that owns the roster. None means this is not a
-/// swarm-capable root or its live worker count is temporarily unavailable.
-type ActiveWorkers = Box<dyn Fn() -> Option<usize> + Send + Sync>;
-
-/// Per reservation, not per provider request or per session. A route retry
-/// keeps the same timer, but idle time between user turns never counts.
-pub(crate) struct SwarmNudge {
-    started: tokio::time::Instant,
-    active_workers: OnceLock<ActiveWorkers>,
-    sent: AtomicBool,
-}
-
-impl Default for SwarmNudge {
-    fn default() -> Self {
-        Self {
-            started: tokio::time::Instant::now(),
-            active_workers: OnceLock::new(),
-            sent: AtomicBool::new(false),
-        }
-    }
-}
-
-impl SwarmNudge {
-    pub(crate) fn watch(&self, count: impl Fn() -> Option<usize> + Send + Sync + 'static) {
-        self.active_workers.get_or_init(|| Box::new(count));
-    }
-
-    fn take_if_due(&self, session_id: &str, tools: &[ToolDefinition]) -> bool {
-        if self.sent.load(Ordering::Relaxed)
-            || self.started.elapsed() < Duration::from_secs(5 * 60)
-            || !tools.iter().any(|tool| tool.name == "swarm")
-        {
-            return false;
-        }
-        let active = match self.active_workers.get() {
-            Some(count) => count(),
-            None if crate::server_spawn::on_demand_server_spawner_registered() => {
-                crate::server::standalone_active_workers(session_id)
-            }
-            None => None,
-        };
-        active.is_some_and(|n| n < 2) && !self.sent.swap(true, Ordering::Relaxed)
-    }
-}
+use std::sync::Arc;
 
 fn frozen_snapshot_memory_profile(
     locked_tools: Option<&[crate::message::ToolDefinition]>,

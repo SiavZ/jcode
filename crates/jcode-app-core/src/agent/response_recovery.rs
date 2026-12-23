@@ -1,3 +1,29 @@
+// Purpose: Recognize guardrail stops and produce bounded malformed tool call corrections.
+// Invariants: Cap retries and schema excerpts and preserve terminal errors when recovery is exhausted.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/response_recovery.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/response_recovery/continuation.rs
+// ├── crates/jcode-app-core/src/agent/response_recovery/malformed_tool_call_recovery_tests.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/response_recovery.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/response_recovery/continuation.rs
+// ├── crates/jcode-app-core/src/agent/response_recovery/malformed_tool_call_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// └── crates/jcode-tui/src/tui/app/model_context_turn_error.rs
 use super::*;
 
 /// A tool call that failed schema validation, kept so the correction and

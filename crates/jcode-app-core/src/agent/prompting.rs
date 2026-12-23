@@ -1,3 +1,50 @@
+// Purpose: Build static and dynamic prompt sections from profiles, host tools, instructions and memory.
+// Invariants: Keep changing reminders outside cached prefixes and honor provider-owned prompt selection.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/jarvis_coordinator.md
+// ├── crates/jcode-app-core/src/agent/prompting/context.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/jarvis_voice.rs
+// ├── crates/jcode-app-core/src/screen_context.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-app-core/src/tool/skill_generation.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/memory_agent.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/skill.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/prompting/context.rs
+// ├── crates/jcode-app-core/src/agent/prompting_profile_tests.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/provider_prewarm.rs
+// ├── crates/jcode-app-core/src/agent/stream_request_preparation.rs
+// ├── crates/jcode-app-core/src/agent/swarm_reminder_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// └── crates/jcode-app-core/src/tool/skill_generation_tests.rs
 use super::Agent;
 use crate::logging;
 use crate::message::{Message, ToolDefinition};

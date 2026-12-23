@@ -1,4 +1,18 @@
-// Purpose: Unlock the agent tool snapshot so the next request picks up newly registered tools.
+// Purpose: Release cached tool definitions and reset late MCP discovery when the registry changes.
+// Invariants: Invalidate automatically on MCP changes only for eager tool exposure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/tool_unlock.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// └── crates/jcode-base/src/logging.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/tool_unlock.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// └── crates/jcode-app-core/src/agent/turn_execution/entry.rs
 use super::*;
 
 impl Agent {

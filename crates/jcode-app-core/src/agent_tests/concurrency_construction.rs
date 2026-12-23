@@ -1,3 +1,20 @@
+// Purpose: Check when parent context, presence and telemetry attach to new sessions.
+// Invariants: Provisional connections defer registration until logical ownership commits.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/concurrency_construction.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/lifecycle.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 struct IsolatedTelemetryEnv {

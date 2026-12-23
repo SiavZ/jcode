@@ -1,3 +1,32 @@
+// Purpose: Exercise prompt provenance, profile selection, session restore and persistence failure.
+// Invariants: Keep unselected files out of requests and preserve pending resets and compacted history.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/prompting_profile_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/prompting/context.rs
+// ├── crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent/provider/settings.rs
+// ├── crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/tool/communicate.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/instruction_sources.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::agent_profile::AgentProfile;
 use crate::instruction_sources::{InstructionSourceKind, InstructionSourceSnapshot};

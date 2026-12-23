@@ -1,3 +1,31 @@
+// Purpose: Capture working tree, build and model details for session logs and environment history.
+// Invariants: Keep cached Git state scoped to its directory and identify multiplexed profiles by display name.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/environment.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/agent/utils.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-build-meta/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: chrono [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/environment.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// └── crates/jcode-app-core/src/agent_tests.rs
 use super::{Agent, JCODE_REPO_SOURCE_STATE, WORKING_GIT_STATE_CACHE};
 use crate::logging;
 use crate::session::{EnvSnapshot, GitState};

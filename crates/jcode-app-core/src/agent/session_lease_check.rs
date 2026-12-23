@@ -1,3 +1,22 @@
+// Purpose: Check model selection, account binding and migration leases before running a turn.
+// Invariants: Reject stale copies and unresolved relay routes before sending a provider request.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/session_lease_check.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/session_lease_check.rs
+// ├── crates/jcode-app-core/src/agent/serverless_route_safety_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// └── crates/jcode-app-core/src/server/group_transfer/commands.rs
 use super::*;
 
 impl Agent {

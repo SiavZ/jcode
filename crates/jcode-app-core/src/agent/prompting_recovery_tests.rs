@@ -1,3 +1,33 @@
+// Purpose: Capture provider requests for custom prompts, recovery reminders and host guidance.
+// Invariants: Keep static content stable and advertise background waiting only when the host exposes it.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/prompting_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/prompting_profile_tests.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_history.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-base/src/agent_profile.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-message-types/src/stream.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::Agent;
 use crate::message::{ContentBlock, Message, Role, StreamEvent, ToolDefinition};
 use crate::provider::{EventStream, Provider};

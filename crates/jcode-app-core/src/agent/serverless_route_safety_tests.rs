@@ -1,4 +1,26 @@
-// Purpose: Verify serverless route safety tests behavior for Jcode.
+// Purpose: Simulate serverless close, attachment and resume when saved routing cannot be restored.
+// Invariants: Preserve newer daemon writes and saved pins and block unintended inference.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/serverless_route_safety_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/session_lease_check.rs
+// ├── crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 struct GatewayOnlyProvider;

@@ -1,3 +1,27 @@
+// Purpose: Gate loopback MCP discovery to measure startup and cache stability with fast and slow peers.
+// Invariants: Publish ready tools independently and cancel outstanding peer tasks at fixture teardown.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/mcp_remote_cache.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_remote_cache/refresh.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent_tests/mcp_remote_cache.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// └── crates/jcode-app-core/src/agent_tests/mcp_remote_cache/refresh.rs
 use super::*;
 use crate::tool::Tool;
 use serde_json::{Value, json};

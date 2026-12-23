@@ -1,4 +1,12 @@
-// Purpose: Verify relayed round tests behavior for Jcode.
+// Purpose: Check the assistant text and completed tool results split from a relayed round.
+// Invariants: Leave unfinished calls available for later receipts.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/relayed_round_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_helpers.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 #[test]

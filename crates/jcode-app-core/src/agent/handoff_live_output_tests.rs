@@ -1,4 +1,18 @@
-//! Purpose: Verify a handed-off detached shell shows live output and cleanup keeps every running shell source.
+// Purpose: Age detached shell output and run cleanup while a handed-off command or batch owns it.
+// Invariants: Retain every active output source until its owning task finishes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/handoff_live_output_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 
 fn handoff_context(project: &std::path::Path, call: &str) -> ToolContext {

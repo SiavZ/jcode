@@ -1,3 +1,87 @@
+// Purpose: Provide shared compaction providers, MCP tools and transcript helpers for agent tests.
+// Invariants: Keep fake account bindings and native compaction streams deterministic and isolate the registered scenarios under cfg(test).
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/environment.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/agent_tests/cache_session_affinity.rs
+// ├── crates/jcode-app-core/src/agent_tests/compile_remote.rs
+// ├── crates/jcode-app-core/src/agent_tests/concurrency.rs
+// ├── crates/jcode-app-core/src/agent_tests/concurrency_construction.rs
+// ├── crates/jcode-app-core/src/agent_tests/deferred_tools.rs
+// ├── crates/jcode-app-core/src/agent_tests/desktop_selfdev.rs
+// ├── crates/jcode-app-core/src/agent_tests/guardrail_recovery.rs
+// ├── crates/jcode-app-core/src/agent_tests/interrupt_delivery.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_exposure.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_remote_cache.rs
+// ├── crates/jcode-app-core/src/agent_tests/memory_history.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_agent_route.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_compaction.rs
+// ├── crates/jcode-app-core/src/agent_tests/network_disconnect_recovery.rs
+// ├── crates/jcode-app-core/src/agent_tests/prompt_state.rs
+// ├── crates/jcode-app-core/src/agent_tests/response_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/retention_readiness.rs
+// ├── crates/jcode-app-core/src/agent_tests/rewind.rs
+// ├── crates/jcode-app-core/src/agent_tests/sdk_prompt_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_restore.rs
+// ├── crates/jcode-app-core/src/agent_tests/stream_events.rs
+// ├── crates/jcode-app-core/src/agent_tests/stream_routes.rs
+// ├── crates/jcode-app-core/src/agent_tests/system_prompt_reminder.rs
+// ├── crates/jcode-app-core/src/agent_tests/tool_policy.rs
+// ├── crates/jcode-app-core/src/agent_tests/tool_streaming.rs
+// ├── crates/jcode-app-core/src/agent_tests_additional_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests_credential_route_tests.rs
+// ├── crates/jcode-app-core/src/tool/inline_html.rs
+// ├── crates/jcode-app-core/src/tool/mcp.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/mcp/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio_stream [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent_tests/cache_session_affinity.rs
+// ├── crates/jcode-app-core/src/agent_tests/compile_remote.rs
+// ├── crates/jcode-app-core/src/agent_tests/concurrency.rs
+// ├── crates/jcode-app-core/src/agent_tests/concurrency_construction.rs
+// ├── crates/jcode-app-core/src/agent_tests/deferred_tools.rs
+// ├── crates/jcode-app-core/src/agent_tests/desktop_selfdev.rs
+// ├── crates/jcode-app-core/src/agent_tests/guardrail_recovery.rs
+// ├── crates/jcode-app-core/src/agent_tests/interrupt_delivery.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_exposure.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_remote_cache.rs
+// ├── crates/jcode-app-core/src/agent_tests/memory_history.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_agent_route.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_agent_route/serverless_relay.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_compaction.rs
+// ├── crates/jcode-app-core/src/agent_tests/network_disconnect_recovery.rs
+// ├── crates/jcode-app-core/src/agent_tests/prompt_state.rs
+// ├── crates/jcode-app-core/src/agent_tests/response_recovery_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/retention_readiness.rs
+// ├── crates/jcode-app-core/src/agent_tests/rewind.rs
+// ├── crates/jcode-app-core/src/agent_tests/sdk_prompt_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_restore.rs
+// ├── crates/jcode-app-core/src/agent_tests/soft_interrupt_images.rs
+// ├── crates/jcode-app-core/src/agent_tests/stream_events.rs
+// ├── crates/jcode-app-core/src/agent_tests/stream_routes.rs
+// ├── crates/jcode-app-core/src/agent_tests/system_prompt_reminder.rs
+// ├── crates/jcode-app-core/src/agent_tests/tool_policy.rs
+// ├── crates/jcode-app-core/src/agent_tests/tool_streaming.rs
+// ├── crates/jcode-app-core/src/agent_tests_additional_tests.rs
+// └── crates/jcode-app-core/src/agent_tests_credential_route_tests.rs
 use super::*;
 use crate::agent::environment::EnvSnapshotDetail;
 use crate::message::{Message, StreamEvent, ToolDefinition};

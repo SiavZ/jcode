@@ -1,3 +1,21 @@
+// Purpose: Aggregate assistant usage from the turn start and dispatch start and completion hooks.
+// Invariants: Require complete checked totals and bound the prompt and error text sent to hooks.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_usage.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/provider/settings.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-base/src/hooks.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/turn_usage.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// └── crates/jcode-app-core/src/agent/turn_token_usage_tests.rs
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

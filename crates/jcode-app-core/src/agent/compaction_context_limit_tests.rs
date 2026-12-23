@@ -1,3 +1,27 @@
+// Purpose: Check overflow recognition, transcript preservation and manual compaction refusals.
+// Invariants: Exclude unrelated size errors and restore the test home after exercising persisted state.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/compaction_context_limit_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/compaction.rs
+// ├── crates/jcode-app-core/src/agent/compaction/recovery.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/session_commands/mod.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
 use super::*;
 use crate::message::{ContentBlock, Message, Role, ToolDefinition};
 use crate::provider::{EventStream, Provider};

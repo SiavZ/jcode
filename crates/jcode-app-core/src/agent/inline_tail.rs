@@ -1,3 +1,14 @@
+// Purpose: Keep a bounded view of committed lines, current text and tool progress.
+// Invariants: Trim at character boundaries and clear only the live draft on rollback.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/inline_tail.rs
+// ├── crates/jcode-message-types/src/lib.rs
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/inline_tail.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// └── crates/jcode-app-core/src/agent/construction.rs
 //! Rolling live-output tail for inline swarm workers.
 //!
 //! The coordinator's inline gallery/dock renders a small viewport of each

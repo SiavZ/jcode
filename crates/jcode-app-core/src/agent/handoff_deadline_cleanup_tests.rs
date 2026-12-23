@@ -1,4 +1,23 @@
-//! Purpose: relay remote tool deadlines once and stop terminated detached shells.
+// Purpose: Check remote timeouts and reload handling for long-running shell work.
+// Invariants: A timeout hands off one outer task and a terminating signal prevents subsequent side effects.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/handoff_deadline_cleanup_tests.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff.rs
+// ├── crates/jcode-app-core/src/agent/tool_handoff_contract_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_handoff_tests.rs
+// ├── crates/jcode-app-core/src/session_env.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-base/src/background.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/platform.rs
+// ├── external: libc [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// ├── external: tokio [test]
+// └── external: tokio_util [test]
 use super::*;
 use crate::tool::remote_exec::NoModel as NoRequestProvider;
 

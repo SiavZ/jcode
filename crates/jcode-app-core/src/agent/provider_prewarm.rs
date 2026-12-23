@@ -1,3 +1,14 @@
+// Purpose: Warm a provider with the static prompt and an unlocked tool snapshot.
+// Invariants: Bind the workspace first and skip prewarming when the provider owns the loop.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/provider_prewarm.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/stream_request_preparation.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// └── crates/jcode-base/src/session.rs
 use super::*;
 
 impl Agent {

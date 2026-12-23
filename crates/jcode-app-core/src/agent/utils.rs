@@ -1,3 +1,18 @@
+// Purpose: Read the trace flag and capture Git branch and revision for a working directory.
+// Invariants: Run Git in the requested directory and tolerate unavailable repository metadata.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/utils.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: git [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/utils.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/environment.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 use crate::session::GitState;
 use std::path::Path;
 

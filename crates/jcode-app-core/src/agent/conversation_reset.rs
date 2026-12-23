@@ -1,3 +1,37 @@
+// Purpose: Bind input checkpoints, rewind conversation history and restore the prior state on undo.
+// Invariants: Clear stale provider state and transient observations when the active transcript changes.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/agent/lifecycle.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/tool_history.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/session_metrics.rs
+// ├── crates/jcode-base/src/session_telemetry.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/prompting_profile_tests.rs
+// ├── crates/jcode-app-core/src/agent/response_recovery.rs
+// ├── crates/jcode-app-core/src/agent/runtime_recovery.rs
+// ├── crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_history.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/agent_tests/concurrency.rs
+// └── crates/jcode-app-core/src/agent_tests/rewind.rs
 use super::*;
 
 impl Agent {

@@ -1,3 +1,23 @@
+// Purpose: Check effective input budgets and retrying an agent metadata update after storage failure.
+// Invariants: Restore both in-memory fields and environment values before retrying.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/provider_metadata_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/provider.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/provider/settings.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 //! Actual Agent metadata failure/retry checks.
 //! Inbound: agent::provider::metadata_tests. Outbound: Agent wrappers -> Session transaction -> isolated storage.
 use super::*;

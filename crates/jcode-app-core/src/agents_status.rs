@@ -1,3 +1,25 @@
+// Purpose: Aggregate session state, todo progress and scheduled mobile snapshots.
+// Invariants: Exclude workers from the visible list, bound details and expire errors even during quiet periods.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agents_status.rs
+// ├── crates/jcode-app-core/src/agents_status/tests.rs
+// ├── crates/jcode-app-core/src/agents_status/worker.rs
+// ├── crates/jcode-app-core/src/mobile_push.rs
+// ├── crates/jcode-task-types/src/lib.rs
+// ├── external: serde [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agents_status.rs
+// ├── crates/jcode-app-core/src/agents_status/tests.rs
+// ├── crates/jcode-app-core/src/agents_status/worker.rs
+// ├── crates/jcode-app-core/src/lib.rs
+// ├── crates/jcode-app-core/src/mobile_push/payload.rs
+// ├── crates/jcode-app-core/src/mobile_push_tests/payload_tests.rs
+// ├── crates/jcode-app-core/src/server/bus_monitor.rs
+// ├── crates/jcode-app-core/src/server/client_disconnect_cleanup.rs
+// ├── crates/jcode-app-core/src/server/client_processing.rs
+// ├── crates/jcode-app-core/src/server/client_turn_runner.rs
+// └── crates/jcode-app-core/src/server/state.rs
 //! Aggregate "many agents" status reporter for the mobile Live Activity.
 //!
 //! Contract: `~/jcode-mobile/docs/PUSH.md` ("Many agents (v2)"). The server

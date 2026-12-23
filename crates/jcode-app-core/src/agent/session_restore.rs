@@ -1,3 +1,37 @@
+// Purpose: Restore an agent from a saved session with optional workspace override or deferred persistence.
+// Invariants: Rebuild runtime history and account context before committing the restored session.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/environment.rs
+// ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/lifecycle.rs
+// ├── crates/jcode-app-core/src/agent/planning.rs
+// ├── crates/jcode-app-core/src/agent/provider/accounts.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/prompting_profile_tests.rs
+// ├── crates/jcode-app-core/src/agent/serverless_route_safety_tests.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/agent_tests/concurrency.rs
+// ├── crates/jcode-app-core/src/agent_tests/desktop_selfdev.rs
+// ├── crates/jcode-app-core/src/agent_tests/native_agent_route.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts.rs
+// └── crates/jcode-app-core/src/agent_tests_credential_route_tests.rs
 //! Restoring and persisting an agent session.
 
 use super::*;

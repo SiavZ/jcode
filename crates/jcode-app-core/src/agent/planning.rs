@@ -1,3 +1,27 @@
+// Purpose: Set planning and SDK tool policy and validate provider support before inference.
+// Invariants: Reject unsupported prompt and execution constraints before tools may run.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/planning.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/session_options.rs
+// ├── crates/jcode-app-core/src/tool/client_approval.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// ├── crates/jcode-app-core/src/tool/sdk.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/planning.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 //! Persisted planning mode and pre-provider enforcement for Agent entry points.
 //! Inbound: authenticated commands and turn execution. Outbound: Session metadata and Registry policy.
 use super::*;

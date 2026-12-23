@@ -1,3 +1,27 @@
+// Purpose: Check native and fallback tool surfaces across MCP modes, allowlists and provider switches.
+// Invariants: Preserve the eager prefix and keep tools usable when no loader is available.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/deferred_tools.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/deferred_tools/announcements.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio_stream [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent_tests/deferred_tools.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// └── crates/jcode-app-core/src/agent_tests/deferred_tools/announcements.rs
 use super::*;
 
 struct NativeDeferredToolsProvider;

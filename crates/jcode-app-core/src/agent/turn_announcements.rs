@@ -1,3 +1,26 @@
+// Purpose: Announce late MCP tools, server problems and newly available or active skills.
+// Invariants: Seed prior announcements from the transcript to avoid repeating guidance on resume.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_announcements.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/provider/settings.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/policy/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/turn_announcements.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// └── crates/jcode-app-core/src/agent/turn_execution/entry.rs
 /// Cap on tools listed in one late-MCP transcript announcement.
 pub(super) const MAX_ANNOUNCED_MCP_TOOLS: usize = 8;
 

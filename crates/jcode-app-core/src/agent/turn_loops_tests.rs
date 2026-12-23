@@ -1,3 +1,26 @@
+// Purpose: Exercise tool continuation detection, batch nudges, plan notices and stalled streams.
+// Invariants: Ignore unrelated user input and permit cancellation during both request opening and response delivery.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_loops_tests.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/turn_loop_policy.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/subscription_notice.rs
+// ├── crates/jcode-message-types/src/stream.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: futures [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 fn user_text(text: &str) -> Message {

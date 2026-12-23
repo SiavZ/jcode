@@ -1,3 +1,18 @@
+// Purpose: Hash prompt segments, projected history and tools for cache diagnostics.
+// Invariants: Keep array delimiters, string hash termination and empty serialization fallback compatible with earlier events.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/cache_request.rs
+// ├── crates/jcode-app-core/src/agent/cache_request/tests.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: serde [runtime]
+// ├── external: serde_json [runtime]
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/cache_request.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/cache_request/tests.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 use super::*;
 use std::hash::{Hash, Hasher};
 

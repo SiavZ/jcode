@@ -1,4 +1,33 @@
-use super::*;
+// Purpose: Partition completed remote tool rounds and publish request and serving route identity.
+// Invariants: Retain pending calls and associate each result with its originating tool ID.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_streaming_mpsc_helpers.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/provider/accounts.rs
+// ├── crates/jcode-app-core/src/agent/provider/selection.rs
+// ├── crates/jcode-app-core/src/agent/tools.rs
+// ├── crates/jcode-app-core/src/server.rs
+// ├── crates/jcode-app-core/src/stream_batching.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/turn_streaming_mpsc_helpers.rs
+// ├── crates/jcode-app-core/src/agent/relayed_round_tests.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+use crate::agent::{Agent, cap_sdk_tool_content_for_history, tool_output_to_content_blocks};
+use crate::logging;
+use crate::message::{ContentBlock, ToolCall};
+use crate::protocol::ServerEvent;
+use tokio::sync::mpsc;
+
 /// Split off the remote tool round that has finished: the assistant text and
 /// tool_use blocks whose results arrived, plus the matching tool_result
 /// message. Tools still running stay in `tool_calls`.

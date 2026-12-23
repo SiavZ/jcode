@@ -1,4 +1,18 @@
-// Purpose: Implement stream lifecycle behavior for Jcode.
+// Purpose: Log provider stream phases and completed attempt timing with token and route details.
+// Invariants: Carry session and connection identity across phases and distinguish missing usage from zero.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/stream_lifecycle.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/messages/attempt_usage.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/stream_lifecycle.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 use super::*;
 
 impl messages::AttemptUsage {

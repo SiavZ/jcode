@@ -1,3 +1,19 @@
+// Purpose: Capture provider session identifiers at prewarm on construction and restore.
+// Invariants: Bind the actual session before either provider can warm its cache.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/cache_session_affinity.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 use std::sync::{Arc, Mutex};
 

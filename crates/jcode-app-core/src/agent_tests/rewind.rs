@@ -1,3 +1,36 @@
+// Purpose: Compare assistant picker and numeric rewind boundaries, repair and undo behavior.
+// Invariants: Commit one durable undo slot and preserve it on rejected or ineffective rewinds.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/rewind.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/checkpoint_input.rs
+// ├── crates/jcode-app-core/src/agent_tests/rewind/recovery.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/env.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: serde_json [test]
+// ├── external: std [test]
+// ├── external: tempfile [test]
+// └── external: tokio [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent_tests/rewind.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/checkpoint_input.rs
+// └── crates/jcode-app-core/src/agent_tests/rewind/recovery.rs
 use super::*;
 
 #[path = "checkpoint_input.rs"]

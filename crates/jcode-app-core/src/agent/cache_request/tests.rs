@@ -1,3 +1,15 @@
+// Purpose: Compare fused request signatures and byte counts with the original JSON encoding.
+// Invariants: Exercise serialization failure, metadata edits and incremental boundaries without timing assertions.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/cache_request/tests.rs
+// ├── crates/jcode-app-core/src/agent/cache_request.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── external: anyhow [test]
+// ├── external: chrono [test]
+// ├── external: serde [test]
+// ├── external: serde_json [test]
+// └── external: std [test]
 use super::*;
 
 fn legacy_event(

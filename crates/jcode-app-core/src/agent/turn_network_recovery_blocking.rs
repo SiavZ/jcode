@@ -1,4 +1,19 @@
-// Purpose: Wait for network recovery during a blocking agent turn and report the retry outcome.
+// Purpose: Wait for connectivity during a blocking turn and publish progress to the terminal and bus.
+// Invariants: Honor cancellation and distinguish retryable recovery from terminal network failure.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_network_recovery_blocking.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops.rs
+// ├── crates/jcode-app-core/src/agent/turn_network_recovery_mpsc.rs
+// ├── crates/jcode-app-core/src/network_retry.rs
+// ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 use super::*;
 use crate::terminal_eprintln as eprintln;
 

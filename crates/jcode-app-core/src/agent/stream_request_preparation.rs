@@ -1,3 +1,31 @@
+// Purpose: Prepare native and local provider requests, bind the workspace and account for compaction.
+// Invariants: Forward visible user tasks to native agents and preserve the gateway history required for reconciliation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/stream_request_preparation.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/compaction.rs
+// ├── crates/jcode-app-core/src/agent/history_state.rs
+// ├── crates/jcode-app-core/src/agent/prompting.rs
+// ├── crates/jcode-app-core/src/agent/provider/settings.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/tool_definitions.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// ├── crates/jcode-app-core/src/stream_batching.rs
+// ├── crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/prompt.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// └── external: std [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/stream_request_preparation.rs
+// ├── crates/jcode-app-core/src/agent/provider_prewarm.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution/entry.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 //! Provider transport prewarming and post-compaction request metadata.
 
 use super::*;

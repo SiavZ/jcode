@@ -1,3 +1,18 @@
+// Purpose: Bound compaction and continuation retries and choose batch, todo and plan reminders.
+// Invariants: Reset sequential counts after parallel work and never direct the agent to purchase an upgrade.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_loop_policy.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/subscription_notice.rs
+// └── external: anyhow [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/turn_loop_policy.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops/driver.rs
+// ├── crates/jcode-app-core/src/agent/turn_loops_tests.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 //! Continuation retry limits and turn-loop nudges.
 
 use super::*;

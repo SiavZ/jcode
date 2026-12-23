@@ -1,3 +1,14 @@
+// Purpose: Extract and store project memories from the completed transcript through the sidecar.
+// Invariants: Skip disabled, short or empty histories and count only memories successfully stored.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/session_memory_extraction.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/status.rs
+// ├── crates/jcode-app-core/src/agent/turn_execution.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/memory.rs
+// ├── crates/jcode-base/src/session.rs
+// └── crates/jcode-base/src/sidecar.rs
 //! Post-session memory extraction from the conversation transcript.
 
 use super::*;

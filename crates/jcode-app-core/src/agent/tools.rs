@@ -1,6 +1,30 @@
+// Purpose: Identify native tools and convert bounded tool output into model history and side pane images.
+// Invariants: Preserve authoritative diffs and references and keep video content out of the image pane.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/tools.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-app-core/src/tool/remote_exec.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/util.rs
+// ├── crates/jcode-core/src/lib.rs
+// ├── crates/jcode-session-types/src/lib.rs
+// ├── external: anyhow [runtime]
+// └── external: serde_json [runtime]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/tools.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/streaming.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc_helpers.rs
+// ├── crates/jcode-app-core/src/agent_tests/mcp_remote_cache/refresh.rs
+// └── crates/jcode-tui/src/tui/app/turn/execute.rs
 use crate::message::{ContentBlock, ToolCall};
 use crate::terminal_println as println;
 use crate::tool::ToolOutput;
+
+/// Only these tools may use local execution when an SDK supplies no receipt.
+pub const JCODE_NATIVE_TOOLS: &[&str] = &["selfdev", "desktop_selfdev", "communicate"];
 
 pub(super) const MAX_TOOL_OUTPUT_CHARS_FOR_HISTORY: usize = 512 * 1024;
 

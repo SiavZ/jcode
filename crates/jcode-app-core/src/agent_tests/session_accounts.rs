@@ -1,3 +1,38 @@
+// Purpose: Simulate provider pin support, failover, account removal and child inheritance.
+// Invariants: Persist failover even on stream errors and retain saved pins on providers without pin support.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/session_accounts.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/messages.rs
+// ├── crates/jcode-app-core/src/agent/provider/accounts.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent/session_restore.rs
+// ├── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/account_rename.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/api_routes.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/identity.rs
+// ├── crates/jcode-app-core/src/session_accounts.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [test]
+// ├── external: async_trait [test]
+// ├── external: chrono [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// └── external: tokio_stream [test]
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent_tests/session_accounts.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/agent_tests/account_rename.rs
+// ├── crates/jcode-app-core/src/agent_tests/session_accounts/api_routes.rs
+// └── crates/jcode-app-core/src/agent_tests/session_accounts/identity.rs
 //! Per-session account pins on the Agent: restore on resume, persistence of
 //! a pin that same-provider failover moved (even when the turn then fails),
 //! and inheritance by swarm workers.

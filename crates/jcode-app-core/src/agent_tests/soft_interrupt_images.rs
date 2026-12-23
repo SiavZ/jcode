@@ -1,4 +1,22 @@
-//! Purpose: Verify queued soft-interrupt images reach provider input as image blocks.
+// Purpose: Describe image-bearing interrupt delivery and restore with a poisoned queue in this unregistered test file.
+// Invariants: The image precedes optional text and a failed restore must leave persisted input available.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent_tests/soft_interrupt_images.rs
+// ├── crates/jcode-agent-runtime/src/lib.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/construction.rs
+// ├── crates/jcode-app-core/src/agent/interrupts.rs
+// ├── crates/jcode-app-core/src/agent/interrupts/delivery.rs
+// ├── crates/jcode-app-core/src/agent/session_access.rs
+// ├── crates/jcode-app-core/src/agent_tests.rs
+// ├── crates/jcode-app-core/src/tool/mod.rs
+// ├── crates/jcode-base/src/auth/test_sandbox.rs
+// ├── crates/jcode-base/src/message.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
+// ├── external: std [test]
+// └── external: tokio [test]
 use super::*;
 
 #[tokio::test]

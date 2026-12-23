@@ -1,3 +1,18 @@
+// Purpose: Repair missing tool outputs and request compaction in the existing server session.
+// Invariants: Keep the transcript and session identity while resetting stale provider and cache state.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/runtime_recovery.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/compaction.rs
+// ├── crates/jcode-app-core/src/agent/conversation_reset.rs
+// ├── crates/jcode-app-core/src/agent/provider/settings.rs
+// ├── crates/jcode-app-core/src/agent/tool_history.rs
+// ├── crates/jcode-app-core/src/session_commands/mod.rs
+// ├── crates/jcode-base/src/cache_tracker.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/session.rs
+// ├── external: anyhow [runtime]
+// └── external: serde_json [runtime]
 //! In-place runtime recovery shared by server-owned remote commands.
 use super::*;
 

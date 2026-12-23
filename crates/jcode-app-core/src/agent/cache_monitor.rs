@@ -1,4 +1,21 @@
-// Purpose: Derive provider and account identities and bracket each request for the agent KV prompt-cache monitor.
+// Purpose: Attribute prompt cache reads and misses to the request, provider and serving OAuth account.
+// Invariants: Distinguish pinned OpenAI credentials and account changes before diagnosing eviction.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/cache_monitor.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// ├── crates/jcode-app-core/src/agent/messages/attempt_usage.rs
+// ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/kv_cache_monitor.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/protocol.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/session.rs
+// └── crates/jcode-provider-core/src/lib.rs
+// Inbound consuming file tree:
+// crates/jcode-app-core/src/agent/cache_monitor.rs
+// ├── crates/jcode-app-core/src/agent.rs
+// └── crates/jcode-app-core/src/agent/turn_streaming_mpsc/driver.rs
 use super::*;
 
 impl Agent {

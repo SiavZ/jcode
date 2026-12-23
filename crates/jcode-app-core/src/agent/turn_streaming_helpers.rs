@@ -1,3 +1,9 @@
+// Purpose: Describe interrupted tool results for the standalone streaming helper outside the active module tree.
+// Invariants: Keep its resumable wait handling separate from the registered handoff implementation.
+// Outbound module/file tree:
+// crates/jcode-app-core/src/agent/turn_streaming_helpers.rs
+// ├── crates/jcode-base/src/message.rs
+// └── external: serde_json [runtime]
 use super::super::*;
 
 pub(super) fn reload_interrupted_tool_result(tc: &ToolCall, elapsed_secs: f64) -> (String, bool) {
