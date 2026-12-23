@@ -31,8 +31,8 @@ first word of each user prompt:
   queuedlimit -> the CLI's own follow-up, queued ahead of ours, is rejected for a limit
   lateresult  -> a subagent's jcode MCP call is still open when the turn ends
   limitmid    -> our turn is rejected mid-round (a 2nd word: after a finished round), then the CLI's own
-  selfdone    -> end the turn (a 2nd word: after that many tool rounds; selfstop: when
-                 interrupted), then a self-started turn with no tool request
+  selfdone    -> end the turn (a number: after that many tool rounds; selfstop: when interrupted;
+                 no text, selfwork: at a limit, selfopen: a call open), then a self-started turn
   acked       -> a plain answer, acknowledged with command_lifecycle (the real CLI)
   preack      -> a self-started turn's limit rejection lands before ours is acknowledged
   racefollow  -> a self-started turn's result (no uuids) lands inside our prompt's turn
@@ -448,12 +448,12 @@ def turn(msg):
               "message": {"id": "msg_slimit", "role": "assistant", "model": "<synthetic>",
                           "content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}})
         result(None, is_error=True, extra={"api_error_status": 429, "result": "You've hit your 5-hour limit"})
-    elif cmd in ("selfexit", "selfdone", "selfstop"):
+    elif cmd in ("selfexit", "selfdone", "selfstop", "selfwork", "selfopen"):
         # The CLI starts its own turn, which wakes the session, then ends it or dies.
-        for i in range(int((words[1:] or [0])[0])):
+        for i in range(sum(int(word) for word in words[1:2] if word.isdigit())):
             read("toolu_many%d" % i)
-        assistant_text("started")
-        park_until_interrupt(user_uuid) if cmd == "selfstop" else result(user_uuid)
+        send(limit) if cmd == "selfwork" else read("toolu_open", None) if cmd == "selfopen" else assistant_text("started")
+        park_until_interrupt(user_uuid) if cmd in ("selfstop", "selfopen") else result(user_uuid)
         time.sleep(0.3)
         assistant_text("continued")
         if cmd != "selfexit":

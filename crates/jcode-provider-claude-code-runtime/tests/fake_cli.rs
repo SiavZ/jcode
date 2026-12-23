@@ -15,6 +15,7 @@
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs
+// ├── crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs
 // ├── crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs
@@ -45,6 +46,8 @@ mod account_refresh;
 #[path = "cases/file_routing.rs"]
 mod file_routing;
 mod history_continuity;
+#[path = "cases/replay.rs"]
+mod replay;
 #[path = "cases/rewind.rs"]
 mod rewind;
 #[path = "cases/usage_lifecycle.rs"]

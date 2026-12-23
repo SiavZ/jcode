@@ -119,7 +119,7 @@ async fn rewind_reset_also_forgets_a_stopped_childs_resume_cursor() {
 
 /// The turn ran no inference and says, with no error, that the lost follow-up
 /// is not continued.
-fn not_continued(events: &[StreamEvent]) -> bool {
+pub(super) fn not_continued(events: &[StreamEvent]) -> bool {
     errors(events).is_empty()
         && events.iter().any(|event| {
             matches!(event,

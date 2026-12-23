@@ -32,7 +32,7 @@ use jcode_message_types::{Message, StreamEvent, ToolDefinition};
 use tokio::sync::mpsc;
 
 use super::{ClaudeCodeProvider, ClaudeCodeRateLimits};
-use crate::history::SeenHistory;
+use crate::history::{SeenHistory, newest_input_ran};
 use crate::prompt;
 use crate::settings::SessionStart;
 use crate::turn::{self, TurnEnd, TurnRequest};
@@ -54,6 +54,14 @@ const CONTINUE_IN_NEW_SESSION: &str = "This is an automatic message from jcode, 
 The earlier Claude Code session of this conversation was replaced by this new one while it was about to continue on its own after a background event. \
 jcode does not know what that event was or whether any task succeeded. \
 Background tasks of the earlier session may have stopped with it or may still be running, and its last steps may be missing from the conversation above or only partly applied. \
+First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
+Then continue the unfinished work, or say briefly that nothing is left to do.";
+
+/// Sent when the last request ran in part elsewhere and is run again: jcode
+/// saved its tool rounds, but a transcript carries only text.
+const CONTINUE_SAVED_WORK: &str = "This is an automatic message from jcode, not a new request from the user. \
+The last request above was already being worked on before this session took over. \
+Tool calls made for it are not shown above. \
 First check the actual current state (files, git, running processes, task output) and do not repeat an action that already took effect. \
 Then continue the unfinished work, or say briefly that nothing is left to do.";
 
@@ -83,18 +91,24 @@ impl ClaudeCodeProvider {
         // user discarded (clear, undo, rewind) and nothing continues it. Nor
         // does anything go on by itself after a turn the user cancelled.
         let (mut continuous, mut cancelled) = (false, false);
-        let missing_start = {
+        // What a child was sent is never new input again, also when its reply
+        // differs from jcode's (text dropped on a stop or an error). With no
+        // new input at all, only the last request's own input may be resent.
+        let (missing_start, resend_start) = {
             let mut state = self.state.lock().await;
-            match state
-                .history
-                .as_ref()
-                .map(|history| (history.missing_start(&messages), history.cancelled))
-            {
-                Some((Ok(start), after_cancel)) => {
+            let seen = state.history.as_ref().map(|history| {
+                (
+                    history.missing_start(&messages),
+                    history.cancelled,
+                    history.input_start.min(messages.len()),
+                )
+            });
+            match seen {
+                Some((Ok(start), after_cancel, resend)) => {
                     (continuous, cancelled) = (true, after_cancel);
-                    start
+                    (start, resend)
                 }
-                Some((Err(()), _)) => {
+                Some((Err(reached), _, resend)) => {
                     // Resuming this CLI transcript would retain an edited or
                     // compacted-away branch. A fresh session gets current history.
                     jcode_base::logging::info(
@@ -106,12 +120,19 @@ impl ClaudeCodeProvider {
                     state.resume_id = None;
                     state.seeded = false;
                     state.hint_spent = true;
-                    state.history = None;
-                    0
+                    match reached {
+                        // Kept: this turn may end with nothing sent.
+                        Some(start) => (start, resend),
+                        None => {
+                            state.history = None;
+                            (0, 0)
+                        }
+                    }
                 }
-                None => 0,
+                None => (0, 0),
             }
         };
+        let already_ran = newest_input_ran(&messages);
 
         // The prompt that stands in for a lost follow-up; a retry resends it.
         let mut continue_lost: Option<&str> = None;
@@ -166,12 +187,14 @@ impl ClaudeCodeProvider {
             // previous request must not be resent as new input. A fresh child
             // gets the turns its predecessor saw as (bounded) transcript only:
             // joined to the new input, a prompt before it would run a second
-            // time. With no new input (a retry) or nothing checked, it seeds
-            // from the entire conversation.
-            let start = if state.seeded || continuous && missing_start < messages.len() {
+            // time. A retry with no new input resends the last request, unless
+            // jcode saved work on it: then nothing is input.
+            let start = if already_ran {
+                messages.len()
+            } else if state.seeded || missing_start < messages.len() {
                 missing_start
             } else {
-                0
+                resend_start
             };
             let mut input = prompt::turn_input(&messages[start..]);
             let transcript = if state.seeded && state.history.is_none() {
@@ -179,16 +202,21 @@ impl ClaudeCodeProvider {
                 // the native resume contract for that first request.
                 None
             } else {
-                let seed_from = if state.seeded { start } else { 0 };
+                let seed_from = if state.seeded { missing_start } else { 0 };
                 prompt::transcript(&messages[seed_from..start + input.history_len])
             };
+            if already_ran && (!state.seeded || transcript.is_some()) {
+                input.texts = vec![CONTINUE_SAVED_WORK.into()];
+            }
             let turn_uuid = uuid::Uuid::new_v4().to_string();
             // A wake for a turn Claude Code started itself adopts that turn;
             // Claude Code already has the background event in its transcript.
             // Beside a real prompt, the prompt's turn shows the held output.
             let mut wakes = child.split_wakes(&mut input.texts);
-            if !continuous {
-                // Lost wakes that come later are of that branch too.
+            if attempt == 0 && (!continuous || cancelled) {
+                // Lost wakes that come later are of that branch, or of the
+                // work the user stopped, too. This turn's checkpoint will not
+                // say so any more.
                 child.take_lost_wakes();
             }
             let resumed = matches!(child.launch.spec.session, SessionStart::Resume(_));
@@ -337,6 +365,11 @@ impl ClaudeCodeProvider {
                 state.seeded = true;
                 let mut history = SeenHistory::new(&messages, outcome.native_history);
                 history.cancelled = outcome.end == TurnEnd::Cancelled;
+                history.input_start = if start < messages.len() {
+                    start
+                } else {
+                    resend_start
+                };
                 state.history = Some(history);
             }
             if let Some(session_id) = outcome.session_id {

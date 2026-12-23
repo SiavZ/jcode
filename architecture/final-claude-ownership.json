@@ -1908,6 +1908,25 @@
         {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test, tokio::time::Instant::now, tokio::time::timeout_at"}
       ]
     },
+    "crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs": {
+      "owner": "phase08-client-providers",
+      "kind": "first-party",
+      "role": "prompt and lost wake replay regressions",
+      "build_identity": "jcode-provider-claude-code-runtime",
+      "reusable": false,
+      "purpose": "Stop, limit and rewind turns, then inspect which prompts and lost wakes reach the next child.",
+      "invariants": "Send a prompt that already ran only as transcript and never repeat saved tool rounds.",
+      "public_api": [],
+      "tests": ["crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs"],
+      "registrations": ["fake_cli.rs mod replay"],
+      "outbound": [
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/harness.rs", "kind": "static", "usage": "test", "evidence": "Fake"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/provider.rs", "kind": "static", "usage": "test", "evidence": "Provider"},
+        {"target": "crates/jcode-provider-claude-code-runtime/src/lib.rs", "kind": "static", "usage": "test", "evidence": "ClaudeCodeProvider"},
+        {"target": "crates/jcode-message-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "Message, StreamEvent"},
+        {"target": "external: tokio", "kind": "static", "usage": "test", "evidence": "tokio::test"}
+      ]
+    },
     "crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs": {
       "owner": "phase08-client-providers",
       "kind": "first-party",
@@ -2010,6 +2029,7 @@
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_1_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod native_cases_1", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/native_cases_2_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod native_cases_2", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/profile_sources.rs", "kind": "declaration", "usage": "test", "evidence": "mod profile_sources", "relation": "module-declaration"},
+        {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/replay.rs", "kind": "declaration", "usage": "test", "evidence": "mod replay", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/rewind.rs", "kind": "declaration", "usage": "test", "evidence": "mod rewind", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/cases/usage_lifecycle.rs", "kind": "declaration", "usage": "test", "evidence": "mod usage_lifecycle", "relation": "module-declaration"},
         {"target": "crates/jcode-provider-claude-code-runtime/tests/history_continuity/mod.rs", "kind": "declaration", "usage": "test", "evidence": "mod history_continuity", "relation": "module-declaration"},
