@@ -262,7 +262,11 @@ impl AcpRuntime {
                         prompt || self.routes_idle_approvals(),
                     )
                     .await;
-                    session.ui_state.lock().await.planning_mode = planning;
+                    let queued = {
+                        let mut state = session.ui_state.lock().await;
+                        state.planning_mode = planning;
+                        state.inherit_route(&*old.ui_state.lock().await)
+                    };
                     *session
                         .always_allowed
                         .lock()
@@ -277,6 +281,21 @@ impl AcpRuntime {
                         old.next_request_id.load(Ordering::Relaxed),
                         Ordering::Relaxed,
                     );
+                    // Before the client can reach this session and choose again.
+                    if let Some(value) = queued
+                        && self.is_attached(old).await
+                    {
+                        let id = session.next_id();
+                        if let Err(error) = set_session_model(&session, id, &value, true).await {
+                            crate::logging::warn(&format!(
+                                "ACP model change queued before the daemon went away was not applied: {error:#}"
+                            ));
+                        }
+                        // The client was shown the change as made; tell it what holds now.
+                        if let Err(error) = self.write_config_option_update(&session).await {
+                            crate::logging::warn(&format!("ACP model update not sent: {error:#}"));
+                        }
+                    }
                     let session = Arc::new(session);
                     {
                         let mut sessions = self.sessions.lock().await;

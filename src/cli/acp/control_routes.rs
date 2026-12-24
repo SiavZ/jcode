@@ -97,12 +97,48 @@ pub(super) async fn set_session_model(
         _ => None,
     };
     session.send(&request).await?;
-    wait_for_model_changed(session, id).await?;
-    session.ui_state.lock().await.selected_route = selection;
+    let replied = wait_for_model_changed(session, id).await?;
+    let mut state = session.ui_state.lock().await;
+    if replied {
+        state.select_route(selection);
+    } else {
+        // Shown as made at once. The late reply confirms it or restores `previous`.
+        let previous = std::mem::replace(&mut state.selected_route, selection.clone());
+        state.deferred_route = Some(DeferredRoute {
+            id,
+            value: value.to_owned(),
+            requested: selection,
+            previous,
+        });
+    }
     Ok(())
 }
-/// A deferred change counts as made; its late `ModelChanged` updates the client.
-pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: u64) -> Result<()> {
+/// Every event the bridge holds was sent before the reply just read, so what it says
+/// about the current model is out of date. A catalog keeps its lists.
+fn drop_older_model_reports(session: &DaemonSession) {
+    let keep = |event: &mut ServerEvent| {
+        if let ServerEvent::AvailableModelsUpdated {
+            provider_name,
+            provider_model,
+            ..
+        } = event
+        {
+            (*provider_name, *provider_model) = (None, None);
+        }
+        !matches!(event, ServerEvent::ModelChanged { id: 0, .. })
+    };
+    // The wake first: `claim_wake` moves its events to `deferred`.
+    if let Some(wake) = &mut *session.wake.lock().unwrap_or_else(|e| e.into_inner()) {
+        wake.events.retain_mut(keep);
+    }
+    let mut deferred = session.deferred.lock().unwrap_or_else(|e| e.into_inner());
+    deferred.retain_mut(keep);
+}
+/// False when the daemon deferred the change: its late `ModelChanged` updates the client.
+pub(super) async fn wait_for_model_changed(
+    session: &DaemonSession,
+    request_id: u64,
+) -> Result<bool> {
     let Some(event) = wait_unless_deferred(
         session,
         request_id,
@@ -110,7 +146,7 @@ pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: 
     )
     .await?
     else {
-        return Ok(());
+        return Ok(false);
     };
     if let ServerEvent::ModelChanged {
         error: Some(error), ..
@@ -118,8 +154,9 @@ pub(super) async fn wait_for_model_changed(session: &DaemonSession, request_id: 
     {
         anyhow::bail!(error.clone());
     }
+    drop_older_model_reports(session);
     session.ui_state.lock().await.apply_model_event(&event);
-    Ok(())
+    Ok(true)
 }
 /// False when the daemon deferred the change to the end of the running turn.
 pub(super) async fn wait_for_effort_changed(
@@ -141,8 +178,10 @@ pub(super) async fn wait_for_effort_changed(
         }
         let mut state = session.ui_state.lock().await;
         state.reasoning_effort = effort;
-        if let Some(model) = model {
-            state.model = Some(model);
+        if model.is_some() && model != state.model {
+            state.forget_route();
+            state.model = model;
+            drop_older_model_reports(session);
         }
     }
     Ok(true)

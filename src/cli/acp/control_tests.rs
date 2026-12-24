@@ -8,6 +8,7 @@
 //! ├── external: tokio [test]
 //! ├── src/cli/acp.rs
 //! ├── src/cli/acp/control.rs
+//! ├── src/cli/acp/route_pin_tests.rs
 //! └── src/cli/acp/route_restore_tests.rs
 use super::*;
 use std::time::Duration;
@@ -473,5 +474,7 @@ async fn effort_change_the_daemon_defers_behind_its_turn_is_set_at_once() {
     drop(peer.await.unwrap());
 }
 
+#[path = "route_pin_tests.rs"]
+mod route_pin_tests;
 #[path = "route_restore_tests.rs"]
 mod route_restore_tests;
