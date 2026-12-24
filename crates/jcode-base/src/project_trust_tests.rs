@@ -31,10 +31,13 @@ impl Drop for Env {
     }
 }
 
-fn home() -> (tempfile::TempDir, Env) {
+/// Each test's own store. An inherited runtime folder would be shared by all.
+fn home() -> (tempfile::TempDir, [Env; 2]) {
     let dir = tempfile::tempdir().unwrap();
+    let runtime = Env("JCODE_RUNTIME_DIR", jcode_env::var_os("JCODE_RUNTIME_DIR"));
+    crate::env::remove_var("JCODE_RUNTIME_DIR");
     let env = Env::set("JCODE_HOME", dir.path());
-    (dir, env)
+    (dir, [env, runtime])
 }
 
 fn git_repo() -> tempfile::TempDir {

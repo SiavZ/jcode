@@ -426,6 +426,8 @@
         {"target": "crates/jcode-app-core/src/tool/mod.rs", "kind": "static", "usage": "runtime", "evidence": "ClientInputRequest, ToolApprovalInputRequest and ToolExecutionMode"},
         {"target": "crates/jcode-app-core/src/tool/policy/execution_guard.rs", "kind": "static", "usage": "runtime", "evidence": "requires_client_approval before asking"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "debug disconnected and cancelled responses"},
+        {"target": "crates/jcode-base/src/storage.rs", "kind": "static", "usage": "runtime", "evidence": "jcode_dir and write_bytes for the note of a lost approval"},
+        {"target": "crates/jcode-base/src/util.rs", "kind": "static", "usage": "runtime", "evidence": "run_blocking_io around that write"},
         {"target": "crates/jcode-provider-core/src/lib.rs", "kind": "static", "usage": "runtime", "evidence": "ToolApprover callback"},
         {"target": "external: tokio", "kind": "static", "usage": "runtime", "evidence": "mpsc sender and oneshot answers"},
         {"target": "external: std", "kind": "static", "usage": "runtime", "evidence": "LazyLock route map and atomic request IDs"},
