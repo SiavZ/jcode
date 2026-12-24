@@ -1,3 +1,27 @@
+// Purpose: Choose the smoke model for a provider and run the provider smoke with retries.
+// Invariants: This file is included into auth_test, so its paths start in that module. Only temporary errors are retried.
+// Outbound module/file tree:
+// src/cli/auth_test/choice.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/provider/mod.rs
+// ├── crates/jcode-base/src/provider_catalog.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── external: anyhow [runtime]
+// ├── external: serde_json [runtime]
+// ├── external: std [runtime]
+// ├── external: tokio [runtime]
+// ├── src/cli/auth_test/report_output.rs
+// ├── src/cli/auth_test/tool_smoke.rs
+// └── src/cli/provider_init.rs
+#[path = "report_output.rs"]
+mod report_output;
+#[path = "tool_smoke.rs"]
+mod tool_smoke;
+
+use report_output::print_auth_test_reports;
+use tool_smoke::run_provider_tool_smoke_for_choice;
+
 #[derive(Debug)]
 pub(crate) enum AuthTestChoicePlan {
     Run { model: Option<String> },
@@ -195,76 +219,6 @@ async fn discover_openai_compatible_validation_model(
         .find(|model| !model.is_empty()))
 }
 
-#[cfg(test)]
-mod nvidia_nim_tool_smoke_tests {
-    use super::*;
-
-    #[test]
-    fn skips_kimi_k2_6_tool_smoke_for_nvidia_nim() {
-        let detail = tool_smoke_skip_detail_for_choice(
-            &super::super::provider_init::ProviderChoice::NvidiaNim,
-            Some("moonshotai/kimi-k2.6"),
-        )
-        .expect("kimi-k2.6 should skip NIM tool smoke");
-
-        assert!(detail.contains("NVIDIA NIM model 'moonshotai/kimi-k2.6'"));
-        assert!(detail.contains("tool_smoke"));
-    }
-
-    #[test]
-    fn allows_other_nvidia_nim_models_to_attempt_tool_smoke() {
-        assert!(
-            tool_smoke_skip_detail_for_choice(
-                &super::super::provider_init::ProviderChoice::NvidiaNim,
-                Some("nvidia/llama-3.1-nemotron-ultra-253b-v1"),
-            )
-            .is_none()
-        );
-    }
-
-    #[test]
-    fn does_not_apply_nvidia_skip_to_other_providers() {
-        assert!(
-            tool_smoke_skip_detail_for_choice(
-                &super::super::provider_init::ProviderChoice::Groq,
-                Some("moonshotai/kimi-k2.6"),
-            )
-            .is_none()
-        );
-    }
-
-    #[test]
-    fn skips_fpt_tool_smoke_for_vllm_auto_tool_choice_gap() {
-        let detail = tool_smoke_skip_detail_for_choice(
-            &super::super::provider_init::ProviderChoice::Fpt,
-            Some("FPT.AI-KIE-v1.7"),
-        )
-        .expect("FPT should skip tool smoke when server-side auto tool parsing is unavailable");
-
-        assert!(detail.contains("FPT model 'FPT.AI-KIE-v1.7'"));
-        assert!(detail.contains("vLLM-style endpoint"));
-        assert!(detail.contains("Basic provider smoke still validates chat"));
-    }
-
-    #[test]
-    fn allows_cerebras_models_to_attempt_tool_smoke() {
-        assert!(
-            tool_smoke_skip_detail_for_choice(
-                &super::super::provider_init::ProviderChoice::Cerebras,
-                Some("gpt-oss-120b"),
-            )
-            .is_none()
-        );
-        assert!(
-            tool_smoke_skip_detail_for_choice(
-                &super::super::provider_init::ProviderChoice::Cerebras,
-                Some("zai-glm-4.7"),
-            )
-            .is_none()
-        );
-    }
-}
-
 async fn run_provider_smoke_for_choice(
     choice: &super::provider_init::ProviderChoice,
     model: Option<&str>,
@@ -281,164 +235,6 @@ async fn run_provider_smoke_for_choice(
         Ok(output.trim().to_string())
     })
     .await
-}
-
-async fn run_provider_tool_smoke_for_choice(
-    choice: &super::provider_init::ProviderChoice,
-    model: Option<&str>,
-    prompt: &str,
-) -> Result<String> {
-    run_auth_test_with_retry(async || {
-        let (provider, registry) =
-            super::provider_init::init_provider_and_registry_for_validation(choice, model)
-                .await
-                .with_context(|| {
-                    format!("Failed to initialize {} provider", choice.as_arg_value())
-                })?;
-        registry
-            .register_mcp_tools(None, None, Some("auth-test".to_string()))
-            .await;
-
-        let allowed_tools = HashSet::from([AUTH_TEST_TOOL_NAME.to_string()]);
-        let mut agent = crate::agent::Agent::new_with_session(
-            provider,
-            registry,
-            crate::session::Session::create(None, None),
-            Some(allowed_tools),
-        );
-        // The smoke test checks for an exact reply. Memory recall (and any
-        // plan-limit notice it raises) would add unrelated text to it.
-        agent.set_memory_enabled(false);
-        let transcript_start = agent.messages().len();
-        let output = agent.run_once_capture(prompt).await.with_context(|| {
-            format!(
-                "{} tool-enabled smoke prompt failed during agent turn execution",
-                choice.as_arg_value()
-            )
-        })?;
-        validate_auth_test_tool_smoke_transcript(&agent.messages()[transcript_start..], &output)
-            .with_context(|| {
-                format!(
-                    "{} tool-enabled smoke prompt did not complete a valid real Jcode tool loop",
-                    choice.as_arg_value()
-                )
-            })?;
-
-        Ok(output.trim().to_string())
-    })
-    .await
-}
-
-fn validate_auth_test_tool_smoke_transcript(
-    messages: &[crate::session::StoredMessage],
-    output: &str,
-) -> Result<()> {
-    if output.trim() != "AUTH_TEST_OK" {
-        anyhow::bail!(
-            "tool smoke final response was {:?}, expected exactly AUTH_TEST_OK",
-            output.trim()
-        );
-    }
-
-    let mut tool_uses = Vec::new();
-    let mut tool_results = Vec::new();
-    for message in messages {
-        for block in &message.content {
-            match block {
-                crate::message::ContentBlock::ToolUse {
-                    id, name, input, ..
-                } => {
-                    tool_uses.push((id.as_str(), name.as_str(), input));
-                }
-                crate::message::ContentBlock::ToolResult {
-                    tool_use_id,
-                    content,
-                    is_error,
-                } => {
-                    tool_results.push((tool_use_id.as_str(), content.as_str(), *is_error));
-                }
-                _ => {}
-            }
-        }
-    }
-
-    ensure_auth_test_tool_count(tool_uses.len())?;
-    let (tool_id, tool_name, input) = tool_uses[0];
-    if tool_id.trim().is_empty() {
-        anyhow::bail!("tool smoke emitted tool call with empty id");
-    }
-    let tool_call = crate::message::ToolCall {
-        id: tool_id.to_string(),
-        name: tool_name.to_string(),
-        input: input.clone(),
-        intent: None,
-        thought_signature: None,
-    };
-    if let Some(error) = tool_call.validation_error() {
-        anyhow::bail!("tool smoke emitted invalid tool call: {error}");
-    }
-    if tool_name != AUTH_TEST_TOOL_NAME {
-        anyhow::bail!(
-            "tool smoke used unexpected tool {:?}; expected {:?}",
-            tool_name,
-            AUTH_TEST_TOOL_NAME
-        );
-    }
-    let command = input
-        .get("command")
-        .and_then(|value| value.as_str())
-        .unwrap_or_default()
-        .trim();
-    if command != AUTH_TEST_TOOL_COMMAND {
-        anyhow::bail!(
-            "tool smoke used unsafe or unexpected command {:?}; expected {:?}",
-            command,
-            AUTH_TEST_TOOL_COMMAND
-        );
-    }
-
-    let matching_results = tool_results
-        .iter()
-        .filter(|(tool_use_id, _, _)| *tool_use_id == tool_id)
-        .collect::<Vec<_>>();
-    if matching_results.len() != 1 {
-        anyhow::bail!(
-            "tool smoke expected exactly one matching tool result for {}, got {}",
-            tool_id,
-            matching_results.len()
-        );
-    }
-    let (_, content, is_error) = matching_results[0];
-    if is_error.unwrap_or(false) {
-        anyhow::bail!("tool smoke tool result was marked as an error: {content}");
-    }
-    if !content.contains(AUTH_TEST_TOOL_OUTPUT_MARKER) {
-        anyhow::bail!(
-            "tool smoke result did not contain marker {:?}: {}",
-            AUTH_TEST_TOOL_OUTPUT_MARKER,
-            crate::util::truncate_str(content, 500)
-        );
-    }
-
-    let errored_results = tool_results
-        .iter()
-        .filter(|(_, content, is_error)| {
-            is_error.unwrap_or(false) || content.contains("Invalid tool call")
-        })
-        .count();
-    if errored_results > 0 {
-        anyhow::bail!("tool smoke transcript contained {errored_results} errored tool result(s)");
-    }
-
-    Ok(())
-}
-
-fn ensure_auth_test_tool_count(count: usize) -> Result<()> {
-    match count {
-        1 => Ok(()),
-        0 => anyhow::bail!("tool smoke did not emit any tool call"),
-        other => anyhow::bail!("tool smoke emitted {other} tool calls; expected exactly one"),
-    }
 }
 
 async fn run_auth_test_with_retry<F, Fut>(mut f: F) -> Result<String>
@@ -510,182 +306,72 @@ pub(crate) fn auth_test_error_is_retryable(err: &anyhow::Error) -> bool {
     .any(|needle| text.contains(needle))
 }
 
-/// Display label for a report.
-///
-/// A named provider profile runs on the generic `openai-compatible` runtime, so
-/// `report.provider` is the runtime slot rather than the thing the user asked
-/// about. Naming the profile keeps the verdict attributable: #712 was a whole
-/// class of confusion about which target a result actually described.
-fn auth_test_report_label(report: &AuthTestProviderReport) -> String {
-    if report.provider == "openai-compatible"
-        && let Ok(profile) = jcode_env::var("JCODE_NAMED_PROVIDER_PROFILE")
-        && !profile.trim().is_empty()
-    {
-        return format!("{} (openai-compatible profile)", profile.trim());
-    }
-    report.provider.clone()
-}
-
-fn print_auth_test_reports(reports: &[AuthTestProviderReport]) {
-    for report in reports {
-        println!("=== auth-test: {} ===", auth_test_report_label(report));
-        if !report.credential_paths.is_empty() {
-            println!("credential paths:");
-            for path in &report.credential_paths {
-                println!("  - {}", path);
-            }
-        }
-        for step in &report.steps {
-            let marker = if step.ok { "✓" } else { "✗" };
-            println!("{} {} — {}", marker, step.name, step.detail);
-        }
-        if let Some(output) = report.smoke_output.as_deref() {
-            println!("smoke output: {}", output);
-        }
-        if let Some(output) = report.tool_smoke_output.as_deref() {
-            println!("tool smoke output: {}", output);
-        }
-        println!("result: {}\n", if report.success { "PASS" } else { "FAIL" });
-    }
-}
-
 #[cfg(test)]
-mod report_label_tests {
+mod nvidia_nim_tool_smoke_tests {
     use super::*;
 
-    fn report(provider: &str) -> AuthTestProviderReport {
-        AuthTestProviderReport {
-            provider: provider.to_string(),
-            credential_paths: Vec::new(),
-            steps: Vec::new(),
-            smoke_output: None,
-            tool_smoke_output: None,
-            success: true,
-        }
+    #[test]
+    fn skips_kimi_k2_6_tool_smoke_for_nvidia_nim() {
+        let detail = tool_smoke_skip_detail_for_choice(
+            &super::super::provider_init::ProviderChoice::NvidiaNim,
+            Some("moonshotai/kimi-k2.6"),
+        )
+        .expect("kimi-k2.6 should skip NIM tool smoke");
+
+        assert!(detail.contains("NVIDIA NIM model 'moonshotai/kimi-k2.6'"));
+        assert!(detail.contains("tool_smoke"));
     }
 
-    /// #712: a named profile runs on the generic openai-compatible runtime, so
-    /// the report used to be headed "openai-compatible" no matter which profile
-    /// the user selected. The verdict was then unattributable to a target.
     #[test]
-    fn named_profile_is_named_in_the_report_header() {
-        let _guard = crate::storage::lock_test_env();
-        let saved = jcode_env::var("JCODE_NAMED_PROVIDER_PROFILE").ok();
-
-        crate::env::set_var("JCODE_NAMED_PROVIDER_PROFILE", "company-gateway");
-        let label = auth_test_report_label(&report("openai-compatible"));
+    fn allows_other_nvidia_nim_models_to_attempt_tool_smoke() {
         assert!(
-            label.contains("company-gateway"),
-            "report header hid the profile: {label}"
+            tool_smoke_skip_detail_for_choice(
+                &super::super::provider_init::ProviderChoice::NvidiaNim,
+                Some("nvidia/llama-3.1-nemotron-ultra-253b-v1"),
+            )
+            .is_none()
         );
+    }
 
-        // A builtin provider must be unaffected even while a profile is set.
-        assert_eq!(auth_test_report_label(&report("deepseek")), "deepseek");
-
-        crate::env::remove_var("JCODE_NAMED_PROVIDER_PROFILE");
-        assert_eq!(
-            auth_test_report_label(&report("openai-compatible")),
-            "openai-compatible",
-            "without a profile the generic slot keeps its own name"
+    #[test]
+    fn does_not_apply_nvidia_skip_to_other_providers() {
+        assert!(
+            tool_smoke_skip_detail_for_choice(
+                &super::super::provider_init::ProviderChoice::Groq,
+                Some("moonshotai/kimi-k2.6"),
+            )
+            .is_none()
         );
-
-        match saved {
-            Some(value) => crate::env::set_var("JCODE_NAMED_PROVIDER_PROFILE", value),
-            None => crate::env::remove_var("JCODE_NAMED_PROVIDER_PROFILE"),
-        }
-    }
-}
-
-#[cfg(test)]
-mod auth_tool_smoke_tests {
-    use super::*;
-
-    fn stored_message(
-        role: crate::message::Role,
-        content: Vec<crate::message::ContentBlock>,
-    ) -> crate::session::StoredMessage {
-        crate::session::StoredMessage {
-            id: "msg_test".to_string(),
-            role,
-            content: content.into(),
-            display_role: None,
-            timestamp: None,
-            tool_duration_ms: None,
-            token_usage: None,
-        }
-    }
-
-    fn valid_tool_transcript() -> Vec<crate::session::StoredMessage> {
-        vec![
-            stored_message(
-                crate::message::Role::Assistant,
-                vec![crate::message::ContentBlock::ToolUse {
-                    id: "call_1".to_string(),
-                    name: AUTH_TEST_TOOL_NAME.to_string(),
-                    input: serde_json::json!({"command": AUTH_TEST_TOOL_COMMAND}),
-                    thought_signature: None,
-                }],
-            ),
-            stored_message(
-                crate::message::Role::User,
-                vec![crate::message::ContentBlock::ToolResult {
-                    tool_use_id: "call_1".to_string(),
-                    content: format!("{}\n", AUTH_TEST_TOOL_OUTPUT_MARKER),
-                    is_error: None,
-                }],
-            ),
-        ]
     }
 
     #[test]
-    fn auth_test_tool_smoke_validation_accepts_real_successful_loop() {
-        validate_auth_test_tool_smoke_transcript(&valid_tool_transcript(), "AUTH_TEST_OK")
-            .expect("valid tool smoke transcript");
+    fn skips_fpt_tool_smoke_for_vllm_auto_tool_choice_gap() {
+        let detail = tool_smoke_skip_detail_for_choice(
+            &super::super::provider_init::ProviderChoice::Fpt,
+            Some("FPT.AI-KIE-v1.7"),
+        )
+        .expect("FPT should skip tool smoke when server-side auto tool parsing is unavailable");
+
+        assert!(detail.contains("FPT model 'FPT.AI-KIE-v1.7'"));
+        assert!(detail.contains("vLLM-style endpoint"));
+        assert!(detail.contains("Basic provider smoke still validates chat"));
     }
 
     #[test]
-    fn auth_test_tool_smoke_validation_rejects_no_tool_call() {
-        let err = validate_auth_test_tool_smoke_transcript(&[], "AUTH_TEST_OK")
-            .expect_err("missing tool call should fail")
-            .to_string();
-        assert!(err.contains("did not emit any tool call"), "{err}");
-    }
-
-    #[test]
-    fn auth_test_tool_smoke_validation_rejects_empty_tool_name() {
-        let mut messages = valid_tool_transcript();
-        if let crate::message::ContentBlock::ToolUse { name, .. } = &mut messages[0].content[0] {
-            name.clear();
-        }
-        let err = validate_auth_test_tool_smoke_transcript(&messages, "AUTH_TEST_OK")
-            .expect_err("empty tool name should fail")
-            .to_string();
-        assert!(err.contains("tool name must not be empty"), "{err}");
-    }
-
-    #[test]
-    fn auth_test_tool_smoke_validation_rejects_unexpected_command() {
-        let mut messages = valid_tool_transcript();
-        if let crate::message::ContentBlock::ToolUse { input, .. } = &mut messages[0].content[0] {
-            *input = serde_json::json!({"command": "ls"});
-        }
-        let err = validate_auth_test_tool_smoke_transcript(&messages, "AUTH_TEST_OK")
-            .expect_err("unexpected command should fail")
-            .to_string();
-        assert!(err.contains("unsafe or unexpected command"), "{err}");
-    }
-
-    #[test]
-    fn auth_test_tool_smoke_validation_rejects_tool_result_error() {
-        let mut messages = valid_tool_transcript();
-        if let crate::message::ContentBlock::ToolResult { is_error, .. } =
-            &mut messages[1].content[0]
-        {
-            *is_error = Some(true);
-        }
-        let err = validate_auth_test_tool_smoke_transcript(&messages, "AUTH_TEST_OK")
-            .expect_err("errored tool result should fail")
-            .to_string();
-        assert!(err.contains("marked as an error"), "{err}");
+    fn allows_cerebras_models_to_attempt_tool_smoke() {
+        assert!(
+            tool_smoke_skip_detail_for_choice(
+                &super::super::provider_init::ProviderChoice::Cerebras,
+                Some("gpt-oss-120b"),
+            )
+            .is_none()
+        );
+        assert!(
+            tool_smoke_skip_detail_for_choice(
+                &super::super::provider_init::ProviderChoice::Cerebras,
+                Some("zai-glm-4.7"),
+            )
+            .is_none()
+        );
     }
 }

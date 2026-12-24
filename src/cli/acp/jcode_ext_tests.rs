@@ -1,14 +1,26 @@
-//! Purpose: Exercise the `_jcode/*` ACP extension against a scripted daemon.
-//! Invariants: Fixtures use private streams; no live daemon, provider or socket is touched.
+//! Purpose: Provide the scripted daemon fixture and check opt-in, usage and approval routing.
+//! Invariants: Fixtures use private streams. No live daemon, provider or socket is touched.
 //! Outbound module/file tree:
 //! src/cli/acp/jcode_ext_tests.rs
+//! ├── crates/jcode-base/src/protocol.rs
+//! ├── crates/jcode-base/src/transport/mod.rs
+//! ├── crates/jcode-provider-core/src/lib.rs
+//! ├── external: serde_json [test]
+//! ├── external: std [test]
+//! ├── external: tokio [test]
 //! ├── src/cli/acp.rs
 //! ├── src/cli/acp/jcode_ext.rs
-//! └── external: tokio [test]
+//! ├── src/cli/acp/jcode_ext_idle_tests.rs
+//! ├── src/cli/acp/jcode_ext_subagent_tests.rs
+//! ├── src/cli/acp/jcode_ext_tests/observer.rs
+//! └── src/cli/acp/jcode_ext_tests/steering.rs
 use super::jcode_ext::{SessionExt, account_usage, opted_in};
 use super::*;
 use crate::protocol::{AccountUsageSnapshot, NotificationType};
 use tokio::io::DuplexStream;
+
+mod observer;
+mod steering;
 
 const WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -212,131 +224,6 @@ async fn initialize_records_the_client_opt_in() {
 }
 
 #[tokio::test]
-async fn steer_without_a_running_prompt_asks_for_a_normal_prompt() {
-    let mut fx = Fixture::new(&["steer"]).await;
-    fx.steer(3).await;
-    let reply = fx.out().await;
-    assert_eq!(reply["error"]["code"], JSONRPC_SERVER_ERROR);
-    assert_eq!(reply["error"]["data"]["jcode"]["kind"], "no_active_turn");
-    fx.rpc(json!({"jsonrpc":"2.0","id":4,"method":"_jcode/steer",
-        "params":{"sessionId":"nope","prompt":[{"type":"text","text":"x"}]}}))
-        .await;
-    assert_eq!(fx.out().await["error"]["code"], JSONRPC_INVALID_PARAMS);
-    fx.rpc(json!({"jsonrpc":"2.0","id":6,"method":"_jcode/steer","params":{"sessionId":"parent"}}))
-        .await;
-    assert_eq!(fx.out().await["error"]["code"], JSONRPC_INVALID_PARAMS);
-}
-
-#[tokio::test]
-async fn steer_while_the_prompt_waits_behind_another_turn_is_declined() {
-    let mut fx = Fixture::new(&["steer"]).await;
-    fx.prompt().await;
-    assert!(matches!(fx.request().await, Request::Message { id: 1, .. }));
-    fx.session.prompt_queued.store(true, Ordering::SeqCst);
-    fx.steer(11).await;
-    assert_eq!(
-        fx.out().await["error"]["data"]["jcode"]["kind"],
-        "no_active_turn"
-    );
-}
-
-#[tokio::test]
-async fn steer_injected_mid_turn_is_reported_before_the_prompt_ends() {
-    let mut fx = Fixture::new(&["steer"]).await;
-    fx.prompt_and_steer().await;
-    fx.event(json!({"type":"soft_interrupt_injected","content":"also X","point":"C","client_ids":["s1"]}))
-        .await;
-    assert_eq!(steer_update(&fx.out().await), ("injected", Some("C")));
-    fx.event(json!({"type":"done","id":1})).await;
-    let result = fx.out().await;
-    assert_eq!(
-        (result["id"].clone(), result["result"]["stopReason"].clone()),
-        (json!(10), json!("end_turn"))
-    );
-    // The prompt is over: a new steer must become a prompt instead.
-    fx.steer(12).await;
-    assert_eq!(
-        fx.out().await["error"]["data"]["jcode"]["kind"],
-        "no_active_turn"
-    );
-}
-
-#[tokio::test]
-async fn steer_that_missed_the_turn_runs_as_a_followup_turn_in_the_same_prompt() {
-    let mut fx = Fixture::new(&["steer"]).await;
-    fx.prompt_and_steer().await;
-    fx.event(json!({"type":"done","id":1})).await;
-    let Request::CancelSoftInterrupts { id, client_ids } = fx.request().await else {
-        panic!("undelivered steer must be withdrawn first");
-    };
-    assert_eq!(client_ids, Some(vec!["s1".to_string()]));
-    fx.event(
-        json!({"type":"soft_interrupts_cancelled","id":id,"cancelled":["s1"],"not_queued":[]}),
-    )
-    .await;
-    let Request::Message {
-        id: followup,
-        content,
-        ..
-    } = fx.request().await
-    else {
-        panic!("expected the follow-up turn");
-    };
-    assert_eq!(content, "also X");
-    assert_eq!(steer_update(&fx.out().await), ("followup_turn", None));
-    fx.event(json!({"type":"text_delta","text":"done X"})).await;
-    let chunk = fx.out().await;
-    assert_eq!(chunk["params"]["update"]["content"]["text"], "done X");
-    fx.event(json!({"type":"done","id":followup})).await;
-    assert_eq!(fx.out().await["result"]["stopReason"], "end_turn");
-}
-
-#[tokio::test]
-async fn steer_that_started_an_idle_turn_keeps_the_prompt_open_until_that_turn_ends() {
-    let mut fx = Fixture::new(&["steer"]).await;
-    let steer_request = fx.prompt_and_steer().await;
-    fx.event(json!({"type":"done","id":1})).await;
-    let Request::CancelSoftInterrupts { id, .. } = fx.request().await else {
-        panic!("expected cancel probe");
-    };
-    fx.event(json!({"type":"soft_interrupt_injected","content":"also X","point":"turn_start","client_ids":["s1"]}))
-        .await;
-    assert_eq!(
-        steer_update(&fx.out().await),
-        ("injected", Some("turn_start"))
-    );
-    fx.event(
-        json!({"type":"soft_interrupts_cancelled","id":id,"cancelled":[],"not_queued":["s1"]}),
-    )
-    .await;
-    fx.event(json!({"type":"text_delta","text":"steered"}))
-        .await;
-    assert_eq!(
-        fx.out().await["params"]["update"]["content"]["text"],
-        "steered"
-    );
-    fx.event(json!({"type":"done","id":steer_request})).await;
-    assert_eq!(fx.out().await["result"]["stopReason"], "end_turn");
-}
-
-#[tokio::test]
-async fn cancelled_prompt_withdraws_and_reports_undelivered_steers() {
-    let mut fx = Fixture::new(&["steer"]).await;
-    fx.prompt_and_steer().await;
-    fx.rpc(json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"parent"}}))
-        .await;
-    assert!(matches!(fx.request().await, Request::Cancel { .. }));
-    fx.event(json!({"type":"error","id":1,"message":"interrupted"}))
-        .await;
-    assert!(matches!(
-        fx.request().await,
-        Request::CancelSoftInterrupts { client_ids: Some(ids), .. } if ids == ["s1"]
-    ));
-    assert_eq!(steer_update(&fx.out().await), ("cancelled", None));
-    assert_eq!(fx.out().await["result"]["stopReason"], "cancelled");
-}
-
-#[tokio::test]
 async fn usage_limit_error_carries_structured_data() {
     let mut fx = Fixture::new(&[]).await;
     fx.prompt().await;
@@ -403,179 +290,8 @@ fn notification(message: String) -> ServerEvent {
     }
 }
 
-#[test]
-fn background_task_progress_and_completion_are_structured() {
-    use crate::bus::{
-        BackgroundTaskCompleted, BackgroundTaskProgress, BackgroundTaskProgressEvent,
-        BackgroundTaskProgressKind, BackgroundTaskProgressSource, BackgroundTaskStatus,
-    };
-    let ext = SessionExt::default();
-    let progress =
-        crate::message::format_background_task_progress_markdown(&BackgroundTaskProgressEvent {
-            task_id: "bg2".into(),
-            tool_name: "bash".into(),
-            display_name: Some("cargo test".into()),
-            session_id: "parent".into(),
-            progress: BackgroundTaskProgress {
-                kind: BackgroundTaskProgressKind::Determinate,
-                percent: None,
-                message: None,
-                current: Some(3),
-                total: Some(4),
-                unit: Some("suites".into()),
-                eta_seconds: None,
-                updated_at: "now".into(),
-                source: BackgroundTaskProgressSource::Reported,
-            }
-            .normalize(),
-        });
-    let notes = ext.observe("parent", &notification(progress));
-    let params = &notes[0].2;
-    assert_eq!(notes[0].1, "_jcode/background_task");
-    assert_eq!(
-        (
-            &params["taskId"],
-            &params["status"],
-            &params["kind"],
-            &params["label"]
-        ),
-        (
-            &json!("bg2"),
-            &json!("running"),
-            &json!("command"),
-            &json!("cargo test")
-        )
-    );
-    assert_eq!(params["progress"]["percent"], 75.0);
-
-    let done =
-        crate::message::format_background_task_notification_markdown(&BackgroundTaskCompleted {
-            task_id: "bg2".into(),
-            tool_name: "bash".into(),
-            display_name: Some("cargo test".into()),
-            session_id: "parent".into(),
-            status: BackgroundTaskStatus::Failed,
-            exit_code: Some(101),
-            output_preview: "error: 2 tests failed".into(),
-            output_file: "/tmp/bg2.output".into(),
-            duration_secs: 41.25,
-            notify: true,
-            wake: true,
-        });
-    let params = ext.observe("parent", &notification(done)).remove(0).2;
-    assert_eq!(params["status"], "failed");
-    assert_eq!(params["exitCode"], 101);
-    assert_eq!(params["durationSecs"], 41.2);
-    // Upstream's failure parser drops the `error:` severity prefix.
-    assert_eq!(params["failureSummary"], "2 tests failed");
-    assert_eq!(params["outputPreview"], "error: 2 tests failed");
-    assert!(
-        ext.observe("parent", &notification("plain peer message".into()))
-            .is_empty()
-    );
-}
-
 fn swarm(members: Value) -> ServerEvent {
     serde_json::from_value(json!({"type":"swarm_status","members":members})).unwrap()
-}
-
-#[test]
-fn swarm_workers_become_subagents_and_unchanged_refreshes_are_dropped() {
-    let ext = SessionExt::default();
-    let worker = |status: &str, detail: &str| {
-        json!({"session_id":"child","friendly_name":"fox","status":status,"detail":detail,
-            "task_label":"Fix parser tests","role":"agent","report_back_to_session_id":"parent",
-            "status_age_secs":3,"runtime":{"model":"gpt-5","provider":"openai","elapsed_secs":9}})
-    };
-    let others = [
-        json!({"session_id":"parent","status":"running"}),
-        json!({"session_id":"stranger","status":"running","report_back_to_session_id":"other"}),
-    ];
-    let snapshot = |worker: Value| {
-        let mut members = vec![worker];
-        members.extend(others.iter().cloned());
-        swarm(Value::Array(members))
-    };
-    let notes = ext.observe("parent", &snapshot(worker("running", "cargo test")));
-    assert_eq!(notes.len(), 1);
-    assert_eq!(
-        notes[0].2,
-        json!({"sessionId":"parent","subagentId":"child","source":"swarm","childSessionId":"child",
-            "title":"Fix parser tests","status":"running","rawStatus":"running","name":"fox",
-            "progress":"cargo test","role":"agent","model":"gpt-5","provider":"openai"})
-    );
-    // Ages and elapsed time change every refresh; only lifecycle fields count.
-    let mut aged = worker("running", "cargo test");
-    aged["status_age_secs"] = json!(8);
-    aged["runtime"]["elapsed_secs"] = json!(14);
-    assert!(ext.observe("parent", &snapshot(aged)).is_empty());
-    let done = ext.observe("parent", &snapshot(worker("completed", "all green")));
-    assert_eq!(done[0].2["status"], "completed");
-    assert_eq!(done[0].2["result"], "all green");
-    assert!(done[0].2.get("progress").is_none());
-    let crashed = ext.observe("parent", &snapshot(worker("crashed", "panic")));
-    assert_eq!(crashed[0].2["status"], "failed");
-}
-
-#[test]
-fn subagent_tool_calls_report_prompt_and_result() {
-    let ext = SessionExt::default();
-    let events = [
-        ServerEvent::ToolStart {
-            id: "t1".into(),
-            name: "Task".into(),
-        },
-        ServerEvent::ToolStart {
-            id: "t2".into(),
-            name: "bash".into(),
-        },
-        ServerEvent::ToolInput {
-            id: Some("t1".into()),
-            delta: r#"{"description":"Explore auth","prompt":"find login","#.into(),
-        },
-        ServerEvent::ToolInput {
-            id: Some("t1".into()),
-            delta: r#""subagent_type":"Explore"}"#.into(),
-        },
-        ServerEvent::ToolExec {
-            id: "t2".into(),
-            name: "bash".into(),
-        },
-    ];
-    for event in &events {
-        assert!(ext.observe("parent", event).is_empty());
-    }
-    let started = ext.observe(
-        "parent",
-        &ServerEvent::ToolExec {
-            id: "t1".into(),
-            name: "Task".into(),
-        },
-    );
-    assert_eq!(
-        started[0].2,
-        json!({"sessionId":"parent","subagentId":"t1","source":"tool","toolName":"Task",
-            "parentToolCallId":"t1","title":"Explore auth","status":"running",
-            "prompt":"find login","agentType":"Explore"})
-    );
-    let done = ext.observe(
-        "parent",
-        &ServerEvent::ToolDone {
-            id: "t1".into(),
-            name: "Task".into(),
-            output: "login is in auth.rs".into(),
-            error: None,
-        },
-    );
-    assert_eq!(done[0].2["status"], "completed");
-    assert_eq!(done[0].2["result"], "login is in auth.rs");
-    let failed_bash = ServerEvent::ToolDone {
-        id: "t2".into(),
-        name: "bash".into(),
-        output: String::new(),
-        error: Some("exit 1".into()),
-    };
-    assert!(ext.observe("parent", &failed_bash).is_empty());
 }
 
 #[test]
@@ -678,29 +394,4 @@ async fn a_prompt_routes_approvals_only_while_it_runs() {
             enabled: false
         }
     ));
-}
-
-#[test]
-fn running_background_tasks_are_tracked_until_they_end() {
-    use crate::bus::{BackgroundTaskCompleted, BackgroundTaskStatus};
-    let ext = SessionExt::default();
-    let started = "**Background task started** `bg1` · `shell: sleep probe`";
-    ext.observe("parent", &notification(started.into()));
-    assert!(ext.reports_running_task());
-    let done =
-        crate::message::format_background_task_notification_markdown(&BackgroundTaskCompleted {
-            task_id: "bg1".into(),
-            tool_name: "bash".into(),
-            display_name: None,
-            session_id: "parent".into(),
-            status: BackgroundTaskStatus::Completed,
-            exit_code: Some(0),
-            output_preview: String::new(),
-            output_file: "/tmp/bg1.output".into(),
-            duration_secs: 1.0,
-            notify: true,
-            wake: true,
-        });
-    ext.observe("parent", &notification(done));
-    assert!(!ext.reports_running_task());
 }
