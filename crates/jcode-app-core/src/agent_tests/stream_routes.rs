@@ -149,6 +149,10 @@ impl Provider for MidStreamProfileSwitchProvider {
         "glm-5.3".to_string()
     }
 
+    fn explicit_provider_pin_for_current_model(&self) -> Option<String> {
+        Some("Upstream".to_string())
+    }
+
     fn fork(&self) -> Arc<dyn Provider> {
         Arc::new(Self {
             profile: std::sync::Mutex::new(self.profile.lock().unwrap().clone()),
@@ -188,8 +192,8 @@ async fn run_turn_streaming_mpsc_emits_model_changed_when_only_the_profile_switc
     }
     assert_eq!(
         changed,
-        Some(("glm-5.3".to_string(), Some("prof-b".to_string()))),
-        "clients must learn the turn moved to another profile so the header updates"
+        Some(("glm-5.3@Upstream".to_string(), Some("prof-b".to_string()))),
+        "clients must learn the turn moved to another profile, and that the pin stands"
     );
 }
 

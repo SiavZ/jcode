@@ -156,7 +156,7 @@ impl Agent {
             .send(ServerEvent::ModelChanged {
                 route_selection: None,
                 id: 0,
-                model: self.provider.model(),
+                model: self.provider_model(),
                 provider_name: Some(self.provider.display_name()),
                 context_window: Some(self.provider.context_window() as u64),
                 error: None,

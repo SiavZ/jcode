@@ -402,7 +402,8 @@ impl Agent {
             && let Err(error) = event_tx.send(ServerEvent::ModelChanged {
                 route_selection: None,
                 id: 0,
-                model: model_after_stream,
+                // With the pinned upstream, or clients take it for an unpin.
+                model: self.provider_model(),
                 provider_name: Some(provider_after_stream),
                 context_window: Some(self.provider.context_window() as u64),
                 error: None,

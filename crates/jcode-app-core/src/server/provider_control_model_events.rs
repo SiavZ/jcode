@@ -56,6 +56,10 @@ pub(in crate::server) fn send_model_changed_result(
     match result {
         Ok((updated, provider_name, resolved_credential, reasoning_effort)) => {
             crate::telemetry::record_model_switch();
+            if updated != fallback_model {
+                // The session's other clients hear of the change from its catalog.
+                crate::bus::Bus::global().publish(crate::bus::BusEvent::ModelsUpdated);
+            }
             crate::logging::event_info(
                 "server_model_changed",
                 vec![
