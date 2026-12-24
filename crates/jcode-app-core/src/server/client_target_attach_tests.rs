@@ -79,6 +79,7 @@ fn subscribe(target: &str) -> Request {
         supports_ask_user: false,
         supports_server_failover: false,
         supports_turn_identity: false,
+        routes_tool_approvals: false,
         id: 71,
         working_dir: None,
         target_session_id: Some(target.into()),

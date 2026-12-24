@@ -29,6 +29,7 @@ impl Connection<'_> {
             supports_ask_user: requested_ask_user,
             supports_server_failover: requested_server_failover,
             supports_turn_identity: _,
+            routes_tool_approvals,
             working_dir: subscribe_working_dir,
             selfdev,
             target_session_id,
@@ -164,6 +165,15 @@ impl Connection<'_> {
             {
                 let pre_resume_session_id = self.client_session_id.clone();
                 let queued = session::queued_before_attach(&target_session_id);
+                // The attach publishes the session and runs its queued wakes
+                // before this client can send `SetToolApproval`.
+                if routes_tool_approvals && self.tool_approval_session.is_none() {
+                    self.tool_approval_setup = Some(tool::client_approval::route_during_setup(
+                        &target_session_id,
+                        self.stdin_req_tx.clone(),
+                    ));
+                    self.tool_approval_session = Some(target_session_id.clone());
+                }
                 self.agent = with_client_terminal_env(
                     self.active_terminal_env.clone(),
                     handle_resume_session(
@@ -226,6 +236,8 @@ impl Connection<'_> {
                         "Target-aware subscribe failed to bind {} from temporary {}; closing temporary client connection {}",
                         target_session_id, pre_resume_session_id, self.client_connection_id
                     ));
+                    // It was never this session's host.
+                    self.tool_approval_setup = None;
                     return Ok(Dispatch::Disconnect);
                 }
             } else {

@@ -51,6 +51,7 @@ impl AcpRuntime {
                 None,
                 mcp_servers.clone(),
                 self.client.asks_user(),
+                false,
             ))
             .await?;
         wait_for_done(&session, 1).await?;
@@ -106,8 +107,10 @@ impl AcpRuntime {
         writer: WriteHalf,
     ) -> Result<DaemonSession> {
         let mut session = DaemonSession::new(String::new(), reader, writer, 2);
+        let mut routes_approvals = self.routes_idle_approvals();
         if let Some(old) = self.sessions.lock().await.get(&target) {
             session.adopt_reported_turn(old);
+            routes_approvals |= old.prompt_running.load(Ordering::SeqCst);
         }
         session
             .send(&subscription(
@@ -116,12 +119,14 @@ impl AcpRuntime {
                 Some(target.clone()),
                 mcp_servers.clone(),
                 self.client.asks_user(),
+                routes_approvals,
             ))
             .await?;
         let mut id = target;
         let mut state = SessionUiState::default();
         let mut reload_recovery = None;
         let mut signals = Vec::new();
+        let mut questions = Vec::new();
         let mut named_turn = false;
         loop {
             match session.read_event().await? {
@@ -172,6 +177,9 @@ impl AcpRuntime {
                             .await?;
                     }
                 }
+                // Answered once the session has its reader.
+                question @ (ServerEvent::ToolApproval { .. }
+                | ServerEvent::FullAccessCheck { .. }) => questions.push(question),
                 ServerEvent::Done { id: 1 } => break,
                 ServerEvent::Error { id: 1, message, .. } => anyhow::bail!(message),
                 other => {
@@ -188,6 +196,7 @@ impl AcpRuntime {
         if !named_turn && signals.is_empty() {
             signals.extend(session.close_unnamed_turn());
         }
+        session.deferred_extend(questions);
         session.deferred_extend(signals);
         apply_host_tool_env(&session).await;
         apply_catalog(&mut state, request_model_catalog(&session).await?);
@@ -275,6 +284,7 @@ fn subscription(
     target_session_id: Option<String>,
     mcp_servers: AcpMcpServers,
     supports_ask_user: bool,
+    routes_tool_approvals: bool,
 ) -> Request {
     Request::Subscribe {
         tool_allowlist: None,
@@ -287,6 +297,7 @@ fn subscription(
         supports_server_failover: true,
         // `turn_started` marks a turn the daemon starts between prompts (wake_relay).
         supports_turn_identity: true,
+        routes_tool_approvals,
         crash_on_disconnect: false,
         continue_on_disconnect: false,
         id,

@@ -263,3 +263,86 @@ async fn forked_session_accepts_a_prompt_on_the_requesting_connection() {
         json!([["video/mp4", "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQy"]])
     );
 }
+
+/// A2-2: the daemon may ask before the bridge has sent its route.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_attach_names_its_route_and_keeps_the_questions_that_come_first() {
+    for (host, prompting) in [(false, false), (true, false), (false, true)] {
+        let (client, server) = tokio::net::UnixStream::pair().unwrap();
+        let daemon = tokio::spawn(async move {
+            let (reader, mut writer) = server.into_split();
+            let mut lines = BufReader::new(reader).lines();
+            let mut routes = None;
+            while let Some(line) = lines.next_line().await.unwrap() {
+                let request: Request = serde_json::from_str(&line).unwrap();
+                let id = request.id();
+                let events = match request {
+                    Request::Subscribe {
+                        routes_tool_approvals,
+                        ..
+                    } => {
+                        routes = Some(routes_tool_approvals);
+                        vec![
+                            json!({"type":"full_access_check","request_id":"full-access-1"}),
+                            json!({"type":"tool_approval","request_id":"tool-approval-1",
+                                "tool_call_id":"call-1","tool_name":"bash","input":{}}),
+                        ]
+                    }
+                    Request::GetModelCatalog { .. } => {
+                        vec![
+                            json!({"type":"history","id":id,"session_id":"existing","messages":[]}),
+                        ]
+                    }
+                    _ => vec![],
+                };
+                for event in events.into_iter().chain([json!({"type":"done","id":id})]) {
+                    writer
+                        .write_all(format!("{event}\n").as_bytes())
+                        .await
+                        .unwrap();
+                }
+            }
+            routes.unwrap()
+        });
+        let runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Claude, None, None);
+        if host {
+            let extensions = vec![jcode_ext::BACKGROUND_TASKS.into()];
+            runtime.jcode_ext.set(extensions).unwrap();
+        }
+        let old = tokio::net::UnixStream::pair().unwrap().0.into_split();
+        let old = DaemonSession::new("existing".into(), old.0, old.1, 1);
+        old.prompt_running.store(prompting, Ordering::SeqCst);
+        runtime
+            .sessions
+            .lock()
+            .await
+            .insert("existing".into(), Arc::new(old));
+        let (reader, writer) = client.into_split();
+        let session = runtime
+            .attach_existing_session_connected(
+                "existing".into(),
+                PathBuf::from("/acp-test"),
+                false,
+                Default::default(),
+                reader,
+                writer,
+            )
+            .await
+            .unwrap();
+        for _ in 0..2 {
+            let event =
+                tokio::time::timeout(std::time::Duration::from_secs(5), session.read_event())
+                    .await
+                    .expect("the question was dropped")
+                    .unwrap();
+            let question = matches!(
+                &event,
+                ServerEvent::FullAccessCheck { .. } | ServerEvent::ToolApproval { .. }
+            );
+            assert!(question, "{event:?}");
+        }
+        drop(session);
+        assert_eq!(daemon.await.unwrap(), host || prompting);
+    }
+}

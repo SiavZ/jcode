@@ -209,6 +209,10 @@ macro_rules! session_requests {
                 /// Accept runtime-generation and turn-scoped events. Legacy readers get flat events.
                 #[serde(default, skip_serializing_if = "std::ops::Not::not")]
                 supports_turn_identity: bool,
+                /// This client sends `set_tool_approval` once it is attached. Until
+                /// then the target's gated calls already wait for its answer.
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                routes_tool_approvals: bool,
                 #[serde(default, skip_serializing_if = "Option::is_none")]
                 working_dir: Option<String>,
                 #[serde(default, skip_serializing_if = "Option::is_none")]

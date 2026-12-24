@@ -43,6 +43,7 @@ pub(super) async fn run_single_message_with_agent(
     );
     let result: Result<()> = async {
         let _runtime_activity = crate::runtime_activity::global().try_enter()?;
+        crate::tool::client_approval::turn_starts(agent.session_id());
         if emit_ndjson && !emit_json {
             return run_single_message_command_ndjson(agent, provider, prompt).await;
         }

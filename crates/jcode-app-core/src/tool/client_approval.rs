@@ -6,6 +6,8 @@
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // ├── crates/jcode-app-core/src/tool/policy/execution_guard.rs
 // ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
+// ├── crates/jcode-base/src/util.rs
 // ├── crates/jcode-provider-core/src/lib.rs
 // ├── external: anyhow [runtime]
 // ├── external: serde_json [runtime]
@@ -50,6 +52,59 @@ const ACCESS_WAIT: std::time::Duration = std::time::Duration::from_secs(25);
 static ROUTES: LazyLock<RwLock<HashMap<String, Route>>> = LazyLock::new(Default::default);
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
+/// The note that `session_id` has an approval nobody answered, for a daemon
+/// that starts after this one. `ROUTES` rules while it has the session.
+fn note(session_id: &str) -> Result<std::path::PathBuf> {
+    anyhow::ensure!(
+        !session_id.contains(['/', '\\']),
+        "not a session id: {session_id}"
+    );
+    Ok(crate::storage::jcode_dir()?
+        .join("lost-approvals")
+        .join(session_id))
+}
+
+/// Write the note. The caller holds a clone of the route, or its lock, so
+/// `forget` does not cross it.
+fn remember(session_id: &str) {
+    let written = note(session_id).and_then(|path| {
+        if path.try_exists()? {
+            return Ok(());
+        }
+        crate::util::run_blocking_io(|| crate::storage::write_bytes(&path, b""))
+    });
+    if let Err(error) = written {
+        crate::logging::warn(&format!(
+            "A restart will forget the open approval of {session_id}: {error:#}"
+        ));
+    }
+}
+
+fn forget(session_id: &str) {
+    let removed = note(session_id).and_then(|path| match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    });
+    if let Err(error) = removed {
+        crate::logging::warn(&format!(
+            "Gated calls of {session_id} stay refused after a restart: {error:#}"
+        ));
+    }
+}
+
+/// Before `client` attaches to a session whose approvals it is going to route:
+/// it is asked from now on, after the host that answers already. While the
+/// caller keeps the result, a lost `client` counts as lost with an approval open.
+#[must_use]
+pub fn route_during_setup(session_id: &str, client: Client) -> Arc<()> {
+    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    let route = routes
+        .entry(session_id.to_string())
+        .and_modify(|route| route.3.push((client.clone(), None)))
+        .or_insert_with(|| (client, None, Arc::default(), vec![]));
+    Arc::clone(&route.2)
+}
+
 /// Route this session's approvals to `client` (`set_tool_approval`).
 pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
@@ -61,6 +116,9 @@ pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
         None => Default::default(),
     };
     older.retain(|(host, _)| !host.is_closed() && !host.same_channel(&client));
+    if Arc::strong_count(&open) == 1 {
+        forget(session_id);
+    }
     routes.insert(session_id.to_string(), (client, full_access, open, older));
 }
 
@@ -74,6 +132,7 @@ pub fn unroute(session_id: &str, client: &Client) {
     if route.0.same_channel(client) {
         if Arc::strong_count(&route.2) > 1 {
             refuse(route);
+            remember(session_id);
             prune(&mut routes, MAX_REFUSALS, |id| {
                 crate::session::session_path(id).is_ok_and(|p| matches!(p.try_exists(), Ok(false)))
             });
@@ -85,6 +144,7 @@ pub fn unroute(session_id: &str, client: &Client) {
 
 /// Give the route to the last host still connected of those before it.
 fn fall_back(routes: &mut HashMap<String, Route>, session_id: &str) {
+    forget(session_id);
     let Some((_, _, open, mut older)) = routes.remove(session_id) else {
         return;
     };
@@ -120,10 +180,24 @@ fn lost(session_id: &str, client: &Client) {
     }
 }
 
+/// An approval was answered: with no other open, a restart has nothing to refuse.
+fn answered(session_id: &str, asked: Route) {
+    let routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    let open = Arc::downgrade(&asked.2);
+    drop(asked);
+    if let Some(route) = routes.get(session_id)
+        && !route.0.is_closed()
+        && std::ptr::eq(Arc::as_ptr(&route.2), open.as_ptr())
+        && Arc::strong_count(&route.2) == 1
+    {
+        forget(session_id);
+    }
+}
+
 /// A person's prompt starts a turn: that lifts the refusal.
-pub(crate) fn turn_starts(session_id: &str) {
+pub fn turn_starts(session_id: &str) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    if routes.get(session_id).is_some_and(|r| r.0.is_closed()) {
+    if routes.get(session_id).is_none_or(|r| r.0.is_closed()) {
         fall_back(&mut routes, session_id);
     }
 }
@@ -134,15 +208,25 @@ fn client(session_id: &str) -> Option<Route> {
         .unwrap_or_else(|e| e.into_inner())
         .get(session_id)
         .cloned()
+        .or_else(|| {
+            // Left by an earlier daemon. Unreadable is no permission.
+            let lost = note(session_id).and_then(|path| Ok(path.try_exists()?));
+            lost.unwrap_or(true).then(|| {
+                let closed = tokio::sync::mpsc::unbounded_channel().0;
+                (closed, None, Arc::default(), vec![])
+            })
+        })
 }
 
 async fn ask(
     session_id: &str,
-    client: &Client,
+    route: Route,
     tool_call_id: String,
     tool_name: String,
     input: Value,
 ) -> Option<bool> {
+    let client = route.0.clone();
+    remember(session_id);
     let (response_tx, response) = tokio::sync::oneshot::channel();
     let request = ToolApprovalInputRequest {
         request_id: format!(
@@ -159,14 +243,17 @@ async fn ask(
         .is_err()
     {
         crate::logging::debug("Tool approval client disconnected before receiving the request");
-        lost(session_id, client);
+        lost(session_id, &client);
         return Some(false);
     }
     match response.await {
-        Ok(answer) => answer,
+        Ok(answer) => {
+            answered(session_id, route);
+            answer
+        }
         Err(error) => {
             crate::logging::debug(&format!("Tool approval response cancelled: {error}"));
-            lost(session_id, client);
+            lost(session_id, &client);
             Some(false)
         }
     }
@@ -205,13 +292,14 @@ pub(super) async fn admit(
     {
         return Ok(());
     }
-    let Some((client, _, _open, _)) = client(&ctx.session_id) else {
+    let Some(route) = client(&ctx.session_id) else {
         return Ok(());
     };
+    let client = route.0.clone();
     let _held = crate::background::ToolHandoff::hold_current();
     let answer = ask(
         &ctx.session_id,
-        &client,
+        route,
         ctx.tool_call_id.clone(),
         name.to_string(),
         input.clone(),
@@ -248,9 +336,7 @@ pub async fn binding(
             // Resolved per call: the answering connection may have changed.
             let client = client(&session_id);
             let session_id = session_id.clone();
-            Box::pin(
-                async move { ask(&session_id, &client?.0, tool_call_id, tool_name, input).await },
-            )
+            Box::pin(async move { ask(&session_id, client?, tool_call_id, tool_name, input).await })
         }));
     }
     binding

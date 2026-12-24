@@ -178,6 +178,9 @@ async fn resumed_one_shot_closes_the_restored_session() {
         marker.exists(),
         "restored session should be active while running"
     );
+    // An approval the dead daemon left open: this prompt lifts its refusal.
+    let lost = temp.path().join("lost-approvals").join(&session_id);
+    crate::storage::write_bytes(&lost, b"").expect("lost approval");
 
     run_single_message_with_agent(
         &mut resumed,
@@ -190,6 +193,7 @@ async fn resumed_one_shot_closes_the_restored_session() {
     .expect("run resumed one-shot session");
 
     assert!(!marker.exists(), "resumed run left its active PID marker");
+    assert!(!lost.exists(), "a typed prompt lifts the refusal");
     let persisted = crate::session::Session::load(&session_id).expect("load resumed session");
     assert!(matches!(
         persisted.status,

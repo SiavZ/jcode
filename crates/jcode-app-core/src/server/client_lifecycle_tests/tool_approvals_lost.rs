@@ -470,3 +470,6 @@ async fn a_phone_prompt_lifts_the_refusal() {
     side.2.abort();
     turn.task.abort();
 }
+
+#[path = "tool_approvals_setup.rs"]
+mod setup;
