@@ -104,9 +104,10 @@ What is parked:
 
 How a wait ends:
 
-- When the last client's connection drops, the wait stays. Nothing runs
-  unattended; the next attach takes the wait up. On every attach the client
-  either resumes the wait or is told how it ended.
+- When the last client's connection drops, the wait stays, also when the daemon
+  is killed while it unloads the session. Nothing runs unattended; the next
+  attach takes the wait up. On every attach the client either resumes the wait
+  or is told how it ended.
 - A parked wait survives a daemon restart. A turn that the daemon restored is
   not offered again to a client that attaches later. A turn the daemon refused
   to restore stays on offer.

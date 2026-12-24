@@ -141,6 +141,18 @@ pub fn save(state: &ResumeState, expected: Option<&str>) -> Result<bool> {
     Ok(true)
 }
 
+/// Take the wait from the runner that owns it, and keep it for the next one.
+pub fn rotate(session_id: &str) -> Result<bool> {
+    let _io = IO.lock().unwrap_or_else(|p| p.into_inner());
+    let path = path(session_id)?;
+    let Some(mut state) = read_pending_at(&path)? else {
+        return Ok(false);
+    };
+    state.generation = uuid::Uuid::new_v4().to_string();
+    write_at(&path, &state)?;
+    Ok(true)
+}
+
 pub fn clear(session_id: &str, expected: Option<&str>) -> Result<bool> {
     let _io = IO.lock().unwrap_or_else(|p| p.into_inner());
     clear_at(&path(session_id)?, expected)
