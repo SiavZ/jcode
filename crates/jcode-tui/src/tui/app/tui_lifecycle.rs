@@ -75,6 +75,26 @@ impl App {
         remote::begin_remote_send(self, remote, content, images, is_system, None, false, 0).await
     }
 
+    /// The server saved every completed step of a turn that already streamed
+    /// output or ran tools. Make the held turn continue from there instead of
+    /// sending the prompt again. Returns false when the turn did nothing yet.
+    pub(super) fn continue_pending_remote_turn(&mut self) -> bool {
+        if !self.remote_turn_streamed_output {
+            return false;
+        }
+        let Some(pending) = self.rate_limit_pending_message.as_mut() else {
+            return false;
+        };
+        pending.content = String::new();
+        pending.images.clear();
+        pending.is_system = true;
+        pending.system_reminder = Some(Self::PROVIDER_ERROR_CONTINUATION.to_string());
+        // The model never saw the reply it was writing when the provider
+        // failed, so it writes it again. Drop the partial copy on screen.
+        self.rollback_streaming_attempt();
+        true
+    }
+
     /// Hold the in-flight remote turn after the provider reported it is
     /// overloaded (5xx, 529, "heavy usage, try again in a moment"), then
     /// resend it. Unlike ordinary failures this also covers turns the user
@@ -88,19 +108,17 @@ impl App {
     /// completed step, so the held turn becomes a hidden continuation instead
     /// and the model resumes where it stopped.
     pub(super) fn schedule_pending_remote_overload_retry(&mut self, reason: &str) -> bool {
-        let continues_turn = self.remote_turn_streamed_output;
+        if self
+            .rate_limit_pending_message
+            .as_ref()
+            .is_none_or(|pending| pending.overload_attempts >= Self::OVERLOAD_RETRY_MAX_ATTEMPTS)
+        {
+            return false;
+        }
+        let continues_turn = self.continue_pending_remote_turn();
         let Some(pending) = self.rate_limit_pending_message.as_mut() else {
             return false;
         };
-        if pending.overload_attempts >= Self::OVERLOAD_RETRY_MAX_ATTEMPTS {
-            return false;
-        }
-        if continues_turn {
-            pending.content = String::new();
-            pending.images.clear();
-            pending.is_system = true;
-            pending.system_reminder = Some(Self::PROVIDER_ERROR_CONTINUATION.to_string());
-        }
         pending.auto_retry = true;
         pending.overload_attempts += 1;
         let attempt = pending.overload_attempts;
@@ -117,9 +135,6 @@ impl App {
         ));
         let first_line = reason.lines().next().unwrap_or(reason).trim();
         if continues_turn {
-            // The model never saw the reply it was writing when the provider
-            // failed, so it writes it again. Drop the partial copy on screen.
-            self.rollback_streaming_attempt();
             self.push_display_message(DisplayMessage::system(format!(
                 "⏳ The provider failed mid-turn. Continuing from the last saved step in {delay_secs}s (attempt {attempt}/{}). {first_line}",
                 Self::OVERLOAD_RETRY_MAX_ATTEMPTS

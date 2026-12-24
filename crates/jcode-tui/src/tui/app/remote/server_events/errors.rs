@@ -188,6 +188,9 @@ pub(super) fn settle(
         // The limit was hit by a turn sent before the account changed,
         // so it reports the previous account's reset time (possibly
         // hours away). Resend now on the new credentials instead.
+        if !rate_limit_retry_exhausted {
+            app.continue_pending_remote_turn();
+        }
         if !rate_limit_retry_exhausted
             && let Some(pending) = app.rate_limit_pending_message.as_mut()
         {

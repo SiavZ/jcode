@@ -193,6 +193,18 @@ fn usage_limit_after_work_never_runs_the_prompt_again_by_itself() {
     assert!(app.rate_limit_reset.is_none());
     assert!(app.rate_limit_pending_message.is_none());
     assert_eq!(app.input, "finish the refactor");
+
+    // Work of earlier steps is saved: the turn goes on from there at the reset.
+    let mut app = remote_turn();
+    app.remote_turn_streamed_output = true;
+    app.remote_provider_name = Some("openai".into());
+    app.remote_resolved_credential = Some(jcode_provider_core::ResolvedCredential::Oauth);
+    app.remote_provider_oauth_account_label = Some("openai-otter".into());
+    app.handle_server_event(remote_error(format!("OpenAI {LIMIT}")), &mut remote);
+    assert!(app.rate_limit_reset.is_some());
+    let held = app.rate_limit_pending_message.as_ref().unwrap();
+    assert!(held.content.is_empty() && held.is_system);
+    assert!(held.system_reminder.is_some());
 }
 
 fn remote_turn() -> App {
