@@ -213,3 +213,69 @@ fn a_phone_prompt_of_an_unloaded_session_runs_once_at_the_next_attach() {
         assert!(!store_of(&id).exists());
     });
 }
+
+/// A completion that finished during a reload is kept twice, as a pending
+/// completion and in the queue: both are shown, and one of them wakes.
+#[test]
+fn a_completion_kept_by_a_reload_and_by_the_queue_wakes_once() {
+    use crate::bus::{BackgroundTaskCompleted, BackgroundTaskStatus, Bus, BusEvent};
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    for queued in [true, false] {
+        let cli = Cli::new("");
+        let id = idle_session();
+        if queued {
+            let message = jcode_agent_runtime::SoftInterruptMessage {
+                content: DONE.into(),
+                images: Vec::new(),
+                urgent: false,
+                source: SoftInterruptSource::BackgroundTask,
+                client_id: None,
+            };
+            crate::soft_interrupt_store::append(&id, message).unwrap();
+        }
+        let finished = BackgroundTaskCompleted {
+            task_id: "bg-7".into(),
+            tool_name: "bash".into(),
+            display_name: None,
+            session_id: id.clone(),
+            status: BackgroundTaskStatus::Completed,
+            exit_code: Some(0),
+            output_preview: "tests pass".into(),
+            output_file: "bg-7.output".into(),
+            duration_secs: 1.0,
+            notify: true,
+            wake: true,
+        };
+        let pending =
+            crate::todo::store::background_task_dir().join("reload-pending-completions.json");
+        crate::storage::write_json(&pending, &[finished]).unwrap();
+        daemon(&cli, move |server| async move {
+            let mut bus = Bus::global().subscribe();
+            let mut client = Client::connect(&server, &id, &[]).await;
+            client.until(attached).await;
+            let task = loop {
+                match bus.recv().await {
+                    Ok(BusEvent::BackgroundTaskCompleted(task)) if task.session_id == id => {
+                        break task;
+                    }
+                    _ => {}
+                }
+            };
+            crate::server::background_tasks::dispatch_background_task_completion(
+                &task,
+                &server.sessions,
+                &server.soft_interrupt_queues,
+                &server.swarm_state.members,
+                &server.swarm_state.swarms_by_id,
+                &server.event_history,
+                &server.event_counter,
+                &server.swarm_event_tx,
+            )
+            .await;
+            let shown = |event: &ServerEvent| matches!(event, ServerEvent::Notification { message, .. } if message.contains("bg-7"));
+            client.until(shown).await;
+            pass(DAY / 2).await;
+        });
+        assert_eq!(runs(&cli, "bg-7"), 1, "queued: {queued}, {:?}", cli.sent());
+    }
+}

@@ -15,6 +15,7 @@
 //! ├── crates/jcode-base/src/util.rs
 //! └── external: tokio [runtime]
 use super::*;
+use jcode_agent_runtime::SoftInterruptMessage;
 
 impl Connection<'_> {
     pub(super) async fn dispatch_session(&mut self, request: Request) -> Result<Dispatch> {
@@ -80,6 +81,7 @@ impl Connection<'_> {
                     agent_guard.working_dir().map(str::to_string)
                 };
                 self.current_client_instance_id = client_instance_id.clone();
+                let queued = queued_before_attach(&session_id);
                 {
                     let mut connections = self.control.client_connections.write().await;
                     if let Some(info) = connections.get_mut(&self.client_connection_id) {
@@ -150,25 +152,7 @@ impl Connection<'_> {
                 if let Some(snapshot) = try_available_models_snapshot(&self.agent).await {
                     self.last_available_models_snapshot = Some(snapshot);
                 }
-                let resumed_id = self.client_session_id.clone();
-                // Read before the queue can deliver: a completion that finished
-                // during the reload may wait there too, and must wake once.
-                let queued = crate::soft_interrupt_store::load(&resumed_id);
-                tokio::spawn(async move {
-                    let pending = crate::background::global()
-                        .take_reload_pending_completions(&resumed_id)
-                        .await;
-                    for mut completed in pending {
-                        completed.wake &= !queued.as_ref().is_ok_and(|queued| {
-                            crate::soft_interrupt_store::holds_completion(
-                                queued,
-                                &completed.task_id,
-                            )
-                        });
-                        crate::bus::Bus::global()
-                            .publish(crate::bus::BusEvent::BackgroundTaskCompleted(completed));
-                    }
-                });
+                deliver_reload_completions(&self.client_session_id, queued);
             }
             Request::ResumeAllSessions { id } => {
                 crate::server::client_actions::handle_resume_all_sessions(
@@ -365,4 +349,29 @@ impl Connection<'_> {
         }
         Ok(Dispatch::Handled)
     }
+}
+
+/// Read this before the attach: its queue delivers, and drops its copies, at once.
+pub(super) fn queued_before_attach(session_id: &str) -> Vec<SoftInterruptMessage> {
+    crate::soft_interrupt_store::load(session_id).unwrap_or_else(|error| {
+        crate::logging::warn(&format!("Queued messages of {session_id}: {error:#}"));
+        Vec::new()
+    })
+}
+
+/// Publish what finished while the daemon reloaded. A completion that also
+/// waited in the queue is shown here and wakes there, once.
+pub(super) fn deliver_reload_completions(session_id: &str, queued: Vec<SoftInterruptMessage>) {
+    let session_id = session_id.to_string();
+    tokio::spawn(async move {
+        let pending = crate::background::global()
+            .take_reload_pending_completions(&session_id)
+            .await;
+        for mut completed in pending {
+            completed.wake &=
+                !crate::soft_interrupt_store::holds_completion(&queued, &completed.task_id);
+            crate::bus::Bus::global()
+                .publish(crate::bus::BusEvent::BackgroundTaskCompleted(completed));
+        }
+    });
 }
