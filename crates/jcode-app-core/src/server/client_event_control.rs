@@ -137,6 +137,21 @@ pub(super) async fn refresh_session_control_handle(
     .with_provider(agent_guard.provider_handle())
 }
 
+/// End `forward_client_input`, and answer "no" to every approval and access
+/// check its client left open or never saw.
+pub(super) async fn stop_client_input(
+    forwarder: &mut tokio::task::JoinHandle<()>,
+    tool_approvals: &Mutex<HashMap<String, tokio::sync::oneshot::Sender<Option<bool>>>>,
+) {
+    forwarder.abort();
+    if let Err(error) = forwarder.await
+        && !error.is_cancelled()
+    {
+        crate::logging::warn(&format!("Client stdin forwarder failed: {error}"));
+    }
+    tool_approvals.lock().await.clear();
+}
+
 /// Forward prompts only to their owning attachment and retain response senders.
 pub(super) async fn forward_client_input(
     mut requests: mpsc::UnboundedReceiver<crate::tool::ClientInputRequest>,
@@ -214,6 +229,8 @@ pub(super) async fn forward_client_input(
         if let Err(error) = client_event_tx.send(event) {
             // No attachment can answer. Drop its sender now instead of leaving
             // the tool waiting until timeout or a later disconnect cleanup.
+            // Closed first: a refused approval looks at it (`lost`).
+            requests.close();
             match error.0 {
                 ServerEvent::StdinRequest { request_id, .. } => {
                     stdin_responses.lock().await.remove(&request_id);

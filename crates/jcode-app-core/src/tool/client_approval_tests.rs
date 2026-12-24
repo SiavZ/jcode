@@ -230,3 +230,17 @@ async fn a_route_without_known_access_asks_the_host_at_every_turn_start() {
     assert!(!binding(session, false, true).await.full_access);
     unroute(session, &client);
 }
+
+/// Only a lost approval refuses later calls; a lost access check does not.
+#[tokio::test]
+async fn an_undelivered_access_check_leaves_no_refusal() {
+    let session = "client-approval-undelivered-check";
+    let (client, requests) = unbounded_channel();
+    route(session, client.clone(), None);
+    drop(requests);
+    assert!(!binding(session, false, true).await.full_access);
+    unroute(session, &client);
+    admit("bash", &json!({}), &ctx(session), false)
+        .await
+        .unwrap();
+}

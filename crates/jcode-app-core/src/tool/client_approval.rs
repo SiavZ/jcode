@@ -56,11 +56,28 @@ pub fn unroute(session_id: &str, client: &Client) {
     if let Some(route) = routes.get_mut(session_id)
         && route.0.same_channel(client)
     {
-        if client.is_closed() || Arc::strong_count(&route.2) > 1 {
-            (route.0, route.1) = (tokio::sync::mpsc::unbounded_channel().0, None); // refuses
+        if Arc::strong_count(&route.2) > 1 {
+            refuse(route);
         } else {
             routes.remove(session_id);
         }
+    }
+}
+
+/// An approval was lost: a closed channel refuses every later one.
+fn refuse(route: &mut Route) {
+    (route.0, route.1) = (tokio::sync::mpsc::unbounded_channel().0, None);
+}
+
+/// A gone `client` lost an approval, so its route refuses; a newer route
+/// stays. Of a live client only `unroute` drops approvals, and it refuses then.
+fn lost(session_id: &str, client: &Client) {
+    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    if let Some(route) = routes.get_mut(session_id)
+        && client.is_closed()
+        && route.0.same_channel(client)
+    {
+        refuse(route);
     }
 }
 
@@ -78,6 +95,7 @@ fn client(session_id: &str) -> Option<Route> {
 }
 
 async fn ask(
+    session_id: &str,
     client: &Client,
     tool_call_id: String,
     tool_name: String,
@@ -99,12 +117,14 @@ async fn ask(
         .is_err()
     {
         crate::logging::debug("Tool approval client disconnected before receiving the request");
+        lost(session_id, client);
         return Some(false);
     }
     match response.await {
         Ok(answer) => answer,
         Err(error) => {
             crate::logging::debug(&format!("Tool approval response cancelled: {error}"));
+            lost(session_id, client);
             Some(false)
         }
     }
@@ -147,6 +167,7 @@ pub(super) async fn admit(
         return Ok(());
     };
     let answer = ask(
+        &ctx.session_id,
         &client,
         ctx.tool_call_id.clone(),
         name.to_string(),
@@ -178,7 +199,10 @@ pub async fn binding(
         binding.approver = Some(Arc::new(move |tool_call_id, tool_name, input| {
             // Resolved per call: the answering connection may have changed.
             let client = client(&session_id);
-            Box::pin(async move { ask(&client?.0, tool_call_id, tool_name, input).await })
+            let session_id = session_id.clone();
+            Box::pin(
+                async move { ask(&session_id, &client?.0, tool_call_id, tool_name, input).await },
+            )
         }));
     }
     binding

@@ -29,7 +29,8 @@ impl Connection<'_> {
         if let Some(session) = self.tool_approval_session.take() {
             tool::client_approval::unroute(&session, &self.stdin_req_tx);
         }
-        self.tool_approvals.lock().await.clear();
+        // After the unroute, which takes a closed channel for a lost client.
+        stop_client_input(&mut self.stdin_forwarder, &self.tool_approvals).await;
 
         // A failed live-only attach never offered its placeholder to the client.
         // Do not retain it for remote continuation or the empty-session grace period.
@@ -108,16 +109,7 @@ impl Connection<'_> {
             drop(self.writer);
             // Input prompts belong to this transport and cannot safely be replayed
             // to a new client. Close response channels instead of waiting forever.
-            self.stdin_forwarder.abort();
-            if let Err(error) = self.stdin_forwarder.await
-                && !error.is_cancelled()
-            {
-                crate::logging::warn(&format!("Client stdin forwarder failed: {error}"));
-            }
             self.stdin_responses.lock().await.clear();
-            // The forwarder may have registered one more question before it stopped.
-            self.ask_user_responses.lock().await.clear();
-            self.tool_approvals.lock().await.clear();
             if let Some(handle) = self.processing_task.take() {
                 crate::logging::info(&format!(
                     "Retaining disconnected turn for session {}",

@@ -86,3 +86,38 @@ async fn forwarding_releases_all_prompt_kinds_after_attachment_closes() {
     )
     .await;
 }
+
+/// The client left before the forwarder reached its last questions.
+#[tokio::test]
+async fn questions_queued_for_a_leaving_client_are_answered_at_once() {
+    let (requests, receiver) = mpsc::unbounded_channel();
+    // The writer still runs for a moment and reads nothing more.
+    let (events, _attachment) = mpsc::unbounded_channel();
+    let approvals = Arc::new(Mutex::new(HashMap::new()));
+    let mut forwarder = tokio::spawn(forward_client_input(
+        receiver,
+        events,
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
+        Arc::clone(&approvals),
+    ));
+    let mut answers = vec![];
+    for n in 0..2 {
+        let (response_tx, response) = tokio::sync::oneshot::channel();
+        requests
+            .send(crate::tool::ClientInputRequest::FullAccessCheck {
+                request_id: format!("access-{n}"),
+                response_tx,
+            })
+            .unwrap();
+        answers.push(response);
+    }
+    stop_client_input(&mut forwarder, &approvals).await;
+    for answer in answers {
+        tokio::time::timeout(std::time::Duration::from_secs(1), answer)
+            .await
+            .expect("a question outlived the client it was for")
+            .unwrap_err();
+    }
+}
