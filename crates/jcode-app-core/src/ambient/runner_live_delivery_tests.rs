@@ -409,3 +409,40 @@ async fn cancellation_before_successful_settlement_blocks_workflow_notification(
     );
     assert!(store.pending_outbox_effects(scope, 1).unwrap().is_empty());
 }
+
+/// A message that reaches a cycle after it last read its queue is kept for the
+/// next cycle.
+#[tokio::test]
+async fn message_an_ambient_cycle_never_read_is_kept_for_the_next_one() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = EnvVarGuard::set_path("JCODE_HOME", temp.path());
+    let _runtime = EnvVarGuard::set_path("JCODE_RUNTIME_DIR", temp.path());
+    let _ambient = enable_ambient();
+    let mut manager = AmbientManager::new().unwrap();
+    let task = manager
+        .schedule(request("first", ScheduleTarget::Ambient))
+        .unwrap();
+    let waiting = Arc::new(tokio::sync::Notify::new());
+    let provider: Arc<dyn Provider> = Arc::new(StreamingTestProvider {
+        stall: Some(waiting.clone()),
+        ..Default::default()
+    });
+    let runner = AmbientRunnerHandle::new(Arc::new(crate::safety::SafetySystem::new()));
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(
+            runner.run_cycle_with_visible_launcher(&provider, false, || unreachable!()),
+            async {
+                waiting.notified().await;
+                assert!(runner.inject_message("check the backups", "telegram").await);
+                manager.cancel_schedule(&task).unwrap().unwrap();
+            }
+        )
+    })
+    .await
+    .expect("the cycle ends");
+    result.unwrap();
+    let kept = crate::ambient::take_pending_directives();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(kept[0].text.contains("check the backups"));
+}

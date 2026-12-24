@@ -209,6 +209,27 @@ impl AmbientRunnerHandle {
         false
     }
 
+    /// A message that arrived after the cycle's last read waits for the next one.
+    fn keep_unread_messages(&self, agent: &crate::agent::Agent) {
+        let queue = agent.soft_interrupt_queue();
+        let unread = std::mem::take(
+            &mut *queue
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        for message in unread {
+            if message.source != SoftInterruptSource::User {
+                continue;
+            }
+            if let Err(error) =
+                ambient::add_directive(message.content, agent.session_id().to_string())
+            {
+                logging::error(&format!("Failed to keep an unread message: {error:#}"));
+            }
+            self.nudge();
+        }
+    }
+
     pub async fn trigger(&self) -> anyhow::Result<()> {
         AmbientState::update(|state| {
             anyhow::ensure!(ambient_allowed(&state.status), "Ambient mode is disabled");

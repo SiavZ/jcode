@@ -263,6 +263,7 @@ impl AmbientRunnerHandle {
             }
         }
         *self.inner.active_cycle.write().await = None;
+        self.keep_unread_messages(&agent);
         ambient_tools::unregister_ambient_session(&ambient_session_id);
         let conversation = Some(agent.export_conversation_markdown());
         agent.mark_closed();
