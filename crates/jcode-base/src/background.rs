@@ -125,6 +125,7 @@
 // ├── crates/jcode-base/src/background/tests/recovery.rs
 // ├── crates/jcode-base/src/background/transaction_tests.rs
 // ├── crates/jcode-base/src/lib.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
 // ├── crates/jcode-tui/src/tui/app/local/background.rs
 // ├── crates/jcode-tui/src/tui/app/remote_tests/history.rs
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages_tasks.rs
@@ -168,6 +169,7 @@ mod scoped;
 #[path = "background/stall_watchdog.rs"]
 mod stall_watchdog;
 
+pub(crate) use model::process_instance_token;
 pub use model::{
     BackgroundCleanupResult, BackgroundTaskEventKind, BackgroundTaskEventRecord,
     BackgroundTaskInfo, BackgroundTaskWaitReason, BackgroundTaskWaitResult,
@@ -187,7 +189,7 @@ mod registration;
 mod snapshots;
 mod status;
 use handoff::lock_ignoring_poison;
-pub use handoff::{HandoffProcess, ToolHandoff};
+pub use handoff::{HandoffHold, HandoffProcess, ToolHandoff};
 
 /// Replace `path` by renaming a fully written temporary file over it, so a
 /// concurrent reader never sees it half-written and a hard link to the old

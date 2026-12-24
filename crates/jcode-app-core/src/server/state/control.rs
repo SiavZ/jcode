@@ -20,7 +20,9 @@
 // └── crates/jcode-app-core/src/server/state.rs
 use super::interrupts::enqueue_soft_interrupt;
 use crate::provider::Provider;
-use jcode_agent_runtime::{InterruptSignal, SoftInterruptQueue, SoftInterruptSource};
+use jcode_agent_runtime::{
+    InterruptSignal, SoftInterruptMessage, SoftInterruptQueue, SoftInterruptSource,
+};
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex as StdMutex, Weak};
@@ -173,7 +175,18 @@ impl SessionControlHandle {
         urgent: bool,
         source: SoftInterruptSource,
     ) -> bool {
-        self.queue_soft_interrupt_with_id(content, images, urgent, source, None)
+        enqueue_soft_interrupt(
+            &self.session_id,
+            &self.soft_interrupt_queue,
+            SoftInterruptMessage {
+                content,
+                images,
+                urgent,
+                source,
+                client_id: None,
+            },
+            true,
+        )
     }
 
     pub fn queue_soft_interrupt_with_id(
@@ -187,11 +200,14 @@ impl SessionControlHandle {
         enqueue_soft_interrupt(
             &self.session_id,
             &self.soft_interrupt_queue,
-            content,
-            images,
-            urgent,
-            source,
-            client_id,
+            SoftInterruptMessage {
+                content,
+                images,
+                urgent,
+                source,
+                client_id,
+            },
+            crate::soft_interrupt_store::only_queued_here(source),
         )
     }
 

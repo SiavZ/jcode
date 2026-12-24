@@ -41,6 +41,25 @@ pub(super) async fn write_history_snapshot(
     writer.write_all(encode_event(&state).as_bytes()).await?;
     writer.write_all(json.as_bytes()).await?;
 
+    // A parked turn stays active, so the state above reads as running. Say
+    // that it waits, as the daemon did when it parked.
+    if let Some(identity) = &active
+        && let Some(secs) = super::super::usage_limit_resume::parked_secs(session_id)
+        && observer.snapshot().1.as_ref() == Some(identity)
+    {
+        let parked = ServerEvent::TurnEvent {
+            identity: identity.clone(),
+            event: Box::new(ServerEvent::Error {
+                id: 0,
+                message: format!("Waiting for the provider. The server resumes in {secs} s."),
+                retry_after_secs: Some(secs),
+                server_resumes: true,
+            }),
+            usage_recovery: None,
+        };
+        writer.write_all(encode_event(&parked).as_bytes()).await?;
+    }
+
     // A large history can be backpressured across a credential switch or
     // even a new turn. Re-read the live provider and validate the turn fence.
     if let Some(identity) = active

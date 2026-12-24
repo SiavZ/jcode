@@ -79,6 +79,7 @@ pub(super) async fn dispatch_idle_work(
         let (messages, reminder, display_system_messages) =
             crate::tui::app::helpers::partition_queued_messages(queued_messages, hidden_reminders);
         let combined = messages.join("\n\n");
+        crate::tui::app::input::note_typed_batch(app, &messages, &combined);
         let auto_retry = reminder.is_some() && messages.is_empty();
         if !messages.is_empty()
             && !crate::tui::app::commands::queued_messages_are_only_pokes(&messages)

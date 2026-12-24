@@ -354,6 +354,31 @@ async fn turn_identity_busy_history_bootstraps_active_turn_and_idle_watermark() 
         .await
         .unwrap()
         .unwrap();
+    // The same turn parked, then taken up again by its runner.
+    let mut wait = crate::server::usage_limit_resume::ResumeState {
+        session_id: session_id.into(),
+        generation: "g".into(),
+        resume_at: chrono::Utc::now() + chrono::Duration::seconds(600),
+        quota_resumes_used: 1,
+        overload_resumes_used: 0,
+        kind: crate::server::usage_limit_resume::ResumeKind::UsageLimit,
+        system_reminder: None,
+        in_flight: false,
+        transcript: None,
+        ran_tools: Some(false),
+        margin: Default::default(),
+        terminal: false,
+    };
+    for in_flight in [false, true] {
+        wait.in_flight = in_flight;
+        let expected = in_flight.then_some("g");
+        let _ticket =
+            crate::server::usage_limit_resume::register_durable_resume(&wait, expected).unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), request())
+            .await
+            .unwrap()
+            .unwrap();
+    }
     drop(lease);
     tokio::time::timeout(std::time::Duration::from_secs(2), request())
         .await
@@ -363,10 +388,30 @@ async fn turn_identity_busy_history_bootstraps_active_turn_and_idle_watermark() 
     drop(writer);
     let mut bytes = Vec::new();
     peer.read_to_end(&mut bytes).await.unwrap();
-    let events: Vec<crate::protocol::ServerEvent> = std::io::Cursor::new(bytes)
+    let mut events: Vec<crate::protocol::ServerEvent> = std::io::Cursor::new(bytes)
         .lines()
         .map(|line| serde_json::from_str(&line.unwrap()).unwrap())
         .collect();
+    // Only the parked attach says that the active turn waits, and how long.
+    let parked: Vec<_> = events
+        .extract_if(.., |event| {
+            matches!(event, crate::protocol::ServerEvent::TurnEvent { .. })
+        })
+        .collect();
+    let [
+        crate::protocol::ServerEvent::TurnEvent {
+            identity, event, ..
+        },
+    ] = &parked[..]
+    else {
+        panic!("expected one parked report: {parked:?}")
+    };
+    assert_eq!(identity, &expected);
+    assert!(
+        matches!(**event, crate::protocol::ServerEvent::Error { server_resumes: true, retry_after_secs: Some(secs), .. } if (590..=600).contains(&secs)),
+        "{event:?}"
+    );
+    events.drain(2..6);
     assert_eq!(events.len(), 4);
     assert!(
         matches!(&events[0], crate::protocol::ServerEvent::TurnState { runtime_generation, turn_id: Some(id), latest_turn_id, .. }

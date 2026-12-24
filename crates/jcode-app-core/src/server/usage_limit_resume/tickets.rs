@@ -74,7 +74,7 @@ pub(in crate::server) fn register_pending_resume(session_id: &str) -> ResumeTick
     }
 }
 
-pub(super) fn register_durable_resume(
+pub(in crate::server) fn register_durable_resume(
     state: &ResumeState,
     expected: Option<&str>,
 ) -> anyhow::Result<Option<ResumeTicket>> {
@@ -242,6 +242,21 @@ pub(in crate::server) fn has_pending_resume(session_id: &str) -> bool {
                 true
             }
         }
+}
+
+/// Seconds until this daemon resumes the session's parked turn. `None` when
+/// nothing is parked, or the turn runs again.
+pub(in crate::server) fn parked_secs(session_id: &str) -> Option<u64> {
+    let pending = PENDING.lock().unwrap_or_else(|p| p.into_inner());
+    if !pending.contains_key(session_id) {
+        return None;
+    }
+    drop(pending);
+    let Ok(Some(state)) = pending_state(session_id) else {
+        return None;
+    };
+    let left = state.resume_at - chrono::Utc::now();
+    (!state.in_flight && !state.terminal).then(|| left.num_seconds().max(0) as u64)
 }
 
 /// The durable wait of a session no task in this daemon is running: its

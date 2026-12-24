@@ -32,7 +32,14 @@ type Client = UnboundedSender<ClientInputRequest>;
 
 /// The answering connection, and whether its host grants full access; `None`
 /// asks it at each turn start.
-type Route = (Client, Option<bool>, Arc<()>); // one more clone per open approval
+type Host = (Client, Option<bool>);
+
+/// The answering host, one more clone per open approval, and the hosts it took
+/// over from: they answer again when it leaves.
+type Route = (Client, Option<bool>, Arc<()>, Vec<Host>);
+
+/// More refusals than this drop those of sessions that no longer exist.
+const MAX_REFUSALS: usize = 256;
 
 /// How long a turn waits for that answer. The ACP client may first spend 15 s
 /// posting the turn's wake to T3, then 3 s on each of two lookups.
@@ -46,27 +53,79 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 /// Route this session's approvals to `client` (`set_tool_approval`).
 pub fn route(session_id: &str, client: Client, full_access: Option<bool>) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    let open = routes.remove(session_id).map_or_else(Arc::default, |r| r.2);
-    routes.insert(session_id.to_string(), (client, full_access, open));
+    let (open, mut older) = match routes.remove(session_id) {
+        Some((host, access, open, mut older)) => {
+            older.push((host, access));
+            (open, older)
+        }
+        None => Default::default(),
+    };
+    older.retain(|(host, _)| !host.is_closed() && !host.same_channel(&client));
+    routes.insert(session_id.to_string(), (client, full_access, open, older));
 }
 
 /// Stop routing to `client`; a newer connection's route stays.
 pub fn unroute(session_id: &str, client: &Client) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    if let Some(route) = routes.get_mut(session_id)
-        && route.0.same_channel(client)
-    {
-        if client.is_closed() || Arc::strong_count(&route.2) > 1 {
-            (route.0, route.1) = (tokio::sync::mpsc::unbounded_channel().0, None); // refuses
+    let Some(route) = routes.get_mut(session_id) else {
+        return;
+    };
+    route.3.retain(|(host, _)| !host.same_channel(client));
+    if route.0.same_channel(client) {
+        if Arc::strong_count(&route.2) > 1 {
+            refuse(route);
+            prune(&mut routes, MAX_REFUSALS, |id| {
+                crate::session::session_path(id).is_ok_and(|p| matches!(p.try_exists(), Ok(false)))
+            });
         } else {
-            routes.remove(session_id);
+            fall_back(&mut routes, session_id);
         }
     }
 }
 
+/// Give the route to the last host still connected of those before it.
+fn fall_back(routes: &mut HashMap<String, Route>, session_id: &str) {
+    let Some((_, _, open, mut older)) = routes.remove(session_id) else {
+        return;
+    };
+    older.retain(|(host, _)| !host.is_closed());
+    if let Some((host, access)) = older.pop() {
+        // Its grant was for an earlier prompt: ask, or take none.
+        let access = access.map(|_| false);
+        routes.insert(session_id.to_string(), (host, access, open, older));
+    }
+}
+
+/// Past `max` refusals, drop those of sessions that are `gone`.
+fn prune(routes: &mut HashMap<String, Route>, max: usize, gone: impl Fn(&str) -> bool) {
+    if routes.values().filter(|route| route.0.is_closed()).count() > max {
+        routes.retain(|id, route| !route.0.is_closed() || !gone(id));
+    }
+}
+
+/// An approval was lost: a closed channel refuses every later one.
+fn refuse(route: &mut Route) {
+    (route.0, route.1) = (tokio::sync::mpsc::unbounded_channel().0, None);
+}
+
+/// A gone `client` lost an approval, so its route refuses; a newer route
+/// stays. Of a live client only `unroute` drops approvals, and it refuses then.
+fn lost(session_id: &str, client: &Client) {
+    let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
+    if let Some(route) = routes.get_mut(session_id)
+        && client.is_closed()
+        && route.0.same_channel(client)
+    {
+        refuse(route);
+    }
+}
+
+/// A person's prompt starts a turn: that lifts the refusal.
 pub(crate) fn turn_starts(session_id: &str) {
     let mut routes = ROUTES.write().unwrap_or_else(|e| e.into_inner());
-    routes.retain(|id, route| id != session_id || !route.0.is_closed());
+    if routes.get(session_id).is_some_and(|r| r.0.is_closed()) {
+        fall_back(&mut routes, session_id);
+    }
 }
 
 fn client(session_id: &str) -> Option<Route> {
@@ -78,6 +137,7 @@ fn client(session_id: &str) -> Option<Route> {
 }
 
 async fn ask(
+    session_id: &str,
     client: &Client,
     tool_call_id: String,
     tool_name: String,
@@ -99,12 +159,14 @@ async fn ask(
         .is_err()
     {
         crate::logging::debug("Tool approval client disconnected before receiving the request");
+        lost(session_id, client);
         return Some(false);
     }
     match response.await {
         Ok(answer) => answer,
         Err(error) => {
             crate::logging::debug(&format!("Tool approval response cancelled: {error}"));
+            lost(session_id, client);
             Some(false)
         }
     }
@@ -143,10 +205,12 @@ pub(super) async fn admit(
     {
         return Ok(());
     }
-    let Some((client, _, _open)) = client(&ctx.session_id) else {
+    let Some((client, _, _open, _)) = client(&ctx.session_id) else {
         return Ok(());
     };
+    let _held = crate::background::ToolHandoff::hold_current();
     let answer = ask(
+        &ctx.session_id,
         &client,
         ctx.tool_call_id.clone(),
         name.to_string(),
@@ -154,6 +218,11 @@ pub(super) async fn admit(
     )
     .await;
     // `None`: the same as no client routed, which runs unasked.
+    // An agent told only "not allowed" cannot tell the user how to go on.
+    anyhow::ensure!(
+        answer != Some(false) || !client.is_closed(),
+        "This {name} call was not allowed: the app that approves this session's tool calls left while a request was open. Calls that need approval stay refused until the user sends a new message or that app connects again."
+    );
     anyhow::ensure!(answer != Some(false), "This {name} call was not allowed.");
     Ok(())
 }
@@ -178,7 +247,10 @@ pub async fn binding(
         binding.approver = Some(Arc::new(move |tool_call_id, tool_name, input| {
             // Resolved per call: the answering connection may have changed.
             let client = client(&session_id);
-            Box::pin(async move { ask(&client?.0, tool_call_id, tool_name, input).await })
+            let session_id = session_id.clone();
+            Box::pin(
+                async move { ask(&session_id, &client?.0, tool_call_id, tool_name, input).await },
+            )
         }));
     }
     binding

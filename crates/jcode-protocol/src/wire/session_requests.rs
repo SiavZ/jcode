@@ -54,6 +54,12 @@ macro_rules! session_requests {
                 /// acknowledges it without starting a model turn.
                 #[serde(default, skip_serializing_if = "is_false")]
                 no_reply: bool,
+                /// `Some(true)`: a person typed this prompt just now. `Some(false)`:
+                /// the client sent it by itself (a loop, a poke, a resend). `None`:
+                /// the client does not know. Only a person's prompt lifts the
+                /// refusal a lost tool approval leaves.
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                typed: Option<bool>,
             },
 
             /// Cancel current generation

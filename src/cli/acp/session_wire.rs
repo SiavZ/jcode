@@ -249,11 +249,21 @@ impl DaemonSession {
     /// Send a turn's message. One the daemon never got is sent again: under
     /// load the wire can stay busy past the deadline with nothing wrong.
     pub(super) async fn send_turn(&self, request: &Request) -> Result<()> {
+        self.send_while(request, || !self.cancel_requested.load(Ordering::SeqCst))
+            .await
+    }
+
+    /// Send `request` again as long as none of it was written and `keep` holds.
+    pub(super) async fn send_while(
+        &self,
+        request: &Request,
+        keep: impl Fn() -> bool,
+    ) -> Result<()> {
         loop {
             match self.send(request).await {
-                Err(error) if not_sent(&error) && !self.cancel_requested.load(Ordering::SeqCst) => {
+                Err(error) if not_sent(&error) && keep() => {
                     crate::logging::warn(&format!(
-                        "ACP: turn for session {} not sent yet, retrying: {error:#}",
+                        "ACP: request for session {} not sent yet, retrying: {error:#}",
                         self.session_id
                     ));
                 }

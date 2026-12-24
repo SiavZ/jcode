@@ -195,7 +195,7 @@ impl Agent {
                     ).into()));
                 }
                 automatic = async { tokio::select! {
-                    automatic = wait_for_tool_handoff(&bg_signal, &shutdown_signal, allow_background, foreground_budget) => automatic,
+                    automatic = wait_for_tool_handoff(&bg_signal, &shutdown_signal, &handoff, allow_background, foreground_budget) => automatic,
                     _ = requested_handoff.notified() => true,
                 }}, if !foreground => {
                     automatic_background = automatic;

@@ -280,6 +280,7 @@ async fn send_drains_daemon_events_while_its_write_is_blocked() {
         system_reminder: None,
         active_skill: None,
         no_reply: false,
+        typed: None,
     };
     tokio::time::timeout(Duration::from_secs(10), session.send(&request))
         .await
@@ -296,4 +297,87 @@ async fn send_drains_daemon_events_while_its_write_is_blocked() {
         };
         assert_eq!(id, expected);
     }
+}
+
+/// A session whose wire to the daemon is busy, a runtime that has it, the
+/// daemon's requests and the client's replies.
+async fn busy_session() -> (
+    Arc<DaemonSession>,
+    AcpRuntime,
+    tokio::io::Lines<BufReader<crate::transport::ReadHalf>>,
+    tokio::io::Lines<BufReader<tokio::io::DuplexStream>>,
+) {
+    let (client, daemon) = crate::transport::stream_pair().unwrap();
+    let (reader, writer) = client.into_split();
+    let mut session = DaemonSession::new("fixture".into(), reader, writer, 1);
+    session.control_timeout = Duration::from_millis(50);
+    let session = Arc::new(session);
+    let mut runtime = AcpRuntime::new(AcpProfile::Standard, ProviderChoice::Auto, None, None);
+    let (output, replies) = tokio::io::duplex(4096);
+    runtime.stdout = Arc::new(Mutex::new(Box::new(output)));
+    let mut sessions = runtime.sessions.lock().await;
+    sessions.insert("fixture".into(), session.clone());
+    drop(sessions);
+    let (reader, writer) = daemon.into_split();
+    std::mem::forget(writer);
+    (
+        session,
+        runtime,
+        BufReader::new(reader).lines(),
+        BufReader::new(replies).lines(),
+    )
+}
+
+async fn next<R: tokio::io::AsyncBufRead + Unpin>(lines: &mut tokio::io::Lines<R>) -> Value {
+    let line = tokio::time::timeout(Duration::from_secs(3), lines.next_line())
+        .await
+        .expect("no line within 3 s");
+    serde_json::from_str(&line.unwrap().unwrap()).unwrap()
+}
+
+fn close() -> JsonRpcMessage {
+    JsonRpcMessage {
+        id: Some(json!(2)),
+        method: Some("session/close".into()),
+        params: json!({"sessionId":"fixture"}),
+    }
+}
+
+/// F-B9-2: a busy wire once lost the `Cancel`, and the close still succeeded.
+#[tokio::test]
+async fn a_close_on_a_busy_wire_still_stops_the_turn_or_says_it_did_not() {
+    let (session, runtime, mut requests, mut replies) = busy_session().await;
+    let busy = session.writer.lock().await;
+    runtime.handle_session_close(close()).await.unwrap();
+    drop(busy);
+    assert_eq!(next(&mut requests).await["type"], "cancel");
+    assert_eq!(next(&mut replies).await["result"], json!({}));
+    assert!(runtime.sessions.lock().await.is_empty());
+
+    let (session, runtime, _requests, mut replies) = busy_session().await;
+    let _busy = session.writer.lock().await;
+    runtime.handle_session_close(close()).await.unwrap();
+    assert!(next(&mut replies).await["error"].is_object());
+    assert!(runtime.sessions.lock().await.contains_key("fixture"));
+}
+
+/// F-B9-3: the tool waited for this answer until Stop, with no card left.
+#[tokio::test]
+async fn an_approval_answer_on_a_busy_wire_still_arrives() {
+    let (session, runtime, mut requests, _replies) = busy_session().await;
+    let answer = Request::ToolApprovalResponse {
+        id: 5,
+        request_id: "r".into(),
+        allow: true,
+        defer: false,
+    };
+    let busy = session.writer.lock().await;
+    let sent = {
+        let session = session.clone();
+        tokio::spawn(async move { runtime.answer_daemon(&session, answer).await })
+    };
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(busy);
+    assert_eq!(next(&mut requests).await["type"], "tool_approval_response");
+    sent.await.unwrap();
 }

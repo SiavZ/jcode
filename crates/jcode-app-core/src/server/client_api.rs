@@ -72,6 +72,7 @@ impl Client {
             system_reminder: None,
             active_skill: None,
             no_reply: false,
+            typed: None,
         };
         let json = serde_json::to_string(&request)? + "\n";
         self.writer.write_all(json.as_bytes()).await?;

@@ -64,6 +64,15 @@ fn frozen_snapshot_memory_profile(
     })
 }
 
+/// The text of a stored message, as one string.
+fn text_of(message: &crate::session::StoredMessage) -> String {
+    let texts = message.content.iter().filter_map(|block| match block {
+        crate::message::ContentBlock::Text { text, .. } => Some(text.as_str()),
+        _ => None,
+    });
+    texts.collect()
+}
+
 mod delivery;
 #[derive(Debug, Clone)]
 pub(super) struct InjectedSoftInterrupt {
@@ -103,7 +112,25 @@ impl Agent {
                 return 0;
             }
         };
-        let restored = match crate::soft_interrupt_store::take(self.session_id()) {
+        // A daemon killed after it saved a delivery, and before it dropped the
+        // queued copy, must not run the message again.
+        let mut delivered: Vec<(String, i64)> = self
+            .session
+            .messages
+            .iter()
+            .filter(|message| message.role == crate::message::Role::User)
+            .filter_map(|message| Some((text_of(message), message.timestamp?.timestamp_millis())))
+            .collect();
+        let restored = match crate::soft_interrupt_store::restore(
+            self.session_id(),
+            |content, queued_at| {
+                let found = delivered
+                    .iter()
+                    .position(|(text, at)| queued_at > 0 && *at >= queued_at && text == content);
+                found.map(|index| delivered.remove(index)).is_some()
+            },
+            |message| self.is_spent_wake(message),
+        ) {
             Ok(items) => items,
             Err(err) => {
                 logging::warn(&format!(
@@ -140,7 +167,7 @@ impl Agent {
             }
         };
 
-        if let Err(err) = crate::soft_interrupt_store::overwrite(self.session_id(), &pending) {
+        if let Err(err) = crate::soft_interrupt_store::snapshot(self.session_id(), &pending) {
             logging::warn(&format!(
                 "Failed to persist {} soft interrupt(s) for {}: {}",
                 pending.len(),
@@ -148,6 +175,27 @@ impl Agent {
                 err
             ));
         }
+    }
+
+    /// Forget the disk copies of messages that left the queue. Call it once the
+    /// saved transcript holds them.
+    pub(crate) fn settle_soft_interrupts(&self) {
+        let Ok(queue) = self.soft_interrupt_queue.lock() else {
+            return;
+        };
+        if let Err(error) = crate::soft_interrupt_store::settle(self.session_id(), &queue) {
+            logging::warn(&format!(
+                "Failed to settle queued messages for {}: {error:#}",
+                self.session_id()
+            ));
+        }
+    }
+
+    /// A wake whose output a turn already showed, or one this provider cannot
+    /// adopt, would only be read as a prompt.
+    pub(crate) fn is_spent_wake(&self, message: &SoftInterruptMessage) -> bool {
+        matches!(message.source, SoftInterruptSource::BackgroundTask)
+            && self.provider.is_stale_wake(&message.content)
     }
 
     /// Add a swarm alert to be injected into the next turn
@@ -187,13 +235,17 @@ impl Agent {
         let image_count = images.len();
         if let Ok(mut queue) = self.soft_interrupt_queue.lock() {
             let pending_before = queue.len();
-            queue.push(SoftInterruptMessage {
+            let message = SoftInterruptMessage {
                 content,
                 images,
                 urgent,
                 source,
                 client_id,
-            });
+            };
+            if crate::soft_interrupt_store::only_queued_here(source) {
+                crate::soft_interrupt_store::add(self.session_id(), &message);
+            }
+            queue.push(message);
             logging::info(&format!(
                 "AGENT_SOFT_INTERRUPT_QUEUE_PUSH session={} source={:?} urgent={} content_bytes={} content_chars={} image_count={} pending_before={} pending_after={}",
                 self.session_id(),

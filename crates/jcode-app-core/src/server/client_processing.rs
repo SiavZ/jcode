@@ -182,6 +182,14 @@ pub(super) fn replay_of(session_id: &str, reminder: &str) -> Option<recovery_tur
     })
 }
 
+/// Whether a prompt whose sender did not say so was typed by a person. The
+/// terminal's loop and overnight prompts read like one, but it sends them itself.
+fn looks_typed(prompt: &str, images: bool) -> bool {
+    crate::session::is_authentic_user_input(prompt, images)
+        && !prompt.starts_with("[Timed loop: ")
+        && !prompt.starts_with("Overnight auto-poke for run `")
+}
+
 /// Returns the accepted turn, or `None` when the message was refused.
 #[allow(clippy::too_many_arguments)]
 async fn start_processing_turn(
@@ -241,10 +249,6 @@ async fn start_processing_turn(
             if !(wake
                 && super::super::usage_limit_resume::replacement_pending(client_session_id)) =>
         {
-            let images = !message.images.is_empty();
-            if !wake && crate::session::is_authentic_user_input(&message.content, images) {
-                crate::tool::client_approval::turn_starts(client_session_id);
-            }
             lease
         }
         Err(error) if !wake => {
@@ -347,6 +351,15 @@ async fn start_processing_turn(
         message.system_reminder.as_deref(),
         "client_message_accepted",
     );
+    // Only now: a refused prompt starts no turn, so it must not lift the
+    // refusal a lost tool approval left.
+    if !wake
+        && message
+            .typed
+            .unwrap_or_else(|| looks_typed(&message.content, !message.images.is_empty()))
+    {
+        crate::tool::client_approval::turn_starts(client_session_id);
+    }
     // A rejected request or a suppressed replay does not supersede the error.
     if agent_guard.session_id() == client_session_id {
         sessions.forget_turn_failure(client_session_id, None);

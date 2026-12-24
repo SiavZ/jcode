@@ -343,3 +343,5 @@ mod parked_wait_agent;
 mod parked_wait_attach;
 #[path = "parked_wait_native.rs"]
 mod parked_wait_native;
+#[path = "queued_after_kill.rs"]
+mod queued_after_kill;

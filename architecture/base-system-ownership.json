@@ -2242,12 +2242,17 @@
       "build_identity": "jcode-base",
       "reusable": true,
       "purpose": "Persist queued soft interrupts with their sources, images, urgency and client IDs across reloads.",
-      "invariants": "Treat absence as empty, propagate other read failures and retain backup recovery for malformed JSON.",
+      "invariants": "Treat absence as empty, propagate other read failures, retain backup recovery for malformed JSON and keep an entry until its delivery is in the transcript.",
       "public_api": [
         "load",
-        "take",
-        "overwrite",
         "append",
+        "add",
+        "only_queued_here",
+        "settle",
+        "snapshot",
+        "restore",
+        "unread_wakes",
+        "holds_completion",
         "clear",
         "remove_by_client_ids"
       ],
@@ -2265,6 +2270,18 @@
           "evidence": "SoftInterruptMessage and SoftInterruptSource conversions"
         },
         {
+          "target": "crates/jcode-base/src/background.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "process_instance_token marks the entries this process queued"
+        },
+        {
+          "target": "crates/jcode-base/src/logging.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "report a copy that could not be written"
+        },
+        {
           "target": "crates/jcode-base/src/soft_interrupt_store_tests.rs",
           "kind": "declaration",
           "usage": "test",
@@ -2278,10 +2295,22 @@
           "evidence": "read_json fallback and write_json_fast for queued prompts"
         },
         {
+          "target": "crates/jcode-message-types/src/lib.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "is_provider_wake finds wakes no process can run"
+        },
+        {
           "target": "external: anyhow",
           "kind": "static",
           "usage": "runtime",
           "evidence": "propagate read and removal errors"
+        },
+        {
+          "target": "external: chrono",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "queued_at time"
         },
         {
           "target": "external: serde",

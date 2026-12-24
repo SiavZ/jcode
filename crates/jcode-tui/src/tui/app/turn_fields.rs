@@ -137,6 +137,8 @@ macro_rules! define_app {
             should_quit: bool,
             // Message queueing
             queued_messages: Vec<String>,
+            // Unsent prompts a person typed; only those lift a lost tool approval.
+            typed_prompts: Vec<String>,
             /// Images belonging to the next combined queued user turn, never the composer draft.
             queued_message_images: Vec<(String, String)>,
             /// Slash (`/...`) and shell (`!...`) commands queued with Ctrl+Enter while

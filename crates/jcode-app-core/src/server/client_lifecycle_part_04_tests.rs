@@ -88,6 +88,7 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
                 system_reminder: Some(continuation.to_string()),
                 active_skill: None,
                 server_failover: false,
+                typed: None,
             },
             session_id,
             &mut ProcessingState {
@@ -152,6 +153,7 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
                 system_reminder: Some(continuation.to_string()),
                 active_skill: Some("nonexistent-replay-skill".to_string()),
                 server_failover: false,
+                typed: None,
             },
             session_id,
             &mut ProcessingState {
@@ -221,6 +223,7 @@ fn accepted_reload_recovery_continuation_marks_intent_delivered() -> anyhow::Res
                     system_reminder: reminder.map(str::to_string),
                     active_skill: None,
                     server_failover: false,
+                    typed: None,
                 },
                 session_id,
                 &mut ProcessingState {
@@ -319,6 +322,7 @@ fn reload_starting_rejects_new_turns_for_multiple_sessions() {
                     system_reminder: None,
                     active_skill: None,
                     server_failover: false,
+                    typed: None,
                 },
                 session_id,
                 &mut ProcessingState {

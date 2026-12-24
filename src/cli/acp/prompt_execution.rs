@@ -115,6 +115,7 @@ impl AcpRuntime {
                 .or_else(|| planning.then(|| PLAN_MODE_REMINDER.to_string())),
             active_skill: active_skill.clone(),
             no_reply: false,
+            typed: None,
         };
         // An earlier prompt here stopped before its turn ended: never queue behind that.
         let behind_own_turn = session.begin_own_turn(prompt_id).is_some();

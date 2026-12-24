@@ -91,6 +91,10 @@ pub(in crate::server) async fn spawn_tracked_live_turn_with_images(
     // terminal Done/Error.
     let reserved = reserve_live_turn(session_id, &agent)?;
     let identity = reserved.1.identity().clone();
+    // Only a prompt a person sent from another device has no display role.
+    if input.display_role.is_none() {
+        crate::tool::client_approval::turn_starts(session_id);
+    }
     // Direct callers can explicitly replace a waiting turn. Automatic wake
     // callers have already refused sessions whose provider wait still owns it.
     crate::server::usage_limit_resume::cancel_pending_resume(session_id);
@@ -351,6 +355,7 @@ pub(in crate::server) fn run_stranded_background_completions(
     swarm: LiveTurnSwarmContext,
 ) -> futures::future::BoxFuture<'static, ()> {
     Box::pin(async move {
+        tell_unread_wakes(&session_id, &swarm.members).await;
         let Ok(agent) = agent.try_lock_owned() else {
             return; // Its holder's turn drains the queue.
         };
@@ -366,6 +371,13 @@ fn run_stranded_locked(
 ) -> futures::future::BoxFuture<'static, bool> {
     use jcode_agent_runtime::SoftInterruptSource;
     Box::pin(async move {
+        let queue = agent.soft_interrupt_queue();
+        // A wake whose output a turn already showed has nothing to run.
+        if let Ok(mut pending) = queue.lock() {
+            pending.retain(|message| !agent.is_spent_wake(message));
+        }
+        // No turn runs, so whatever else left the queue is in the transcript.
+        agent.settle_soft_interrupts();
         // A session refusing automatic turns (e.g. a pending usage-limit
         // resume), or one that moved elsewhere or is a stale copy, keeps them
         // queued for whichever copy can run them.
@@ -379,16 +391,10 @@ fn run_stranded_locked(
         {
             return false;
         }
-        let queue = agent.soft_interrupt_queue();
         let stranded = {
             let Ok(mut pending) = queue.lock() else {
                 return false;
             };
-            // A wake whose output a turn already showed has nothing to run.
-            pending.retain(|message| {
-                !(matches!(message.source, SoftInterruptSource::BackgroundTask)
-                    && agent.provider_handle().is_stale_wake(&message.content))
-            });
             let Some(index) = pending.iter().position(|message| {
                 matches!(
                     message.source,

@@ -234,3 +234,80 @@ fn test_model_picker_remote_falls_back_to_current_model_when_catalog_empty() {
         assert!(picker.entries[0].options[0].available);
     });
 }
+
+/// The daemon lifts a lost tool approval only for a prompt a person typed.
+#[test]
+fn only_typed_prompts_are_sent_as_typed() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let mut app = create_test_app();
+    app.is_remote = true;
+    rt.block_on(async {
+        let mut remote = crate::tui::backend::RemoteConnection::dummy();
+        let mut peer = BufReader::new(remote.take_dummy_peer().unwrap());
+        remote.mark_history_loaded();
+        let typed = |text: &str| crate::tui::app::input::PreparedInput {
+            image_markers: Default::default(),
+            routing_input: None,
+            pasted_contents: Vec::new(),
+            raw_input: text.to_string(),
+            expanded: text.to_string(),
+            images: Vec::new(),
+        };
+        let mut sent = Vec::new();
+        for case in ["enter", "queue", "loop", "resend"] {
+            app.is_processing = false;
+            match case {
+                "enter" => {
+                    let prompt = typed("**Background task** `ab12` failed. Why?");
+                    crate::tui::app::remote::submit_typed_remote_input(
+                        &mut app,
+                        &mut remote,
+                        prompt,
+                    )
+                    .await
+                    .unwrap();
+                }
+                "queue" => {
+                    app.queued_messages.push("automatic".into());
+                    crate::tui::app::input::stage_queued_input(&mut app, typed("go on"));
+                }
+                "loop" => app.queued_messages.push("automatic".into()),
+                _ => {
+                    crate::tui::app::remote::begin_remote_send(
+                        &mut app,
+                        &mut remote,
+                        "go on".into(),
+                        vec![],
+                        false,
+                        None,
+                        true,
+                        1,
+                    )
+                    .await
+                    .unwrap();
+                }
+            }
+            if !app.queued_messages.is_empty() {
+                crate::tui::app::remote::process_remote_followups(&mut app, &mut remote).await;
+            }
+            let mut line = String::new();
+            tokio::time::timeout(Duration::from_secs(5), peer.read_line(&mut line))
+                .await
+                .unwrap()
+                .unwrap();
+            let crate::protocol::Request::Message { content, typed, .. } =
+                serde_json::from_str(&line).unwrap()
+            else {
+                panic!("expected a prompt, got {line}");
+            };
+            sent.push((content, typed));
+        }
+        assert_eq!(
+            sent.iter().map(|sent| sent.1).collect::<Vec<_>>(),
+            [Some(true), Some(true), None, Some(false)],
+            "{sent:?}"
+        );
+        assert!(app.typed_prompts.is_empty());
+    });
+}

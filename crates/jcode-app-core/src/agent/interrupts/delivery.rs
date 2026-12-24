@@ -89,14 +89,9 @@ impl Agent {
             ));
             queue.drain(..).collect()
         };
-        // A wake whose output a turn already showed, or one this provider
-        // cannot adopt, would only be read as a prompt.
         let messages: Vec<SoftInterruptMessage> = messages
             .into_iter()
-            .filter(|message| {
-                !(matches!(message.source, SoftInterruptSource::BackgroundTask)
-                    && self.provider.is_stale_wake(&message.content))
-            })
+            .filter(|message| !self.is_spent_wake(message))
             .collect();
 
         let mut injected = Vec::new();
@@ -191,6 +186,7 @@ impl Agent {
         }
 
         self.persist_session_best_effort("soft interrupt injection");
+        self.settle_soft_interrupts();
         logging::info(&format!(
             "AGENT_SOFT_INTERRUPT_INJECT_COMMIT session={} groups={} total_content_bytes={}",
             self.session_id(),

@@ -38,7 +38,26 @@ pub(in crate::tui::app) fn queue_message(app: &mut App) {
     stage_queued_input(app, prepared);
 }
 
+/// Remember that a person typed this prompt, until it is sent.
+pub(in crate::tui::app) fn note_typed_prompt(app: &mut App, prompt: &str) {
+    if !app.typed_prompts.iter().any(|typed| typed == prompt) {
+        app.typed_prompts.push(prompt.to_string());
+    }
+}
+
+/// A batch with a typed prompt in it counts as typed when sent as `combined`.
+pub(in crate::tui::app) fn note_typed_batch(app: &mut App, prompts: &[String], combined: &str) {
+    if prompts
+        .iter()
+        .any(|prompt| app.typed_prompts.contains(prompt))
+    {
+        app.typed_prompts.retain(|typed| !prompts.contains(typed));
+        note_typed_prompt(app, combined);
+    }
+}
+
 pub(in crate::tui::app) fn stage_queued_input(app: &mut App, prepared: PreparedInput) {
+    note_typed_prompt(app, &prepared.expanded);
     stage_queued_payload(app, prepared.expanded, prepared.images);
 }
 

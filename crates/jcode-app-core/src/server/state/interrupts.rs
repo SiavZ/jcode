@@ -28,26 +28,22 @@ use tokio::sync::RwLock;
 pub(in crate::server) type SessionInterruptQueues =
     Arc<RwLock<HashMap<String, SoftInterruptQueue>>>;
 
+/// `durable`: keep a copy on disk until the message is delivered.
 pub(super) fn enqueue_soft_interrupt(
     session_id: &str,
     queue: &SoftInterruptQueue,
-    content: String,
-    images: Vec<(String, String)>,
-    urgent: bool,
-    source: SoftInterruptSource,
-    client_id: Option<String>,
+    message: SoftInterruptMessage,
+    durable: bool,
 ) -> bool {
-    let content_bytes = content.len();
-    let content_chars = content.chars().count();
+    let (source, urgent) = (message.source, message.urgent);
+    let content_bytes = message.content.len();
+    let content_chars = message.content.chars().count();
     if let Ok(mut pending) = queue.lock() {
         let pending_before = pending.len();
-        pending.push(SoftInterruptMessage {
-            content,
-            images,
-            urgent,
-            source,
-            client_id,
-        });
+        if durable {
+            crate::soft_interrupt_store::add(session_id, &message);
+        }
+        pending.push(message);
         crate::logging::info(&format!(
             "SOFT_INTERRUPT_QUEUE_PUSH source={:?} urgent={} content_bytes={} content_chars={} pending_before={} pending_after={}",
             source,
@@ -157,8 +153,16 @@ pub(in crate::server) async fn queue_soft_interrupt_with_images_for_session(
     queues: &SessionInterruptQueues,
     sessions: &crate::server::SessionAgents,
 ) -> bool {
+    let message = SoftInterruptMessage {
+        content,
+        images,
+        urgent,
+        source,
+        client_id: None,
+    };
+    let durable = source != SoftInterruptSource::FileActivity;
     if let Some(queue) = queues.read().await.get(session_id).cloned() {
-        return enqueue_soft_interrupt(session_id, &queue, content, images, urgent, source, None);
+        return enqueue_soft_interrupt(session_id, &queue, message, durable);
     }
 
     let queue = {
@@ -173,7 +177,7 @@ pub(in crate::server) async fn queue_soft_interrupt_with_images_for_session(
 
     if let Some(queue) = queue {
         register_session_interrupt_queue(queues, session_id, queue.clone()).await;
-        enqueue_soft_interrupt(session_id, &queue, content, images, urgent, source, None)
+        enqueue_soft_interrupt(session_id, &queue, message, durable)
     } else {
         let session_exists = {
             let guard = sessions.read().await;
@@ -184,23 +188,14 @@ pub(in crate::server) async fn queue_soft_interrupt_with_images_for_session(
             return false;
         }
 
-        crate::soft_interrupt_store::append(
-            session_id,
-            SoftInterruptMessage {
-                content,
-                images,
-                urgent,
-                source,
-                client_id: None,
-            },
-        )
-        .map(|_| true)
-        .unwrap_or_else(|err| {
-            crate::logging::warn(&format!(
-                "Failed to persist deferred soft interrupt for session {}: {}",
-                session_id, err
-            ));
-            false
-        })
+        crate::soft_interrupt_store::append(session_id, message)
+            .map(|_| true)
+            .unwrap_or_else(|err| {
+                crate::logging::warn(&format!(
+                    "Failed to persist deferred soft interrupt for session {}: {}",
+                    session_id, err
+                ));
+                false
+            })
     }
 }

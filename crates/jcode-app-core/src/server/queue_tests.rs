@@ -193,11 +193,10 @@ async fn queue_soft_interrupt_for_session_persists_when_live_queue_is_unavailabl
         .restore_session(&session_id)
         .expect("restore session should rehydrate interrupts");
     assert_eq!(restored.soft_interrupt_count(), 1);
-    assert!(
-        crate::soft_interrupt_store::load(&session_id)
-            .expect("load persisted interrupts after restore")
-            .is_empty()
-    );
+    // A second daemon stop before the delivery must not lose it.
+    let kept = crate::soft_interrupt_store::load(&session_id)
+        .expect("load persisted interrupts after restore");
+    assert_eq!(kept.len(), 1);
 
     if let Some(prev_home) = prev_home {
         crate::env::set_var("JCODE_HOME", prev_home);

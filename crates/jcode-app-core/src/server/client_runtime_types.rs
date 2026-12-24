@@ -27,6 +27,8 @@ pub(super) struct ProcessingMessage {
     pub(super) active_skill: Option<String>,
     /// Retry on the next pool account after a usage limit (API clients).
     pub(super) server_failover: bool,
+    /// Whether a person typed this prompt; `None` when the sender did not say.
+    pub(super) typed: Option<bool>,
 }
 
 // A client request ID is not a turn identity: clients can reuse it after cancel.

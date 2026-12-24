@@ -91,7 +91,7 @@ pub(in crate::server) async fn deliver_to_session(
     run_relay_turn(agent, session_id, text, swarm_members).await
 }
 
-pub(super) async fn deliver_to_launched_session(
+pub(in crate::server) async fn deliver_to_launched_session(
     session_id: &str,
     text: &str,
     sessions: &SessionAgents,
@@ -130,6 +130,7 @@ async fn run_reserved_relay_turn(
     text: &str,
     swarm_members: Arc<RwLock<HashMap<String, SwarmMember>>>,
 ) -> Result<String> {
+    crate::tool::client_approval::turn_starts(session_id);
     let start_message_index = agent.message_count();
     let (fallback, _) = tokio::sync::mpsc::unbounded_channel();
     let events = TurnEventChannel::new(session_id.into(), swarm_members, fallback, &lease);

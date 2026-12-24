@@ -72,7 +72,7 @@ pub(in crate::tui::app) async fn submit_remote_slash_input(
             && (snapshot.resolve_invocation(&raw_input).is_some()
                 || app_mod::commands_dispatch::contains_registered_slash_command(trimmed)));
     if !is_command_shaped {
-        return submit_prepared_remote_input(app, remote, prepared).await;
+        return submit_typed_remote_input(app, remote, prepared).await;
     }
 
     let Some(invocation) = snapshot.resolve_invocation(&raw_input) else {
@@ -117,7 +117,7 @@ pub(in crate::tui::app) async fn submit_remote_slash_input(
         .prompt_from_input(&prepared.expanded)
         .unwrap_or(trailing_prompt)
         .to_string();
-    submit_prepared_remote_input(
+    submit_typed_remote_input(
         app,
         remote,
         input::PreparedInput {

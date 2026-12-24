@@ -286,7 +286,7 @@ async fn handle_remote_key_internal(
             }
 
             match app.send_action(true) {
-                SendAction::Submit => submit_prepared_remote_input(app, remote, prepared).await?,
+                SendAction::Submit => submit_typed_remote_input(app, remote, prepared).await?,
                 SendAction::Queue => {
                     queue_prepared_remote_input(app, prepared);
                 }
