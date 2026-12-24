@@ -267,3 +267,29 @@ async fn rejected_live_turn_launch_reports_false_so_callers_keep_the_message() -
     drop(lease);
     Ok(())
 }
+
+/// The retry of a limited turn was already sent when the daemon died.
+#[tokio::test(start_paused = true)]
+async fn startup_continues_a_sent_retry_instead_of_sending_it_again() -> Result<()> {
+    let _lock = crate::storage::lock_test_env();
+    let root = tempfile::tempdir()?;
+    let _env = IsolatedEnv::new(root.path());
+    let id = seed("running", true, true)?;
+    let mut state = usage_limit_resume::pending_state(&id)?.unwrap();
+    state.in_flight = true;
+    let name: String = id.bytes().map(|byte| format!("{byte:02x}")).collect();
+    let waits = crate::storage::jcode_dir()?.join("provider-waits");
+    crate::storage::write_json(&waits.join(format!("{name}.json")), &state)?;
+    let provider = Arc::new(RecordingProvider::default());
+    let server = Server::new(provider.clone());
+    server.recover_headless_sessions_on_startup().await;
+    tokio::time::advance(Duration::from_secs(7210)).await;
+    wait_status(&server, &id, "ready").await;
+    assert_eq!(provider.calls(), 1);
+    let sent = provider.0.lock().unwrap()[0].clone();
+    let last = format!("{:?}", sent.last().unwrap());
+    assert!(last.contains("interrupted"), "sent as it was: {last}");
+    assert!(last.contains("preserved original reminder"), "{last}");
+    assert!(usage_limit_resume::pending_state(&id)?.is_none());
+    Ok(())
+}

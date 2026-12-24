@@ -48,6 +48,9 @@ use super::live_turn::{LiveTurnSwarmContext, finish_live_turn};
 use super::usage_limit_resume::{ResumeOutcome, ResumeState};
 use super::*;
 
+mod failed;
+use failed::recovery_failed;
+
 static RECOVERY: Mutex<()> = Mutex::const_new(());
 
 #[derive(Default)]
@@ -103,7 +106,7 @@ pub(super) async fn recover(server: &Server) {
             stats.failed_to_load += 1;
             continue;
         }
-        let pending_wait = match usage_limit_resume::pending_state(&session_id) {
+        let mut pending_wait = match usage_limit_resume::pending_state(&session_id) {
             Ok(state) => state,
             Err(error) => {
                 recovery_failed(server, &session_id, &error).await;
@@ -153,7 +156,12 @@ pub(super) async fn recover(server: &Server) {
                     .iter()
                     .any(|block| matches!(block, crate::message::ContentBlock::ToolUse { .. }))
         });
+        // The retry was already sent and may have run tools. Sending the same
+        // request again could run them twice, so continue the turn like any
+        // other that the restart interrupted.
+        let retry_was_sent = pending_wait.take_if(|state| state.in_flight);
         let should_resume = pending_wait.is_some()
+            || retry_was_sent.is_some()
             || stored_directive.is_some()
             || pending_conversation
             || client_session::restored_session_was_interrupted(
@@ -275,10 +283,16 @@ pub(super) async fn recover(server: &Server) {
                         ReloadContext::load_for_session(&session_id).ok().flatten(),
                     )
                 });
-            let Some(reminder) = reminder else {
+            let Some(mut reminder) = reminder else {
                 stats.skipped += 1;
                 continue;
             };
+            if let Some(retry) = retry_was_sent {
+                usage_limit_resume::cancel_pending_resume(&session_id);
+                if let Some(original) = retry.system_reminder {
+                    reminder = format!("{original}\n\n{reminder}");
+                }
+            }
             super::live_turn::spawn_tracked_live_turn_with_publication(
                 &session_id,
                 held,
@@ -335,32 +349,6 @@ pub(super) async fn recover(server: &Server) {
         stats.failed_to_load,
         started.elapsed().as_millis()
     ));
-}
-
-async fn recovery_failed(server: &Server, session_id: &str, error: &anyhow::Error) {
-    crate::logging::warn(&format!(
-        "Failed to recover headless session {session_id}: {error}"
-    ));
-    update_member_status(
-        session_id,
-        "failed",
-        Some(truncate_detail(&error.to_string(), 120)),
-        &server.swarm_state.members,
-        &server.swarm_state.swarms_by_id,
-        Some(&server.event_history),
-        Some(&server.event_counter),
-        Some(&server.swarm_event_tx),
-    )
-    .await;
-    let swarm_id = {
-        let members = server.swarm_state.members.read().await;
-        members
-            .get(session_id)
-            .and_then(|member| member.swarm_id.clone())
-    };
-    if let Some(swarm_id) = swarm_id {
-        persist_swarm_state_for(&swarm_id, &server.swarm_state).await;
-    }
 }
 
 /// A client cold-attached a session whose provider wait lost its runner with
