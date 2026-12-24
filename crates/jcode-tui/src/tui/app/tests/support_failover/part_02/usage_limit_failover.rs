@@ -50,14 +50,14 @@ impl Provider for TwoAccounts {
         Some(self.account.lock().unwrap().clone())
     }
     fn model_routes(&self) -> Vec<crate::provider::ModelRoute> {
-        if self.claude_code {
+        let instances = self.claude_code.then(|| {
             let settings = crate::auth::claude_code::settings();
-            return crate::provider::claude_code_routes_for(&settings, |_| vec![self.model()]);
-        }
+            crate::provider::claude_code_routes_for(&settings, |_| vec![self.model()])
+        });
         ["openai-otter", "openai-fox"]
             .map(|label| crate::provider::ModelRoute {
                 catalog_metadata: None,
-                model: self.model(),
+                model: "gpt-5.4".into(),
                 provider: "OpenAI".into(),
                 api_method: format!("openai-oauth@{label}"),
                 available: true,
@@ -65,7 +65,9 @@ impl Provider for TwoAccounts {
                 usage: None,
                 cheapness: None,
             })
-            .into()
+            .into_iter()
+            .chain(instances.into_iter().flatten())
+            .collect()
     }
     fn set_route_selection(&self, selection: &RouteSelection) -> Result<()> {
         if let jcode_provider_core::RuntimeKey::ClaudeCode {
@@ -103,6 +105,7 @@ fn two_account_app(claude_code: bool, account: &str) -> (App, StdArc<StdMutex<St
 #[test]
 fn local_claude_code_limit_moves_the_turn_to_another_account() {
     with_temp_jcode_home(|| {
+        seed_failover_openai_accounts();
         write_test_config(
             "[provider.claude_code]\ndefault_instance = \"default\"\n\
              [[provider.claude_code.instances]]\nid = \"default\"\n\
@@ -123,9 +126,11 @@ fn local_claude_code_limit_moves_the_turn_to_another_account() {
         assert!(app.rate_limit_reset.is_none());
         assert!(app.input.is_empty(), "the turn runs from the transcript");
 
-        // Nobody is left: hold the turn for the reset.
+        // No Claude Code account is left: hold the turn for the reset. Like the
+        // daemon, never move it to another provider.
         app.pending_turn = false;
         app.handle_turn_error(format!("Claude Code (tui-ready) {LIMIT}"));
+        assert!(app.pending_provider_failover.is_none());
         assert_eq!(*account.lock().unwrap(), "tui-ready");
         assert!(!app.pending_turn);
         assert!(app.rate_limit_reset.is_some());

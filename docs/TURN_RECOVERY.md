@@ -98,7 +98,8 @@ Code: `src/cli/acp/`.
   another account may take the turn, also when the request itself is refused.
   Once a tool has started, even without a result, the turn stays where it is.
 - The terminal follows the same rule for the turns it runs itself, for every
-  subscription with another account ready. It waits for the reset only when no
+  subscription with another account ready. A Claude Code turn moves only to
+  another Claude Code account. It waits for the reset only when no
   account is ready. It then runs the turn before anything queued behind it, and
   not at all if another turn has answered in the meantime.
 - A turn that the terminal sent to the daemon and that already showed output

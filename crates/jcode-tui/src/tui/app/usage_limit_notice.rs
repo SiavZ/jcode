@@ -211,11 +211,13 @@ impl App {
         .and_then(|hint| hint.reset_in) else {
             return false;
         };
-        // An account that is ready takes the turn now, not at the reset.
-        if crate::config::Config::load()
-            .provider
-            .cross_provider_failover
-            == crate::config::CrossProviderFailoverMode::Countdown
+        // An account that is ready takes the turn now, not at the reset. Like the
+        // daemon, a Claude Code turn only moves between Claude Code accounts.
+        if !matches!(self.provider.name(), "Claude Code" | "claude-code")
+            && crate::config::Config::load()
+                .provider
+                .cross_provider_failover
+                == crate::config::CrossProviderFailoverMode::Countdown
             && self.offer_fallback_after_error(error)
             && (self.pending_provider_failover.is_some() || self.pending_turn)
         {
