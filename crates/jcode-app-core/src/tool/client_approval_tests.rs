@@ -95,7 +95,16 @@ async fn admit_waits_for_the_routed_client_and_honours_reject() {
     };
     request.response_tx.send(None).unwrap();
     gate.await.unwrap().unwrap();
-    // So does a routed client that is gone.
+    // One that was asked and then went away without an answer refuses it.
+    let gate = tokio::spawn(call(ctx.clone()));
+    let approver = binding(session, false, true).await.approver.unwrap();
+    let native = tokio::spawn(approver("call-2".into(), "Bash".into(), json!({})));
+    for _ in 0..2 {
+        drop(requests.recv().await.expect("two approval requests"));
+    }
+    gate.await.unwrap().unwrap_err();
+    assert_eq!(native.await.unwrap(), Some(false));
+    // A routed client that was already gone was never asked.
     drop(requests);
     call(ctx).await.unwrap();
     ROUTES.write().unwrap().remove(session);

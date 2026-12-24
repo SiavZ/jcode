@@ -315,3 +315,39 @@ async fn a_client_without_turn_reports_still_gets_a_wake_for_the_resume() {
     emit(&mut write, scoped(3, text("Resumed."))).await;
     posted(&mut thread).await;
 }
+
+/// The claiming prompt routes approvals again. The daemon keeps an open
+/// question over that, so T3's answer must carry the id it was asked with.
+#[tokio::test]
+async fn b9r3_the_wake_prompt_of_a_held_approval_keeps_the_daemons_question() {
+    let (mut runtime, _session, mut daemon, mut write, mut output, mut thread) = hosted(true).await;
+    opt_in(&runtime);
+    emit(&mut write, task_started()).await;
+    emit(&mut write, started(3)).await;
+    let message = posted(&mut thread).await;
+    emit(&mut write, scoped(3, write_approval(1))).await;
+    tokio::time::sleep(QUIET).await;
+    // Without a poster the endpoint skips T3's access lookup, which spawns a process.
+    runtime.wake_poster = None;
+    let prompt = json!({"sessionId":"fixture",
+        "prompt":[{"type":"text","text":t3_prompt(&message)}]});
+    runtime
+        .handle_session_prompt(JsonRpcMessage {
+            id: Some(json!(1)),
+            method: Some("session/prompt".into()),
+            params: prompt,
+        })
+        .await
+        .unwrap();
+    let request = acp_output(&mut output, |v| v["method"] == "session/request_permission").await;
+    let mut routed = String::new();
+    daemon.read_line(&mut routed).await.unwrap();
+    let routed: Value = serde_json::from_str(&routed).unwrap();
+    assert_eq!(routed["type"], "set_tool_approval");
+    assert_eq!(
+        routed["enabled"], true,
+        "the daemon would drop the question"
+    );
+    assert!(runtime.route_client_response(&allow_once(&request)));
+    assert_eq!(approval_answer(&mut daemon, 1).await, (true, false));
+}

@@ -18,8 +18,8 @@
 // ├── crates/jcode-app-core/src/tool/mod.rs
 // └── crates/jcode-app-core/src/tool/registry_dispatch.rs
 //! Ask the attached client (an ACP host) to approve gated tool calls before they run.
-//! Off unless a connection routed the session's approvals to itself; an
-//! unanswerable request falls back to the session's own policy, never to a reject.
+//! Off unless a connection routed the session's approvals to itself. A client that
+//! defers leaves the call to the session's own policy; one lost once asked rejects it.
 use super::{ClientInputRequest, ToolApprovalInputRequest, ToolContext, ToolExecutionMode};
 use anyhow::Result;
 use serde_json::Value;
@@ -70,7 +70,7 @@ fn client(session_id: &str) -> Option<Route> {
         .cloned()
 }
 
-/// Ask `client`. `None` when nobody answers.
+/// Ask `client`. `None` when it defers or was gone before it was asked.
 async fn ask(
     client: &Client,
     tool_call_id: String,
@@ -99,7 +99,7 @@ async fn ask(
         Ok(answer) => answer,
         Err(error) => {
             crate::logging::debug(&format!("Tool approval response cancelled: {error}"));
-            None
+            Some(false)
         }
     }
 }
@@ -147,8 +147,8 @@ pub(super) async fn admit(
         input.clone(),
     )
     .await;
-    // Unanswered: the same as no client routed, which runs unasked.
-    anyhow::ensure!(answer != Some(false), "The user rejected this {name} call.");
+    // `None`: the same as no client routed, which runs unasked.
+    anyhow::ensure!(answer != Some(false), "This {name} call was not allowed.");
     Ok(())
 }
 

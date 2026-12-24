@@ -377,6 +377,7 @@
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests.rs", "kind": "static", "usage": "test", "evidence": "Shared fixture scope for IsolatedReloadRecoveryEnv"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/sdk_callbacks.rs", "kind": "static", "usage": "test", "evidence": "mod sdk_callbacks and exercise_callbacks"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/socket_turns.rs", "kind": "static", "usage": "test", "evidence": "mod socket_turns and exercise_turns and exercise_catalog_failure"},
+        {"target": "crates/jcode-app-core/src/server/client_lifecycle_tests/tool_approvals.rs", "kind": "static", "usage": "test", "evidence": "mod tool_approvals"},
         {"target": "crates/jcode-app-core/src/server/client_lifecycle_wake_tests.rs", "kind": "declaration", "usage": "test", "evidence": "mod wake_tests", "relation": "module-declaration"},
         {"target": "crates/jcode-app-core/src/server/debug/clients.rs", "kind": "static", "usage": "test", "evidence": "ClientDebugState"},
         {"target": "crates/jcode-app-core/src/server/file_touch_service.rs", "kind": "static", "usage": "test", "evidence": "FileTouchService"},
