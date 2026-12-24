@@ -174,11 +174,14 @@ impl App {
         true
     }
 
-    /// A local turn got its answer.
+    /// A local turn got its answer. A held or offered copy of it must not run.
     pub(super) fn turn_succeeded(&mut self) {
         self.last_stream_error = None;
         self.local_usage_limit_resume_attempts = 0;
         self.last_submitted_input = None;
+        self.rate_limit_reset = None;
+        self.account_change_resend_at = None;
+        self.clear_pending_fallback_offer();
     }
 
     /// The failed local turn is still to be run, so nothing queued behind it

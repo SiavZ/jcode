@@ -223,3 +223,21 @@ fn remote_error(message: String) -> crate::protocol::ServerEvent {
         server_resumes: false,
     }
 }
+
+/// Another turn, such as a finished background task, can run while a turn is
+/// held. It answers the held prompt too, so the reset must not run it again.
+#[test]
+fn held_turn_answered_by_another_turn_is_not_run_again_at_the_reset() {
+    let mut app = create_test_app();
+    app.last_submitted_input = Some("finish the refactor".into());
+    app.handle_turn_error(format!("OpenAI {LIMIT}"));
+    assert!(app.rate_limit_reset.is_some());
+
+    app.turn_succeeded();
+    if app.rate_limit_reset.is_some() {
+        app.rate_limit_reset = Some(Instant::now());
+    }
+    crate::tui::app::local::handle_tick(&mut app);
+    assert!(!app.pending_turn, "the answered turn ran again");
+    assert!(app.pending_fallback_offer.is_none());
+}
