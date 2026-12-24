@@ -1,11 +1,30 @@
+// Purpose: Declare the header modules and fit header rows to the terminal width.
+// Invariants: Each logical header row stays one visual row.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_header.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/id.rs
+// ├── crates/jcode-tui-render/src/lib.rs
+// ├── crates/jcode-tui-session-picker/src/lib.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router.rs
+// ├── crates/jcode-tui/src/tui/ui_header/changelog_borrow_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header/changelog_box.rs
+// ├── crates/jcode-tui/src/tui/ui_header/header_tests.rs
+// ├── crates/jcode-tui/src/tui/ui_header/model_names.rs
+// ├── crates/jcode-tui/src/tui/ui_header/persistent.rs
+// ├── crates/jcode-tui/src/tui/ui_header/provider_label.rs
+// ├── crates/jcode-tui/src/tui/ui_header/replay.rs
+// ├── crates/jcode-tui/src/tui/ui_header/secondary.rs
+// ├── crates/jcode-tui/src/tui/ui_header_helpers_01.rs
+// └── crates/jcode-tui/src/tui/ui_status.rs
 use super::box_utils::render_rounded_box;
-use super::changelog::get_unseen_changelog_entries;
-use super::{
-    TuiState, dim_color, header_name_color, is_running_stable_release, semver, shorten_model_name,
-};
+#[cfg(test)]
+use super::semver;
+use super::{TuiState, dim_color};
 use crate::auth::{AuthState, AuthStatus};
 use crate::tui::color_support::rgb;
-use crate::tui::connection_type_icon;
 use ratatui::prelude::*;
 #[path = "ui_header/account_router.rs"]
 mod account_router;
@@ -15,6 +34,47 @@ pub(in crate::tui) use account_router::limits as startup_limits;
 pub(in crate::tui) use account_router::poll_openai_key_budget;
 #[cfg(test)]
 pub(crate) use account_router::set_test_logins;
+
+#[path = "ui_header/model_names.rs"]
+mod model_names;
+use model_names::header_model_display_name;
+#[cfg(test)]
+use model_names::{format_model_name, prettify_model_id};
+
+#[path = "ui_header/provider_label.rs"]
+mod provider_label;
+use provider_label::{ActiveCredentialOverrides, auth_dot_color};
+#[cfg(test)]
+use provider_label::{auth_dot_char, header_provider_auth_tag};
+
+#[path = "ui_header/persistent.rs"]
+mod persistent;
+#[cfg(test)]
+use persistent::{build_persistent_header, compact_version_label, standalone_version_line};
+use persistent::{
+    build_persistent_header_with_auth, client_header_text, endpoint_line, model_header_line,
+    model_is_placeholder, product_header_line,
+};
+
+#[path = "ui_header/secondary.rs"]
+mod secondary;
+use secondary::build_header_lines_with_auth;
+pub(super) use secondary::inline_account_router_lines;
+#[cfg(test)]
+use secondary::{build_header_lines, router_provider_name};
+
+#[path = "ui_header/changelog_box.rs"]
+mod changelog_box;
+pub(super) use changelog_box::build_updates_box_lines;
+#[cfg(test)]
+pub(crate) use changelog_box::{
+    scoped_unseen_changelog_entries_override_for_tests,
+    set_unseen_changelog_entries_override_for_tests,
+};
+#[cfg(test)]
+use changelog_box::{
+    unseen_changelog_entries, unseen_changelog_entries_override, with_unseen_changelog_entries,
+};
 
 /// UI chrome is single-line. Budget the same trailing cell as the transcript
 /// preparer so even an exactly-full header cannot acquire a continuation row.
@@ -39,122 +99,6 @@ fn fit_header_lines(lines: Vec<Line<'static>>, width: u16) -> Vec<Line<'static>>
             fitted
         })
         .collect()
-}
-
-fn product_header_line(is_canary: bool, status_items: &[&str]) -> Line<'static> {
-    let mut spans = vec![Span::styled(
-        "jcode",
-        Style::default().fg(header_name_color()).bold(),
-    )];
-    if is_canary {
-        spans.push(Span::styled(" self-dev", Style::default().fg(dim_color())));
-    }
-    if !status_items.is_empty() {
-        spans.push(Span::styled(
-            format!(" · {}", status_items.join(" · ")),
-            Style::default().fg(dim_color()),
-        ));
-    }
-    Line::from(spans).alignment(Alignment::Left)
-}
-
-fn client_header_text(name: &str, icon: &str, connection: Option<&str>) -> String {
-    match connection {
-        Some(conn) => format!("client: {} {} {}", capitalize(name), icon, conn),
-        None => format!("client: {} {}", capitalize(name), icon),
-    }
-}
-
-/// Versions belong to their respective endpoints, not necessarily this build.
-fn endpoint_line(
-    text: String,
-    version: Option<&str>,
-    peer: Option<&str>,
-    width: u16,
-) -> Line<'static> {
-    let dim = Style::default().fg(dim_color());
-    let mut line = Line::from(Span::styled(text, dim)).alignment(Alignment::Left);
-    if let Some(version) = version {
-        let mismatch = peer.is_some_and(|other| other.trim() != version.trim());
-        let include_hash = mismatch
-            && peer.is_some_and(|other| {
-                compact_version_label(other) == compact_version_label(version)
-            });
-        let suffix = Span::styled(
-            format!(" · {}", header_version_label(version, include_hash)),
-            if mismatch {
-                dim.fg(rgb(255, 200, 100))
-            } else {
-                dim
-            },
-        );
-        if line.width() + suffix.width() < usize::from(width) {
-            line.spans.push(suffix);
-        }
-    }
-    line
-}
-
-fn model_header_span(model: String) -> Span<'static> {
-    Span::styled(model, Style::default().fg(rgb(255, 150, 200)).bold())
-}
-
-fn model_is_placeholder(model: &str) -> bool {
-    let trimmed = model.trim();
-    trimmed.is_empty()
-        || trimmed == "connected"
-        || trimmed.ends_with('…')
-        || trimmed.starts_with("connecting")
-}
-
-/// Shared model chrome. Read-only replays show the route but cannot switch it.
-fn model_header_line(
-    nice_model: &str,
-    provider_label: &str,
-    upstream: Option<&str>,
-    width: usize,
-    switchable: bool,
-) -> Line<'static> {
-    use unicode_width::UnicodeWidthStr;
-    let mut spans = Vec::new();
-    let mut used = nice_model.width();
-    let budget = width.saturating_sub(4);
-    if switchable && !nice_model.is_empty() {
-        let hint = "/model to switch · ";
-        if used + hint.width() <= budget {
-            used += hint.width();
-            spans.push(Span::styled(hint, Style::default().fg(dim_color())));
-        }
-    }
-    if !provider_label.is_empty() {
-        let prefix = format!("{provider_label} · ");
-        if used + prefix.width() <= budget {
-            used += prefix.width();
-            spans.push(Span::styled(prefix, Style::default().fg(dim_color())));
-        }
-    }
-    spans.push(model_header_span(nice_model.to_owned()));
-    if let Some(upstream) = upstream {
-        let suffix = format!(" via {upstream}");
-        if used + suffix.width() <= budget {
-            spans.push(Span::styled(suffix, Style::default().fg(dim_color())));
-        }
-    }
-    Line::from(spans).alignment(Alignment::Left)
-}
-
-fn standalone_version_line() -> Line<'static> {
-    let text = if is_running_stable_release() {
-        let tag = jcode_build_meta::git_tag();
-        if tag.is_empty() || tag.contains('-') {
-            format!("{} · release", semver())
-        } else {
-            format!("{} · release {}", semver(), tag)
-        }
-    } else {
-        semver().to_string()
-    };
-    Line::from(Span::styled(text, Style::default().fg(dim_color()))).alignment(Alignment::Left)
 }
 
 /// The persisted subset of the real header. Credentials, transport and binary
@@ -204,61 +148,6 @@ pub(crate) fn build_preview_header(
     }
     fit_header_lines(lines, width)
 }
-#[cfg(test)]
-use std::sync::OnceLock;
-
-#[cfg(test)]
-fn unseen_changelog_entries_override() -> &'static std::sync::Mutex<Option<Vec<String>>> {
-    static OVERRIDE: OnceLock<std::sync::Mutex<Option<Vec<String>>>> = OnceLock::new();
-    OVERRIDE.get_or_init(|| std::sync::Mutex::new(None))
-}
-
-fn with_unseen_changelog_entries<R>(render: impl FnOnce(&[String]) -> R) -> R {
-    #[cfg(test)]
-    {
-        if let Ok(guard) = unseen_changelog_entries_override().lock()
-            && let Some(entries) = guard.as_ref()
-        {
-            return render(entries);
-        }
-    }
-    render(get_unseen_changelog_entries())
-}
-
-// Existing override lifecycle tests request an owned snapshot. Production
-// rendering uses the borrowed callback and never takes this test-only copy.
-#[cfg(test)]
-fn unseen_changelog_entries() -> Vec<String> {
-    with_unseen_changelog_entries(<[String]>::to_vec)
-}
-
-#[cfg(test)]
-pub(crate) fn set_unseen_changelog_entries_override_for_tests(entries: Option<Vec<String>>) {
-    let mut guard = unseen_changelog_entries_override()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    *guard = entries;
-}
-
-/// Keep an override in place only while its owning render test is in scope.
-/// Callers must hold the shared render-state test lock before creating this guard.
-#[cfg(test)]
-pub(crate) struct ChangelogEntriesOverrideGuard;
-
-#[cfg(test)]
-pub(crate) fn scoped_unseen_changelog_entries_override_for_tests(
-    entries: Vec<String>,
-) -> ChangelogEntriesOverrideGuard {
-    set_unseen_changelog_entries_override_for_tests(Some(entries));
-    ChangelogEntriesOverrideGuard
-}
-
-#[cfg(test)]
-impl Drop for ChangelogEntriesOverrideGuard {
-    fn drop(&mut self) {
-        set_unseen_changelog_entries_override_for_tests(None);
-    }
-}
 
 pub(super) use account_router::generation as account_router_generation;
 
@@ -268,373 +157,6 @@ pub(crate) fn capitalize(s: &str) -> String {
         None => String::new(),
         Some(first) => first.to_uppercase().chain(chars).collect(),
     }
-}
-
-/// Compact form of a full build version string: `v0.25.19-dev (abc1234, dirty)`
-/// becomes `v0.25.19-dev`. Used for the per-line server/client version labels.
-fn compact_version_label(version: &str) -> String {
-    let trimmed = version.trim();
-    match trimmed.split_once(" (") {
-        Some((head, _)) => head.trim().to_string(),
-        None => trimmed.to_string(),
-    }
-}
-
-/// Version label for a `server:`/`client:` header line. Normally compact
-/// (semver only); keeps the git-hash suffix when the two sides share a semver
-/// but differ by build, so the mismatch is still visible at a glance.
-fn header_version_label(version: &str, include_hash: bool) -> String {
-    if include_hash {
-        version.trim().to_string()
-    } else {
-        compact_version_label(version)
-    }
-}
-
-fn format_model_name(short: &str, provider_name: &str) -> String {
-    if short.contains('/') {
-        // Slashed model ids (e.g. `nvidia/nemotron-...`) are served by the
-        // OpenRouter slot, which also fronts direct OpenAI-compatible profiles
-        // such as NVIDIA NIM or DeepSeek. Label the line with the active
-        // provider's display name instead of hard-coding "OpenRouter" so the
-        // header matches the profile the user actually selected.
-        let label = {
-            let trimmed = provider_name.trim();
-            if trimmed.is_empty() {
-                "OpenRouter".to_string()
-            } else {
-                trimmed.to_string()
-            }
-        };
-        return format!("{}: {}", label, short);
-    }
-    if short.contains("opus") {
-        if short.contains("4.5") {
-            return "Claude 4.5 Opus".to_string();
-        }
-        return "Claude Opus".to_string();
-    }
-    if short.contains("sonnet") {
-        if short.contains("3.5") {
-            return "Claude 3.5 Sonnet".to_string();
-        }
-        return "Claude Sonnet".to_string();
-    }
-    if short.contains("haiku") {
-        return "Claude Haiku".to_string();
-    }
-    if short.starts_with("gpt") {
-        // Only the numeric GPT families (gpt-4o, gpt-5.2-codex, ...) have a
-        // curated form. Other gpt-prefixed ids (gpt-oss-120b) fall through to
-        // the generic prettifier instead of producing "GPT-oss120b".
-        let rest = short.trim_start_matches("gpt");
-        if rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_digit()) {
-            return format_gpt_name(short);
-        }
-    }
-    short.to_string()
-}
-
-fn format_gpt_name(short: &str) -> String {
-    let rest = short.trim_start_matches("gpt");
-    if rest.is_empty() {
-        return "GPT".to_string();
-    }
-
-    if let Some(idx) = rest.find("codex") {
-        let version = &rest[..idx];
-        if version.is_empty() {
-            return "GPT Codex".to_string();
-        }
-        return format!("GPT-{} Codex", version);
-    }
-
-    format!("GPT-{}", rest)
-}
-
-/// Generic fallback for model ids with no curated pretty name: title-case the
-/// hyphen/underscore segments (`claude-fable-5` -> `Claude Fable 5`). Date or
-/// snapshot suffixes (6+ digit runs) are dropped, vowel-less short segments are
-/// treated as acronyms (`glm` -> `GLM`), and parameter sizes are uppercased
-/// (`70b` -> `70B`). Placeholder labels with spaces/ellipses pass through.
-fn prettify_model_id(model: &str) -> String {
-    if model.contains(' ') || model.contains('…') || model.contains('/') {
-        return model.to_string();
-    }
-
-    fn is_acronym(part: &str) -> bool {
-        // Well-known initialisms that contain vowels and would otherwise be
-        // title-cased as words.
-        const KNOWN: &[&str] = &["oss", "ai", "moe", "vl", "it", "fp8", "awq", "exp"];
-        if KNOWN.contains(&part.to_ascii_lowercase().as_str()) {
-            return true;
-        }
-        // Short, all-alphabetic, and vowel-less segments read as initialisms:
-        // glm, gpt, qwq, llm. Anything with a vowel (pro, max, mini, fable)
-        // reads as a word and gets normal title-casing.
-        part.len() <= 4
-            && part.chars().all(|c| c.is_ascii_alphabetic())
-            && !part
-                .chars()
-                .any(|c| matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y'))
-    }
-
-    fn is_param_size(part: &str) -> bool {
-        // 70b / 8x7b / 32k style size or context markers.
-        part.len() >= 2
-            && part
-                .chars()
-                .last()
-                .is_some_and(|c| matches!(c.to_ascii_lowercase(), 'b' | 'm' | 'k'))
-            && part[..part.len() - 1]
-                .chars()
-                .all(|c| c.is_ascii_digit() || c == '.' || c == 'x')
-            && part.chars().any(|c| c.is_ascii_digit())
-    }
-
-    let parts: Vec<String> = model
-        .split(['-', '_'])
-        .filter(|part| !part.is_empty())
-        // Drop date/snapshot suffixes like 20241022.
-        .filter(|part| !(part.len() >= 6 && part.chars().all(|c| c.is_ascii_digit())))
-        .map(|part| {
-            if is_acronym(part) || is_param_size(part) {
-                return part.to_uppercase();
-            }
-            let mut chars = part.chars();
-            match chars.next() {
-                Some(first) if first.is_ascii_alphabetic() => {
-                    first.to_uppercase().chain(chars).collect::<String>()
-                }
-                Some(first) => first.to_string() + chars.as_str(),
-                None => String::new(),
-            }
-        })
-        .collect();
-    if parts.is_empty() {
-        model.to_string()
-    } else {
-        parts.join(" ")
-    }
-}
-
-/// Final display name for the header model line: curated pretty names first
-/// (Claude 4.5 Opus, GPT-5.2 Codex), generic title-cased prettification otherwise.
-fn header_model_display_name(model: &str, provider_name: &str) -> String {
-    let raw = model.trim();
-
-    // Claude family ids ("claude-opus-4-6", "claude-3-5-sonnet-latest",
-    // "claude-haiku-4.5") render as "Claude <version> <Family>" for any
-    // version, instead of only the hardcoded 3.5/4.5 cases.
-    if raw.starts_with("claude") {
-        for family in ["opus", "sonnet", "haiku"] {
-            if raw.contains(family) {
-                let family_pretty = capitalize(family);
-                let version = claude_version_segment(raw, family);
-                return match version {
-                    Some(version) => format!("Claude {} {}", version, family_pretty),
-                    None => format!("Claude {}", family_pretty),
-                };
-            }
-        }
-    }
-
-    // GPT ids are formatted from the raw segments ("gpt-5.1-codex-max" ->
-    // "GPT-5.1 Codex Max") rather than the legacy mashed short form, which
-    // produced "GPT-5.1codexmax"-style names.
-    if let Some(rest) = raw.strip_prefix("gpt-")
-        && rest.starts_with(|c: char| c.is_ascii_digit())
-    {
-        let mut segments = rest.split('-');
-        let version = segments.next().unwrap_or("");
-        let mut name = format!("GPT-{}", version);
-        for segment in segments {
-            if segment.is_empty() {
-                continue;
-            }
-            let pretty = prettify_model_id(segment);
-            name.push(' ');
-            name.push_str(&pretty);
-        }
-        return name;
-    }
-
-    let short_model = shorten_model_name(raw);
-    let curated = format_model_name(&short_model, provider_name);
-    if curated == short_model {
-        // No curated pretty name matched; title-case the raw model id
-        // instead of showing the mangled short form (`claudefable5`).
-        prettify_model_id(raw)
-    } else {
-        curated
-    }
-}
-
-/// Extract the version from a Claude model id, e.g. "claude-opus-4-6" -> "4.6",
-/// "claude-3-5-sonnet-latest" -> "3.5", "claude-haiku-4.5" -> "4.5". Snapshot
-/// dates (6+ digit runs) are ignored.
-fn claude_version_segment(raw: &str, family: &str) -> Option<String> {
-    let digits: Vec<&str> = raw
-        .split(['-', '_'])
-        .filter(|part| *part != family)
-        .filter(|part| {
-            !part.is_empty()
-                && part.len() < 6
-                && part.chars().all(|c| c.is_ascii_digit() || c == '.')
-                && part.chars().any(|c| c.is_ascii_digit())
-        })
-        .collect();
-    match digits.as_slice() {
-        [] => None,
-        [single] => Some(single.to_string()),
-        [major, minor, ..] => Some(format!(
-            "{}.{}",
-            major.trim_matches('.'),
-            minor.trim_matches('.')
-        )),
-    }
-}
-
-fn auth_dot_color(state: AuthState) -> Color {
-    match state {
-        AuthState::Available => rgb(100, 200, 100),
-        AuthState::Expired => rgb(255, 200, 100),
-        AuthState::NotConfigured => rgb(80, 80, 80),
-    }
-}
-
-#[cfg(test)]
-fn auth_dot_char(state: AuthState) -> &'static str {
-    match state {
-        AuthState::Available => "●",
-        AuthState::Expired => "◐",
-        AuthState::NotConfigured => "○",
-    }
-}
-
-/// Authoritative active credential per dual-auth provider, resolved by the app
-/// from the live provider/remote server. `None` entries mean "unknown, fall
-/// back to the cached `AuthStatus` + env heuristic".
-#[derive(Clone, Copy, Default)]
-pub(super) struct ActiveCredentialOverrides {
-    anthropic: Option<crate::auth::ActiveCredential>,
-    openai: Option<crate::auth::ActiveCredential>,
-}
-
-impl ActiveCredentialOverrides {
-    fn from_app(app: &dyn TuiState) -> Self {
-        Self {
-            anthropic: app.active_dual_credential(jcode_provider_core::ActiveProvider::Claude),
-            openai: app.active_dual_credential(jcode_provider_core::ActiveProvider::OpenAI),
-        }
-    }
-
-    fn get(
-        &self,
-        provider: jcode_provider_core::ActiveProvider,
-    ) -> Option<crate::auth::ActiveCredential> {
-        match provider {
-            jcode_provider_core::ActiveProvider::Claude => self.anthropic,
-            jcode_provider_core::ActiveProvider::OpenAI => self.openai,
-            _ => None,
-        }
-    }
-}
-
-fn header_provider_auth_tag(
-    name: &str,
-    auth: &AuthStatus,
-    active: ActiveCredentialOverrides,
-) -> &'static str {
-    let runtime_provider = jcode_env::var("JCODE_RUNTIME_PROVIDER").ok();
-
-    // Anthropic and OpenAI share one credential-resolution source of truth so
-    // the header tag never drifts from the info widget / model-switch line. We
-    // route through the canonical ActiveProvider rather than matching display
-    // strings, which is how this surface previously broke (name == "claude"
-    // never matched a "anthropic"-only arm and the tag silently vanished).
-    if let Some(provider) = jcode_provider_core::parse_provider_hint(name) {
-        use crate::auth::{ActiveCredential, resolve_dual_credential_auth};
-        match resolve_dual_credential_auth(provider, auth, runtime_provider.as_deref()) {
-            Some(resolved) => {
-                // The app's live answer wins over the env heuristic; the env
-                // var is frequently absent in the TUI client process.
-                let credential = active.get(provider).unwrap_or(resolved.active);
-                // Report exactly the credential the next request will use. The
-                // "both configured" inventory now lives in the auth status line
-                // (`oauth*+key`), so this tag never claims two credentials at
-                // once -- that ambiguity is how "Claude OAuth" and "API key"
-                // used to contradict each other across surfaces.
-                return match credential {
-                    ActiveCredential::OAuth => "oauth",
-                    ActiveCredential::ApiKey => "api-key",
-                };
-            }
-            // Provider recognized but no credentials configured: no tag.
-            None if matches!(
-                provider,
-                jcode_provider_core::ActiveProvider::Claude
-                    | jcode_provider_core::ActiveProvider::OpenAI
-            ) =>
-            {
-                return "";
-            }
-            None => {}
-        }
-    }
-
-    match name {
-        "copilot" => {
-            if auth.copilot_has_api_token {
-                "oauth"
-            } else {
-                ""
-            }
-        }
-        "openrouter" | "openai-compatible" => "api-key",
-        other
-            if crate::provider_catalog::resolve_openai_compatible_profile_selection(other)
-                .is_some()
-                || crate::provider_catalog::openai_compatible_profile_id_for_display_name(
-                    other,
-                )
-                .is_some() =>
-        {
-            "api-key"
-        }
-        _ => "",
-    }
-}
-
-fn header_provider_label(
-    provider_name: &str,
-    auth: &AuthStatus,
-    active: ActiveCredentialOverrides,
-) -> String {
-    let trimmed = provider_name.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let name = trimmed.to_lowercase();
-    let auth_tag = header_provider_auth_tag(&name, auth, active);
-    if auth_tag.is_empty() {
-        name
-    } else {
-        format!("{}:{}", auth_tag, name)
-    }
-}
-
-fn abbreviate_home(path: &str) -> String {
-    if let Some(home) = jcode_env::home_dir() {
-        let home_str = home.display().to_string();
-        if path == home_str {
-            return "~".to_string();
-        }
-        if let Some(rest) = path.strip_prefix(&home_str) {
-            return format!("~{}", rest);
-        }
-    }
-    path.to_string()
 }
 
 #[cfg(test)]
@@ -721,363 +243,6 @@ fn configured_auth_count(auth: &AuthStatus) -> usize {
     .filter(|state| *state != AuthState::NotConfigured)
     .count()
 }
-
-#[cfg(test)]
-pub(super) fn build_persistent_header(app: &dyn TuiState, width: u16) -> Vec<Line<'static>> {
-    let auth = app.auth_status();
-    let active = ActiveCredentialOverrides::from_app(app);
-    fit_header_lines(
-        build_persistent_header_with_auth(app, width, &auth, active),
-        width,
-    )
-}
-
-fn build_persistent_header_with_auth(
-    app: &dyn TuiState,
-    width: u16,
-    auth: &AuthStatus,
-    active: ActiveCredentialOverrides,
-) -> Vec<Line<'static>> {
-    let model = app.provider_model();
-    let session_name = app.session_display_name().unwrap_or_default();
-    let server_name = app.server_display_name();
-    // The client line is identified by its session name, so show that name's
-    // icon (e.g. "ram" -> 🐏). Previously a remote http/ws connection icon
-    // (🌐/🔌) replaced it entirely, which hid the name icon for every remote
-    // client. Keep the connection icon as a separate trailing hint instead.
-    let icon = crate::id::session_icon(&session_name);
-    let connection_icon = connection_type_icon(app.connection_type().as_deref());
-    let nice_model = header_model_display_name(&model, &app.provider_name());
-    let align = Alignment::Left;
-    let mut lines: Vec<Line> = Vec::new();
-    let w = width as usize;
-
-    let is_canary = app.is_canary();
-    let is_remote = app.is_remote_mode();
-    let server_update = app.server_update_available() == Some(true);
-    let client_update = app.client_update_available();
-    let mut status_items: Vec<&str> = Vec::new();
-    if app.is_replay() {
-        status_items.push("replay");
-    } else if is_remote {
-        status_items.push("client");
-    }
-    if server_update {
-        status_items.push("srv↑");
-    }
-    if client_update {
-        status_items.push("cli↑");
-    }
-    if let Some(badge) = crate::perf::profile().tier.badge() {
-        status_items.push(badge);
-    }
-
-    // Labeled versions for the `server:` / `client:` lines. Lots of users run
-    // mismatched client/server binaries, so both lines carry their own version
-    // label (and highlight on mismatch) instead of relying on the single
-    // ambiguous version line at the bottom.
-    let server_version_full = app.server_display_version();
-    let client_version_full = server_name
-        .as_ref()
-        .map(|_| jcode_build_meta::version().to_string());
-
-    // First line: `jcode` (+ `self-dev` when running a dev/canary build),
-    // followed by any remaining status badges rendered dimly.
-    {
-        lines.push(product_header_line(is_canary, &status_items));
-    }
-
-    if let Some(server_name) = server_name.as_deref() {
-        let server_icon = app.server_display_icon().unwrap_or_default();
-        let server_text = if server_icon.is_empty() {
-            format!("server: {}", capitalize(server_name))
-        } else {
-            format!("server: {} {}", capitalize(server_name), server_icon)
-        };
-        lines.push(endpoint_line(
-            server_text,
-            server_version_full.as_deref(),
-            client_version_full.as_deref(),
-            width,
-        ));
-    }
-
-    if !session_name.is_empty() {
-        lines.push(endpoint_line(
-            client_header_text(&session_name, icon, connection_icon),
-            client_version_full.as_deref(),
-            server_version_full.as_deref(),
-            width,
-        ));
-    } else if is_remote && server_name.is_some() && app.remote_startup_phase_active() {
-        // The session name arrives with the server's History event. Hold the
-        // row now so the header does not grow by a line (and shove the whole
-        // layout down) when it lands a few dozen milliseconds later.
-        lines.push(
-            Line::from(Span::styled(
-                "client: connecting…".to_string(),
-                Style::default().fg(dim_color()),
-            ))
-            .alignment(align),
-        );
-    } else if server_name.is_none() {
-        lines.push(
-            Line::from(Span::styled(
-                "JCode".to_string(),
-                Style::default().fg(header_name_color()),
-            ))
-            .alignment(align),
-        );
-    }
-
-    // Single model line: dim active-route method on the left, styled model
-    // name in the middle, dim upstream/hint detail after. This used to be a
-    // second, unstyled line in the secondary header duplicating the model name.
-    let model_is_placeholder = model_is_placeholder(&model);
-    let provider_label = if model_is_placeholder {
-        String::new()
-    } else {
-        let name = app.provider_name();
-        if name.eq_ignore_ascii_case("serverless") {
-            let family = crate::provider::provider_for_model(&model).unwrap_or("serverless");
-            match jcode_provider_core::parse_provider_hint(family).and_then(|p| active.get(p)) {
-                Some(crate::auth::ActiveCredential::OAuth) => format!("oauth:{family}"),
-                Some(crate::auth::ActiveCredential::ApiKey) => format!("api-key:{family}"),
-                None => family.to_owned(),
-            }
-        } else {
-            header_provider_label(&name, auth, active)
-        }
-    };
-    let upstream = if model_is_placeholder {
-        None
-    } else {
-        app.upstream_provider()
-    };
-    if !nice_model.is_empty() {
-        lines.push(model_header_line(
-            &nice_model,
-            &provider_label,
-            upstream.as_deref(),
-            w,
-            !model_is_placeholder,
-        ));
-    }
-
-    // When there is no server/client version labeling (standalone mode),
-    // still surface the running version on the jcode line's own row.
-    if client_version_full.is_none() {
-        lines.push(standalone_version_line());
-    }
-
-    lines
-}
-
-#[cfg(test)]
-pub(crate) fn build_header_lines(app: &dyn TuiState, width: u16) -> Vec<Line<'static>> {
-    let auth = app.auth_status();
-    let active = ActiveCredentialOverrides::from_app(app);
-    fit_header_lines(
-        build_header_lines_with_auth(app, width, &auth, active),
-        width,
-    )
-}
-
-/// Provider used to mark the active account row. Wrapper runtimes such as
-/// serverless report their own name, so fall back to the model's provider.
-fn router_provider_name(app: &dyn TuiState) -> String {
-    let name = app.provider_name();
-    if jcode_provider_core::parse_provider_hint(&name).is_some() {
-        return name;
-    }
-    if name.eq_ignore_ascii_case("serverless") {
-        let family = crate::provider::provider_for_model(&app.provider_model());
-        let credential = family
-            .and_then(jcode_provider_core::parse_provider_hint)
-            .and_then(|p| app.active_dual_credential(p));
-        if credential.is_none()
-            || (credential == Some(crate::auth::ActiveCredential::OAuth)
-                && app.startup_oauth_account_label().is_none())
-        {
-            // Keep inventory visible, but never guess the gateway's active row
-            // from a local default login or from the model name alone.
-            return name;
-        }
-    }
-    crate::provider::provider_for_model(&app.provider_model())
-        .map(str::to_string)
-        .unwrap_or(name)
-}
-
-pub(super) fn inline_account_router_lines(
-    app: &dyn TuiState,
-    width: u16,
-    destination: Option<&str>,
-) -> Vec<Line<'static>> {
-    // Historical notices are not permission to load the viewer's inventory.
-    if app.is_replay() {
-        return Vec::new();
-    }
-    fit_header_lines(
-        account_router_lines(
-            app,
-            &app.auth_status(),
-            ActiveCredentialOverrides::from_app(app),
-            destination,
-            width,
-        ),
-        width,
-    )
-}
-
-fn account_router_lines(
-    app: &dyn TuiState,
-    auth: &AuthStatus,
-    active: ActiveCredentialOverrides,
-    destination: Option<&str>,
-    width: u16,
-) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    let budget = usize::from(width.saturating_sub(1));
-    let align = Alignment::Left;
-    let current = app.confirmed_serverless_account_key();
-    let serving_key = destination.or(current.as_deref());
-    let provider = router_provider_name(app);
-    let label = app.startup_oauth_account_label();
-    let (provider, label) = match serving_key {
-        Some("openai-api") => ("openai", None),
-        Some("anthropic-api") => ("claude", None),
-        key => key
-            .and_then(|key| key.split_once(':'))
-            .map(|(family, label)| (family, Some(label)))
-            .unwrap_or((provider.as_str(), label.as_deref())),
-    };
-    // Local startup inventory uses saved metadata only. SSH must never present
-    // this machine's credentials as the remote server's inventory.
-    let (login_heading, auth_lines) = if let Some(host) = crate::tui::ssh_remote_host() {
-        // The native protocol reports the active route, not a complete remote
-        // credential inventory. Do not render the laptop's (or an empty)
-        // inventory as if it described providers configured on the server.
-        // Only the daemon's credential-free OAuth account report is shown.
-        match account_router::remote_lines(provider, label, serving_key, budget) {
-            Some(lines) if !lines.is_empty() => (
-                format!("Account router on {host} · /account to manage · /login to add"),
-                lines,
-            ),
-            _ => (format!("/login to authenticate on {host}"), Vec::new()),
-        }
-    } else {
-        (
-            "Account router · /account to manage · /login to add credential".to_string(),
-            account_router::lines(auth, active, provider, label, serving_key, budget),
-        )
-    };
-    lines.push(
-        Line::from(Span::styled(
-            login_heading,
-            Style::default().fg(dim_color()),
-        ))
-        .alignment(align),
-    );
-    for line in auth_lines {
-        lines.push(line.alignment(align));
-    }
-
-    lines
-}
-
-fn build_header_lines_with_auth(
-    app: &dyn TuiState,
-    width: u16,
-    auth: &AuthStatus,
-    active: ActiveCredentialOverrides,
-) -> Vec<Line<'static>> {
-    let mut lines: Vec<Line> = Vec::new();
-    let align = ratatui::layout::Alignment::Left;
-    let w = width as usize;
-
-    lines.extend(account_router_lines(app, auth, active, None, width));
-
-    let mcps = app.mcp_servers();
-    if !mcps.is_empty() {
-        const MAX_MCPS: usize = 4;
-        let shown: Vec<String> = mcps
-            .iter()
-            .take(MAX_MCPS)
-            .map(|(name, count)| {
-                if *count > 0 {
-                    format!("{} ({} tools)", name, count)
-                } else {
-                    format!("{} (…)", name)
-                }
-            })
-            .collect();
-        let mut mcp_text = format!("mcp: {}", shown.join(", "));
-        if mcps.len() > MAX_MCPS {
-            mcp_text.push_str(&format!(" +{} more", mcps.len() - MAX_MCPS));
-        }
-        if mcp_text.chars().count() > w {
-            mcp_text = format!("mcp: {} servers", mcps.len());
-        }
-        lines.push(
-            Line::from(Span::styled(mcp_text, Style::default().fg(dim_color()))).alignment(align),
-        );
-    }
-
-    let skills = app.available_skills();
-    if !skills.is_empty() {
-        const MAX_SKILLS: usize = 6;
-        let shown: Vec<String> = skills
-            .iter()
-            .take(MAX_SKILLS)
-            .map(|s| format!("/{}", s))
-            .collect();
-        let mut skills_text = format!("skills: {}", shown.join(" "));
-        if skills.len() > MAX_SKILLS {
-            skills_text.push_str(&format!(" +{} more", skills.len() - MAX_SKILLS));
-        }
-        if skills_text.chars().count() > w {
-            skills_text = format!("skills: {} loaded", skills.len());
-        }
-        lines.push(
-            Line::from(Span::styled(skills_text, Style::default().fg(dim_color())))
-                .alignment(align),
-        );
-    }
-
-    if let Some(dir) = app.working_dir() {
-        let display_dir = abbreviate_home(&dir);
-        let mut text = display_dir;
-        if let Some(branch) = app.git_branch() {
-            let with_branch = format!("{} ({})", text, branch);
-            if with_branch.chars().count() <= w {
-                text = with_branch;
-            }
-        }
-        lines.push(
-            Line::from(Span::styled(text, Style::default().fg(dim_color()))).alignment(align),
-        );
-    }
-
-    lines.push(Line::from(""));
-    lines
-}
-
-/// Build the "Updates" rounded box (unseen release notes) so it can be
-/// rendered inside the top padding above the header. `max_lines` bounds the
-/// total height including the box borders; entries beyond the budget are
-/// collapsed into a "…N more" line. Returns an empty vec when there are no
-/// unseen entries or the budget/width is too small for a box.
-pub(super) fn build_updates_box_lines(width: u16, max_lines: usize) -> Vec<Line<'static>> {
-    let w = width as usize;
-    if w <= 20 || max_lines < 3 {
-        return Vec::new();
-    }
-    with_unseen_changelog_entries(|entries| updates_box_lines_from_entries(w, max_lines, entries))
-}
-
-// Borrow the cached entries only while building owned output. Do not introduce a
-// header-side cache: the changelog getter remains responsible for invalidation.
 
 #[cfg(test)]
 #[path = "ui_header/header_tests.rs"]

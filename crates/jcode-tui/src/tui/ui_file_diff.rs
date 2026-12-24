@@ -1,6 +1,31 @@
+// Purpose: Draw the file touched by the visible edit with its changed lines marked.
+// Invariants: Highlight only the rows on screen.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_file_diff.rs
+// ├── crates/jcode-tui-messages/src/prepared.rs
+// ├── crates/jcode-tui-render/src/chrome.rs
+// ├── crates/jcode-tui-style/src/color.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui/src/tui/markdown.rs
+// ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui.rs
+// ├── crates/jcode-tui/src/tui/ui/copy_snapshots.rs
+// ├── crates/jcode-tui/src/tui/ui/render_metrics.rs
+// ├── crates/jcode-tui/src/tui/ui/selection_highlight.rs
+// ├── crates/jcode-tui/src/tui/ui_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_file_diff/cache.rs
+// └── crates/jcode-tui/src/tui/ui_layout.rs
 use super::*;
 
 use super::selection_highlight::highlight_line_selection;
+
+#[path = "ui_file_diff/cache.rs"]
+mod cache;
+use cache::build_file_diff_cache_entry;
+pub(super) use cache::{
+    FileDiffCacheKey, FileDiffDisplayRow, FileDiffDisplayRowKind, FileDiffViewCacheEntry,
+    file_content_signature, file_diff_cache,
+};
 
 fn apply_side_selection_highlight(
     app: &dyn TuiState,
@@ -38,80 +63,6 @@ fn apply_side_selection_highlight(
             *line = highlight_line_selection(line, start_col, end_col);
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct FileContentSignature {
-    len_bytes: u64,
-    modified: Option<std::time::SystemTime>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(super) struct FileDiffCacheKey {
-    pub(super) file_path: String,
-    pub(super) msg_index: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum FileDiffDisplayRowKind {
-    Normal,
-    Add,
-    Del,
-    Placeholder,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct FileDiffDisplayRow {
-    pub(super) prefix: String,
-    pub(super) text: String,
-    pub(super) kind: FileDiffDisplayRowKind,
-}
-
-pub(super) struct FileDiffViewCacheEntry {
-    pub(super) file_sig: Option<FileContentSignature>,
-    pub(super) rows: Vec<FileDiffDisplayRow>,
-    pub(super) rendered_rows: Vec<Option<Line<'static>>>,
-    pub(super) first_change_line: usize,
-    pub(super) additions: usize,
-    pub(super) deletions: usize,
-    pub(super) file_ext: Option<String>,
-}
-
-#[derive(Default)]
-pub(super) struct FileDiffViewCacheState {
-    pub(super) entries: HashMap<FileDiffCacheKey, FileDiffViewCacheEntry>,
-    pub(super) order: VecDeque<FileDiffCacheKey>,
-}
-
-impl FileDiffViewCacheState {
-    pub(super) fn insert(&mut self, key: FileDiffCacheKey, entry: FileDiffViewCacheEntry) {
-        if !self.entries.contains_key(&key) {
-            self.order.push_back(key.clone());
-        }
-        self.entries.insert(key, entry);
-
-        while self.order.len() > FILE_DIFF_CACHE_LIMIT {
-            if let Some(oldest) = self.order.pop_front() {
-                self.entries.remove(&oldest);
-            }
-        }
-    }
-}
-
-const FILE_DIFF_CACHE_LIMIT: usize = 8;
-
-static FILE_DIFF_CACHE: OnceLock<Mutex<FileDiffViewCacheState>> = OnceLock::new();
-
-pub(super) fn file_diff_cache() -> &'static Mutex<FileDiffViewCacheState> {
-    FILE_DIFF_CACHE.get_or_init(|| Mutex::new(FileDiffViewCacheState::default()))
-}
-
-pub(super) fn file_content_signature(file_path: &str) -> Option<FileContentSignature> {
-    let metadata = std::fs::metadata(file_path).ok()?;
-    Some(FileContentSignature {
-        len_bytes: metadata.len(),
-        modified: metadata.modified().ok(),
-    })
 }
 
 fn render_file_diff_row(row: &FileDiffDisplayRow, file_ext: Option<&str>) -> Line<'static> {
@@ -174,183 +125,6 @@ fn materialize_visible_file_diff_lines(
     }
 
     visible
-}
-
-fn diff_lines_for_message(msg: Option<&DisplayMessage>) -> Vec<ParsedDiffLine> {
-    let Some(msg) = msg else {
-        return Vec::new();
-    };
-    let Some(tc) = msg.tool_data.as_ref() else {
-        return Vec::new();
-    };
-
-    let from_content = collect_diff_lines(&msg.content);
-    if !from_content.is_empty() {
-        from_content
-    } else {
-        generate_diff_lines_from_tool_input(tc)
-    }
-}
-
-fn build_file_diff_cache_entry(
-    file_path: &str,
-    msg: Option<&DisplayMessage>,
-    file_sig: Option<FileContentSignature>,
-) -> FileDiffViewCacheEntry {
-    let diff_lines = diff_lines_for_message(msg);
-    let file_content = std::fs::read_to_string(file_path).unwrap_or_default();
-    let file_ext = std::path::Path::new(file_path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_owned);
-
-    struct DiffHunk {
-        dels: Vec<String>,
-        adds: Vec<String>,
-    }
-
-    let mut hunks: Vec<DiffHunk> = Vec::new();
-    {
-        let mut current_dels: Vec<String> = Vec::new();
-        let mut current_adds: Vec<String> = Vec::new();
-        for dl in &diff_lines {
-            match dl.kind {
-                DiffLineKind::Del => {
-                    if !current_adds.is_empty() {
-                        hunks.push(DiffHunk {
-                            dels: current_dels,
-                            adds: current_adds,
-                        });
-                        current_dels = Vec::new();
-                        current_adds = Vec::new();
-                    }
-                    current_dels.push(dl.content.clone());
-                }
-                DiffLineKind::Add => {
-                    current_adds.push(dl.content.clone());
-                }
-            }
-        }
-        if !current_dels.is_empty() || !current_adds.is_empty() {
-            hunks.push(DiffHunk {
-                dels: current_dels,
-                adds: current_adds,
-            });
-        }
-    }
-
-    let mut add_to_dels: HashMap<usize, Vec<String>> = HashMap::new();
-    let mut orphan_dels: Vec<String> = Vec::new();
-    let file_lines_vec: Vec<&str> = file_content.lines().collect();
-    let mut used_file_lines: std::collections::HashSet<usize> = std::collections::HashSet::new();
-
-    for hunk in &hunks {
-        if hunk.adds.is_empty() {
-            orphan_dels.extend(hunk.dels.clone());
-            continue;
-        }
-
-        let first_add_trimmed = hunk.adds[0].trim();
-        if first_add_trimmed.is_empty() {
-            orphan_dels.extend(hunk.dels.clone());
-            continue;
-        }
-
-        let mut found_idx = None;
-        for (fi, fl) in file_lines_vec.iter().enumerate() {
-            if !used_file_lines.contains(&fi) && fl.trim() == first_add_trimmed {
-                found_idx = Some(fi);
-                break;
-            }
-        }
-
-        if let Some(idx) = found_idx {
-            for (ai, _) in hunk.adds.iter().enumerate() {
-                used_file_lines.insert(idx + ai);
-            }
-            if !hunk.dels.is_empty() {
-                add_to_dels.insert(idx, hunk.dels.clone());
-            }
-        } else {
-            orphan_dels.extend(hunk.dels.clone());
-        }
-    }
-
-    let mut rows: Vec<FileDiffDisplayRow> = Vec::new();
-    let mut first_change_line = usize::MAX;
-    let mut del_count = 0usize;
-    let mut add_count = 0usize;
-
-    let line_num_width = file_lines_vec.len().to_string().len().max(3);
-    let gutter_pad = " ".repeat(line_num_width);
-
-    for (i, line_text) in file_lines_vec.iter().enumerate() {
-        let line_num = i + 1;
-
-        if let Some(dels) = add_to_dels.get(&i) {
-            for del_text in dels {
-                if first_change_line == usize::MAX {
-                    first_change_line = rows.len();
-                }
-                del_count += 1;
-                rows.push(FileDiffDisplayRow {
-                    prefix: format!("{} │-", gutter_pad),
-                    text: del_text.clone(),
-                    kind: FileDiffDisplayRowKind::Del,
-                });
-            }
-        }
-
-        if used_file_lines.contains(&i) {
-            if first_change_line == usize::MAX {
-                first_change_line = rows.len();
-            }
-            add_count += 1;
-            rows.push(FileDiffDisplayRow {
-                prefix: format!("{:>width$} │+", line_num, width = line_num_width),
-                text: (*line_text).to_string(),
-                kind: FileDiffDisplayRowKind::Add,
-            });
-        } else {
-            rows.push(FileDiffDisplayRow {
-                prefix: format!("{:>width$} │ ", line_num, width = line_num_width),
-                text: (*line_text).to_string(),
-                kind: FileDiffDisplayRowKind::Normal,
-            });
-        }
-    }
-
-    for del_text in &orphan_dels {
-        if first_change_line == usize::MAX {
-            first_change_line = rows.len();
-        }
-        del_count += 1;
-        rows.push(FileDiffDisplayRow {
-            prefix: format!("{} │-", gutter_pad),
-            text: del_text.clone(),
-            kind: FileDiffDisplayRowKind::Del,
-        });
-    }
-
-    if rows.is_empty() {
-        rows.push(FileDiffDisplayRow {
-            prefix: String::new(),
-            text: "File not found or empty".to_string(),
-            kind: FileDiffDisplayRowKind::Placeholder,
-        });
-    }
-
-    let rendered_rows = vec![None; rows.len()];
-
-    FileDiffViewCacheEntry {
-        file_sig,
-        rows,
-        rendered_rows,
-        first_change_line,
-        additions: add_count,
-        deletions: del_count,
-        file_ext,
-    }
 }
 
 fn find_visible_edit_tool(

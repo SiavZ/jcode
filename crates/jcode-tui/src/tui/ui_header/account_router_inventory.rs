@@ -1,75 +1,45 @@
+// Purpose: Draw the local and remote account rows with their priority and quotas.
+// Invariants: Read only the cached inventory. Drawing never checks credentials or refreshes usage.
+// Outbound module/file tree:
+// crates/jcode-tui/src/tui/ui_header/account_router_inventory.rs
+// ├── crates/jcode-app-core/src/serverless_client.rs
+// ├── crates/jcode-base/src/auth/account_pool.rs
+// ├── crates/jcode-base/src/auth/active_method.rs
+// ├── crates/jcode-base/src/auth/mod.rs
+// ├── crates/jcode-base/src/auth/status_types.rs
+// ├── crates/jcode-base/src/config.rs
+// ├── crates/jcode-base/src/usage.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-provider-core/src/lib.rs
+// ├── crates/jcode-tui-style/src/lib.rs
+// ├── crates/jcode-tui-style/src/theme.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/loading.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/location.rs
+// ├── crates/jcode-tui/src/tui/ui_header/account_router_inventory/quota.rs
+// └── crates/jcode-tui/src/tui/ui_header/provider_label.rs
 //! Account inventory and width-constrained rows.
 
 use super::*;
 
-pub(super) fn reset_countdown(at: &str) -> Option<String> {
-    let wait = crate::usage::format_reset_time(at);
-    // The shared formatter echoes malformed input and returns "now" for a
-    // past reset. Neither is a remaining duration, especially on cached rows.
-    (wait != at && wait != "now").then_some(wait)
-}
+#[path = "account_router_inventory/quota.rs"]
+mod quota;
+#[cfg(test)]
+pub(super) use quota::reset_countdown;
+pub(super) use quota::{Quota, inline_account_row, remaining_bars};
 
-pub(super) struct Quota {
-    bar: Line<'static>,
-    used_pct: u8,
-    display_used: bool,
-    reset: Option<Span<'static>>,
-}
+#[path = "account_router_inventory/loading.rs"]
+mod loading;
+#[cfg(test)]
+pub(super) use loading::antigravity_quota_pools;
+pub(super) use loading::load_inventory;
+#[cfg(test)]
+pub(crate) use loading::set_test_logins;
 
-impl Quota {
-    fn new(label: &str, used_pct: u8, resets_at: Option<&str>, display_used: bool) -> Self {
-        let mut bar = crate::tui::info_widget::render_usage_limit_bar(
-            label,
-            used_pct,
-            100 - used_pct,
-            None,
-            22,
-            display_used,
-        );
-        // Inline quotas do not need the info widget's fixed-width label column.
-        bar.spans[0].content = format!("{label} ").into();
-        let reset = resets_at.and_then(reset_countdown).map(|wait| {
-            if used_pct == 100 {
-                Span::styled(format!(" · resets in {wait}"), bar.spans[3].style)
-            } else {
-                Span::styled(format!(" ↻ {wait}"), bar.spans[0].style)
-            }
-        });
-        Self {
-            bar,
-            used_pct,
-            display_used,
-            reset,
-        }
-    }
-
-    fn shrink_bar(&mut self) {
-        self.bar.spans.truncate(1);
-        self.bar
-            .spans
-            .extend(crate::tui::info_widget::render_inline_limit_bar(
-                100 - self.used_pct,
-                3,
-                self.display_used,
-            ));
-    }
-
-    fn fit_reset(&mut self, spare: &mut usize) {
-        self.reset = self.reset.take().filter(|reset| reserve(spare, reset));
-    }
-
-    pub(super) fn into_spans(self) -> impl Iterator<Item = Span<'static>> {
-        self.bar.spans.into_iter().chain(self.reset)
-    }
-}
-
-fn reserve(spare: &mut usize, span: &Span<'_>) -> bool {
-    let Some(remaining) = spare.checked_sub(span.width()) else {
-        return false;
-    };
-    *spare = remaining;
-    true
-}
+#[path = "account_router_inventory/location.rs"]
+mod location;
+pub(super) use location::{Location, insert_location_glyph};
+use location::{serverless_vault_keys, vault_key_label};
 
 pub(super) fn priority_row(mut row: Line<'static>, priority: u32, tiers: &[u32]) -> Line<'static> {
     let rank = tiers.binary_search(&priority).unwrap_or(0);
@@ -386,323 +356,6 @@ pub(super) fn inventory_lines(
     lines
 }
 
-/// Fit while we still know which window owns each countdown. Never trade
-/// another window's label or percentage for a reset, or show half a countdown.
-pub(super) fn inline_account_row(
-    mut row: Line<'static>,
-    mut quotas: Vec<Quota>,
-    budget: usize,
-) -> Line<'static> {
-    use unicode_width::UnicodeWidthStr;
-    if quotas.is_empty() {
-        return row;
-    }
-    let mut suffix = row.spans.split_off(3);
-    let provider = row.spans[2].content.split_whitespace().next().unwrap_or("");
-    let min_identity = row.width() - row.spans[2].width() + 1 + provider.width();
-    let mut separator = "  ";
-    let bars_width = |quotas: &[Quota], gap: &str| {
-        quotas
-            .iter()
-            .map(|q| gap.width() + q.bar.width())
-            .sum::<usize>()
-    };
-    let exhausted_width: usize = quotas
-        .iter()
-        .filter(|q| q.used_pct == 100)
-        .filter_map(|q| q.reset.as_ref())
-        .map(Span::width)
-        .sum();
-    // Shorten the bars before dropping the first useful time or banked count.
-    let preferred = if exhausted_width > 0 {
-        exhausted_width + suffix.first().map_or(0, Span::width)
-    } else {
-        quotas
-            .iter()
-            .find_map(|q| q.reset.as_ref())
-            .map_or(0, Span::width)
-    };
-    let mut width = bars_width(&quotas, separator);
-    if min_identity + width > budget || (preferred > 0 && row.width() + width + preferred > budget)
-    {
-        for quota in &mut quotas {
-            quota.shrink_bar();
-        }
-        width = bars_width(&quotas, separator);
-    }
-    if min_identity + width + exhausted_width > budget {
-        separator = " ";
-        for (index, quota) in quotas.iter_mut().enumerate() {
-            let spans = &mut quota.bar.spans;
-            spans[1].content = "".into();
-            spans[2].content = "".into();
-            // One explicit convention applies to the whole compact row.
-            if index > 0 {
-                let percent = spans[3].content.split_whitespace().next().unwrap_or("");
-                spans[3].content = percent.to_owned().into();
-            }
-        }
-        width = bars_width(&quotas, separator);
-    }
-
-    // An exhausted window can shorten the masked email. Other times use
-    // spare space only, after status and banked-reset details.
-    let mut spare = budget.saturating_sub(min_identity + width);
-    for quota in quotas.iter_mut().filter(|q| q.used_pct == 100) {
-        quota.fit_reset(&mut spare);
-        width += quota.reset.as_ref().map_or(0, Span::width);
-    }
-    if row.width() + width > budget {
-        let identity_budget = budget.saturating_sub(width + row.width() - row.spans[2].width());
-        let identity = &mut row.spans[2];
-        identity.content = jcode_tui_render::truncate_line_with_ellipsis_to_width(
-            &Line::from(identity.clone()),
-            identity_budget,
-        )
-        .to_string()
-        .into();
-    }
-    spare = budget.saturating_sub(row.width() + width);
-    let keep = suffix
-        .iter()
-        .take_while(|span| reserve(&mut spare, span))
-        .count();
-    suffix.truncate(keep);
-    for mut quota in quotas {
-        if quota.used_pct < 100 {
-            quota.fit_reset(&mut spare);
-        }
-        row.spans
-            .push(Span::styled(separator, Style::default().fg(dim_color())));
-        row.spans.extend(quota.into_spans());
-    }
-    row.spans.extend(suffix);
-    row
-}
-
-/// Test-only fixture: render the router from these `(provider, label, email)`
-/// logins, in priority order, instead of the saved auth files.
-#[cfg(test)]
-pub(crate) fn set_test_logins(logins: &[(&'static str, &str, &str)]) {
-    if logins.is_empty() {
-        TEST_INVENTORY.with(|slot| *slot.borrow_mut() = None);
-        return;
-    }
-    let mut inventory = Inventory {
-        logins: logins
-            .iter()
-            .map(|(provider, label, email)| OAuthLogin {
-                provider,
-                label: (*label).into(),
-                email: Some((*email).into()),
-                active: true,
-            })
-            .collect(),
-        pool: AccountPool {
-            members: logins
-                .iter()
-                .map(|(provider, label, _)| account_key(provider, Some(label)))
-                .collect(),
-            priorities: logins
-                .iter()
-                .zip(1..)
-                .map(|((provider, label, _), priority)| {
-                    (account_key(provider, Some(label)), priority)
-                })
-                .collect(),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    inventory.startup_limits = limits::load(&inventory.logins);
-    TEST_INVENTORY.with(|slot| *slot.borrow_mut() = Some(Arc::new(inventory)));
-}
-
-pub(super) fn load_inventory() -> Inventory {
-    // Local auth files only. Retain metadata, never access/refresh tokens.
-    let now = chrono::Utc::now().timestamp_millis();
-    let mut expired = Vec::new();
-    let claude_accounts = match crate::auth::claude::list_accounts() {
-        Ok(accounts) => accounts,
-        Err(error) => {
-            crate::logging::debug(&format!(
-                "Header Claude account inventory unavailable: {error}"
-            ));
-            Vec::new()
-        }
-    };
-    for account in claude_accounts {
-        if account.expires <= now {
-            expired.push(("claude", account.label));
-        }
-    }
-    let codex_accounts = match crate::auth::codex::list_accounts() {
-        Ok(accounts) => accounts,
-        Err(error) => {
-            crate::logging::debug(&format!(
-                "Header Codex account inventory unavailable: {error}"
-            ));
-            Vec::new()
-        }
-    };
-    for account in codex_accounts {
-        if account.expires_at.is_some_and(|expires| expires <= now) {
-            expired.push(("openai", account.label));
-        }
-    }
-    let logins = crate::auth::account_pool::oauth_logins();
-    let mut pool = AccountPool::load();
-    let keys: std::collections::BTreeSet<_> = logins
-        .iter()
-        .map(|login| account_key(login.provider, Some(&login.label)))
-        .chain(
-            crate::provider_catalog::login_providers()
-                .iter()
-                .map(|provider| provider.id.to_string()),
-        )
-        .chain(pool.members.iter().cloned())
-        .chain(pool.excluded.iter().cloned())
-        .chain(["openai-compatible".to_string()])
-        .collect();
-    // This is an in-memory render snapshot, not saved overrides. Resolve local
-    // subscription metadata on this background worker, never on each frame.
-    for key in keys {
-        let priority = pool.priority(&key);
-        pool.priorities.insert(key, priority);
-    }
-    Inventory {
-        startup_limits: limits::load(&logins),
-        openai_key: openai_key_budget::Scope::configured(),
-        openai_remaining_usd: None,
-        logins,
-        pool,
-        expired,
-        antigravity: load_antigravity_quota(),
-    }
-}
-
-/// Summarize Antigravity's per-model quotas into the shared pools Google
-/// meters them by. Models that share a remaining fraction and reset time draw
-/// from one pool, so a row shows a handful of limits instead of every model.
-fn load_antigravity_quota() -> Option<AntigravityQuota> {
-    if !crate::auth::antigravity::official_cli_available() {
-        return None;
-    }
-    // ACP owns the account session and does not expose an account identity.
-    // Never extract legacy OAuth tokens while probing header inventory.
-    let email = None;
-    let models = match crate::provider::antigravity::load_persisted_catalog() {
-        Some(catalog) => catalog.models,
-        None => Vec::new(),
-    };
-    Some(AntigravityQuota {
-        email,
-        pools: antigravity_quota_pools(&models),
-    })
-}
-
-pub(super) fn antigravity_quota_pools(
-    models: &[crate::provider::antigravity::CatalogModel],
-) -> Vec<(String, u16, Option<String>)> {
-    type QuotaPoolGroup<'a> = (
-        (u16, Option<String>),
-        Vec<&'a crate::provider::antigravity::CatalogModel>,
-    );
-    let mut groups: Vec<QuotaPoolGroup<'_>> = Vec::new();
-    for model in models {
-        let Some(remaining) = model.remaining_fraction_milli else {
-            continue;
-        };
-        if model.id.starts_with("tab_") || model.id.starts_with("chat_") {
-            continue;
-        }
-        let key = (remaining, model.reset_time.clone());
-        match groups.iter_mut().find(|(candidate, _)| *candidate == key) {
-            Some((_, members)) => members.push(model),
-            None => groups.push((key, vec![model])),
-        }
-    }
-    let mut pools: Vec<_> = groups
-        .into_iter()
-        .map(|((remaining, reset), members)| {
-            let has = |prefix: &str| members.iter().any(|m| m.id.starts_with(prefix));
-            let label = if has("claude") {
-                "Claude"
-            } else if members.iter().all(|m| m.id.starts_with("gemini-4-argon")) {
-                "Argon"
-            } else if has("gemini") {
-                "Gemini"
-            } else {
-                "Other"
-            };
-            (
-                label.to_string(),
-                1000u16.saturating_sub(remaining.min(1000)),
-                reset,
-            )
-        })
-        .collect();
-    let order = |label: &str| match label {
-        "Gemini" => 0,
-        "Argon" => 1,
-        "Claude" => 2,
-        _ => 3,
-    };
-    pools.sort_by_key(|(label, _, _)| order(label));
-    pools
-}
-
-/// Render every reported quota through the info widget's shared limit renderer.
-pub(super) fn remaining_bars(
-    usage: &crate::usage::AccountUsageSnapshot,
-    display_used: bool,
-) -> Vec<Quota> {
-    // Older daemons sent only one timestamp. As in the startup cache, it
-    // identifies a window only when exactly one of the two slots is present.
-    let legacy = (usage.five_hour_ratio.is_some() != usage.seven_day_ratio.is_some())
-        .then_some(usage.resets_at.as_deref())
-        .flatten();
-    let windows = [
-        (
-            usage.five_hour_ratio,
-            usage.primary_label.as_deref().unwrap_or("5h"),
-            usage.five_hour_resets_at.as_deref().or(legacy),
-        ),
-        (
-            usage.seven_day_ratio,
-            usage.secondary_label.as_deref().unwrap_or("7d"),
-            usage.seven_day_resets_at.as_deref().or(legacy),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(ratio, label, reset)| Some((ratio?, label, reset)))
-    .chain(usage.additional_windows.iter().map(|window| {
-        (
-            window.usage_ratio,
-            window.label.as_str(),
-            window.resets_at.as_deref(),
-        )
-    }));
-    let mut rows = Vec::new();
-    for (used, window, reset) in windows {
-        if !used.is_finite() || !(0.0..=1.0).contains(&used) {
-            continue;
-        }
-        let label = match window {
-            "5-hour" | "5-hour window" => "5h",
-            "7-day" | "7-day window" => "7d",
-            label => label,
-        };
-        let used_pct = (used * 100.0).round() as u8;
-        let mut quota = Quota::new(label, used_pct, reset, display_used);
-        if usage.error.is_some() {
-            quota.bar.spans[0].content = format!("{label} stale ").into();
-        }
-        rows.push(quota);
-    }
-    rows
-}
-
 fn oauth_row(
     expired: bool,
     usage: Option<&crate::usage::AccountUsageSnapshot>,
@@ -784,124 +437,4 @@ pub(super) fn remote_inventory_lines(
         lines.push(hosted_only_row(key));
     }
     lines
-}
-
-/// Env var the serverless client sets to the account-pool keys it uploaded
-/// to the runtime vault (`claude:<label>`, `anthropic-api`, `gemini`, ...).
-pub(super) use crate::serverless_client::SERVERLESS_VAULT_KEYS_ENV;
-
-/// Where a credential lives when a serverless runtime is attached.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Location {
-    /// Only on this machine; the runtime cannot use it.
-    LocalOnly,
-    /// Only in the runtime vault.
-    ServerlessOnly,
-    /// On this machine and uploaded to the runtime vault.
-    Both,
-}
-
-impl Location {
-    pub(super) fn glyph(self) -> &'static str {
-        match self {
-            Self::LocalOnly => "⌂",
-            Self::ServerlessOnly => "☁",
-            Self::Both => "⇅",
-        }
-    }
-}
-
-/// Uploaded vault keys, or `None` when detached or inventory is unreadable.
-fn serverless_vault_keys() -> Option<Vec<String>> {
-    let attached = jcode_env::var(crate::serverless_client::SERVERLESS_GRANT_ENV)
-        .map(|v| !v.trim().is_empty())
-        .unwrap_or(false);
-    if !attached {
-        return None;
-    }
-    decode_vault_inventory(jcode_env::var(SERVERLESS_VAULT_KEYS_ENV))
-}
-
-fn decode_vault_inventory(raw: Result<String, std::env::VarError>) -> Option<Vec<String>> {
-    match raw {
-        Ok(raw) => Some(parse_vault_keys(&raw)),
-        Err(std::env::VarError::NotPresent) => Some(Vec::new()),
-        // Unknown inventory: do not label every local credential as local-only.
-        Err(std::env::VarError::NotUnicode(_)) => None,
-    }
-}
-
-pub(super) fn parse_vault_keys(raw: &str) -> Vec<String> {
-    let mut keys: Vec<String> = Vec::new();
-    for key in raw.split(',').map(str::trim).filter(|k| !k.is_empty()) {
-        if !keys.iter().any(|k| k == key) {
-            keys.push(key.to_string());
-        }
-    }
-    keys
-}
-
-fn vault_key_label(key: &str) -> String {
-    match key.split_once(':') {
-        Some((provider, label)) => {
-            let provider = if provider == "claude" {
-                "anthropic"
-            } else {
-                provider
-            };
-            format!("{provider:<9} {label}")
-        }
-        None => match key.strip_suffix("-api") {
-            Some(provider) => format!("{provider:<9} API key"),
-            None => key.to_string(),
-        },
-    }
-}
-
-/// Replace the status dot with the location glyph, keeping the dot's color so
-/// the glyph carries health (color) and location (shape).
-pub(super) fn insert_location_glyph(line: &mut Line<'static>, location: Location) {
-    // Fold the glyph into the dot span (same color) so the identity stays at
-    // span index 2, which priority dimming, quota inlining and fitting rely on.
-    if let Some(dot) = line.spans.get_mut(1) {
-        dot.content = location.glyph().into();
-    }
-}
-
-#[cfg(test)]
-mod location_tests {
-    use super::*;
-
-    #[test]
-    fn unknown_vault_inventory_is_not_an_empty_vault() {
-        use std::env::VarError;
-        assert_eq!(
-            decode_vault_inventory(Err(VarError::NotPresent)),
-            Some(vec![])
-        );
-        assert_eq!(
-            decode_vault_inventory(Err(VarError::NotUnicode("invalid".into()))),
-            None
-        );
-    }
-
-    #[test]
-    fn vault_keys_parse_dedup_and_trim() {
-        assert_eq!(
-            parse_vault_keys(" claude:a, anthropic-api,,claude:a ,gemini"),
-            vec!["claude:a", "anthropic-api", "gemini"]
-        );
-    }
-
-    #[test]
-    fn location_glyph_replaces_dot_and_keeps_color() {
-        let mut line = detail(AuthState::Available, "anthropic API key".into(), false);
-        let dot_color = line.spans[1].style.fg;
-        insert_location_glyph(&mut line, Location::Both);
-        assert_eq!(line.spans[1].content, "⇅");
-        assert_eq!(line.spans[1].style.fg, dot_color);
-        assert!(line.spans[2].content.contains("anthropic"));
-        assert_eq!(vault_key_label("claude:work"), "anthropic work");
-        assert_eq!(vault_key_label("openai-api"), "openai    API key");
-    }
 }
