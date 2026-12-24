@@ -4591,7 +4591,7 @@
     ["crates/jcode-tui/src/tui/app/commands_cloud/request.rs", "code", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 261, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/commands_cloud_completion.rs", "code", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 279, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/commands_cloud_failure_details.rs", "code", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 38, "reviewed", "verified"],
-    ["crates/jcode-tui/src/tui/app/commands_cloud_tests.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 317, "reviewed", "verified"],
+    ["crates/jcode-tui/src/tui/app/commands_cloud_tests.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 319, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/commands_cloud_tests/account_onboarding.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 150, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/commands_cloud_tests/auto_recovery.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 210, "reviewed", "verified"],
     ["crates/jcode-tui/src/tui/app/commands_cloud_tests/destinations.rs", "test", "rust", "jcode-tui", "phase00-crate-jcode-tui", "00", "phase00-crate-jcode-tui", 418, "reviewed", "verified"],
