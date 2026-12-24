@@ -19,10 +19,11 @@
 // ├── crates/jcode-app-core/src/server/jade_relay/launcher.rs
 // └── crates/jcode-app-core/src/server/jade_relay/listener.rs
 use super::super::client_lifecycle::process_reserved_message_streaming_mpsc;
+use super::super::live_turn::{lock_between_turns, take_back_unread_prompt};
 use super::super::state::TurnEventChannel;
 use super::*;
 
-pub(super) async fn deliver_to_session(
+pub(in crate::server) async fn deliver_to_session(
     session_id: &str,
     text: &str,
     sessions: &SessionAgents,
@@ -37,10 +38,16 @@ pub(super) async fn deliver_to_session(
         anyhow::bail!("session '{session_id}' is not live in this Jcode server")
     };
 
-    if agent.try_lock().is_err() {
+    // Only a running turn reads the queue. A lock held for anything else, such
+    // as an attach, is waited out below.
+    let turn_active = sessions
+        .turn_observer(session_id)
+        .is_some_and(|observer| observer.snapshot().1.is_some());
+    if turn_active {
+        let content = format!("[jade relay message from user]\n{text}");
         let queued = queue_soft_interrupt_for_session(
             session_id,
-            format!("[jade relay message from user]\n{text}"),
+            content.clone(),
             false,
             SoftInterruptSource::User,
             soft_interrupt_queues,
@@ -48,6 +55,34 @@ pub(super) async fn deliver_to_session(
         )
         .await;
         if queued {
+            let (session_id, text) = (session_id.to_string(), text.to_string());
+            tokio::spawn(async move {
+                let Some((guard, message)) =
+                    take_back_unread_prompt(&session_id, &agent, &content).await
+                else {
+                    return;
+                };
+                let lease = match guard.claim_server_turn() {
+                    Ok(lease) => lease,
+                    Err(error) => {
+                        crate::logging::warn(&format!(
+                            "Relay message for {session_id} stays queued: {error:#}"
+                        ));
+                        guard
+                            .soft_interrupt_queue()
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .insert(0, message);
+                        return;
+                    }
+                };
+                // Attached clients saw the turn's error.
+                if let Err(error) =
+                    run_reserved_relay_turn(guard, lease, &session_id, &text, swarm_members).await
+                {
+                    crate::logging::warn(&format!("Relay turn failed for {session_id}: {error:#}"));
+                }
+            });
             return Ok("Message queued for the running session.".to_string());
         }
         anyhow::bail!("session '{session_id}' is busy and could not accept a queued interrupt")
@@ -83,8 +118,18 @@ async fn run_relay_turn(
     text: &str,
     swarm_members: Arc<RwLock<HashMap<String, SwarmMember>>>,
 ) -> Result<String> {
-    let mut agent = agent.lock().await;
+    let agent = lock_between_turns(&agent).await;
     let lease = agent.claim_server_turn()?;
+    run_reserved_relay_turn(agent, lease, session_id, text, swarm_members).await
+}
+
+async fn run_reserved_relay_turn(
+    mut agent: tokio::sync::OwnedMutexGuard<crate::agent::Agent>,
+    lease: crate::agent::TurnLease,
+    session_id: &str,
+    text: &str,
+    swarm_members: Arc<RwLock<HashMap<String, SwarmMember>>>,
+) -> Result<String> {
     let start_message_index = agent.message_count();
     let (fallback, _) = tokio::sync::mpsc::unbounded_channel();
     let events = TurnEventChannel::new(session_id.into(), swarm_members, fallback, &lease);

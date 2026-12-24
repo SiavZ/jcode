@@ -179,7 +179,7 @@ fn default_device_id() -> String {
     format!("jcode-{host}")
 }
 
-mod delivery;
+pub(super) mod delivery;
 mod launcher;
 mod listener;
 mod startup;

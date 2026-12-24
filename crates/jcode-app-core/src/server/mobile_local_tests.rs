@@ -391,3 +391,84 @@ async fn phone_photo_is_preserved_in_busy_session_queue() {
     assert_eq!(queued[0].images, images);
     assert_eq!(queued[0].content, "look");
 }
+
+/// The turn ended after the phone message was queued behind it, but had already
+/// read its queue for the last time.
+#[tokio::test]
+async fn phone_message_a_finished_turn_never_read_gets_its_own_turn() {
+    let mut f = fixture().await;
+    f.provider.queue_response(vec![
+        StreamEvent::TextDelta("on it".to_string()),
+        StreamEvent::MessageEnd { stop_reason: None },
+    ]);
+    let queue = f.agent.lock().await.soft_interrupt_queue();
+    f.host
+        .soft_interrupt_queues
+        .write()
+        .await
+        .insert(f.session_id.clone(), queue.clone());
+    let set_status = async |status: &str| {
+        let mut members = f.host.swarm.members.write().await;
+        members.get_mut(&f.session_id).unwrap().status = status.into();
+    };
+    set_status("running").await;
+    let running_turn = f.agent.lock().await;
+    f.host
+        .deliver(&f.session_id, "phone: one more thing")
+        .await
+        .unwrap();
+    assert_eq!(queue.lock().unwrap().len(), 1);
+    set_status("ready").await;
+    drop(running_turn);
+
+    let events = until_done(&mut f.events).await;
+    assert!(
+        events.iter().any(|event| matches!(event,
+            ServerEvent::PeerUserMessage { content, .. } if content == "phone: one more thing")),
+        "{events:?}"
+    );
+    assert!(queue.lock().unwrap().is_empty());
+    let transcript = transcript(&f.agent).await;
+    assert_eq!(transcript.matches("phone: one more thing").count(), 1);
+}
+
+/// The relay's messages follow the same rules: something that runs no turn is
+/// waited out, and a turn that never read the message is followed by its own.
+#[tokio::test]
+async fn relay_message_is_never_left_in_the_queue_of_an_idle_session() {
+    use crate::server::jade_relay::delivery::deliver_to_session;
+    for turn_active in [false, true] {
+        let mut f = fixture().await;
+        f.provider.queue_response(vec![
+            StreamEvent::TextDelta("on it".to_string()),
+            StreamEvent::MessageEnd { stop_reason: None },
+        ]);
+        let queue = f.agent.lock().await.soft_interrupt_queue();
+        f.host
+            .soft_interrupt_queues
+            .write()
+            .await
+            .insert(f.session_id.clone(), queue.clone());
+        let holder = f.agent.clone().lock_owned().await;
+        let lease = turn_active.then(|| holder.claim_server_turn().unwrap());
+        let release = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            drop(holder);
+            drop(lease);
+        };
+        let (reply, ()) = tokio::join!(
+            deliver_to_session(
+                &f.session_id,
+                "relay: status?",
+                &f.host.sessions,
+                &f.host.soft_interrupt_queues,
+                Arc::clone(&f.host.swarm.members),
+            ),
+            release
+        );
+        assert_eq!(reply.unwrap().contains("queued"), turn_active);
+        until_done(&mut f.events).await;
+        assert!(queue.lock().unwrap().is_empty());
+        assert!(transcript(&f.agent).await.contains("relay: status?"));
+    }
+}

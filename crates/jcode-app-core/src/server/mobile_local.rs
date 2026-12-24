@@ -31,6 +31,7 @@
 
 use super::live_turn::{
     LiveTurnInput, LiveTurnSwarmContext, idle_live_agent, spawn_tracked_live_turn_with_images,
+    take_back_unread_prompt,
 };
 use super::state::{fanout_live_client_event, queue_soft_interrupt_with_images_for_session};
 use super::{SessionAgents, SessionInterruptQueues};
@@ -56,6 +57,7 @@ mod context;
 const IDLE_START_WAIT: Duration = Duration::from_secs(4);
 const IDLE_START_RETRY: Duration = Duration::from_millis(100);
 
+#[derive(Clone)]
 pub(super) struct DaemonSessions {
     pub provider: Arc<dyn crate::provider::Provider>,
     pub mcp_pool: Arc<tokio::sync::OnceCell<Arc<crate::mcp::SharedMcpPool>>>,
@@ -107,6 +109,53 @@ impl DaemonSessions {
         images: Vec<(String, String)>,
         inline_html: bool,
     ) -> Result<()> {
+        if !self
+            .start_or_queue(session_id, text, images.clone(), inline_html)
+            .await?
+        {
+            return Ok(());
+        }
+        let Some(agent) = self.sessions.read().await.get(session_id).cloned() else {
+            return Ok(());
+        };
+        let (host, session_id, text) = (self.clone(), session_id.to_string(), text.to_string());
+        tokio::spawn(async move {
+            while let Some((guard, message)) =
+                take_back_unread_prompt(&session_id, &agent, &text).await
+            {
+                let queue = guard.soft_interrupt_queue();
+                drop(guard);
+                match host
+                    .start_or_queue(&session_id, &text, images.clone(), inline_html)
+                    .await
+                {
+                    Ok(true) => {}
+                    Ok(false) => return,
+                    Err(error) => {
+                        crate::logging::warn(&format!(
+                            "Phone message for {session_id} stays queued: {error:#}"
+                        ));
+                        queue
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .insert(0, message);
+                        return;
+                    }
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// Start a turn for the message, or queue it behind the running one.
+    /// True when it was queued.
+    async fn start_or_queue(
+        &self,
+        session_id: &str,
+        text: &str,
+        images: Vec<(String, String)>,
+        inline_html: bool,
+    ) -> Result<bool> {
         if !self.sessions.read().await.contains_key(session_id) {
             anyhow::bail!("that session is no longer running on this computer");
         }
@@ -145,7 +194,7 @@ impl DaemonSessions {
                     },
                 )
                 .await;
-                return Ok(());
+                return Ok(false);
             }
             let Some(busy) = self.member_state(session_id).await else {
                 anyhow::bail!("that session is no longer open on this computer");
@@ -173,7 +222,7 @@ impl DaemonSessions {
         )
         .await
         {
-            Ok(())
+            Ok(true)
         } else {
             anyhow::bail!("that session is busy and could not queue the message")
         }

@@ -111,9 +111,10 @@ pub(super) use eligibility::{
 mod execution;
 mod wake;
 pub(super) use execution::{
-    run_stranded_background_completions, spawn_stranded_background_completions_after_release,
-    spawn_tracked_live_turn, spawn_tracked_live_turn_with_images,
-    spawn_tracked_live_turn_with_publication,
+    lock_between_turns, run_stranded_background_completions,
+    spawn_stranded_background_completions_after_release, spawn_tracked_live_turn,
+    spawn_tracked_live_turn_with_images, spawn_tracked_live_turn_with_publication,
+    take_back_unread_prompt,
 };
 pub(super) use wake::{
     run_detached_system_turn_if_idle, run_live_system_turn_if_idle, run_live_turn_if_idle,
