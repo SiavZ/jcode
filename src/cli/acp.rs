@@ -193,7 +193,7 @@ struct DaemonSession {
     /// The `mcpServers` the client attached with, kept to reattach after a daemon restart.
     mcp_servers: AcpMcpServers,
     /// The reload-recovery continuation the daemon offered when this session attached.
-    reload_recovery: Option<String>,
+    reload_recovery: Option<crate::protocol::ReloadRecoverySnapshot>,
     /// A turn the daemon started between prompts, held for T3; see `wake_relay`.
     wake: std::sync::Mutex<Option<wake_relay::PendingWake>>,
     /// Which daemon turn is running, and which one another attached client
