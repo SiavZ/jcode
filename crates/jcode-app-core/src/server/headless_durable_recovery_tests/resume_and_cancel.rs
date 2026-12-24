@@ -337,3 +337,50 @@ async fn a_second_stop_keeps_the_reminder_of_a_sent_retry() -> Result<()> {
     assert_eq!(kept, 1, "{sent}");
     Ok(())
 }
+
+/// A worker killed while parked: the request that failed had run a tool. With
+/// its result saved the worker goes on from it, else nothing is sent again.
+#[tokio::test(start_paused = true)]
+async fn startup_sends_a_marked_wait_only_after_a_saved_tool_result() -> Result<()> {
+    let _lock = crate::storage::lock_test_env();
+    for saved in [false, true] {
+        let root = tempfile::tempdir()?;
+        let _env = IsolatedEnv::new(root.path());
+        let id = seed("rate_limited", true, false)?;
+        if saved {
+            let mut session = Session::load(&id)?;
+            let (tool_use_id, name) = ("t1".to_string(), "bash".to_string());
+            let call = ContentBlock::ToolUse {
+                id: tool_use_id.clone(),
+                name,
+                input: serde_json::json!({}),
+                thought_signature: None,
+            };
+            let result = ContentBlock::ToolResult {
+                tool_use_id,
+                content: "deployed".into(),
+                is_error: None,
+            };
+            session.add_message(Role::Assistant, vec![call]);
+            session.add_message(Role::User, vec![result]);
+            session.save()?;
+        }
+        let mut state = usage_limit_resume::pending_state(&id)?.unwrap();
+        state.ran_tools = Some(true);
+        drop(usage_limit_resume::register_durable_resume(&state, None)?);
+        let provider = Arc::new(RecordingProvider::default());
+        let server = Server::new(provider.clone());
+        server.recover_headless_sessions_on_startup().await;
+        settle().await;
+        tokio::time::advance(Duration::from_secs(7210)).await;
+        wait_status(&server, &id, if saved { "ready" } else { "failed" }).await;
+        assert_eq!(provider.calls(), usize::from(saved), "saved={saved}");
+        assert!(usage_limit_resume::pending_state(&id)?.is_none());
+        // The next daemon sends nothing either.
+        let server = Server::new(provider.clone());
+        server.recover_headless_sessions_on_startup().await;
+        settle().await;
+        assert_eq!(provider.calls(), usize::from(saved), "saved={saved}");
+    }
+    Ok(())
+}

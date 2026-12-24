@@ -417,8 +417,7 @@ impl Agent {
             );
 
             let mut live = LiveStream::new(self);
-            let mut round = StreamRound::new(self.provider.name().to_string());
-            round.ran_tools = Arc::clone(&lease.ran_tools);
+            let mut round = StreamRound::for_turn(self.provider.name().to_string(), lease);
             if self.provider.owns_agent_loop() && !self.provider.relays_remote_agent_activity() {
                 round.ran_tools.store(true, Ordering::Relaxed); // It may not report its own tools.
             }

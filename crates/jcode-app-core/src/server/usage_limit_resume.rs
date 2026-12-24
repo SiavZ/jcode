@@ -125,6 +125,19 @@ fn hidden_agent_ran(agent: &Agent, lease: Option<&crate::agent::TurnLease>) -> b
         && lease.is_none_or(|lease| lease.ran_tools.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+/// A wait of a turn that did work which the input it would send again does not
+/// tell of. A headless worker may still go on from a saved tool result.
+fn parked_after_unsaved_work(agent: &Agent, state: &ResumeState) -> bool {
+    state.ran_tools == Some(true)
+        && !agent
+            .messages()
+            .iter()
+            .rev()
+            .take_while(|message| message.role == Role::User)
+            .flat_map(|message| &message.content)
+            .any(|block| matches!(block, ContentBlock::ToolResult { .. }))
+}
+
 /// Identifies the transcript a wait parks on.
 fn transcript_mark(agent: &Agent) -> Option<(usize, String)> {
     Some((agent.message_count(), agent.messages().last()?.id.clone()))

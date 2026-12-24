@@ -139,6 +139,13 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
     if !margin.is_zero() && restored.as_ref().is_some_and(|s| s.in_flight) {
         return stop(held);
     }
+    let refused = held
+        .as_deref()
+        .zip(restored.as_ref())
+        .is_some_and(|(agent, state)| parked_after_unsaved_work(agent, state));
+    if refused {
+        error = anyhow::anyhow!(text);
+    }
     loop {
         let wait_started = Utc::now().timestamp_millis();
         // Work the provider reports only with its failure.
@@ -148,7 +155,10 @@ pub(super) async fn resume_turn_after_usage_limit_inner(
         {
             lease.ran_tools.store(true, Ordering::Relaxed);
         }
-        let decision = if let Some(state) = restored.take() {
+        let unsaved = turn_lease.is_some_and(|l| l.unsaved_work.load(Ordering::Relaxed));
+        let decision = if refused || unsaved {
+            UsageLimitDecision::NotUsageLimit
+        } else if let Some(state) = restored.take() {
             restored_decision(&state, Utc::now())
         } else if held
             .as_deref()

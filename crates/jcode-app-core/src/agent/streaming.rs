@@ -405,6 +405,7 @@ pub(super) struct StreamRound {
     pub(super) openai_native_compaction: Option<(String, usize, Option<u64>, String)>,
     pub(super) executed_native_tool: bool,
     pub(super) ran_tools: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(super) unsaved_work: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) provider_name: String,
     pub(super) store_reasoning_content: bool,
 }
@@ -419,6 +420,16 @@ impl StreamRound {
             ..Self::default()
         }
     }
+
+    /// A round that reports its work to the turn `lease` stands for.
+    pub(super) fn for_turn(provider_name: String, lease: &super::TurnLease) -> Self {
+        Self {
+            ran_tools: lease.ran_tools.clone(),
+            unsaved_work: lease.unsaved_work.clone(),
+            ..Self::new(provider_name)
+        }
+    }
+
     /// Whether sending the request again could repeat work. A tool that the
     /// provider runs may act before its result arrives, and a provider with
     /// its own agent loop may not report its tools at all.

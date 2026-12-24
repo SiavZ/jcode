@@ -127,6 +127,20 @@ impl Agent {
                 }
                 break;
             };
+            // Work the provider reports only with its failure. Asked before the
+            // failure gets the same mark for any agent that runs its own tools.
+            let reported = match &event {
+                Ok(StreamEvent::Error { message, .. }) => {
+                    jcode_provider_core::recovery::turn_stop(message)
+                }
+                Err(e) => {
+                    jcode_provider_core::recovery::turn_stop(&crate::util::format_error_chain(e))
+                }
+                _ => None,
+            };
+            if reported == Some(jcode_provider_core::recovery::TurnStop::CommittedWork) {
+                round.unsaved_work.store(true, Ordering::Relaxed);
+            }
             let event = match self.prepare_stream_item(
                 event,
                 round.may_have_acted(self.provider.as_ref()),
@@ -246,7 +260,12 @@ impl Agent {
             };
 
             receipts.observe(&event, round.saw_message_end)?;
-            round.executed_native_tool |= crate::network_retry::stream_event_commits_work(&event);
+            let commits = crate::network_retry::stream_event_commits_work(&event);
+            round.executed_native_tool |= commits;
+            // A result is saved as it arrives.
+            if commits && !matches!(event, StreamEvent::ToolResult { .. }) {
+                round.unsaved_work.store(true, Ordering::Relaxed);
+            }
             round
                 .ran_tools
                 .fetch_or(round.executed_native_tool, Ordering::Relaxed);

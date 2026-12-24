@@ -85,9 +85,13 @@ daemon waits and sends the request again. Code:
 
 What is parked:
 
-- A turn that already did work (a tool call or visible output) is marked. A
-  marked turn is never sent again; the user sees the error instead. ChatGPT web
-  sandbox use counts as work. Gemini thoughts and tool search do not.
+- A turn whose failed request did work that no saved message tells of is never
+  parked. It ends at once with its error. Such work is a command a Cursor turn
+  ran through Jcode, a generated image, hosted code execution or ChatGPT web
+  sandbox use. Gemini thoughts and tool search are not work.
+- A parked turn that ran a tool earlier is marked. The running daemon still
+  resumes it. After a restart it is not sent again and the user sees the error
+  instead, except that a headless worker goes on from a saved tool result.
 - An agent that runs its own tools and does not report them is marked from the
   start, because Jcode cannot see what it did.
 - An Antigravity turn whose stream opened is never sent again.
