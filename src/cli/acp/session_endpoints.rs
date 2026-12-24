@@ -9,7 +9,11 @@
 //! Inbound consuming file tree:
 //! src/cli/acp/session_endpoints.rs
 //! └── src/cli/acp.rs
+use super::session_wire::not_sent;
 use super::*;
+
+/// Each waits up to the control timeout for the wire.
+const CLOSE_RETRIES: usize = 3;
 
 impl AcpRuntime {
     pub(super) async fn handle_session_new(&self, message: JsonRpcMessage) -> Result<()> {
@@ -323,13 +327,11 @@ impl AcpRuntime {
         {
             // No prompt drives this turn, so `cancel_requested` stays clear:
             // it would refuse the next prompt's requests.
-            let id = session.next_id();
-            let turn = Some(turn);
-            if let Err(error) = session.send(&Request::Cancel { id, turn }).await {
-                crate::logging::warn(&format!(
-                    "ACP cancel of a running turn was not delivered to the daemon: {error:#}"
-                ));
-            }
+            let open = turn.clone();
+            cancel_daemon_turn(session, Some(turn), move |session| {
+                session.open_turn().as_ref() == Some(&open)
+            })
+            .await;
         } else if let Some(session) = session
             && session.prompt_running.load(Ordering::SeqCst)
         {
@@ -337,12 +339,11 @@ impl AcpRuntime {
             session.cancel_notify.notify_waiters();
             // A queued prompt has not reached the daemon; its own turn runs on.
             if !session.prompt_queued.load(Ordering::SeqCst) {
-                let id = session.next_id();
-                if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
-                    crate::logging::debug(&format!(
-                        "ACP cancel was not delivered to the daemon: {error:#}"
-                    ));
-                }
+                // The next prompt clears the flag; its turn must not be cancelled.
+                cancel_daemon_turn(&session, None, |session| {
+                    session.cancel_requested.load(Ordering::SeqCst)
+                })
+                .await;
             }
         }
         // After cancel_requested is set: requests registered later see it.
@@ -368,15 +369,91 @@ impl AcpRuntime {
         if let Some(session) = self.sessions.lock().await.remove(&session_id) {
             session.cancel_requested.store(true, Ordering::SeqCst);
             session.cancel_notify.notify_waiters();
-            let id = session.next_id();
-            if let Err(error) = session.send(&Request::Cancel { id, turn: None }).await {
-                crate::logging::debug(&format!(
-                    "ACP close cancellation was not delivered to the daemon: {error:#}"
-                ));
+            let cancel = Request::Cancel {
+                id: session.next_id(),
+                turn: None,
+            };
+            if let Err(error) = session.send(&cancel).await {
+                self.client.cancel_session(&session_id);
+                // Beside the dispatcher: the other sessions must not wait.
+                let runtime = self.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = runtime
+                        .finish_close(id, session_id, session, cancel, error)
+                        .await
+                    {
+                        crate::logging::warn(&format!("ACP close was not answered: {error:#}"));
+                    }
+                });
+                return Ok(());
             }
         }
         self.client.cancel_session(&session_id);
         self.write_result(id, json!({})).await?;
         Ok(())
+    }
+
+    /// Deliver a close's cancel the busy wire refused. If that fails the turn
+    /// still runs: say so, and keep the session so that it can be closed again.
+    async fn finish_close(
+        &self,
+        id: Value,
+        session_id: String,
+        session: Arc<DaemonSession>,
+        cancel: Request,
+        error: anyhow::Error,
+    ) -> Result<()> {
+        let mut result = Err(error);
+        for _ in 0..CLOSE_RETRIES {
+            // Opened again: this cancel could hit the new prompt.
+            if !matches!(&result, Err(error) if not_sent(error))
+                || self.sessions.lock().await.contains_key(&session_id)
+            {
+                break;
+            }
+            result = session.send(&cancel).await;
+        }
+        let Err(error) = result else {
+            return self.write_result(id, json!({})).await;
+        };
+        crate::logging::warn(&format!(
+            "ACP close did not stop the turn of session {session_id}: {error:#}"
+        ));
+        let mut sessions = self.sessions.lock().await;
+        sessions.entry(session_id).or_insert(session);
+        drop(sessions);
+        self.write_error_value(
+            id,
+            JSONRPC_SERVER_ERROR,
+            format!("Failed to stop the session's turn: {error:#}"),
+        )
+        .await
+    }
+}
+
+/// Send a `Cancel`; one the busy wire refused is sent again beside the
+/// dispatcher for as long as `wanted` holds.
+async fn cancel_daemon_turn(
+    session: &Arc<DaemonSession>,
+    turn: Option<crate::protocol::TurnIdentity>,
+    wanted: impl Fn(&DaemonSession) -> bool + Send + Sync + 'static,
+) {
+    let id = session.next_id();
+    let cancel = Request::Cancel { id, turn };
+    let Err(error) = session.send(&cancel).await else {
+        return;
+    };
+    crate::logging::warn(&format!(
+        "ACP cancel was not delivered to the daemon: {error:#}"
+    ));
+    if not_sent(&error) {
+        let session = Arc::clone(session);
+        tokio::spawn(async move {
+            if wanted(&session)
+                && let Err(error) = session.send_while(&cancel, || wanted(&session)).await
+            {
+                crate::logging::warn(&format!("ACP cancel was given up: {error:#}"));
+            }
+        });
     }
 }

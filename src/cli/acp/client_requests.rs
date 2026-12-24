@@ -156,12 +156,15 @@ impl AcpRuntime {
     /// Cancelling a queued prompt sends no interrupt, so the background turn
     /// still needs its dismissal or rejection.
     pub(super) async fn answer_daemon(&self, session: &DaemonSession, answer: Request) {
-        if session.cancel_requested.load(Ordering::SeqCst)
-            && !session.prompt_queued.load(Ordering::SeqCst)
-        {
+        let wanted = || {
+            !session.cancel_requested.load(Ordering::SeqCst)
+                || session.prompt_queued.load(Ordering::SeqCst)
+        };
+        if !wanted() {
             return;
         }
-        if let Err(error) = session.send(&answer).await {
+        // The tool waits for this answer with no card left to answer again.
+        if let Err(error) = session.send_while(&answer, wanted).await {
             crate::logging::warn(&format!(
                 "ACP answer not delivered to the daemon: {error:#}"
             ));
