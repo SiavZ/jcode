@@ -240,6 +240,58 @@ fn all_exhausted_error_names_earliest_reset_without_unapproved_cross_provider_sw
     });
 }
 
+/// F-B2-1: a daemon restart forgot which account was spent, so the session went
+/// home early and failed over once more.
+#[test]
+fn a_restarted_daemon_stays_off_a_spent_account_until_its_reset() {
+    with_account_failover_env(|| {
+        store_claude_accounts(2);
+        let world = Arc::new(FakeAccountWorld::default());
+        let resets_at = chrono::Utc::now().timestamp() + 3;
+        world.set(
+            "claude-otter",
+            FakeAccountBehavior::InStreamUsageLimit { resets_at },
+        );
+        let rt = enter_test_runtime();
+        let before = account_session(&world, "A", ActiveProvider::Claude, false);
+        assert_eq!(complete_text(&rt, &before).unwrap(), "hi from claude-fox");
+
+        let restart = || {
+            reset_account_failover_globals();
+            // Start-up refreshes are spawned on this runtime and never polled.
+            let startup = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            startup.block_on(async { drop(MultiProvider::new_with_auth_status(<_>::default())) });
+            let kind = AccountProviderKind::Claude;
+            let after = account_session(&world, "B", ActiveProvider::Claude, false);
+            after
+                .set_account_pin(kind, before.account_pin(kind))
+                .unwrap();
+            after.set_account_failover_home(kind, before.account_failover_home(kind));
+            after.return_account_home_if_reset()
+        };
+        assert!(restart().is_empty(), "claude-otter is still out of usage");
+        std::thread::sleep(std::time::Duration::from_millis(3_200));
+        assert_eq!(restart(), [AccountProviderKind::Claude]);
+
+        // Another subscription under the same label is not the one that ran out.
+        let kind = AccountProviderKind::Claude;
+        crate::provider::account_failover::record_account_exhausted(
+            kind,
+            "claude-otter",
+            Some(resets_at + 3600),
+        );
+        assert!(restart().is_empty());
+        crate::auth::claude::upsert_account(crate::auth::claude::AnthropicAccount {
+            email: Some("someone-else@example.com".into()),
+            ..crate::auth::claude::list_accounts().unwrap().remove(0)
+        })
+        .unwrap();
+        assert_eq!(restart(), [kind]);
+    });
+}
+
 #[test]
 fn returns_home_after_reset_at_turn_start() {
     with_account_failover_env(|| {

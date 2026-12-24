@@ -3,10 +3,17 @@
 // Outbound module/file tree:
 // crates/jcode-base/src/provider/account_failover/exhaustion.rs
 // ├── crates/jcode-base/src/auth/claude.rs
+// ├── crates/jcode-base/src/auth/claude_code.rs
 // ├── crates/jcode-base/src/auth/codex.rs
+// ├── crates/jcode-base/src/logging.rs
+// ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-base/src/usage.rs
 // ├── crates/jcode-provider-core/src/lib.rs
+// ├── external: anyhow [runtime]
 // ├── external: chrono [runtime]
+// ├── external: hex [runtime]
+// ├── external: serde [runtime]
+// ├── external: sha2 [runtime]
 // └── external: std [runtime]
 // Inbound consuming file tree:
 // crates/jcode-base/src/provider/account_failover/exhaustion.rs
@@ -58,6 +65,100 @@ static ACCOUNT_EXHAUSTION: LazyLock<
     Mutex<HashMap<(AccountProviderKind, String), AccountExhaustion>>,
 > = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// A mark on disk, for the next daemon: without it a restarted session goes home
+/// to an account that is still out of usage and fails over again.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedExhaustion {
+    kind: AccountProviderKind,
+    label: String,
+    resets_at: Option<i64>,
+    recorded_at: i64,
+    /// Hash of the login that ran out. Another one found there later is not marked.
+    login: Option<String>,
+}
+
+fn saved_exhaustion_path() -> anyhow::Result<std::path::PathBuf> {
+    Ok(crate::storage::jcode_dir()?.join("account_exhaustion.json"))
+}
+
+fn load_saved_exhaustion() -> anyhow::Result<Vec<SavedExhaustion>> {
+    let path = saved_exhaustion_path()?;
+    if !path.try_exists()? {
+        return Ok(Vec::new());
+    }
+    crate::storage::read_json(&path)
+}
+
+/// Unlike the live ledger, which reads no CLI profile on the request path, a
+/// saved mark also knows the login of a Claude Code instance.
+fn login_hash(kind: AccountProviderKind, label: &str) -> Option<String> {
+    use sha2::Digest;
+    let login = if kind == AccountProviderKind::ClaudeCode {
+        let instance = crate::auth::claude_code::instance(label)?;
+        crate::auth::claude_code::instance_identity(&instance)?.email?
+    } else {
+        account_fingerprint(kind, label)?
+    };
+    Some(hex::encode(sha2::Sha256::digest(login)))
+}
+
+/// Replace the saved mark of one account (`None` removes it). Call it with the
+/// ledger locked, so this process writes the changes in order.
+/// shortcut: no lock between processes; add one if marks of two processes that
+/// write at the same moment get lost in practice.
+fn save_exhaustion(kind: AccountProviderKind, label: &str, entry: Option<&AccountExhaustion>) {
+    let result = load_saved_exhaustion().and_then(|mut saved| {
+        let before = saved.len();
+        saved.retain(|mark| mark.kind != kind || mark.label != label);
+        if entry.is_none() && saved.len() == before {
+            return Ok(());
+        }
+        saved.extend(entry.map(|entry| SavedExhaustion {
+            kind,
+            label: label.to_string(),
+            resets_at: entry.resets_at,
+            recorded_at: entry.recorded_at,
+            login: login_hash(kind, label),
+        }));
+        crate::storage::write_json_fast(&saved_exhaustion_path()?, &saved)
+    });
+    if let Err(error) = result {
+        crate::logging::warn(&format!(
+            "Could not save the usage-limit mark of {label}: {error:#}"
+        ));
+    }
+}
+
+/// Take over the marks an earlier process saved, unless their reset passed or
+/// another login holds the label now. Marks of this process win.
+pub(crate) fn restore_saved_exhaustion() {
+    let saved = match load_saved_exhaustion() {
+        Ok(saved) => saved,
+        Err(error) => {
+            crate::logging::warn(&format!("Could not read usage-limit marks: {error:#}"));
+            return;
+        }
+    };
+    for mark in saved {
+        let entry = AccountExhaustion {
+            // Older than every OpenAI snapshot this process takes.
+            generation: 0,
+            resets_at: mark.resets_at,
+            recorded_at: mark.recorded_at,
+            observed_at: std::time::Instant::now(),
+            fingerprint: account_fingerprint(mark.kind, &mark.label),
+        };
+        if entry.until() <= now_unix() || login_hash(mark.kind, &mark.label) != mark.login {
+            continue;
+        }
+        ACCOUNT_EXHAUSTION
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry((mark.kind, mark.label))
+            .or_insert(entry);
+    }
+}
+
 pub(super) fn now_unix() -> i64 {
     chrono::Utc::now().timestamp()
 }
@@ -105,16 +206,15 @@ pub(crate) fn record_account_exhausted(
     } else {
         0
     };
-    ledger.insert(
-        (kind, label.to_string()),
-        AccountExhaustion {
-            generation,
-            resets_at,
-            recorded_at: now,
-            observed_at: std::time::Instant::now(),
-            fingerprint,
-        },
-    );
+    let entry = AccountExhaustion {
+        generation,
+        resets_at,
+        recorded_at: now,
+        observed_at: std::time::Instant::now(),
+        fingerprint,
+    };
+    save_exhaustion(kind, label, Some(&entry));
+    ledger.insert((kind, label.to_string()), entry);
 }
 
 pub(in crate::provider) fn clear_openai_account_exhausted_through_generation(
@@ -130,14 +230,16 @@ pub(in crate::provider) fn clear_openai_account_exhausted_through_generation(
         .is_some_and(|entry| entry.generation <= generation)
     {
         ledger.remove(&key);
+        save_exhaustion(key.0, label, None);
     }
 }
 
 pub(crate) fn clear_account_exhausted(kind: AccountProviderKind, label: &str) {
-    ACCOUNT_EXHAUSTION
+    let mut ledger = ACCOUNT_EXHAUSTION
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(&(kind, label.to_string()));
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    ledger.remove(&(kind, label.to_string()));
+    save_exhaustion(kind, label, None);
 }
 
 pub(crate) fn clear_account_exhausted_before(
@@ -152,6 +254,7 @@ pub(crate) fn clear_account_exhausted_before(
         .is_some_and(|entry| entry.observed_at <= probe_started)
     {
         ledger.remove(&key);
+        save_exhaustion(kind, label, None);
     }
 }
 
@@ -187,6 +290,7 @@ pub(crate) fn account_resets_at(kind: AccountProviderKind, label: &str) -> Optio
     live_exhaustion(kind, label).and_then(|entry| entry.resets_at)
 }
 
+/// Forgets the marks as a stopped process does: the saved ones stay.
 #[cfg(test)]
 pub(crate) fn reset_account_exhaustion_for_tests() {
     ACCOUNT_EXHAUSTION
