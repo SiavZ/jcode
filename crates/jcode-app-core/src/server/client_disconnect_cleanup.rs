@@ -312,79 +312,25 @@ pub(super) async fn cleanup_client_connection(
         // Losing the last client is not a Stop: the next attach takes the wait up.
         let _wait = super::usage_limit_resume::keep_wait_for_next_attach(client_session_id);
         if let Some(agent_arc) = super::remove_session_entry(sessions, client_session_id).await {
-            let lock_result =
-                tokio::time::timeout(std::time::Duration::from_secs(2), agent_arc.lock()).await;
-
-            match lock_result {
-                Ok(mut agent) => {
-                    // Concurrency telemetry delivery blocks (bounded at
-                    // ~800ms) and is pure reporting. Finishing it inline held
-                    // the server-wide connections lock for ~250ms on every
-                    // disconnect, stalling the next client's attach. Detach
-                    // the guard and finish it on a blocking worker instead.
-                    if let Some(mut concurrency) = agent.take_concurrency_session() {
-                        tokio::task::spawn_blocking(move || concurrency.finish());
-                    }
-                    match disposition {
-                        DisconnectDisposition::Closed => {
-                            agent.mark_closed();
-                        }
-                        DisconnectDisposition::Reloading => {
-                            agent.mark_crashed(Some(
-                                "Server reload interrupted processing".to_string(),
-                            ));
-                        }
-                        DisconnectDisposition::Crashed => {
-                            agent.mark_crashed(Some(
-                                "Client disconnected while processing".to_string(),
-                            ));
-                        }
-                    }
-
-                    let memory_enabled = agent.memory_enabled();
-                    let transcript = if memory_enabled && !server_reloading {
-                        Some(agent.build_transcript_for_extraction())
-                    } else {
-                        None
-                    };
-                    let sid = client_session_id.to_string();
-                    let working_dir = agent.working_dir().map(|dir| dir.to_string());
-                    drop(agent);
-                    let event = match disposition {
-                        DisconnectDisposition::Closed => {
-                            crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
-                                "session_closed",
-                                "client_disconnected",
-                            )
-                        }
-                        DisconnectDisposition::Crashed => {
-                            crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
-                                "session_crashed",
-                                "client_disconnected_while_processing",
-                            )
-                        }
-                        DisconnectDisposition::Reloading => {
-                            crate::runtime_memory_log::RuntimeMemoryLogEvent::new(
-                                "session_reloading",
-                                "server_reload_disconnect",
-                            )
-                        }
-                    }
-                    .with_session_id(sid.clone())
-                    .force_attribution();
-                    crate::runtime_memory_log::emit_event(event);
-                    if let Some(transcript) = transcript {
-                        crate::memory_agent::trigger_final_extraction_with_dir(
-                            transcript,
-                            sid,
-                            working_dir,
-                        );
-                    }
+            // A turn that was aborted lets go within a poll. An agent stuck in
+            // blocking work must not hold every other client's attach up, so it
+            // is closed when it lets go. A reload has no attaches to hold up.
+            let patience = if disposition == DisconnectDisposition::Reloading {
+                STUCK_AGENT_PATIENCE
+            } else {
+                Duration::from_millis(100)
+            };
+            match tokio::time::timeout(patience, agent_arc.lock()).await {
+                Ok(agent) => {
+                    finish_agent(agent, client_session_id, disposition, server_reloading);
                 }
                 Err(_) => {
-                    crate::logging::warn(&format!(
-                        "Session {} cleanup timed out waiting for agent lock (stuck task); skipping graceful shutdown",
-                        client_session_id
+                    tokio::spawn(finish_stuck_agent(
+                        Arc::clone(&agent_arc),
+                        client_session_id.to_string(),
+                        disposition,
+                        server_reloading,
+                        Arc::clone(client_connections),
                     ));
                 }
             }
@@ -484,6 +430,10 @@ pub(super) async fn cleanup_client_connection(
     event_handle.abort();
     Ok(None)
 }
+
+#[path = "client_disconnect_finish.rs"]
+mod finish;
+use finish::{STUCK_AGENT_PATIENCE, finish_agent, finish_stuck_agent};
 
 #[cfg(test)]
 #[path = "window_closure_tests.rs"]

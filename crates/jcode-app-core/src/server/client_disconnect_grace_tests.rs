@@ -344,6 +344,38 @@ async fn continued_turn_remains_live_after_owner_finishes() {
     ));
 }
 
+/// An agent stuck in blocking work (a stalled rewind or save) is closed when it
+/// lets go, and until then no other client's attach waits for it.
+#[tokio::test]
+async fn a_stuck_agent_does_not_hold_up_other_clients() {
+    let _lock = crate::storage::lock_test_env();
+    let _home = Home::new();
+    for successor in [false, true] {
+        let fixture = Fixture::new(true).await;
+        let stuck = fixture.agent.lock().await;
+        let start = Instant::now();
+        fixture.cleanup(false, Duration::ZERO).await;
+        let held = start.elapsed();
+        if successor {
+            let new = connection("successor", &fixture.id);
+            let mut connections = fixture.connections.write().await;
+            connections.insert("successor".into(), new);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        drop(stuck);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let status = fixture
+            .agent
+            .lock()
+            .await
+            .session_for_split()
+            .status
+            .clone();
+        assert_eq!(status == SessionStatus::Closed, !successor, "{status:?}");
+        assert!(held < Duration::from_secs(1), "attaches waited {held:?}");
+    }
+}
+
 #[path = "client_reconnect_tests.rs"]
 mod reconnect;
 #[tokio::test]
