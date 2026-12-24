@@ -7,10 +7,12 @@
 // ├── crates/jcode-tui-style/src/theme.rs
 // ├── crates/jcode-tui/src/tui/mod.rs
 // ├── crates/jcode-tui/src/tui/render_state.rs
+// ├── crates/jcode-tui/src/tui/ui_overlays.rs
 // ├── crates/jcode-tui/src/tui/ui_overlays/help/commands.rs
 // ├── crates/jcode-tui/src/tui/ui_overlays/help/keys.rs
 // └── external: ratatui [runtime]
 use super::super::{accent_color, clear_area, dim_color, rgb};
+use super::set_overlay_max_scroll;
 use crate::tui::TuiState;
 use ratatui::{
     prelude::*,
@@ -81,6 +83,7 @@ pub(in crate::tui::ui) fn draw_help_overlay(
     let total_lines = lines.len();
     let visible_height = area.height.saturating_sub(2) as usize;
     let max_scroll = total_lines.saturating_sub(visible_height);
+    set_overlay_max_scroll(max_scroll);
     let scroll = scroll.min(max_scroll);
 
     let scroll_info = if total_lines > visible_height {

@@ -164,8 +164,35 @@ fn split_attached_file_diff(content: &str) -> (&str, Option<&str>) {
 fn collect_diff_lines_from_slice(content: &str) -> Vec<ParsedDiffLine> {
     let mut file_path = None;
     let mut lines = Vec::new();
+    let mut in_envelope = false;
+    let (mut old_left, mut new_left) = (0usize, 0usize);
 
     for raw_line in content.lines() {
+        // In a hunk only the first character counts: a deleted "-- x" reads "--- x".
+        if in_envelope || old_left > 0 || new_left > 0 {
+            let sign = raw_line.chars().next().unwrap_or(' ');
+            if matches!(sign, '+' | '-' | ' ') {
+                if sign != '+' {
+                    old_left = old_left.saturating_sub(1);
+                }
+                if sign != '-' {
+                    new_left = new_left.saturating_sub(1);
+                }
+                if let Some(mut line) = parse_signed_line(raw_line) {
+                    line.file_path = file_path.clone();
+                    lines.push(line);
+                }
+                continue;
+            }
+        }
+        if !raw_line.starts_with('\\') {
+            (old_left, new_left) = hunk_line_counts(raw_line);
+        }
+        match raw_line.trim() {
+            "*** Begin Patch" => in_envelope = true,
+            "*** End Patch" => in_envelope = false,
+            _ => {}
+        }
         if let Some(path) = diff_file_path(raw_line) {
             file_path = Some(path);
             continue;
@@ -177,6 +204,19 @@ fn collect_diff_lines_from_slice(content: &str) -> Vec<ParsedDiffLine> {
     }
 
     lines
+}
+
+/// Old and new line counts of a unified hunk header, zero for any other line.
+fn hunk_line_counts(line: &str) -> (usize, usize) {
+    let Some(ranges) = line.strip_prefix("@@ -") else {
+        return (0, 0);
+    };
+    let mut counts = ranges.split_whitespace().map(|range| {
+        range
+            .split_once(',')
+            .map_or(1, |(_, count)| count.parse().unwrap_or(0))
+    });
+    (counts.next().unwrap_or(0), counts.next().unwrap_or(0))
 }
 
 fn diff_file_path(raw_line: &str) -> Option<String> {
@@ -263,6 +303,10 @@ fn parse_diff_line(raw_line: &str) -> Option<ParsedDiffLine> {
         }
     }
 
+    parse_signed_line(raw_line)
+}
+
+fn parse_signed_line(raw_line: &str) -> Option<ParsedDiffLine> {
     if let Some(rest) = raw_line.strip_prefix('+') {
         return Some(ParsedDiffLine {
             kind: DiffLineKind::Add,

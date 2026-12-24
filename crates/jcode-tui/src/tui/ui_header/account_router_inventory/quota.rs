@@ -219,7 +219,8 @@ pub(in crate::tui::ui::header::account_router) fn remaining_bars(
             "7-day" | "7-day window" => "7d",
             label => label,
         };
-        let used_pct = (used * 100.0).round() as u8;
+        // "0% left" must mean the limit is reached.
+        let used_pct = ((used * 100.0).round() as u8).min(if used < 1.0 { 99 } else { 100 });
         let mut quota = Quota::new(label, used_pct, reset, display_used);
         if usage.error.is_some() {
             quota.bar.spans[0].content = format!("{label} stale ").into();

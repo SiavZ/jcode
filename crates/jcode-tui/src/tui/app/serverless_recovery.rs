@@ -419,7 +419,10 @@ impl App {
             anyhow::ensure!(
                 draft.target.session == session && draft.input.is_char_boundary(draft.cursor)
             );
-            std::fs::remove_file(path)?;
+            // The draft is already read. A leftover file must not cost the user its text.
+            if let Err(error) = std::fs::remove_file(&path) {
+                crate::logging::warn(&format!("Could not delete the local resume draft: {error}"));
+            }
             Ok(draft)
         };
         let Ok(draft) = read() else {

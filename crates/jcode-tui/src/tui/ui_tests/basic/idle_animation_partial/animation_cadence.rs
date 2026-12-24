@@ -134,10 +134,7 @@ fn a_full_screen_overlay_stops_the_decorative_animation_cadence() {
 /// shrinks to zero rows, so nothing animates there either.
 #[test]
 fn animation_cadence_implies_the_renderer_published_animated_rows() {
-    // Render and cadence both read JCODE_IDLE_ANIMATION via config; siblings
-    // flip it under the env lock, so hold it too (env before render lock).
-    let _env = crate::storage::lock_test_env();
-    crate::config::invalidate_config_cache();
+    let _idle_animation = IdleAnimationEnvGuard::enable();
     let _lock = viewport_snapshot_test_lock();
     pin_full_tier();
     clear_flicker_frame_history_for_tests();
@@ -158,6 +155,7 @@ fn animation_cadence_implies_the_renderer_published_animated_rows() {
         ),
     ];
 
+    let mut animated_frames = 0;
     for (name, state) in screens {
         for (width, height) in [(160u16, 48u16), (100, 40), (80, 24), (60, 12), (40, 8)] {
             let _ = render_full(&state, width, height);
@@ -169,8 +167,13 @@ fn animation_cadence_implies_the_renderer_published_animated_rows() {
                  cadence but no animated rows were published, so every tick \
                  becomes a full-frame render that changes nothing"
             );
+            animated_frames += usize::from(paces_animation);
         }
     }
+    assert!(
+        animated_frames > 0,
+        "no screen animated, so nothing was checked"
+    );
 }
 
 /// The cadence is derived from what the renderer last published, so the obvious

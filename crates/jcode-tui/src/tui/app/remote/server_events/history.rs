@@ -276,7 +276,10 @@ pub(super) fn handle(
         app.observe_remote_effort(reasoning_effort, Some(id));
     }
     app.remote_service_tier = service_tier;
-    app.remote_compaction_mode = Some(compaction_mode);
+    // A catalog-only reply carries the default mode, not the session's.
+    if authoritative {
+        app.remote_compaction_mode = Some(compaction_mode);
+    }
     history_laps.push(("pre_header_hint", history_lap.elapsed().as_millis()));
     history_lap = Instant::now();
     app.persist_remote_header_hint();

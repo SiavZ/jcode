@@ -156,6 +156,66 @@ fn expand_badge_uses_footer_for_inline_and_tool_row_for_hidden_diffs() {
     assert!(super::expand_badge_target_line(&active, false) < scroll);
 }
 
+/// A floating info widget must not dock on top of the badge, so the badge width
+/// comes out of the free width of its own row and of no other row.
+#[test]
+fn expand_badge_reserves_right_margin_on_its_own_row() {
+    use ratatui::{layout::Rect, text::Line};
+    use unicode_width::UnicodeWidthStr;
+    let _env = crate::storage::lock_test_env();
+    let _lock = crate::tui::ui::render_state_test_lock();
+    let app = crate::tui::app::tests::create_test_app();
+    let prepared = std::sync::Arc::new(super::PreparedChatFrame::from_sections(Vec::new()));
+    let content_area = Rect::new(0, 1, 80, 3);
+    let view = super::VisibleTranscript {
+        app: &app,
+        prepared: &prepared,
+        render_area: content_area,
+        text_render_area: content_area,
+        content_area,
+        top_band_lines: 1,
+        scroll: 10,
+        max_scroll: 10,
+        visible_end: 13,
+        show_native_scrollbar: false,
+        preview_start: 0,
+        wrapped_user_prompt_starts: &[],
+        wrapped_user_prompt_ends: &[],
+        user_prompt_texts: &[],
+    };
+    // A one-line edit has its badge on line 11 in every diff mode.
+    let active = Some(super::ActiveFileDiffContext {
+        edit_index: 1,
+        msg_index: 0,
+        file_path: "src/main.rs".into(),
+        start_line: 11,
+        end_line: 12,
+        expandable: true,
+    });
+    let mut lines = vec![Line::from("edit"); 3];
+    let mut margins = super::info_widget::Margins {
+        right_widths: vec![40; 4],
+        left_widths: vec![0; 4],
+        ..Default::default()
+    };
+
+    super::draw_expand_badge(
+        &mut lines,
+        &mut margins,
+        &view,
+        &active,
+        &Default::default(),
+        std::time::Instant::now(),
+        false,
+    );
+
+    let badge = format!(" [{}⇧E] expand", super::copy_badge_alt_label());
+    assert_eq!(lines[1].to_string(), format!("edit{badge}"));
+    // One top band row plus line 11 at scroll 10 is margin row 2.
+    let expected = 40 - badge.width() as u16;
+    assert_eq!(margins.right_widths, [40, 40, expected, 40]);
+}
+
 #[test]
 fn compact_expand_badge_reserves_exact_display_cells() {
     use unicode_width::UnicodeWidthStr;

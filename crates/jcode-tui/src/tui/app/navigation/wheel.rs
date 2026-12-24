@@ -228,6 +228,7 @@ impl App {
                 let Some(current) = self.help_scroll else {
                     return false;
                 };
+                let current = crate::tui::ui::clamp_overlay_scroll(current);
                 self.help_scroll = Some(if direction < 0 {
                     current.saturating_sub(1)
                 } else {
@@ -239,6 +240,7 @@ impl App {
                 let Some(current) = self.changelog_scroll else {
                     return false;
                 };
+                let current = crate::tui::ui::clamp_overlay_scroll(current);
                 self.changelog_scroll = Some(if direction < 0 {
                     current.saturating_sub(1)
                 } else {
@@ -251,7 +253,7 @@ impl App {
                 let Some(current) = self.model_status_scroll else {
                     return false;
                 };
-                let current = crate::tui::ui::clamp_model_status_scroll(current);
+                let current = crate::tui::ui::clamp_overlay_scroll(current);
                 self.model_status_scroll = Some(if direction < 0 {
                     current.saturating_sub(1)
                 } else {

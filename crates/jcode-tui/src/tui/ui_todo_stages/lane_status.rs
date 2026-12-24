@@ -95,9 +95,6 @@ fn push_lane_status_lines_inner(
         } else if let Some(reason) = &agent.wait_reason {
             live.phase = "waiting".into();
             live.stop_reason = Some(reason.clone());
-        } else if is_done(todo) && todos.iter().all(|todo| is_done(todo)) {
-            live.phase = "completed".into();
-            live.stop_reason = Some("lane completed".into());
         } else if !is_live_status(&agent.status) {
             live.phase = agent.status.clone();
             if live.stop_reason.is_none() {

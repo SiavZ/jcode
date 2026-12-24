@@ -287,6 +287,8 @@ fn published_rectangle_round_trips_through_the_shared_slot() {
 fn copying_only_the_animated_rows_matches_cloning_the_whole_frame() {
     use ratatui::layout::Rect;
 
+    pin_full_tier();
+    let _idle_animation = IdleAnimationEnvGuard::enable();
     let _lock = viewport_snapshot_test_lock();
     clear_flicker_frame_history_for_tests();
 
@@ -294,9 +296,8 @@ fn copying_only_the_animated_rows_matches_cloning_the_whole_frame() {
         let idle = idle_animation_state(1.0);
         let terminal = render_full(&idle, width, height);
         let base = terminal.backend().buffer().clone();
-        let Some(area) = crate::tui::ui::last_idle_animation_area() else {
-            continue;
-        };
+        let area = crate::tui::ui::last_idle_animation_area()
+            .unwrap_or_else(|| panic!("no animated rows at {width}x{height}"));
 
         // `optimized` mirrors the real path: one full seed, then per-tick copies
         // of just the animated rectangle. `naive` re-clones everything each tick.

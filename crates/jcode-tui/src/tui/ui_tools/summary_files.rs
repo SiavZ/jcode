@@ -78,7 +78,7 @@ pub(super) fn read_summary(tool: &ToolCall, max_width: Option<usize>) -> String 
                 .unwrap_or_else(|| format!("{}{}", path, suffix))
         }
         (None, None, Some(o), Some(l)) => {
-            let suffix = format!(":{}-{}", o, o + l);
+            let suffix = format!(":{}-{}", o, o.saturating_add(l));
             max_width
                 .map(|w| truncate_path_with_suffix(path, suffix.as_str(), w))
                 .unwrap_or_else(|| format!("{}{}", path, suffix))

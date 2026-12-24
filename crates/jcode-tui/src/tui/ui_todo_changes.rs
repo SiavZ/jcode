@@ -201,7 +201,7 @@ fn compute_diff(prev: Option<&[TodoItem]>, next: &[TodoItem]) -> TodoDiff {
                 });
             }
             Some(prev_item) => {
-                if prev_item.status != item.status || blocker_changed {
+                if prev_item.status != item.status {
                     diff.status_changes += 1;
                     match item.status.as_str() {
                         "completed" => diff.to_completed += 1,
@@ -216,7 +216,10 @@ fn compute_diff(prev: Option<&[TodoItem]>, next: &[TodoItem]) -> TodoDiff {
                         },
                         content: item.content.clone(),
                     });
-                } else if prev_item.content != item.content {
+                } else if prev_item.content != item.content
+                    || blocker_changed
+                    || blocked_of(prev_item) != blocked_of(item)
+                {
                     diff.edited += 1;
                     diff.changes.push(TodoChange {
                         kind: TodoChangeKind::ContentEdited {

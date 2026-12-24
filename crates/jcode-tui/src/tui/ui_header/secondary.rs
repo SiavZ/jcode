@@ -12,21 +12,26 @@
 // ├── crates/jcode-tui/src/tui/render_state.rs
 // ├── crates/jcode-tui/src/tui/ui_header.rs
 // ├── crates/jcode-tui/src/tui/ui_header/account_router.rs
-// └── crates/jcode-tui/src/tui/ui_header/provider_label.rs
+// ├── crates/jcode-tui/src/tui/ui_header/provider_label.rs
+// ├── external: std [runtime]
+// └── external: unicode-width [runtime]
 use super::account_router;
 use super::fit_header_lines;
 use super::provider_label::ActiveCredentialOverrides;
 use crate::auth::AuthStatus;
 use crate::tui::ui::{TuiState, dim_color};
 use ratatui::prelude::*;
+use unicode_width::UnicodeWidthStr;
 
-fn abbreviate_home(path: &str) -> String {
+pub(super) fn abbreviate_home(path: &str) -> String {
     if let Some(home) = jcode_env::home_dir() {
         let home_str = home.display().to_string();
         if path == home_str {
             return "~".to_string();
         }
-        if let Some(rest) = path.strip_prefix(&home_str) {
+        if let Some(rest) = path.strip_prefix(&home_str)
+            && rest.starts_with(std::path::is_separator)
+        {
             return format!("~{}", rest);
         }
     }
@@ -176,7 +181,7 @@ pub(super) fn build_header_lines_with_auth(
         if mcps.len() > MAX_MCPS {
             mcp_text.push_str(&format!(" +{} more", mcps.len() - MAX_MCPS));
         }
-        if mcp_text.chars().count() > w {
+        if mcp_text.width() > w {
             mcp_text = format!("mcp: {} servers", mcps.len());
         }
         lines.push(
@@ -196,7 +201,7 @@ pub(super) fn build_header_lines_with_auth(
         if skills.len() > MAX_SKILLS {
             skills_text.push_str(&format!(" +{} more", skills.len() - MAX_SKILLS));
         }
-        if skills_text.chars().count() > w {
+        if skills_text.width() > w {
             skills_text = format!("skills: {} loaded", skills.len());
         }
         lines.push(
@@ -210,7 +215,7 @@ pub(super) fn build_header_lines_with_auth(
         let mut text = display_dir;
         if let Some(branch) = app.git_branch() {
             let with_branch = format!("{} ({})", text, branch);
-            if with_branch.chars().count() <= w {
+            if with_branch.width() <= w {
                 text = with_branch;
             }
         }

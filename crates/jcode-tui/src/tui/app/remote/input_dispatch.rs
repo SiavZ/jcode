@@ -75,13 +75,17 @@ pub(in crate::tui::app) async fn submit_prepared_remote_input(
         return Ok(());
     }
     if app.remote_model_switch_in_flight || app.auth_catalog_refresh_pending {
+        if app.pending_prompt_after_model_switch.is_some() {
+            restore_undelivered_prepared_input(app, prepared);
+            app.set_status_notice("A prompt is already queued. Kept the new message as a draft");
+            return Ok(());
+        }
         crate::logging::info(&format!(
-            "RECOVERY_SUBMISSION_DEFERRED session_id={:?} request_id={:?} reason=model_setup content_bytes={} images={} replacing_pending={}",
+            "RECOVERY_SUBMISSION_DEFERRED session_id={:?} request_id={:?} reason=model_setup content_bytes={} images={}",
             app.remote_session_id,
             app.current_message_id,
             prepared.expanded.len(),
-            prepared.images.len(),
-            app.pending_prompt_after_model_switch.is_some()
+            prepared.images.len()
         ));
         app.pending_prompt_after_model_switch = Some(prepared);
         app.set_status_notice(if app.auth_catalog_refresh_pending {
@@ -100,13 +104,17 @@ pub(in crate::tui::app) async fn submit_prepared_remote_input(
     // `process_remote_followups` dispatch it once history is loaded - the same
     // gating that startup auto-submit already relies on.
     if !remote.has_loaded_history() {
+        if app.pending_prompt_before_history.is_some() {
+            restore_undelivered_prepared_input(app, prepared);
+            app.set_status_notice("Loading session. Kept the new message as a draft");
+            return Ok(());
+        }
         crate::logging::info(&format!(
-            "RECOVERY_SUBMISSION_DEFERRED session_id={:?} request_id={:?} reason=history content_bytes={} images={} replacing_pending={}",
+            "RECOVERY_SUBMISSION_DEFERRED session_id={:?} request_id={:?} reason=history content_bytes={} images={}",
             app.remote_session_id,
             app.current_message_id,
             prepared.expanded.len(),
-            prepared.images.len(),
-            app.pending_prompt_before_history.is_some()
+            prepared.images.len()
         ));
         app.pending_prompt_before_history = Some(prepared);
         app.set_status_notice("Loading session...");
@@ -133,7 +141,7 @@ pub(in crate::tui::app) async fn submit_prepared_remote_input(
     if let Some(command) =
         input::extract_input_shell_command(prepared.routing_input()).map(str::to_string)
     {
-        submit_remote_input_shell(app, remote, prepared.raw_input, command).await?;
+        submit_prepared_remote_shell(app, remote, prepared, command).await;
         return Ok(());
     }
 
@@ -183,6 +191,29 @@ pub(in crate::tui::app) async fn submit_prepared_remote_input(
         }
     }
     Ok(())
+}
+
+/// Run a composer shell command. Returns false when it could not be sent and
+/// its draft is back in the composer.
+pub(super) async fn submit_prepared_remote_shell(
+    app: &mut App,
+    remote: &mut RemoteConnection,
+    prepared: input::PreparedInput,
+    command: String,
+) -> bool {
+    let sent = submit_remote_input_shell(app, remote, prepared.raw_input.clone(), command).await;
+    let Err(error) = sent else {
+        return true;
+    };
+    // The echo is the last message: nothing is added between it and the write.
+    let echo_index = app.display_messages().len().saturating_sub(1);
+    app.remove_display_message(echo_index);
+    restore_undelivered_prepared_input(app, prepared);
+    app.push_display_message(DisplayMessage::error(format!(
+        "Failed to send shell command: {error}"
+    )));
+    app.set_status_notice("Command not sent. Draft restored.");
+    false
 }
 
 pub(super) async fn submit_remote_input_shell(

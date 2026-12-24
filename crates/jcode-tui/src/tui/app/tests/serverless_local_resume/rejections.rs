@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/serverless_client/in_flight.rs
 // ├── crates/jcode-base/src/session/record.rs
 // ├── crates/jcode-base/src/session/storage_paths.rs
+// ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-message-types/src/blocks.rs
 // ├── crates/jcode-message-types/src/conversation.rs
 // ├── crates/jcode-protocol/src/wire/events.rs
@@ -74,6 +75,39 @@ fn local_resume_reports_blockers_and_rejects_stale_offers() {
             )
             .is_none()
         );
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn local_resume_restores_the_draft_when_its_file_cannot_be_deleted() {
+    use std::os::unix::fs::PermissionsExt;
+    with_temp_jcode_home(|| {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut hosted = failed_hosted_window();
+        press_local_resume(&mut hosted, &rt);
+        let id = hosted.restart_local_requested.unwrap();
+        let mut app = create_test_app();
+        let home = crate::storage::jcode_dir().unwrap();
+        let set_mode =
+            |mode| std::fs::set_permissions(&home, std::fs::Permissions::from_mode(mode)).unwrap();
+        set_mode(0o500);
+        // Root ignores directory permissions, so the delete could not fail.
+        let enforced = std::fs::write(home.join("probe"), "").is_err();
+        app.restore_local_resume(&id, std::process::id());
+        set_mode(0o700);
+        if !enforced {
+            return;
+        }
+        assert!(std::fs::read_dir(&home).unwrap().any(|entry| {
+            let name = entry.unwrap().file_name();
+            name.to_string_lossy().starts_with("local-resume-")
+        }));
+        assert_eq!(app.input, "private draft [image 1]");
+        assert_eq!(app.pending_images[0].1, "private image");
+        let notice = &app.status_notice.as_ref().unwrap().0;
+        assert!(notice.contains("Switching to local execution"), "{notice}");
     });
 }
 

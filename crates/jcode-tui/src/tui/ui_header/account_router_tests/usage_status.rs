@@ -75,7 +75,7 @@ fn banked_expiry_colors_cover_boundaries_and_unknown() {
 
 #[test]
 fn banked_resets_suffix_shows_count_or_next_unlock() {
-    let suffix = |banked| {
+    let suffix = |banked: &crate::usage::AccountBankedResets| {
         let mut row = Line::default();
         append_banked_resets(&mut row, banked);
         row.to_string()
@@ -98,6 +98,15 @@ fn banked_resets_suffix_shows_count_or_next_unlock() {
         expires_at: None,
     };
     assert!(suffix(&spent).starts_with(" · ↻ in "));
+    let past = Some("2020-01-01T00:00:00Z".to_string());
+    for (available, expected) in [(1, " · ↻ 1 reset"), (0, "")] {
+        let stale = crate::usage::AccountBankedResets {
+            available,
+            next_available_at: past.clone(),
+            expires_at: past.clone(),
+        };
+        assert_eq!(suffix(&stale), expected);
+    }
     let none = crate::usage::AccountBankedResets {
         available: 0,
         next_available_at: None,
@@ -125,6 +134,8 @@ fn router_inventory_weekly_only_usage_shows_reported_window() {
     let bar = remaining_bar(&usage, false).unwrap();
     assert_eq!(bar.spans[0].content, "7d ");
     assert!(text(vec![bar]).contains("100% left"));
+    usage.seven_day_ratio = Some(0.996);
+    assert!(text(vec![remaining_bar(&usage, false).unwrap()]).contains(" 1% left"));
     usage.seven_day_ratio = Some(1.0);
     assert!(text(vec![remaining_bar(&usage, false).unwrap()]).contains("0% left"));
     usage.resets_at = Some(reset_after(TimeDelta::minutes(135)));

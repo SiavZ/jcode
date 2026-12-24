@@ -2,8 +2,10 @@
 // Invariants: Rebuild an entry when the file size or change time differs. Keep eight entries.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/ui_file_diff/cache.rs
+// ├── crates/jcode-base/src/message.rs
 // ├── crates/jcode-tui-messages/src/message.rs
-// └── crates/jcode-tui/src/tui/ui_diff.rs
+// ├── crates/jcode-tui/src/tui/ui_diff.rs
+// └── external: tempfile [test]
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +107,13 @@ pub(super) fn build_file_diff_cache_entry(
     msg: Option<&DisplayMessage>,
     file_sig: Option<FileContentSignature>,
 ) -> FileDiffViewCacheEntry {
-    let diff_lines = diff_lines_for_message(msg);
+    let mut diff_lines = diff_lines_for_message(msg);
+    // A patch can change several files and this pane shows one. Keep every line
+    // if the patch spells the path another way.
+    let is_this_file = |line: &ParsedDiffLine| line.file_path.as_deref() == Some(file_path);
+    if diff_lines.iter().any(is_this_file) {
+        diff_lines.retain(|line| line.file_path.is_none() || is_this_file(line));
+    }
     let file_content = std::fs::read_to_string(file_path).unwrap_or_default();
     let file_ext = std::path::Path::new(file_path)
         .extension()
@@ -152,35 +160,51 @@ pub(super) fn build_file_diff_cache_entry(
     let file_lines_vec: Vec<&str> = file_content.lines().collect();
     let mut used_file_lines: std::collections::HashSet<usize> = std::collections::HashSet::new();
 
+    let mut line_index: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, line) in file_lines_vec.iter().enumerate() {
+        line_index.entry(line.trim()).or_default().push(index);
+    }
+    let mut next_line = 0;
+
     for hunk in &hunks {
-        if hunk.adds.is_empty() {
-            orphan_dels.extend(hunk.dels.clone());
-            continue;
-        }
-
-        let first_add_trimmed = hunk.adds[0].trim();
-        if first_add_trimmed.is_empty() {
-            orphan_dels.extend(hunk.dels.clone());
-            continue;
-        }
-
-        let mut found_idx = None;
-        for (fi, fl) in file_lines_vec.iter().enumerate() {
-            if !used_file_lines.contains(&fi) && fl.trim() == first_add_trimmed {
-                found_idx = Some(fi);
-                break;
+        let mut dels = Some(&hunk.dels);
+        let mut adds = hunk.adds.as_slice();
+        while let Some(first) = adds.first() {
+            // The longest match wins. On a tie, the first one after the previous match.
+            let starts = line_index
+                .get(first.trim())
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let (before, after) = starts.split_at(starts.partition_point(|&at| at < next_line));
+            let (mut start, mut len) = (0, 0);
+            for &candidate in after.iter().chain(before) {
+                let run = adds
+                    .iter()
+                    .zip(&file_lines_vec[candidate..])
+                    .zip(candidate..)
+                    .take_while(|((add, line), at)| {
+                        add.trim() == line.trim() && !used_file_lines.contains(at)
+                    })
+                    .count();
+                if run > len {
+                    (start, len) = (candidate, run);
+                }
+                if len == adds.len() {
+                    break;
+                }
             }
+            // Blank lines alone do not identify a place.
+            if adds[..len].iter().any(|add| !add.trim().is_empty()) {
+                used_file_lines.extend(start..start + len);
+                if let Some(dels) = dels.take() {
+                    add_to_dels.insert(start, dels.clone());
+                }
+                next_line = start + len;
+            }
+            adds = &adds[len.max(1)..];
         }
-
-        if let Some(idx) = found_idx {
-            for (ai, _) in hunk.adds.iter().enumerate() {
-                used_file_lines.insert(idx + ai);
-            }
-            if !hunk.dels.is_empty() {
-                add_to_dels.insert(idx, hunk.dels.clone());
-            }
-        } else {
-            orphan_dels.extend(hunk.dels.clone());
+        if let Some(dels) = dels {
+            orphan_dels.extend(dels.iter().cloned());
         }
     }
 
@@ -258,5 +282,45 @@ pub(super) fn build_file_diff_cache_entry(
         additions: add_count,
         deletions: del_count,
         file_ext,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Changed rows of the pane as `gutter text`, for a file holding `file` after `patch`.
+    fn changed_rows(file: &str, patch: impl Fn(&str) -> String) -> Vec<String> {
+        let temp = tempfile::NamedTempFile::new().expect("temp file");
+        std::fs::write(temp.path(), file).expect("write file");
+        let path = temp.path().to_string_lossy();
+        let message = DisplayMessage::tool(patch(&path), crate::message::ToolCall::default());
+        build_file_diff_cache_entry(&path, Some(&message), None)
+            .rows
+            .iter()
+            .filter(|row| row.kind != FileDiffDisplayRowKind::Normal)
+            .map(|row| format!("{} {}", row.prefix.trim(), row.text))
+            .collect()
+    }
+
+    #[test]
+    fn pane_ignores_changes_to_other_files_of_the_patch() {
+        let rows = changed_rows("shared\nnew\n", |path| {
+            format!(
+                "*** Begin Patch\n*** Update File: other.txt\n@@\n-gone\n+shared\n*** Update File: {path}\n@@\n-old\n+new\n*** End Patch\n"
+            )
+        });
+        assert_eq!(rows, ["│- old", "2 │+ new"]);
+    }
+
+    #[test]
+    fn added_lines_are_marked_where_the_whole_run_matches() {
+        // The first added line also occurs earlier, and context splits the run.
+        let rows = changed_rows("{\nx\n}\n{\ny\n}\nlast\n", |path| {
+            format!(
+                "*** Begin Patch\n*** Update File: {path}\n@@\n-gone\n+{{\n+y\n }}\n+last\n*** End Patch\n"
+            )
+        });
+        assert_eq!(rows, ["│- gone", "4 │+ {", "5 │+ y", "7 │+ last"]);
     }
 }

@@ -287,7 +287,7 @@ pub(crate) use last_frame::{
 use last_frame::{
     last_chat_frame_state, last_layout_state, last_status_area_state, prompt_viewport_state,
 };
-pub(crate) use overlays::clamp_model_status_scroll;
+pub(crate) use overlays::clamp_overlay_scroll;
 #[cfg(test)]
 use render_metrics::TEST_TAIL_FOLLOW_SNAP_PENDING;
 use render_metrics::{last_chat_scrollbar_visible, set_last_chat_scrollbar_visible};

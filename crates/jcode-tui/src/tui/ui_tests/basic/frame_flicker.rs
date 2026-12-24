@@ -124,6 +124,7 @@ fn test_inline_ui_gap_height_only_when_inline_ui_visible() {
 
 #[test]
 fn test_slow_frame_history_retains_recent_samples() {
+    let _lock = viewport_snapshot_test_lock();
     clear_slow_frame_history_for_tests();
     record_slow_frame_sample(SlowFrameSample {
         timestamp_ms: 1,

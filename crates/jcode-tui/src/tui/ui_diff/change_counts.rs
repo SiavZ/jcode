@@ -44,7 +44,12 @@ pub(in crate::tui) fn diff_change_counts_for_tool(
             diff_counts_from_strings("", content)
         }
         "multiedit" => diff_counts_from_multiedit(&tool.input).unwrap_or((0, 0)),
-        "patch" => diff_counts_from_unified_patch_input(&tool.input).unwrap_or((0, 0)),
+        "patch" => tool
+            .input
+            .get("patch_text")
+            .and_then(|v| v.as_str())
+            .map(diff_change_counts)
+            .unwrap_or((0, 0)),
         "apply_patch" => diff_counts_from_apply_patch_input(&tool.input).unwrap_or((0, 0)),
         _ => (additions, deletions),
     }
@@ -80,31 +85,6 @@ fn diff_counts_from_multiedit(input: &serde_json::Value) -> Option<(usize, usize
         let (add, del) = diff_counts_from_strings(old, new);
         additions += add;
         deletions += del;
-    }
-
-    Some((additions, deletions))
-}
-
-fn diff_counts_from_unified_patch_input(input: &serde_json::Value) -> Option<(usize, usize)> {
-    let patch_text = input.get("patch_text")?.as_str()?;
-    let mut additions = 0usize;
-    let mut deletions = 0usize;
-
-    for line in patch_text.lines() {
-        if line.starts_with("+++")
-            || line.starts_with("---")
-            || line.starts_with("@@")
-            || line.starts_with("diff --git")
-            || line.starts_with("index ")
-            || line.starts_with("\\ No newline")
-        {
-            continue;
-        }
-        if line.starts_with('+') {
-            additions += 1;
-        } else if line.starts_with('-') {
-            deletions += 1;
-        }
     }
 
     Some((additions, deletions))

@@ -206,6 +206,41 @@ fn content_edit_is_form_a() {
 }
 
 #[test]
+fn clearing_a_login_blocker_is_an_edit_not_a_status_change() {
+    for status in ["pending", "in_progress"] {
+        let next = todo("1", "A", status);
+        let mut prev = next.clone();
+        prev.requires_user_auth = Some(crate::todo::TodoUserAuth {
+            reason: "Only the owner can approve".into(),
+        });
+        let diff = compute_diff(Some(&[prev]), &[next]);
+        assert_eq!(diff.edited, 1, "{status}");
+        assert_eq!(
+            (diff.status_changes, diff.reopened, diff.to_in_progress),
+            (0, 0, 0),
+            "{status}"
+        );
+        assert_eq!(diff.changes.len(), 1, "{status}");
+    }
+}
+
+#[test]
+fn becoming_blocked_or_unblocked_is_shown() {
+    let free = todo("1", "A", "pending");
+    let mut blocked = free.clone();
+    blocked.blocked_by = vec!["2".into()];
+    for (prev, next, icon) in [(&free, &blocked, true), (&blocked, &free, false)] {
+        let lines = render_todo_change_lines(
+            Some(std::slice::from_ref(prev)),
+            std::slice::from_ref(next),
+            80,
+        );
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].to_string().contains('⊘'), icon);
+    }
+}
+
+#[test]
 fn change_block_caps_at_max_lines() {
     let next: Vec<TodoItem> = (0..10)
         .map(|i| todo(&i.to_string(), &format!("item {i}"), "pending"))

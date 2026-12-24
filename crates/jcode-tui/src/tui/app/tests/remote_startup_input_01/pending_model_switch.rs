@@ -14,6 +14,41 @@
 use super::*;
 
 #[test]
+fn second_held_prompt_stays_a_draft_and_keeps_the_first() {
+    for model_switch in [true, false] {
+        let mut app = create_test_app();
+        app.is_remote = true;
+        app.remote_model_switch_in_flight = model_switch;
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut remote = rt.block_on(async { crate::tui::backend::RemoteConnection::dummy() });
+
+        for text in ["first", "second"] {
+            rt.block_on(crate::tui::app::remote::submit_prepared_remote_input(
+                &mut app,
+                &mut remote,
+                crate::tui::app::input::PreparedInput {
+                    image_markers: Default::default(),
+                    routing_input: None,
+                    pasted_contents: Vec::new(),
+                    raw_input: text.to_string(),
+                    expanded: text.to_string(),
+                    images: Vec::new(),
+                },
+            ))
+            .unwrap();
+        }
+
+        let held = if model_switch {
+            app.pending_prompt_after_model_switch.as_ref()
+        } else {
+            app.pending_prompt_before_history.as_ref()
+        };
+        assert_eq!(held.unwrap().raw_input, "first");
+        assert_eq!(app.input, "second");
+    }
+}
+
+#[test]
 fn test_remote_model_switch_failure_shows_actionable_guidance() {
     let mut app = create_test_app();
     let rt = tokio::runtime::Runtime::new().unwrap();

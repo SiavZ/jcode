@@ -31,6 +31,20 @@ fn test_tool_summary_path_truncation_keeps_filename_tail() {
 }
 
 #[test]
+fn test_tool_summary_read_range_accepts_the_largest_numbers() {
+    let tool = ToolCall {
+        name: "read".to_string(),
+        input: serde_json::json!({"file_path": "a.rs", "offset": u64::MAX, "limit": 2}),
+        ..Default::default()
+    };
+
+    assert_eq!(
+        tools_ui::get_tool_summary_with_budget(&tool, 50, None),
+        format!("a.rs:{0}-{0}", u64::MAX)
+    );
+}
+
+#[test]
 fn test_tool_summary_grep_truncation_prefers_middle() {
     let tool = ToolCall {
         id: "call_grep_middle".to_string(),
@@ -78,6 +92,27 @@ fn test_tool_summary_bash_truncation_keeps_start_and_end() {
     );
     assert!(summary.contains('…'), "summary={summary:?}");
     assert!(unicode_width::UnicodeWidthStr::width(summary.as_str()) <= 34);
+}
+
+#[test]
+fn test_tool_summary_bash_joins_lines_and_fits_the_narrowest_budgets() {
+    let tool = ToolCall {
+        name: "bash".to_string(),
+        input: serde_json::json!({"command": "cd a\n\n  ls\n"}),
+        ..Default::default()
+    };
+
+    assert_eq!(
+        tools_ui::get_tool_summary_with_budget(&tool, 50, Some(40)),
+        "$ cd a ls"
+    );
+    for budget in 2..10 {
+        let summary = tools_ui::get_tool_summary_with_budget(&tool, 50, Some(budget));
+        assert!(
+            unicode_width::UnicodeWidthStr::width(summary.as_str()) <= budget,
+            "budget={budget} summary={summary:?}"
+        );
+    }
 }
 
 #[test]

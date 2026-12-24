@@ -11,7 +11,7 @@ use super::*;
 
 impl App {
     pub(in crate::tui::app) fn handle_changelog_key(&mut self, code: KeyCode) -> Result<()> {
-        let scroll = self.changelog_scroll.unwrap_or(0);
+        let scroll = crate::tui::ui::clamp_overlay_scroll(self.changelog_scroll.unwrap_or(0));
         match code {
             KeyCode::Esc | KeyCode::Char('q') => {
                 self.changelog_scroll = None;
@@ -40,7 +40,7 @@ impl App {
     }
 
     pub(in crate::tui::app) fn handle_help_key(&mut self, code: KeyCode) -> Result<()> {
-        let scroll = self.help_scroll.unwrap_or(0);
+        let scroll = crate::tui::ui::clamp_overlay_scroll(self.help_scroll.unwrap_or(0));
         match code {
             KeyCode::Esc | KeyCode::Char('q') => {
                 self.help_scroll = None;
@@ -69,8 +69,7 @@ impl App {
     }
 
     pub(in crate::tui::app) fn handle_model_status_key(&mut self, code: KeyCode) -> Result<()> {
-        let scroll =
-            crate::tui::ui::clamp_model_status_scroll(self.model_status_scroll.unwrap_or(0));
+        let scroll = crate::tui::ui::clamp_overlay_scroll(self.model_status_scroll.unwrap_or(0));
         match code {
             KeyCode::Esc | KeyCode::Char('q') => {
                 self.model_status_scroll = None;

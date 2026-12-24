@@ -24,9 +24,7 @@ use super::*;
 
 #[path = "account_router_inventory/quota.rs"]
 mod quota;
-#[cfg(test)]
-pub(super) use quota::reset_countdown;
-pub(super) use quota::{Quota, inline_account_row, remaining_bars};
+pub(super) use quota::{Quota, inline_account_row, remaining_bars, reset_countdown};
 
 #[path = "account_router_inventory/loading.rs"]
 mod loading;
@@ -260,7 +258,8 @@ pub(super) fn inventory_lines(
             .pools
             .iter()
             .map(|(label, used_milli, reset)| {
-                let used_pct = ((*used_milli as u32 + 5) / 10).min(100) as u8;
+                let full = if *used_milli < 1000 { 99 } else { 100 };
+                let used_pct = ((*used_milli as u32 + 5) / 10).min(full) as u8;
                 Quota::new(label, used_pct, reset.as_deref(), display_used)
             })
             .collect::<Vec<_>>();

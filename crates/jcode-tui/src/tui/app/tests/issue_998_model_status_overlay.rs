@@ -63,3 +63,34 @@ fn model_status_overlay_end_shows_the_last_rows_and_up_scrolls_back() {
     let up = render_and_snap(&app, &mut terminal);
     assert!(up.contains("row 41") && !up.contains("q/Esc close"), "{up}");
 }
+
+#[test]
+fn help_and_changelog_scroll_back_up_after_end() {
+    let _render_lock = scroll_render_test_lock();
+    let fields: [fn(&mut App) -> &mut Option<usize>; 2] =
+        [|app| &mut app.help_scroll, |app| &mut app.changelog_scroll];
+    for field in fields {
+        let mut app = create_test_app();
+        *field(&mut app) = Some(0);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 12)).expect("terminal");
+        render_and_snap(&app, &mut terminal);
+
+        app.handle_key(KeyCode::End, KeyModifiers::empty()).unwrap();
+        render_and_snap(&app, &mut terminal);
+        app.handle_key(KeyCode::Up, KeyModifiers::empty()).unwrap();
+        let after_key = field(&mut app).expect("overlay stays open");
+        assert!(after_key < 10_000, "{after_key}");
+
+        app.handle_key(KeyCode::End, KeyModifiers::empty()).unwrap();
+        render_and_snap(&app, &mut terminal);
+        app.handle_mouse_event(MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            column: 10,
+            row: 5,
+            modifiers: KeyModifiers::empty(),
+        });
+        let after_wheel = field(&mut app).expect("overlay stays open");
+        assert!(after_wheel <= after_key, "{after_wheel} {after_key}");
+    }
+}

@@ -112,11 +112,12 @@ pub(in crate::tui) fn poll_openai_key_budget(app: &dyn TuiState) -> bool {
 
 #[cfg(not(test))]
 fn cached_inventory() -> Arc<Inventory> {
-    static EMPTY: OnceLock<Arc<Inventory>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
-    let Ok(mut state) = cache.try_lock() else {
-        return Arc::clone(EMPTY.get_or_init(Default::default));
-    };
+    // Held only to swap values, never while accounts load, so waiting is short.
+    // An empty list here would hide the accounts until the next generation.
+    let mut state = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let inventory = state.snapshot();
     if !state.refreshing
         && state
@@ -128,14 +129,18 @@ fn cached_inventory() -> Arc<Inventory> {
         let spawned = std::thread::Builder::new()
             .name("header-account-inventory".into())
             .spawn(move || {
-                let inventory = load_inventory();
-                if let Ok(mut state) = cache.lock() {
-                    if state.replace_inventory(inventory) {
-                        GENERATION.fetch_add(1, Ordering::Release);
-                    }
-                    state.updated = Some(Instant::now());
-                    state.refreshing = false;
+                // A failed load must still clear `refreshing`, or no refresh runs again.
+                let inventory = jcode_tui_style::catch_recoverable_panic(load_inventory);
+                let mut state = cache
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Ok(inventory) = inventory
+                    && state.replace_inventory(inventory)
+                {
+                    GENERATION.fetch_add(1, Ordering::Release);
                 }
+                state.updated = Some(Instant::now());
+                state.refreshing = false;
             });
         if spawned.is_err() {
             state.refreshing = false;
@@ -287,15 +292,21 @@ fn append_banked_resets(row: &mut Line<'static>, banked: &crate::usage::AccountB
             format!(" · ↻ {} {noun}", banked.available),
             style,
         ));
-        if let Some(at) = banked.expires_at.as_deref() {
-            row.spans.push(Span::styled(
-                format!(" · exp {}", crate::usage::format_reset_time(at)),
-                style,
-            ));
+        if let Some(left) = banked
+            .expires_at
+            .as_deref()
+            .and_then(inventory::reset_countdown)
+        {
+            row.spans
+                .push(Span::styled(format!(" · exp {left}"), style));
         }
-    } else if let Some(at) = banked.next_available_at.as_deref() {
+    } else if let Some(left) = banked
+        .next_available_at
+        .as_deref()
+        .and_then(inventory::reset_countdown)
+    {
         row.spans.push(Span::styled(
-            format!(" · ↻ in {}", crate::usage::format_reset_time(at)),
+            format!(" · ↻ in {left}"),
             Style::default().fg(dim_color()),
         ));
     }

@@ -3,6 +3,7 @@
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/tests/remote_startup_input_01/part_02.rs
 // ├── crates/jcode-base/src/bus.rs
+// ├── crates/jcode-base/src/config.rs
 // ├── crates/jcode-base/src/protocol.rs
 // ├── crates/jcode-base/src/provider/mod.rs
 // ├── crates/jcode-tui/src/tui/app/event_wrappers.rs
@@ -163,6 +164,7 @@ fn test_model_catalog_history_reply_keeps_session_settings() {
             "server_name": "maple",
             "subagent_model": "glm-5.3",
             "autoreview_enabled": true,
+            "compaction_mode": "proactive",
         })),
         &mut remote,
     );
@@ -174,6 +176,10 @@ fn test_model_catalog_history_reply_keeps_session_settings() {
     assert_eq!(app.session.subagent_model.as_deref(), Some("glm-5.3"));
     assert_eq!(app.session.autoreview_enabled, Some(true));
     assert!(app.autoreview_enabled);
+    assert_eq!(
+        app.remote_compaction_mode,
+        Some(crate::config::CompactionMode::Proactive)
+    );
 }
 
 #[test]

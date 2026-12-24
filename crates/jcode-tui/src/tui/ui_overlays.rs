@@ -28,6 +28,7 @@ use ratatui::{
     prelude::*,
     widgets::{Block, Borders, Paragraph},
 };
+#[cfg(not(test))]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::selection_highlight::highlight_line_selection;
@@ -78,6 +79,7 @@ pub(super) fn draw_changelog_overlay(
     let total_lines = lines.len();
     let visible_height = area.height.saturating_sub(2) as usize;
     let max_scroll = total_lines.saturating_sub(visible_height);
+    set_overlay_max_scroll(max_scroll);
     let scroll = scroll.min(max_scroll);
 
     let scroll_info = if total_lines > visible_height {
@@ -244,13 +246,30 @@ pub(super) fn draw_commit_log_overlay(
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-/// Largest scroll the last model status frame allowed. `usize::MAX` until one is drawn.
-static MODEL_STATUS_MAX_SCROLL: AtomicUsize = AtomicUsize::new(usize::MAX);
+/// Largest scroll the last overlay frame allowed. `usize::MAX` until one is drawn.
+/// Help, changelog and model status share it: one shows at a time, each opens at 0.
+#[cfg(not(test))]
+static OVERLAY_MAX_SCROLL: AtomicUsize = AtomicUsize::new(usize::MAX);
+#[cfg(test)]
+thread_local! {
+    static TEST_OVERLAY_MAX_SCROLL: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+}
+
+fn set_overlay_max_scroll(max_scroll: usize) {
+    #[cfg(test)]
+    TEST_OVERLAY_MAX_SCROLL.set(max_scroll);
+    #[cfg(not(test))]
+    OVERLAY_MAX_SCROLL.store(max_scroll, Ordering::Relaxed);
+}
 
 /// Scroll handlers start from this, so an offset past the end (End stores
 /// `usize::MAX`) cannot swallow the next scroll up.
-pub(crate) fn clamp_model_status_scroll(scroll: usize) -> usize {
-    scroll.min(MODEL_STATUS_MAX_SCROLL.load(Ordering::Relaxed))
+pub(crate) fn clamp_overlay_scroll(scroll: usize) -> usize {
+    #[cfg(test)]
+    let max_scroll = TEST_OVERLAY_MAX_SCROLL.get();
+    #[cfg(not(test))]
+    let max_scroll = OVERLAY_MAX_SCROLL.load(Ordering::Relaxed);
+    scroll.min(max_scroll)
 }
 
 pub(super) fn draw_model_status_overlay(
@@ -298,7 +317,7 @@ pub(super) fn draw_model_status_overlay(
 
     let visible_height = area.height.saturating_sub(2) as usize;
     let max_scroll = lines.len().saturating_sub(visible_height);
-    MODEL_STATUS_MAX_SCROLL.store(max_scroll, Ordering::Relaxed);
+    set_overlay_max_scroll(max_scroll);
     let scroll = scroll.min(max_scroll);
 
     let paragraph = Paragraph::new(lines)

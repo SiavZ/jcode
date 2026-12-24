@@ -114,6 +114,34 @@ fn remote_image_queue_keeps_complete_draft_for_both_enter_shortcuts() {
 }
 
 #[test]
+fn remote_interleave_sends_a_draft_that_holds_only_an_image() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    let mut app = create_test_app();
+    app.is_remote = true;
+    app.is_processing = true;
+    app.queue_mode = false;
+    let image = ("image/png".to_string(), "only-image".to_string());
+    app.pending_images = vec![image.clone()];
+    app.ensure_input_image_markers();
+    let mut connection = crate::tui::backend::RemoteConnection::dummy();
+    let request_id = connection.next_request_id_for_test();
+    rt.block_on(remote::handle_remote_key(
+        &mut app,
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+        &mut connection,
+    ))
+    .unwrap();
+    assert!(app.input.is_empty());
+    assert_eq!(app.pending_soft_interrupts, [""]);
+    assert_eq!(
+        app.pending_soft_interrupt_images,
+        [(request_id, vec![image])]
+    );
+}
+
+#[test]
 fn remote_text_only_queue_still_accepts_both_enter_shortcuts() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _guard = rt.enter();

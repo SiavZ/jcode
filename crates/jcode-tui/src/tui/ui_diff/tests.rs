@@ -102,6 +102,35 @@ fn collected_apply_patch_lines_retain_file_boundaries() {
 }
 
 #[test]
+fn changed_lines_that_look_like_file_headers_stay_changes() {
+    let unified = "--- a/a.sql\n+++ b/a.sql\n@@ -1,2 +1,2 @@\n--- old note\n+++ counter\n same\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-old\n+new\n";
+    let envelope = "*** Begin Patch\n*** Update File: a.sql\n@@\n--- old note\n+++ counter\n same\n*** Update File: b.txt\n@@\n-old\n+new\n*** End Patch\n";
+    for patch in [unified, envelope] {
+        let lines = collect_diff_lines(patch);
+        let seen: Vec<_> = lines
+            .iter()
+            .map(|line| (line.file_path.as_deref(), line.content.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (Some("a.sql"), "-- old note"),
+                (Some("a.sql"), "++ counter"),
+                (Some("b.txt"), "old"),
+                (Some("b.txt"), "new"),
+            ],
+            "{patch}"
+        );
+    }
+    let tool = ToolCall {
+        name: "patch".to_string(),
+        input: json!({ "patch_text": unified }),
+        ..Default::default()
+    };
+    assert_eq!(diff_change_counts_for_tool(&tool, ""), (2, 2));
+}
+
+#[test]
 fn write_tool_falls_back_to_content_diff_counts() {
     let tool = ToolCall {
         id: "tool_1".to_string(),
