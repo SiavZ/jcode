@@ -38,7 +38,7 @@ impl ResumeKind {
         }
     }
 
-    pub(super) fn label(self) -> &'static str {
+    pub(in crate::server) fn label(self) -> &'static str {
         match self {
             Self::UsageLimit => "usage limit",
             Self::ProviderOverload => "provider overload",
