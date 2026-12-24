@@ -1,221 +1,32 @@
+// Purpose: Test provider login metadata, live model discovery and the login picker text.
+// Invariants: Model discovery talks only to a local fake server.
+// Outbound module/file tree:
+// tests/auth_login_flow.rs
+// ├── crates/jcode-provider-openrouter-runtime/src/lib.rs
+// ├── external: anyhow [test]
+// ├── external: ratatui [test]
+// ├── external: std [test]
+// ├── external: tokio [test]
+// ├── src/lib.rs
+// ├── tests/auth_login_flow/fake_models_server.rs
+// └── tests/auth_login_flow/test_env.rs
 use anyhow::Result;
 use jcode::auth::{AuthState, AuthStatus};
 use jcode::provider::Provider;
-use jcode::provider_catalog::{
-    OPENAI_COMPAT_LOGIN_PROVIDER, login_providers, openai_compatible_profiles,
-};
+use jcode::provider_catalog::{OPENAI_COMPAT_LOGIN_PROVIDER, login_providers};
 use jcode::tui::login_picker::{LoginPicker, LoginPickerItem, LoginPickerSummary};
 use jcode_provider_openrouter_runtime::OpenRouterProvider;
 use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
-use std::collections::HashSet;
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, mpsc};
-use std::time::{Duration, Instant};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
-static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+#[path = "auth_login_flow/fake_models_server.rs"]
+mod fake_models_server;
+#[path = "auth_login_flow/test_env.rs"]
+mod test_env;
 
-fn lock_env() -> MutexGuard<'static, ()> {
-    ENV_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn tracked_env_vars() -> Vec<String> {
-    let mut keys: HashSet<String> = [
-        "HOME",
-        "APPDATA",
-        "XDG_CONFIG_HOME",
-        "JCODE_HOME",
-        "NO_PROXY",
-        "no_proxy",
-        "JCODE_OPENROUTER_API_BASE",
-        "JCODE_OPENROUTER_API_KEY_NAME",
-        "JCODE_OPENROUTER_ENV_FILE",
-        "JCODE_OPENROUTER_CACHE_NAMESPACE",
-        "JCODE_OPENROUTER_PROVIDER_FEATURES",
-        "JCODE_OPENROUTER_ALLOW_NO_AUTH",
-        "JCODE_OPENROUTER_MODEL_CATALOG",
-        "JCODE_OPENROUTER_MODEL",
-        "JCODE_OPENROUTER_STATIC_MODELS",
-        "JCODE_OPENROUTER_AUTH_HEADER",
-        "JCODE_OPENROUTER_AUTH_HEADER_NAME",
-        "JCODE_OPENROUTER_DYNAMIC_BEARER_PROVIDER",
-        "JCODE_OPENROUTER_PROVIDER",
-        "JCODE_OPENROUTER_NO_FALLBACK",
-        "OPENROUTER_API_KEY",
-        "AUTH_FLOW_TEST_KEY",
-    ]
-    .into_iter()
-    .map(ToString::to_string)
-    .collect();
-
-    for profile in openai_compatible_profiles() {
-        keys.insert(profile.api_key_env.to_string());
-    }
-
-    let mut keys: Vec<_> = keys.into_iter().collect();
-    keys.sort();
-    keys
-}
-
-struct TestEnv {
-    _lock: MutexGuard<'static, ()>,
-    saved: Vec<(String, Option<String>)>,
-    temp: tempfile::TempDir,
-}
-
-impl TestEnv {
-    fn new() -> Result<Self> {
-        let lock = lock_env();
-        let temp = tempfile::Builder::new()
-            .prefix("jcode-auth-flow-")
-            .tempdir()?;
-        let saved = tracked_env_vars()
-            .into_iter()
-            .map(|key| {
-                let value = jcode_env::var(&key).ok();
-                (key, value)
-            })
-            .collect::<Vec<_>>();
-
-        for (key, _) in &saved {
-            jcode::env::remove_var(key);
-        }
-
-        jcode::env::set_var("HOME", temp.path());
-        jcode::env::set_var("XDG_CONFIG_HOME", temp.path().join("config"));
-        jcode::env::set_var("APPDATA", temp.path().join("AppData").join("Roaming"));
-        jcode::env::set_var("JCODE_HOME", temp.path().join("jcode-home"));
-        jcode::env::set_var("NO_PROXY", "127.0.0.1,localhost");
-        jcode::env::set_var("no_proxy", "127.0.0.1,localhost");
-        AuthStatus::invalidate_cache();
-
-        Ok(Self {
-            _lock: lock,
-            saved,
-            temp,
-        })
-    }
-
-    fn configure_openai_compatible_runtime(
-        &self,
-        api_base: &str,
-        cache_namespace: &str,
-        key: Option<&str>,
-        allow_no_auth: bool,
-    ) {
-        let _ = self.temp.path();
-        jcode::env::set_var("JCODE_OPENROUTER_API_BASE", api_base);
-        jcode::env::set_var("JCODE_OPENROUTER_API_KEY_NAME", "AUTH_FLOW_TEST_KEY");
-        jcode::env::set_var("JCODE_OPENROUTER_ENV_FILE", "auth-flow-test.env");
-        jcode::env::set_var("JCODE_OPENROUTER_CACHE_NAMESPACE", cache_namespace);
-        jcode::env::set_var("JCODE_OPENROUTER_PROVIDER_FEATURES", "0");
-        jcode::env::set_var("JCODE_OPENROUTER_MODEL_CATALOG", "1");
-        if let Some(key) = key {
-            jcode::env::set_var("AUTH_FLOW_TEST_KEY", key);
-        } else {
-            jcode::env::remove_var("AUTH_FLOW_TEST_KEY");
-        }
-        if allow_no_auth {
-            jcode::env::set_var("JCODE_OPENROUTER_ALLOW_NO_AUTH", "1");
-        } else {
-            jcode::env::remove_var("JCODE_OPENROUTER_ALLOW_NO_AUTH");
-        }
-        AuthStatus::invalidate_cache();
-    }
-}
-
-impl Drop for TestEnv {
-    fn drop(&mut self) {
-        AuthStatus::invalidate_cache();
-        for (key, value) in &self.saved {
-            if let Some(value) = value {
-                jcode::env::set_var(key, value);
-            } else {
-                jcode::env::remove_var(key);
-            }
-        }
-        AuthStatus::invalidate_cache();
-    }
-}
-
-struct FakeModelsServer {
-    api_base: String,
-    requests: mpsc::Receiver<String>,
-    request_count: Arc<AtomicUsize>,
-}
-
-fn spawn_models_server(
-    max_requests: usize,
-    body: impl Into<String>,
-    delay: Duration,
-) -> FakeModelsServer {
-    spawn_raw_models_server(max_requests, "200 OK", body, delay)
-}
-
-fn spawn_raw_models_server(
-    max_requests: usize,
-    status: impl Into<String>,
-    body: impl Into<String>,
-    delay: Duration,
-) -> FakeModelsServer {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind fake provider server");
-    listener
-        .set_nonblocking(true)
-        .expect("set fake server nonblocking");
-    let addr = listener.local_addr().expect("fake provider addr");
-    let (request_tx, request_rx) = mpsc::channel();
-    let request_count = Arc::new(AtomicUsize::new(0));
-    let request_count_thread = Arc::clone(&request_count);
-    let body = body.into();
-    let status = status.into();
-
-    std::thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while request_count_thread.load(Ordering::SeqCst) < max_requests
-            && Instant::now() < deadline
-        {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    // Accepted sockets can inherit nonblocking mode on macOS.
-                    stream.set_nonblocking(false).expect("use blocking reads");
-                    stream
-                        .set_read_timeout(Some(Duration::from_secs(2)))
-                        .expect("set read timeout");
-                    let mut request = vec![0u8; 8192];
-                    let n = stream.read(&mut request).unwrap_or(0);
-                    let request = String::from_utf8_lossy(&request[..n]).into_owned();
-                    request_count_thread.fetch_add(1, Ordering::SeqCst);
-                    let _ = request_tx.send(request);
-
-                    if !delay.is_zero() {
-                        std::thread::sleep(delay);
-                    }
-                    let response = format!(
-                        "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                        status,
-                        body.len(),
-                        body
-                    );
-                    let _ = stream.write_all(response.as_bytes());
-                }
-                Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                Err(_) => break,
-            }
-        }
-    });
-
-    FakeModelsServer {
-        api_base: format!("http://{addr}/v1"),
-        requests: request_rx,
-        request_count,
-    }
-}
+use fake_models_server::{spawn_models_server, spawn_raw_models_server};
+use test_env::TestEnv;
 
 fn assert_models_request(request: &str) {
     assert!(

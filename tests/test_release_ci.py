@@ -1,58 +1,27 @@
 #!/usr/bin/env python3
+# Purpose: Test that a release is authorized only by a complete green CI run of the exact commit.
+# Invariants: The API is always fake. File names in release_ci must not match the release test discovery pattern.
+# Outbound module/file tree:
+# tests/test_release_ci.py
+# ├── .github/workflows/ci.yml
+# ├── external: copy [test]
+# ├── external: re [test]
+# ├── external: subprocess [test]
+# ├── external: unittest [test]
+# ├── tests/release_ci/fixtures.py
+# └── tests/release_ci/preview_advisories.py
 import copy
-import importlib.util
-import pathlib
 import re
 import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("release_ci", ROOT / "scripts/check_release_ci.py")
-gate = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(gate)
-SHA = "a" * 40
-REPO = "owner/repo"
+from release_ci.fixtures import FakeAPI, REPO, ROOT, SHA, gate, historical_jobs, jobs, run
+from release_ci.preview_advisories import PreviewAdvisoryTests
 
 
-def run(**changes):
-    result = dict(id=100, run_number=10, run_attempt=1, head_sha=SHA,
-                  event="push", head_branch="master", path=".github/workflows/ci.yml",
-                  status="completed", conclusion="success")
-    result.update(changes)
-    return result
 
-
-def jobs(attempt=1):
-    return [dict(name=name, status="completed", conclusion="success", run_attempt=attempt)
-            for name in gate.MANDATORY_JOBS]
-
-
-def historical_jobs():
-    return [dict(name="Quality Guardrails", status="completed", conclusion="success"), *jobs()]
-
-
-class FakeAPI:
-    def __init__(self, runs=None, detail=None, job_list=None, confirmation=None):
-        self.runs = [run()] if runs is None else runs
-        self.detail = run() if detail is None else detail
-        self.jobs = jobs() if job_list is None else job_list
-        self.confirmation = confirmation
-        self.calls = []
-        self.details = 0
-
-    def __call__(self, endpoint, paginated=False):
-        self.calls.append((endpoint, paginated))
-        if "/workflows/ci.yml/runs?" in endpoint:
-            page = {"workflow_runs": copy.deepcopy(self.runs)}
-            return [page] if paginated else page
-        if "/jobs?" in endpoint:
-            return [{"jobs": copy.deepcopy(self.jobs)}]
-        self.details += 1
-        return copy.deepcopy(self.confirmation if self.details > 1 and self.confirmation else self.detail)
-
-
-class ReleaseCITests(unittest.TestCase):
+class ReleaseCITests(PreviewAdvisoryTests, unittest.TestCase):
     def authorize(self, api, **kwargs):
         return gate.authorize(REPO, SHA, timeout=0, api=api, emit=lambda _: None, **kwargs)
 
@@ -106,130 +75,6 @@ class ReleaseCITests(unittest.TestCase):
             self.authorize(delayed_index)
         pending['head_sha'] = 'b' * 40
         self.authorize(delayed_index)
-
-    def advisory_jobs(self, step="Check formatting"):
-        items = historical_jobs()
-        items[0].update(conclusion="failure", steps=[
-            dict(name="Check all targets and all features", status="completed", conclusion="success"),
-            dict(name=step, status="completed", conclusion="failure"),
-        ])
-        return items
-
-    def test_preview_allows_each_explicit_advisory_but_stable_rejects(self):
-        for step in gate.PREVIEW_ADVISORY_STEPS:
-            with self.subTest(step=step):
-                items = self.advisory_jobs(step)
-                self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-                with self.assertRaises(gate.Rejected):
-                    self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items))
-
-    def test_stable_ignores_lint_and_ratchets_but_not_correctness(self):
-        for step in gate.RELEASE_ADVISORY_STEPS:
-            with self.subTest(step=step):
-                self.authorize(FakeAPI(detail=run(conclusion="failure"),
-                                       job_list=self.advisory_jobs(step)), quality=True)
-        for step in ("Check all targets and all features", "Enforce Cargo.lock is up to date",
-                     "Check module declarations resolve", "new unknown check"):
-            with self.subTest(step=step), self.assertRaises(gate.Rejected):
-                self.authorize(FakeAPI(detail=run(conclusion="failure"),
-                                       job_list=self.advisory_jobs(step)), quality=True)
-        items = self.advisory_jobs()
-        items[1].update(conclusion="failure", steps=[
-            dict(name="Run tests", status="completed", conclusion="failure")])
-        with self.assertRaises(gate.Rejected):
-            self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), quality=True)
-
-    def test_preview_allows_platform_warning_budget_and_format_only(self):
-        items = jobs()
-        for job in items:
-            if job["name"] in gate.PREVIEW_ADVISORY_JOBS:
-                step = sorted(gate.PREVIEW_ADVISORY_JOBS[job["name"]])[0]
-                job.update(conclusion="failure", steps=[
-                    dict(name=step, status="completed", conclusion="failure")])
-        items.append(dict(name="Format", status="completed", conclusion="failure", steps=[
-            dict(name="Check formatting", status="completed", conclusion="failure")]))
-        self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-
-    def test_preview_rejects_correctness_and_unknown_failures(self):
-        for step in ("Check all targets and all features", "Run clippy with warnings denied",
-                     "Enforce Cargo.lock is up to date", "Enforce panic-prone usage ratchet",
-                     "Enforce swallowed-error usage ratchet", "new unknown check"):
-            with self.subTest(step=step), self.assertRaises(gate.Rejected):
-                self.authorize(FakeAPI(detail=run(conclusion="failure"),
-                                       job_list=self.advisory_jobs(step)), preview=True)
-        items = self.advisory_jobs()
-        items[1].update(conclusion="failure", steps=[
-            dict(name="Run tests", status="completed", conclusion="failure")])
-        with self.assertRaises(gate.Rejected):
-            self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-        items = self.advisory_jobs() + [dict(name="Security", status="completed", conclusion="failure")]
-        with self.assertRaises(gate.Rejected):
-            self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-
-    def test_preview_accepts_only_named_platform_and_cache_skips(self):
-        for name, optional in gate.PREVIEW_OPTIONAL_SKIPS.items():
-            with self.subTest(job=name):
-                items = historical_jobs()
-                job = next(item for item in items if item["name"] == name)
-                advisory = sorted(gate.PREVIEW_ADVISORY_JOBS[name])[0]
-                job.update(conclusion="failure", steps=[
-                    dict(name=advisory, status="completed", conclusion="failure"),
-                    *[dict(name=step, status="completed", conclusion="skipped")
-                      for step in optional],
-                ])
-                self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-                with self.assertRaises(gate.Rejected):
-                    self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items))
-                for step in ("Run tests", "Run clippy with warnings denied", "unknown step"):
-                    job["steps"].append(dict(name=step, status="completed", conclusion="skipped"))
-                    with self.assertRaises(gate.Rejected):
-                        self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-                    job["steps"].pop()
-
-    def test_linux_security_cannot_be_skipped_after_advisory_failure(self):
-        items = historical_jobs()
-        items[1].update(conclusion="failure", steps=[
-            dict(name="Enforce warning budget (Linux, macOS)", status="completed", conclusion="failure"),
-            dict(name="Security preflight (Linux)", status="completed", conclusion="skipped"),
-        ])
-        with self.assertRaises(gate.Rejected):
-            self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        self.assertIn("name: Security preflight (Linux)\n        if: ${{ !cancelled() && runner.os == 'Linux' }}", workflow)
-
-    def test_preview_rejects_incomplete_or_malformed_step_evidence(self):
-        for evidence in (None, [], [None], [dict(name="Check formatting", status="completed",
-                                                conclusion="success")]):
-            items = self.advisory_jobs()
-            items[0]["steps"] = evidence
-            with self.subTest(evidence=evidence), self.assertRaises(gate.Rejected):
-                self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-        for state in ("skipped", "cancelled", "timed_out"):
-            items = self.advisory_jobs()
-            items[0]["steps"].append(dict(name="Run tests", status="completed", conclusion=state))
-            with self.subTest(state=state), self.assertRaises(gate.Rejected):
-                self.authorize(FakeAPI(detail=run(conclusion="failure"), job_list=items), preview=True)
-
-    def test_preview_preserves_run_identity_and_rerun_protection(self):
-        with self.assertRaisesRegex(gate.Rejected, "no failed-job evidence"):
-            self.authorize(FakeAPI(detail=run(conclusion="failure")), preview=True)
-        for changes in (dict(head_sha="b" * 40), dict(event="pull_request"),
-                        dict(conclusion="cancelled"), dict(conclusion="timed_out")):
-            with self.subTest(changes=changes), self.assertRaises(gate.Rejected):
-                self.authorize(FakeAPI(detail=run(**changes)), preview=True)
-        with self.assertRaises(gate.WaitExpired):
-            self.authorize(FakeAPI(confirmation=run(run_attempt=2)), preview=True)
-
-    def test_preview_cli_is_explicit_and_both_preview_gates_use_it(self):
-        with patch.object(gate, "authorize") as authorize:
-            self.assertEqual(gate.main([SHA, "--repo", REPO, "--preview"]), 0)
-            authorize.assert_called_once_with(REPO, SHA, 7200, 30, preview=True)
-        workflow = (ROOT / ".github/workflows/preview.yml").read_text()
-        self.assertIn('--timeout 10800 --preview', workflow)
-        publisher = (ROOT / "scripts/preview_release.py").read_text()
-        self.assertIn('authorize(repository, sha, timeout=0, preview=True)', publisher)
-        stable = (ROOT / ".github/workflows/release.yml").read_text()
-        self.assertNotIn('--preview', stable)
 
     def test_different_sha_branch_or_event_never_authorizes(self):
         for changes in (dict(head_sha="b" * 40), dict(head_branch="feature"), dict(event="pull_request")):
