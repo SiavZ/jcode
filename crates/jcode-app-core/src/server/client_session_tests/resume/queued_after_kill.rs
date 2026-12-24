@@ -253,14 +253,18 @@ fn a_completion_kept_by_a_reload_and_by_the_queue_wakes_once() {
             let mut bus = Bus::global().subscribe();
             let mut client = Client::connect(&server, &id, &[]).await;
             client.until(attached).await;
-            let task = loop {
-                match bus.recv().await {
-                    Ok(BusEvent::BackgroundTaskCompleted(task)) if task.session_id == id => {
-                        break task;
+            let finished = async {
+                loop {
+                    if let Ok(BusEvent::BackgroundTaskCompleted(task)) = bus.recv().await
+                        && task.session_id == id
+                    {
+                        return task;
                     }
-                    _ => {}
                 }
             };
+            let task = tokio::time::timeout(DAY, finished)
+                .await
+                .expect("published");
             crate::server::background_tasks::dispatch_background_task_completion(
                 &task,
                 &server.sessions,
