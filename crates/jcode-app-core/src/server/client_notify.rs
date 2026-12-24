@@ -146,13 +146,13 @@ async fn notify_session(
     let queued_interrupt = if ran_immediately {
         false
     } else {
-        queue_soft_interrupt_for_session(
+        crate::server::background_tasks::queue_wake(
             &session_id,
             message.clone(),
-            false,
-            SoftInterruptSource::System,
-            ctx.soft_interrupt_queues,
+            SoftInterruptSource::PeerMessage,
             ctx.sessions,
+            ctx.soft_interrupt_queues,
+            swarm(),
         )
         .await
     };

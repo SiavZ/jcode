@@ -110,6 +110,7 @@ fn finished_task(session_id: &str, task_id: &str) -> crate::bus::BackgroundTaskC
 /// What wakes a session.
 enum Wake {
     FinishedTask,
+    ScheduledTask,
 }
 
 /// `wake` arrives while something that runs no turn, such as an attach, holds
@@ -130,6 +131,20 @@ async fn runs_once_the_holder_lets_go(wake: Wake) {
             )
             .await;
         }
+        Wake::ScheduledTask => {
+            let ctx = crate::server::client_actions::NotifySessionContext {
+                sessions: &sessions,
+                soft_interrupt_queues: &queues,
+                client_connections: &Arc::default(),
+                swarm_members: &members,
+                swarms_by_id: &swarms,
+                event_history: &history,
+                event_counter: &counter,
+                swarm_event_tx: &swarm_tx,
+                client_event_tx: &mpsc::unbounded_channel().0,
+            };
+            crate::server::client_actions::handle_notify_session(1, id, "wake".into(), ctx).await;
+        }
     }
     assert_eq!(queue.lock().unwrap().len(), 1);
     drop(holder);
@@ -145,6 +160,11 @@ async fn runs_once_the_holder_lets_go(wake: Wake) {
 #[tokio::test]
 async fn finished_task_runs_once_a_brief_holder_lets_go() {
     runs_once_the_holder_lets_go(Wake::FinishedTask).await;
+}
+
+#[tokio::test]
+async fn scheduled_task_runs_once_a_brief_holder_lets_go() {
+    runs_once_the_holder_lets_go(Wake::ScheduledTask).await;
 }
 
 /// A runner that finds a finishing turn still holding its lease keeps the
