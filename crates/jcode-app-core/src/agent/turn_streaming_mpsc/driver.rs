@@ -74,6 +74,7 @@
 // └── crates/jcode-app-core/src/agent_tests/tool_streaming/usage.rs
 use super::response::ResponseAction;
 use super::*;
+use std::sync::atomic::Ordering;
 
 impl Agent {
     #[cfg(test)]
@@ -412,6 +413,9 @@ impl Agent {
             let mut live = LiveStream::new(self);
             let mut round = StreamRound::new(self.provider.name().to_string());
             round.ran_tools = Arc::clone(&lease.ran_tools);
+            if self.provider.owns_agent_loop() && !self.provider.relays_remote_agent_activity() {
+                round.ran_tools.store(true, Ordering::Relaxed); // It may not report its own tools.
+            }
             match self
                 .receive_client_stream(
                     &mut stream,
