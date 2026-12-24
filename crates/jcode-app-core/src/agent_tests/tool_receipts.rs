@@ -361,3 +361,55 @@ async fn incomplete_duplicate_and_late_drafts_never_execute() {
         );
     }
 }
+
+/// Opens no stream: the CLI refuses the request with this error.
+struct RefusingProvider(&'static str);
+
+#[async_trait]
+impl Provider for RefusingProvider {
+    async fn complete(
+        &self,
+        _: &[Message],
+        _: &[ToolDefinition],
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<EventStream> {
+        anyhow::bail!(self.0)
+    }
+    fn name(&self) -> &str {
+        "refusing-test"
+    }
+    fn handles_tools_internally(&self) -> bool {
+        true
+    }
+    fn fork(&self) -> Arc<dyn Provider> {
+        Arc::new(Self(self.0))
+    }
+}
+
+/// A usage limit at request open did no work, so another account may take the
+/// turn. Any other failure to open may follow work and is never sent again.
+#[tokio::test]
+async fn only_a_usage_limit_at_request_open_leaves_the_turn_replayable() {
+    let _sandbox = crate::auth::test_sandbox::AuthTestSandbox::new().unwrap();
+    let limit = "Claude usage limit reached [account-usage-limit resets_at=4102444800]";
+    for streaming in [false, true] {
+        for (refusal, fenced) in [(limit, false), ("the CLI exited early", true)] {
+            let mut agent = Agent::new(Arc::new(RefusingProvider(refusal)), Registry::empty());
+            let text = ContentBlock::Text {
+                text: "deploy".into(),
+                cache_control: None,
+            };
+            agent.add_message(Role::User, vec![text]);
+            let result = if streaming {
+                let (events, _rx) = tokio_mpsc::unbounded_channel();
+                agent.run_turn_streaming_mpsc(events).await
+            } else {
+                agent.run_turn(false).await.map(drop)
+            };
+            let error = format!("{:#}", result.unwrap_err());
+            assert!(error.contains(refusal), "{error}");
+            assert_eq!(error.contains(INFERENCE_NO_REPLAY), fenced, "{error}");
+        }
+    }
+}
