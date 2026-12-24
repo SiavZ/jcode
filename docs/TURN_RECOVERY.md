@@ -27,6 +27,18 @@ finishes. Jcode calls this a follow-up.
 Code: `crates/jcode-provider-claude-code-runtime`. Tests use the fake CLI in
 its `tests/fake_claude.py`.
 
+## Wakes that find the session busy
+
+A wake is a scheduled task, an applet press, a finished background task, a
+swarm await result, a worker report or a message from another agent. Code:
+`crates/jcode-app-core/src/server/background_wake.rs`.
+
+- A wake that finds the session briefly held, for example by a client that is
+  attaching, runs when the holder lets go. It does not wait for the next prompt.
+- A wake that finds a turn running joins that turn, or runs after it.
+- A short attach does not lock the session. A client that leaves at once does
+  not keep the next one out.
+
 ## Parked waits
 
 A turn the server started that hits a usage limit or an overload is parked: the
@@ -35,6 +47,8 @@ daemon waits and sends the request again. Code:
 
 - A parked wait survives a daemon restart. On every attach the client either
   resumes the wait or is told how it ended.
+- A parked turn that the daemon restored is not offered again to a client that
+  attaches later. A turn the daemon refused to restore stays on offer.
 - A turn that already did work (a tool call or visible output) is marked. A
   marked turn is never sent again; the user sees the error instead.
 - An agent that runs its own tools and does not report them is marked from the
@@ -73,6 +87,9 @@ Code: `src/cli/acp/`.
   and catalog refreshes. Only a model change the user or client makes drops it;
   an effort change that switches the model drops it too. Old model reports that
   arrive after a change are ignored.
+- When a Claude Code account hits its usage limit before the turn used any tool,
+  another account may take the turn. Once a tool has started, even without a
+  result, the turn stays where it is.
 - A Claude Code subagent with no model named runs on the session's model. A
   model the Claude Code instance sets for its own subagents still wins.
 - In T3 Code sessions, native Claude Code agents run in the foreground. The
@@ -92,6 +109,12 @@ Code: `src/cli/acp/`.
 - The final error of a gateway turn that was retried once can still carry a
   retry time. Nothing uses it.
 - ChatGPT web sandbox tools are not covered by the parked-wait mark.
+- A queued wake is kept only in memory. A hard kill of the daemon loses it.
+- A wake can start 25 seconds late when the client that approves tools has just
+  left, because the daemon still waits for its answer.
+- A warning about a stalled background task, a lane edit and an explicit swarm
+  wake are still only queued. If the session was briefly held, they wait for
+  its next turn.
 - A headless worker's reload continuation is acknowledged when its turn is
   scheduled, not when the reminder is saved. If the daemon stops a second time
   in between, the continuation is lost. This ordering is older than this work
