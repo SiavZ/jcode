@@ -187,7 +187,7 @@ mod registration;
 mod snapshots;
 mod status;
 use handoff::lock_ignoring_poison;
-pub use handoff::{HandoffProcess, ToolHandoff};
+pub use handoff::{HandoffHold, HandoffProcess, ToolHandoff};
 
 /// Replace `path` by renaming a fully written temporary file over it, so a
 /// concurrent reader never sees it half-written and a hard link to the old

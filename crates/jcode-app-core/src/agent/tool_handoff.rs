@@ -183,7 +183,7 @@ async fn execute_with_background_budget(
         // The call's own handoff request (an explicit shell deadline) can come before the budget.
         // A caller-side handoff cannot acknowledge a pending external effect.
         _ = requested.notified(), if !foreground => automatic_handoff_reason(started.elapsed()),
-        _ = tokio::time::sleep(budget), if auto_background && !budget.is_zero() => automatic_handoff_reason(budget),
+        _ = handoff.budget_elapsed(budget), if auto_background && !budget.is_zero() => automatic_handoff_reason(budget),
     };
     // The task records the resolved name: its exit handling keys on `bash`.
     let resolved = Registry::resolve_tool_name_for_session(&session_id, &name);
@@ -224,6 +224,7 @@ pub(super) fn joined_tool(
 pub(super) async fn wait_for_tool_handoff(
     bg: &InterruptSignal,
     shutdown: &InterruptSignal,
+    handoff: &crate::background::ToolHandoff,
     auto_background: bool,
     budget: Duration,
 ) -> bool {
@@ -231,7 +232,7 @@ pub(super) async fn wait_for_tool_handoff(
         biased;
         _ = shutdown.notified() => false,
         _ = bg.notified() => false,
-        _ = tokio::time::sleep(budget), if auto_background && !budget.is_zero() => true,
+        _ = handoff.budget_elapsed(budget), if auto_background && !budget.is_zero() => true,
     }
 }
 

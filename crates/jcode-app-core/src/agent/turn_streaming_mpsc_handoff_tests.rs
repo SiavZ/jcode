@@ -27,16 +27,18 @@ async fn configured_streaming_budget_and_disabled_handoff() {
     for budget in [Duration::from_millis(25), Duration::from_secs(12)] {
         let bg = InterruptSignal::new();
         let shutdown = InterruptSignal::new();
+        let owner = crate::background::ToolHandoff::default();
         let start = tokio::time::Instant::now();
-        assert!(wait_for_tool_handoff(&bg, &shutdown, true, budget).await);
+        assert!(wait_for_tool_handoff(&bg, &shutdown, &owner, true, budget).await);
         assert_eq!(start.elapsed(), budget);
     }
     for shutdown_requested in [false, true] {
         let bg = InterruptSignal::new();
         let shutdown = InterruptSignal::new();
+        let owner = crate::background::ToolHandoff::default();
         tokio::select! {
             biased;
-            _ = wait_for_tool_handoff(&bg, &shutdown, true, Duration::ZERO) => {
+            _ = wait_for_tool_handoff(&bg, &shutdown, &owner, true, Duration::ZERO) => {
                 panic!("zero budget should disable automatic handoff");
             }
             _ = tokio::time::sleep(Duration::from_secs(30)) => {}
@@ -46,7 +48,7 @@ async fn configured_streaming_budget_and_disabled_handoff() {
         } else {
             bg.fire();
         }
-        assert!(!wait_for_tool_handoff(&bg, &shutdown, true, Duration::ZERO).await);
+        assert!(!wait_for_tool_handoff(&bg, &shutdown, &owner, true, Duration::ZERO).await);
     }
 }
 
@@ -119,15 +121,18 @@ async fn streaming_ask_user_wait_is_not_automatically_backgrounded() {
         assert!(!auto_background_allowed("ask_user", &input));
         let bg = InterruptSignal::new();
         let shutdown = InterruptSignal::new();
+        let owner = crate::background::ToolHandoff::default();
         tokio::select! {
             biased;
-            _ = wait_for_tool_handoff(&bg, &shutdown, auto_background_allowed("ask_user", &input), Duration::from_secs(3)) => {
+            _ = wait_for_tool_handoff(&bg, &shutdown, &owner, auto_background_allowed("ask_user", &input), Duration::from_secs(3)) => {
                 panic!("human decision was automatically backgrounded");
             }
             _ = tokio::time::sleep(Duration::from_secs(30)) => {}
         }
         shutdown.fire();
-        assert!(!wait_for_tool_handoff(&bg, &shutdown, false, Duration::from_secs(3)).await);
+        assert!(
+            !wait_for_tool_handoff(&bg, &shutdown, &owner, false, Duration::from_secs(3)).await
+        );
     }
 }
 
@@ -190,22 +195,24 @@ async fn background_wait_is_not_automatically_backgrounded() {
     assert!(auto_background_allowed("bash", &input));
     let bg = InterruptSignal::new();
     let shutdown = InterruptSignal::new();
+    let owner = crate::background::ToolHandoff::default();
     tokio::select! {
         biased;
-        _ = wait_for_tool_handoff(&bg, &shutdown, auto_background_allowed("bg", &input), Duration::from_secs(3)) => {
+        _ = wait_for_tool_handoff(&bg, &shutdown, &owner, auto_background_allowed("bg", &input), Duration::from_secs(3)) => {
             panic!("bg wait was backgrounded while waiting for its dependency");
         }
         _ = tokio::time::sleep(Duration::from_secs(30)) => {}
     }
     // Reloads still interrupt a wait safely, without waiting for its deadline.
     shutdown.fire();
-    assert!(!wait_for_tool_handoff(&bg, &shutdown, false, Duration::from_secs(3)).await);
+    assert!(!wait_for_tool_handoff(&bg, &shutdown, &owner, false, Duration::from_secs(3)).await);
 }
 
 #[tokio::test(start_paused = true)]
 async fn slow_tool_handoff_occurs_after_three_seconds_without_cancelling_work() {
     let bg = InterruptSignal::new();
     let shutdown = InterruptSignal::new();
+    let owner = crate::background::ToolHandoff::default();
     let mut work = tokio::spawn(async {
         tokio::time::sleep(Duration::from_secs(10)).await;
         42
@@ -214,7 +221,7 @@ async fn slow_tool_handoff_occurs_after_three_seconds_without_cancelling_work() 
     tokio::select! {
         biased;
         _ = &mut work => panic!("slow work completed before handoff"),
-        automatic = wait_for_tool_handoff(&bg, &shutdown, true, Duration::from_secs(3)) => assert!(automatic),
+        automatic = wait_for_tool_handoff(&bg, &shutdown, &owner, true, Duration::from_secs(3)) => assert!(automatic),
     }
     assert_eq!(start.elapsed(), Duration::from_secs(3));
     assert!(!work.is_finished());
@@ -225,10 +232,11 @@ async fn slow_tool_handoff_occurs_after_three_seconds_without_cancelling_work() 
 async fn fast_tool_finishes_in_foreground() {
     let bg = InterruptSignal::new();
     let shutdown = InterruptSignal::new();
+    let owner = crate::background::ToolHandoff::default();
     tokio::select! {
         biased;
         _ = tokio::time::sleep(Duration::from_secs(1)) => {},
-        _ = wait_for_tool_handoff(&bg, &shutdown, true, Duration::from_secs(3)) => panic!("fast tool backgrounded"),
+        _ = wait_for_tool_handoff(&bg, &shutdown, &owner, true, Duration::from_secs(3)) => panic!("fast tool backgrounded"),
     }
 }
 
@@ -237,13 +245,14 @@ async fn manual_background_and_shutdown_do_not_wait_for_budget() {
     for shutdown_requested in [false, true] {
         let bg = InterruptSignal::new();
         let shutdown = InterruptSignal::new();
+        let owner = crate::background::ToolHandoff::default();
         if shutdown_requested {
             shutdown.fire();
         } else {
             bg.fire();
         }
         let start = tokio::time::Instant::now();
-        assert!(!wait_for_tool_handoff(&bg, &shutdown, true, Duration::from_secs(3)).await);
+        assert!(!wait_for_tool_handoff(&bg, &shutdown, &owner, true, Duration::from_secs(3)).await);
         assert_eq!(start.elapsed(), Duration::ZERO);
     }
 }

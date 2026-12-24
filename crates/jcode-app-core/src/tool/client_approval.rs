@@ -166,6 +166,7 @@ pub(super) async fn admit(
     let Some((client, _, _open)) = client(&ctx.session_id) else {
         return Ok(());
     };
+    let _held = crate::background::ToolHandoff::hold_current();
     let answer = ask(
         &ctx.session_id,
         &client,

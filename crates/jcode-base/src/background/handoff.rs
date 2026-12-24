@@ -19,6 +19,7 @@
 // └── crates/jcode-base/src/background/tests/cancellation.rs
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Shared by a tool runner and the call it may later move into a background
 /// task (Alt+B or the foreground budget). The handoff happens after the call
@@ -33,6 +34,30 @@ pub struct ToolHandoff {
     /// output once adopted. One lock orders adoption against a shell that
     /// starts at the same moment.
     pub(super) output: std::sync::Mutex<HandoffOutput>,
+    held: std::sync::Mutex<HeldTime>,
+}
+
+/// How long the call waited for a person, in waits that may overlap.
+#[derive(Default)]
+struct HeldTime {
+    open: usize,
+    since: Option<tokio::time::Instant>,
+    total: Duration,
+}
+
+/// A wait for a person, open until dropped.
+pub struct HandoffHold(Arc<ToolHandoff>);
+
+impl Drop for HandoffHold {
+    fn drop(&mut self) {
+        let mut held = lock_ignoring_poison(&self.0.held);
+        held.open -= 1;
+        if held.open == 0
+            && let Some(since) = held.since.take()
+        {
+            held.total += since.elapsed();
+        }
+    }
 }
 
 #[derive(Default)]
@@ -88,6 +113,34 @@ impl ToolHandoff {
 
     pub fn current_owner() -> Option<Arc<Self>> {
         TOOL_HANDOFF.try_with(Arc::clone).ok()
+    }
+
+    /// The running call waits for a person until the guard drops: that time is
+    /// not the tool's, so it does not count toward the foreground budget.
+    pub fn hold_current() -> Option<HandoffHold> {
+        let owner = Self::current_owner()?;
+        let mut held = lock_ignoring_poison(&owner.held);
+        held.open += 1;
+        held.since.get_or_insert_with(tokio::time::Instant::now);
+        drop(held);
+        Some(HandoffHold(owner))
+    }
+
+    /// Resolves once the call itself has used up `budget`.
+    pub async fn budget_elapsed(&self, budget: Duration) {
+        let started = tokio::time::Instant::now();
+        loop {
+            let held = {
+                let held = lock_ignoring_poison(&self.held);
+                held.total + held.since.map_or(Duration::ZERO, |since| since.elapsed())
+            };
+            let left = (budget + held).saturating_sub(started.elapsed());
+            if left.is_zero() {
+                return;
+            }
+            // While a wait is open the rest of the budget stays the same.
+            tokio::time::sleep(left.max(Duration::from_millis(20))).await;
+        }
     }
 
     pub fn request_signal(&self) -> jcode_agent_runtime::InterruptSignal {

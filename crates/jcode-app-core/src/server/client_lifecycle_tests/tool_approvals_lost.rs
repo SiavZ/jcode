@@ -141,12 +141,13 @@ async fn b9r4_b1_a_retry_after_an_unroute() {
     turn.task.abort();
 }
 
-/// A card open for more than 3 s: the call moves to the background and the turn
+/// The user moves a call to the background with its card open and the turn
 /// ends. The refusal of that call then wakes the session. How often it ran.
 async fn runs_in_its_own_wake(unroute: bool) -> usize {
     let mut bus = crate::bus::Bus::global().subscribe();
     let mut turn = Turn::start(true, false).await;
     turn.asked().await;
+    send(&mut turn.writer, json!({"type":"background_tool","id":3})).await;
     turn.end().await;
     let session = session_id(&turn).await;
     let (_reader, _writer, task) = tui(&turn).await;
@@ -435,4 +436,18 @@ async fn b9r6_1_a_refused_prompt_does_not_lift_the_refusal() {
     side.2.abort();
     turn.task.abort();
     assert_eq!(turn.runs(), 0);
+}
+
+/// F-B9-5: the card was open longer than the 3 s foreground budget.
+#[tokio::test]
+async fn the_time_a_person_takes_to_answer_does_not_move_the_call_to_the_background() {
+    let _lock = crate::storage::lock_test_env();
+    let mut turn = Turn::start(true, false).await;
+    let request_id = turn.asked().await;
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert_eq!(turn.calls.load(Ordering::SeqCst), 1, "the turn went on");
+    turn.answer(&request_id, true).await;
+    turn.end().await;
+    assert_eq!(turn.runs(), 1);
+    turn.task.abort();
 }
