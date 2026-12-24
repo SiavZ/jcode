@@ -90,7 +90,7 @@ fn reconstruct(tenant_dir: &Path, checkpoints: &[String]) -> Vec<OnboardingEvent
                 |error| {
                     if error.kind() != std::io::ErrorKind::NotFound {
                         crate::gateway::oplog::log(format!(
-                            "Onboarding ledger read unavailable: {error}"
+                            "Onboarding checkpoint read unavailable: {error}"
                         ));
                     }
                     None
@@ -99,7 +99,7 @@ fn reconstruct(tenant_dir: &Path, checkpoints: &[String]) -> Vec<OnboardingEvent
             )?)
             .map_or_else(
                 |error| {
-                    crate::gateway::oplog::log(format!("Onboarding ledger malformed: {error}"));
+                    crate::gateway::oplog::log(format!("Onboarding checkpoint malformed: {error}"));
                     None
                 },
                 Some,

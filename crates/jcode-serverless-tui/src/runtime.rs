@@ -27,6 +27,7 @@
 //! Dashboard startup, background polling, and terminal lifecycle.
 
 use super::*;
+use jcode_serverless::gateway::oplog::LogLine;
 use std::sync::mpsc;
 use std::task::Waker;
 
@@ -322,9 +323,11 @@ impl DashboardState {
 
 fn dashboard_lock(shared: &Mutex<DashboardState>) -> std::sync::MutexGuard<'_, DashboardState> {
     shared.lock().unwrap_or_else(|poisoned| {
-        eprintln!("dashboard state lock poisoned, recovering last available snapshot");
         shared.clear_poison();
-        poisoned.into_inner()
+        // Stderr would draw over the dashboard. This shows "Stale" until the next good poll.
+        let mut state = poisoned.into_inner();
+        state.last_error = Some("a dashboard update was interrupted".into());
+        state
     })
 }
 
@@ -428,15 +431,17 @@ fn parse_dump_size(size: &str) -> Result<(u16, u16)> {
 
 /// `--logs [--follow]`: print the gateway's operator log via the admin API.
 fn print_logs(gateway_url: &str, admin_token: Option<&str>, follow: bool) -> Result<()> {
-    let mut after = 0;
+    let fetch = |after: u64| -> Result<Vec<LogLine>> {
+        let path = format!("/v1/admin/logs?after={after}&limit=2000");
+        let body = admin_get(gateway_url, admin_token, &path, 10)?;
+        Ok(serde_json::from_slice(&body)?)
+    };
+    // A wrong URL or token fails here. Later failures are outages.
+    let mut lines = fetch(0)?;
+    let mut last = None;
+    let mut failing = false;
     loop {
-        let body = admin_get(
-            gateway_url,
-            admin_token,
-            &format!("/v1/admin/logs?after={after}&limit=2000"),
-            10,
-        )?;
-        for l in serde_json::from_slice::<Vec<jcode_serverless::gateway::oplog::LogLine>>(&body)? {
+        for l in lines {
             let at = chrono::DateTime::from_timestamp(l.at_unix_s as i64, 0)
                 .map(|t| {
                     t.with_timezone(&chrono::Local)
@@ -445,13 +450,41 @@ fn print_logs(gateway_url: &str, admin_token: Option<&str>, follow: bool) -> Res
                 })
                 .unwrap_or_else(|| "unknown time".into());
             println!("{at}  {}", l.line);
-            after = l.seq;
+            last = Some(l);
         }
         if !follow {
             return Ok(());
         }
         std::thread::sleep(Duration::from_secs(2));
+        lines = match unseen_logs(last.as_ref(), fetch) {
+            Ok(lines) => {
+                failing = false;
+                lines
+            }
+            Err(error) => {
+                if !std::mem::replace(&mut failing, true) {
+                    eprintln!("gateway log fetch failed, retrying: {error:#}");
+                }
+                Vec::new()
+            }
+        };
     }
+}
+
+/// Lines after `last`. A restarted gateway numbers its lines from 1 again, so
+/// read everything it has unless `last` is still there under its number.
+fn unseen_logs(
+    last: Option<&LogLine>,
+    fetch: impl Fn(u64) -> Result<Vec<LogLine>>,
+) -> Result<Vec<LogLine>> {
+    if let Some(last) = last {
+        let mut lines = fetch(last.seq.saturating_sub(1))?;
+        if lines.first() == Some(last) {
+            lines.remove(0);
+            return Ok(lines);
+        }
+    }
+    fetch(0)
 }
 
 #[cfg(test)]

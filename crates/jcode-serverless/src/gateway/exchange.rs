@@ -162,7 +162,11 @@ pub(super) async fn handle(
             Ok(providers) => providers,
             Err(error) => {
                 let message = error.message();
-                onboarding::record_event(&store, "vault_import_failed", None, &message);
+                let detail = message.clone();
+                onboarding::off_worker(&store, move |store| {
+                    onboarding::record_event(store, "vault_import_failed", None, &detail);
+                })
+                .await;
                 return respond(
                     &mut stream,
                     error.status(),
@@ -211,17 +215,16 @@ pub(super) async fn handle(
             ));
         }
     }
-    onboarding::record_event(
-        &store,
-        "grant",
-        None,
-        &format!(
-            "login · {} · uploaded {} · vault has [{}]",
-            req.provider,
-            imported_providers,
-            stored_providers.join(", ")
-        ),
+    let detail = format!(
+        "login · {} · uploaded {} · vault has [{}]",
+        req.provider,
+        imported_providers,
+        stored_providers.join(", ")
     );
+    onboarding::off_worker(&store, move |store| {
+        onboarding::record_event(store, "grant", None, &detail);
+    })
+    .await;
     let out = serde_json::json!({
         "tenant_id": tenant_id.as_key(),
         "provider": req.provider,

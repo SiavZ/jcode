@@ -32,6 +32,8 @@ use tokio::net::TcpStream;
 const FRAME_INTERVAL: Duration = Duration::from_millis(30);
 /// Comment frames keep idle proxies from closing a turn that is running tools.
 const KEEPALIVE: Duration = Duration::from_secs(15);
+/// Give up on a client that stops reading. Clients drop a silent stream after the same time.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub(super) struct Emitter {
     progress: Arc<LiveProgress>,
@@ -78,7 +80,7 @@ impl Emitter {
         let mut next_frame = Instant::now();
         let mut heartbeat = next_frame + KEEPALIVE;
         loop {
-            tokio::select! {
+            let progressed = tokio::select! {
                 biased;
                 result = &mut turn => {
                     self.flush_progress(stream).await;
@@ -87,17 +89,39 @@ impl Emitter {
                 _ = async {
                     progress.changed.notified().await;
                     if next_frame > Instant::now() { sleep_until(next_frame).await; }
-                }, if !self.dead => {
-                    if self.flush_progress(stream).await {
-                        let now = Instant::now();
-                        next_frame = now + FRAME_INTERVAL;
-                        heartbeat = now + KEEPALIVE;
+                }, if !self.dead => true,
+                _ = sleep_until(heartbeat), if !self.dead => false,
+            };
+            // A client that reads slowly must not hold up the turn. Try the
+            // write first, so a ready socket still gets one frame per update.
+            let mut finished = None;
+            let wrote = {
+                let write = async {
+                    if progressed {
+                        return self.flush_progress(stream).await;
+                    }
+                    self.write(stream, b": keepalive\n\n").await;
+                    true
+                };
+                tokio::pin!(write);
+                loop {
+                    tokio::select! {
+                        biased;
+                        wrote = &mut write => break wrote,
+                        result = &mut turn, if finished.is_none() => finished = Some(result),
                     }
                 }
-                _ = sleep_until(heartbeat), if !self.dead => {
-                    self.write(stream, b": keepalive\n\n").await;
-                    heartbeat = Instant::now() + KEEPALIVE;
+            };
+            if let Some(result) = finished {
+                self.flush_progress(stream).await;
+                return result;
+            }
+            if wrote {
+                let now = Instant::now();
+                if progressed {
+                    next_frame = now + FRAME_INTERVAL;
                 }
+                heartbeat = now + KEEPALIVE;
             }
         }
     }
@@ -236,7 +260,11 @@ impl Emitter {
         if self.dead {
             return;
         }
-        if stream.write_all(bytes).await.is_err() || stream.flush().await.is_err() {
+        let sent = tokio::time::timeout(WRITE_TIMEOUT, async {
+            stream.write_all(bytes).await?;
+            stream.flush().await
+        });
+        if !matches!(sent.await, Ok(Ok(()))) {
             self.dead = true;
             self.progress.snapshot().delivery_lost = true;
         }
@@ -302,6 +330,28 @@ mod tests {
         assert!(lines[1].contains("immediate"));
         assert!(lines[2].contains("terminal"));
         assert!(lines[3].contains("\"end\""));
+    }
+
+    #[tokio::test]
+    async fn a_client_that_stops_reading_does_not_hold_up_the_turn() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let _reader = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let progress = Arc::new(LiveProgress::default());
+        let mut emitter = Emitter::new(progress.clone());
+        tokio::time::pause();
+        let start = tokio::time::Instant::now();
+        let turn = with_live_progress(progress.clone(), async {
+            // More than the socket buffers hold, so this frame stays stuck.
+            crate::gateway::live_text_reporter().unwrap()(&"x".repeat(32 << 20));
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            start.elapsed()
+        });
+        assert!(emitter.drive(&mut stream, turn).await < WRITE_TIMEOUT);
+        assert!(progress.snapshot().delivery_lost);
+        emitter.finish(&mut stream, "200 OK", "done").await.unwrap();
     }
 
     #[tokio::test]

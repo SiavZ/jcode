@@ -364,7 +364,12 @@ pub(super) async fn handle_request(
         && let Some(session) = path.strip_prefix("/v1/feedback/invite/")
         && valid_session_id(session)
     {
-        let invited = onboarding::claim_invitation(ctx.store(), session).unwrap_or(false);
+        let session = session.to_owned();
+        let invited = onboarding::off_worker(ctx.store(), move |store| {
+            onboarding::claim_invitation(store, &session).unwrap_or(false)
+        })
+        .await
+        .unwrap_or(false);
         return respond(
             &mut stream,
             "200 OK",

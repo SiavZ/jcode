@@ -32,6 +32,19 @@ fn onboarding_dump_shows_people_and_timeline() {
 }
 
 #[test]
+fn activation_is_not_a_percentage_without_people() {
+    let mut raw = demo_snapshot();
+    raw.onboarding.clear();
+    let state = DashboardState {
+        snapshot: Some(Snapshot::prepare(raw)),
+        ..demo_state()
+    };
+    let out = dump(&View::default(), &state, 140, 20).unwrap();
+    assert!(out.contains("activation n/a"), "{out}");
+    assert!(!out.contains('%'), "{out}");
+}
+
+#[test]
 fn enter_targets_latest_onboarding_session_and_filters_apply() {
     let state = demo_state();
     let snap = state.snapshot.as_ref().unwrap();

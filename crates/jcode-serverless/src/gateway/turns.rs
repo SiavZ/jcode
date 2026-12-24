@@ -237,7 +237,12 @@ pub(super) async fn handle_live_turn(
     if let Some(dir) = onboarding_store
         && migration.resume.is_none()
     {
-        super::onboarding::record_submission(dir, session_id, &req.provider, &req.prompt);
+        let session = session_id.to_owned();
+        let (provider, prompt) = (req.provider.clone(), req.prompt.clone());
+        super::onboarding::off_worker(dir, move |store| {
+            super::onboarding::record_submission(store, &session, &provider, &prompt);
+        })
+        .await;
     }
     let mut checkpoint = TurnCheckpoint {
         tenant_id: ctx.tenant_id().as_key().to_string(),
@@ -448,14 +453,12 @@ pub(super) async fn handle_live_turn(
             Ok((_, count, ..)) => (String::new(), Some(*count as u64)),
             Err((_, error)) => (client_error_body(&format!("{error:#}")), None),
         };
-        super::onboarding::record_outcome(
-            dir,
-            session_id,
-            status,
-            &detail,
-            started.elapsed().as_millis() as u64,
-            turn,
-        );
+        let (session, status) = (session_id.to_owned(), status.to_owned());
+        let latency_ms = started.elapsed().as_millis() as u64;
+        super::onboarding::off_worker(dir, move |store| {
+            super::onboarding::record_outcome(store, &session, &status, &detail, latency_ms, turn);
+        })
+        .await;
     }
     reply::send_outcome(
         stream,

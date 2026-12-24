@@ -149,6 +149,22 @@ async fn cross_generation_owner_blocks_replay_until_release() {
 }
 
 #[tokio::test]
+async fn a_held_onboarding_lock_delays_only_its_own_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = context(root.path());
+    let lock = ctx.store().scoped_lock_file("onboarding.lock").unwrap();
+    lock.lock().unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let turn = tokio::spawn(live_turn(ctx, Some(successful_executor(calls.clone()))));
+    // The test has one thread. A turn that blocks it would never let this sleep end.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    lock.unlock().unwrap();
+    let (response, _) = turn.await.unwrap();
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+}
+
+#[tokio::test]
 async fn broken_lease_storage_is_not_a_busy_session() {
     let root = tempfile::tempdir().unwrap();
     let ctx = context(root.path());

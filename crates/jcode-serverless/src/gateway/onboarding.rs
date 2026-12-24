@@ -10,7 +10,8 @@
 // ├── external: anyhow [runtime]
 // ├── external: serde [runtime]
 // ├── external: serde_json [runtime]
-// └── external: std [runtime]
+// ├── external: std [runtime]
+// └── external: tokio [runtime]
 // Inbound consuming file tree:
 // crates/jcode-serverless/src/gateway/onboarding.rs
 // ├── crates/jcode-serverless/src/gateway.rs
@@ -100,6 +101,9 @@ struct Ledger {
     /// Session id -> onboarding verdict fixed at its first submission.
     #[serde(default)]
     sessions: BTreeMap<String, bool>,
+    /// Keys of `sessions`, oldest first. Ledgers from older gateways have none.
+    #[serde(default)]
+    session_order: Vec<String>,
     #[serde(default)]
     events: Vec<OnboardingEvent>,
 }
@@ -229,10 +233,14 @@ fn update(store: &TenantStore, op: impl FnOnce(&mut Ledger, &SessionFiles)) -> R
         ledger.events.drain(1..1 + excess);
     }
     while ledger.sessions.len() > MAX_SESSIONS {
-        let Some(first) = ledger.sessions.keys().next().cloned() else {
+        // Sessions without a recorded order are older than all others.
+        let unordered = |id: &&String| !ledger.session_order.contains(id);
+        let oldest = ledger.sessions.keys().find(unordered);
+        let Some(oldest) = oldest.or(ledger.session_order.first()).cloned() else {
             break;
         };
-        ledger.sessions.remove(&first);
+        ledger.sessions.remove(&oldest);
+        ledger.session_order.retain(|id| *id != oldest);
     }
     store.replace_scoped(LEDGER, &serde_json::to_vec(&ledger)?)
 }
@@ -286,6 +294,21 @@ fn log_err(result: Result<()>) {
     }
 }
 
+/// Ledger access waits for a file lock and the disk. Run it off the async workers.
+pub(super) async fn off_worker<T: Send + 'static>(
+    store: &TenantStore,
+    op: impl FnOnce(&TenantStore) -> T + Send + 'static,
+) -> Option<T> {
+    let store = store.clone();
+    match tokio::task::spawn_blocking(move || op(&store)).await {
+        Ok(value) => Some(value),
+        Err(error) => {
+            crate::gateway::oplog::log(format!("gateway onboarding ledger task failed: {error}"));
+            None
+        }
+    }
+}
+
 /// Record an event that only matters while the tenant has never completed a
 /// turn. No-op afterwards, so steady-state traffic never touches the ledger.
 pub(super) fn record_event(store: &TenantStore, kind: &str, session: Option<&str>, detail: &str) {
@@ -329,10 +352,10 @@ pub(super) fn record_submission(store: &TenantStore, session: &str, provider: &s
             {
                 ledger.survey_sessions.push(session.to_owned());
             }
-            ledger
-                .sessions
-                .entry(session.to_owned())
-                .or_insert(onboarding);
+            if !ledger.sessions.contains_key(session) {
+                ledger.sessions.insert(session.to_owned(), onboarding);
+                ledger.session_order.push(session.to_owned());
+            }
         }
         if onboarding {
             ledger.events.push(OnboardingEvent {

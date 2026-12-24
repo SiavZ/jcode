@@ -57,6 +57,33 @@ fn new_generations_wake_the_view_and_failed_polls_keep_last_good_data() {
 }
 
 #[test]
+fn followed_logs_continue_after_a_gateway_restart_without_repeats() {
+    let line = |seq: u64, text: &str| LogLine {
+        seq,
+        at_unix_s: 1,
+        line: text.into(),
+    };
+    let unseen = |last: Option<&LogLine>, ring: &[LogLine]| {
+        unseen_logs(last, |after| {
+            Ok(ring.iter().filter(|l| l.seq > after).cloned().collect())
+        })
+        .unwrap()
+    };
+    let old = [line(1, "a"), line(2, "b"), line(3, "c")];
+    assert_eq!(unseen(None, &old), old);
+    assert_eq!(unseen(Some(&old[1]), &old), [line(3, "c")]);
+    assert!(unseen(Some(&old[2]), &old).is_empty());
+    // The last printed line fell out of the ring, so all of it is newer.
+    assert_eq!(unseen(Some(&old[0]), &old[1..]), old[1..]);
+
+    let restarted = [line(1, "d"), line(2, "e"), line(3, "f"), line(4, "g")];
+    assert!(unseen(Some(&old[2]), &[]).is_empty());
+    for lines in [&restarted[..1], &restarted[..]] {
+        assert_eq!(unseen(Some(&old[2]), lines), lines);
+    }
+}
+
+#[test]
 fn a_poisoned_dashboard_lock_keeps_the_last_snapshot_available() {
     let shared = Mutex::new(DashboardState {
         notice: None,
@@ -71,5 +98,6 @@ fn a_poisoned_dashboard_lock_keeps_the_last_snapshot_available() {
         panic!("simulate interrupted poller update");
     });
     assert_eq!(dashboard_lock(&shared).poll_count, 7);
+    assert!(dashboard_lock(&shared).last_error.is_some());
     assert!(!shared.is_poisoned());
 }

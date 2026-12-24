@@ -116,6 +116,43 @@ mod tests {
     }
 
     #[test]
+    fn a_full_ledger_forgets_the_oldest_session_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TenantStore::for_tenant(dir.path(), TenantId::remote("t").unwrap()).unwrap();
+        // An older gateway filled the ledger without recording the order.
+        update(&store, |ledger, _| {
+            for i in 0..MAX_SESSIONS {
+                ledger.sessions.insert(format!("old{i:03}"), true);
+            }
+        })
+        .unwrap();
+        let submit = |id| {
+            record_submission(&store, id, "test", "");
+            let ledger = scoped_ledger(&store).unwrap().unwrap();
+            assert_eq!(ledger.sessions.len(), MAX_SESSIONS);
+            ledger.sessions
+        };
+        // Both sort before every other session.
+        submit("b");
+        let sessions = submit("a");
+        assert!(sessions.contains_key("a") && sessions.contains_key("b"));
+        assert!(!sessions.contains_key("old000") && !sessions.contains_key("old001"));
+        assert!(sessions.contains_key("old002"));
+
+        // With the order known for every session, "b" is now the oldest.
+        update(&store, |ledger, _| {
+            ledger.sessions.retain(|id, _| !id.starts_with("old"));
+            for i in 2..MAX_SESSIONS {
+                ledger.sessions.insert(format!("new{i:03}"), true);
+                ledger.session_order.push(format!("new{i:03}"));
+            }
+        })
+        .unwrap();
+        let sessions = submit("last");
+        assert!(sessions.contains_key("a") && !sessions.contains_key("b"));
+    }
+
+    #[test]
     fn legacy_tenants_are_classified_only_when_disk_proves_it() {
         let dir = tempfile::tempdir().unwrap();
         let t = dir.path();

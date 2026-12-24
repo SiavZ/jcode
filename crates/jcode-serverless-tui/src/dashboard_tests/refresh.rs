@@ -105,6 +105,41 @@ fn offscreen_clients_and_workers_scroll_and_timeline_stops_at_the_viewport() {
     }
 }
 
+#[test]
+fn the_selected_vault_row_is_highlighted_while_its_panel_has_focus() {
+    let mut raw = demo_snapshot();
+    raw.vault.truncate(1);
+    let mut second = raw.vault[0].clone();
+    second.tenant_id = "second".into();
+    second.email = Some("second@example.com".into());
+    raw.vault.push(second);
+    let state = DashboardState {
+        snapshot: Some(Snapshot::prepare(raw)),
+        ..Default::default()
+    };
+    for focus in [Panel::Runtime, Panel::Workers] {
+        let view = View {
+            focus,
+            tabs: [0, 1],
+            cursor: [0, 1],
+            zoom: false,
+        };
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal
+            .draw(|f| {
+                draw(f, &view, &state);
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let highlighted = (0..40u16).any(|y| {
+            let row: String = (0..120u16).map(|x| buffer[(x, y)].symbol()).collect();
+            row.contains("second@example.com")
+                && (0..120u16).any(|x| buffer[(x, y)].bg == SELECTION)
+        });
+        assert_eq!(highlighted, focus == Panel::Runtime);
+    }
+}
+
 /// Include sessions with no version baseline, duplicate tenants and long event lists.
 fn large_fleet() -> GatewayStatusSnapshot {
     let mut snap = demo_snapshot();
