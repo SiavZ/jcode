@@ -144,6 +144,7 @@ fn restored_turn_is_not_offered_to_a_later_client() {
         let directive = crate::tool::selfdev::ReloadRecoveryDirective {
             reconnect_notice: None,
             continuation_message: "continue".into(),
+            ..Default::default()
         };
         let role = store::ReloadRecoveryRole::InterruptedPeer;
         store::persist_intent("reload-1", &id, role, directive, "reload").unwrap();
@@ -159,7 +160,9 @@ fn restored_turn_is_not_offered_to_a_later_client() {
                     else {
                         return false;
                     };
-                    assert_eq!(reload_recovery.is_some(), offered, "{script}");
+                    // A turn that already ran is told as `accepted`, not offered.
+                    let open = reload_recovery.as_ref().is_some_and(|d| !d.accepted);
+                    assert_eq!(open, offered, "{script}");
                     true
                 })
                 .await;

@@ -232,11 +232,10 @@ pub(super) async fn restore_parked_wait_on_attach(
     // The restored wait is the continuation: a client must not be offered a second one.
     if restored
         && resumes
-        && let Ok(Some(record)) = super::reload_recovery::peek_for_session(session_id)
-        && let Err(error) = super::reload_recovery::mark_delivered_if_matching_continuation(
+        && let Err(error) = super::reload_recovery::recovery_turns::retire(
             session_id,
-            &record.directive.continuation_message,
             "parked_wait_restored",
+            |_| true,
         )
     {
         crate::logging::warn(&format!(
