@@ -83,6 +83,8 @@ fn cloud_recovery_guides_read_only_ssh_without_mutating_access() {
 
 #[test]
 fn cloud_recovery_uses_config_from_actual_jcode_state_directory() {
+    // Another test may move JCODE_HOME between the two reads below.
+    let _env = crate::storage::lock_test_env();
     let context = cloud_recovery_context("/cloud", "session_test", "Error: Server disconnected");
     let config = crate::storage::jcode_dir()
         .unwrap()
