@@ -157,7 +157,12 @@ type PathLocks = Mutex<BTreeMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>;
 
 fn physical(path: &Path) -> PathBuf {
     #[cfg(test)]
-    while STALLED_LOOKUP.lock().unwrap().as_deref() == Some(path) {
+    while STALLED_LOOKUP
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_deref()
+        == Some(path)
+    {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())

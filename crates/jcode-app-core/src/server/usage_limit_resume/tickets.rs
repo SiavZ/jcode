@@ -157,7 +157,12 @@ pub(in crate::server) struct KeptWait(ResumeState);
 
 /// Hold this while unloading a session nobody stopped.
 pub(in crate::server) fn keep_wait_for_next_attach(session_id: &str) -> Option<KeptWait> {
-    let mut state = pending_state(session_id).ok().flatten()?;
+    let mut state = pending_state(session_id).unwrap_or_else(|error| {
+        crate::logging::error(&format!(
+            "Could not read the provider wait of {session_id}: {error:#}"
+        ));
+        None
+    })?;
     // The cancelled runner still clears the record under its own generation.
     state.generation = uuid::Uuid::new_v4().to_string();
     Some(KeptWait(state))

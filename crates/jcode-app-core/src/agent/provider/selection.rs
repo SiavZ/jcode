@@ -115,7 +115,13 @@ impl Agent {
             .or_else(|| self.provider.account_pin(kind))
             .or_else(|| {
                 let label = self.provider.resolved_account_label(kind)?;
-                crate::session_accounts::pin_for_label(kind, &label).ok()
+                match crate::session_accounts::pin_for_label(kind, &label) {
+                    Ok(pin) => Some(pin),
+                    Err(error) => {
+                        logging::warn(&format!("Failover keeps no home account: {error:#}"));
+                        None
+                    }
+                }
             });
         self.set_route_selection_from_provider_state_event(
             selection,
