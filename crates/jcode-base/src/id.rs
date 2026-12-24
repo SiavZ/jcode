@@ -46,6 +46,7 @@
 // ├── crates/jcode-base/src/session/lifecycle.rs
 // ├── crates/jcode-base/src/session/lookup.rs
 // ├── crates/jcode-base/src/session/messages.rs
+// ├── crates/jcode-base/src/soft_interrupt_store.rs
 // ├── crates/jcode-tui/src/tui/app/auth/auth_copilot.rs
 // ├── crates/jcode-tui/src/tui/app/commands.rs
 // ├── crates/jcode-tui/src/tui/app/commands/navigation.rs

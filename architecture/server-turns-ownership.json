@@ -202,6 +202,7 @@
       "public_api": [],
       "tests": [
         "crates/jcode-app-core/src/server/headless_durable_recovery_tests.rs",
+        "crates/jcode-app-core/src/server/headless_durable_recovery_tests/queued_messages.rs",
         "crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs"
       ],
       "registrations": [
@@ -219,6 +220,13 @@
           "kind": "static",
           "usage": "test",
           "evidence": "handle_resume_all_sessions"
+        },
+        {
+          "target": "crates/jcode-app-core/src/server/headless_durable_recovery_tests/queued_messages.rs",
+          "kind": "declaration",
+          "usage": "test",
+          "evidence": "mod queued_messages",
+          "relation": "module-declaration"
         },
         {
           "target": "crates/jcode-app-core/src/server/headless_durable_recovery_tests/resume_and_cancel.rs",
@@ -7450,7 +7458,6 @@
         "queue_soft_interrupt_with_images_for_session",
         "register_session_interrupt_queue",
         "remove_session_interrupt_queue",
-        "rename_session_interrupt_queue",
         "replace_pending_soft_interrupt",
         "FileAccess",
         "SharedContext",
@@ -7674,13 +7681,12 @@
       "role": "interrupt routing",
       "build_identity": "jcode-app-core",
       "reusable": true,
-      "purpose": "Register and rename live queues, enqueue interrupts and persist deferred messages for known sessions.",
+      "purpose": "Register live queues, enqueue interrupts and persist deferred messages for known sessions.",
       "invariants": "Prefer a registered queue, avoid waiting on a busy agent and replace only matching pending file notices.",
       "public_api": [
         "SessionInterruptQueues",
         "enqueue_soft_interrupt",
         "register_session_interrupt_queue",
-        "rename_session_interrupt_queue",
         "remove_session_interrupt_queue",
         "queue_soft_interrupt_for_session",
         "replace_pending_soft_interrupt",

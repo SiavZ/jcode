@@ -2242,13 +2242,15 @@
       "build_identity": "jcode-base",
       "reusable": true,
       "purpose": "Persist queued soft interrupts with their sources, images, urgency and client IDs across reloads.",
-      "invariants": "Treat absence as empty, propagate other read failures, retain backup recovery for malformed JSON and keep an entry until its delivery is in the transcript.",
+      "invariants": "Treat absence as empty, propagate other read failures, retain backup recovery for malformed JSON and give each entry the daemon holds a delivery id and keep it until its delivery is in the transcript.",
       "public_api": [
         "load",
         "append",
         "add",
         "only_queued_here",
-        "settle",
+        "new_delivery_id",
+        "delivery_id",
+        "is_restored_prompt",
         "snapshot",
         "restore",
         "unread_wakes",
@@ -2274,6 +2276,12 @@
           "kind": "static",
           "usage": "runtime",
           "evidence": "process_instance_token marks the entries this process queued"
+        },
+        {
+          "target": "crates/jcode-base/src/id.rs",
+          "kind": "static",
+          "usage": "runtime",
+          "evidence": "new_id names a delivery"
         },
         {
           "target": "crates/jcode-base/src/logging.rs",
