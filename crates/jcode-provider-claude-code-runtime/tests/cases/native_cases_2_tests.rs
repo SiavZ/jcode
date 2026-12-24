@@ -131,6 +131,7 @@ fn with_personal_account(fake: &Fake) -> (ClaudeCodeProvider, PathBuf) {
             ClaudeCodeInstance {
                 id: "personal".into(),
                 home: Some(other_home.display().to_string()),
+                env: [("CLAUDE_CODE_SUBAGENT_MODEL".into(), "haiku".into())].into(),
                 ..ClaudeCodeInstance::default()
             },
         ],
@@ -206,6 +207,26 @@ async fn model_switch_uses_set_model_and_instance_switch_restarts() {
     assert_eq!(
         launches[1]["config_dir"],
         json!(other_home.display().to_string())
+    );
+    // Unnamed subagents follow the session's model, so the one launch that
+    // served both models pins none. An instance's own subagent model wins.
+    let subagent_model = |launch: &Value| {
+        let argv = launch["argv"].as_array().unwrap();
+        let at = argv.iter().position(|a| a == "--settings").unwrap();
+        let settings: Value = serde_json::from_str(argv[at + 1].as_str().unwrap()).unwrap();
+        assert_eq!(
+            settings["deniedMcpServers"][0]["serverName"],
+            "claude-peers"
+        );
+        settings["env"].clone()
+    };
+    assert_eq!(
+        subagent_model(&launches[0]),
+        json!({"CLAUDE_CODE_SUBAGENT_MODEL": "inherit"})
+    );
+    assert_eq!(
+        subagent_model(&launches[1]),
+        json!({"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"})
     );
     assert_eq!(
         provider.resolved_account_label(AccountProviderKind::ClaudeCode),

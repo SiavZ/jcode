@@ -45,6 +45,51 @@ fn spec(session: SessionStart) -> SpawnSpec {
     }
 }
 
+/// The `--settings` value in `argv`, parsed.
+fn settings_arg(argv: &[String]) -> serde_json::Value {
+    let at = argv.iter().position(|a| a == "--settings").unwrap();
+    assert_eq!(argv.iter().filter(|a| *a == "--settings").count(), 1);
+    serde_json::from_str(&argv[at + 1]).unwrap()
+}
+
+#[test]
+fn unnamed_subagents_inherit_the_session_model() {
+    // `inherit` is the CLI's word for unset: no model is pinned here that an
+    // in-place `set_model` would leave stale.
+    assert_eq!(
+        settings_arg(&build_argv(&spec(SessionStart::New("x".into())))),
+        serde_json::json!({
+            "deniedMcpServers": [{"serverName": "claude-peers"}],
+            "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "inherit"},
+        })
+    );
+}
+
+#[test]
+fn an_instances_subagent_model_is_the_only_env_in_the_settings() {
+    // Quotes and a backslash must survive as data, not as JSON syntax.
+    for model in ["haiku", r#"a"b\c","x":"y"#] {
+        let mut instance = ClaudeCodeInstance::default();
+        instance.env.insert(SUBAGENT_MODEL_ENV.into(), model.into());
+        instance
+            .env
+            .insert(OAUTH_TOKEN_ENV.into(), "secret-token".into());
+        instance
+            .env
+            .insert("ANTHROPIC_BASE_URL".into(), "http://private".into());
+        let argv = build_instance_argv(&spec(SessionStart::New("x".into())), &instance);
+        assert_eq!(
+            settings_arg(&argv),
+            serde_json::json!({
+                "deniedMcpServers": [{"serverName": "claude-peers"}],
+                "env": {"CLAUDE_CODE_SUBAGENT_MODEL": model},
+            })
+        );
+        let joined = argv.join(" ");
+        assert!(!joined.contains("secret-token") && !joined.contains("http://private"));
+    }
+}
+
 #[test]
 fn session_mcp_servers_join_the_mcp_config_with_their_env() {
     let mut s = spec(SessionStart::New("x".into()));
@@ -110,7 +155,7 @@ fn argv_for_new_session_defaults() {
             "default",
             "--session-id=abc",
             "--settings",
-            DENY_CLAUDE_PEERS_SETTINGS,
+            r#"{"deniedMcpServers":[{"serverName":"claude-peers"}],"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"inherit"}}"#,
         ]
     );
     assert!(!argv.iter().any(|a| a == "-p"));
@@ -121,7 +166,8 @@ fn a_users_own_settings_replace_the_claude_peers_denial() {
     let mut s = spec(SessionStart::New("x".into()));
     s.launch_args = parse_launch_args("--settings /tmp/mine.json");
     let argv = build_argv(&s);
-    assert!(!argv.iter().any(|a| a == DENY_CLAUDE_PEERS_SETTINGS));
+    assert!(!argv.iter().any(|a| a.contains("deniedMcpServers")));
+    assert!(!argv.iter().any(|a| a.contains(SUBAGENT_MODEL_ENV)));
     assert_eq!(argv.iter().filter(|a| *a == "--settings").count(), 1);
     assert!(argv.contains(&"--autocompact=300000".to_string()));
 }
