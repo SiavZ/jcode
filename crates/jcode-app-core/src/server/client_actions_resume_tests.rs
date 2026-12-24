@@ -153,6 +153,7 @@ async fn resume_all_keeps_recovery_pending_when_launch_is_refused() {
         crate::tool::selfdev::ReloadRecoveryDirective {
             reconnect_notice: None,
             continuation_message: "continue after reload".to_string(),
+            ..Default::default()
         },
         "refused launch test",
     )

@@ -156,6 +156,7 @@
         {"target":"crates/jcode-app-core/src/server/client_lifecycle.rs","kind":"static","usage":"runtime","evidence":"Connection state and shared imports via super::*"},
         {"target":"crates/jcode-app-core/src/server/client_processing.rs","kind":"static","usage":"runtime","evidence":"reconcile_processing_completions and cancel_processing_message"},
         {"target":"crates/jcode-app-core/src/server/client_lifecycle_logging.rs","kind":"static","usage":"runtime","evidence":"request lifecycle fields and payload summaries"},
+        {"target":"crates/jcode-app-core/src/server/reload_recovery_turns.rs","kind":"static","usage":"runtime","evidence":"recovery_turns::stopped"},
         {"target":"crates/jcode-app-core/src/server/request_watchdog.rs","kind":"static","usage":"runtime","evidence":"RequestHandlerWatchdog and handled timing"},
         {"target":"crates/jcode-app-core/src/server/account_startup.rs","kind":"static","usage":"runtime","evidence":"attachment_request"},
         {"target":"crates/jcode-app-core/src/server/client_subscribe_context.rs","kind":"static","usage":"runtime","evidence":"resolve_target_subscribe_working_dir"},

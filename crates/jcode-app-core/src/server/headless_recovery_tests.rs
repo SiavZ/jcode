@@ -4,6 +4,7 @@
 // crates/jcode-app-core/src/server/headless_recovery_tests.rs
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/background_tasks.rs
+// ├── crates/jcode-app-core/src/server/headless_recovery_tests/daemon_stop.rs
 // ├── crates/jcode-app-core/src/server/headless_recovery_tests/reconnect.rs
 // ├── crates/jcode-app-core/src/server/state/swarm.rs
 // ├── crates/jcode-app-core/src/server/swarm_persistence.rs
@@ -398,5 +399,7 @@ async fn repeated_startup_sweeps_resume_once_and_leave_ready_and_stopped_workers
     Ok(())
 }
 
+#[path = "headless_recovery_tests/daemon_stop.rs"]
+mod daemon_stop;
 #[path = "headless_recovery_tests/reconnect.rs"]
 mod reconnect;

@@ -257,6 +257,8 @@ impl RemoteConnection {
         let request = Request::Cancel {
             id: self.next_request_id,
             turn: None,
+            // The watchdog sends a stalled turn again; other stops are the user's.
+            retry: reason == "stall_guard",
         };
         self.next_request_id += 1;
         self.send_request_with_interrupt_trigger(request, Some(reason))

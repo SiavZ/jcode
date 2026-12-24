@@ -116,6 +116,9 @@ impl Agent {
             &self.session.id,
             self.graceful_shutdown.clone(),
         );
+        // The turn's input is saved, and a daemon exit from here on records the
+        // turn as cut. Only now may it settle the intent it was accepted for.
+        crate::server::recovery_input_saved(&self.session.id, lease.identity());
         self.last_turn_no_reply = false;
         let mut message_ended = false;
         let trace = trace_enabled();

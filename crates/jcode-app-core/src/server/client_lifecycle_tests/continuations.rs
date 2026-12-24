@@ -357,9 +357,10 @@ fn sigterm_cut_turn_with_a_settled_tail_continues_once_after_reattach() {
             }
         };
         assert_ne!(was_interrupted, Some(true), "the saved tail looks finished");
-        assert_eq!(
-            recovery.map(|directive| directive.continuation_message),
-            Some(continuation.clone()),
+        assert!(
+            recovery.is_some_and(|offer| {
+                !offer.accepted && offer.continuation_message.starts_with(&continuation)
+            }),
             "the cut turn must still be offered to its client"
         );
 
@@ -411,7 +412,10 @@ fn sigterm_cut_turn_with_a_settled_tail_continues_once_after_reattach() {
                 ..
             } = receive(&mut reader).await
             {
-                assert_eq!(reload_recovery, None, "nothing left to continue");
+                assert!(
+                    reload_recovery.is_none_or(|offer| offer.accepted),
+                    "nothing left to continue"
+                );
                 break;
             }
         }

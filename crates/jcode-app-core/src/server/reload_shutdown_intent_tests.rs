@@ -77,10 +77,10 @@ fn shutdown_intents_cover_only_live_uncancelled_attached_turns() -> anyhow::Resu
             member.session_id
         );
     }
-    assert_eq!(
+    let text = crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message();
+    assert!(
         reload_recovery::pending_directive_for_session("sigterm-live")?
-            .map(|directive| directive.continuation_message),
-        Some(crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message())
+            .is_some_and(|directive| directive.continuation_message.starts_with(&text))
     );
     Ok(())
 }

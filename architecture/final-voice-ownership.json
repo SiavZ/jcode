@@ -653,15 +653,16 @@
       "tests": ["crates/jcode-setup-hints/src/setup_hints_tests.rs"],
       "registrations": ["crates/jcode-setup-hints/src/lib.rs mod setup_hints_tests"],
       "outbound": [
-        {"target": "crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs", "kind": "static", "usage": "test", "evidence": "mod fixtures and test states, rows, scripts and snapshots"},
+        {"target": "crates/jcode-config-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "KeybindingsConfig"},
+        {"target": "crates/jcode-setup-hints/src/launch_hotkeys.rs", "kind": "static", "usage": "test", "evidence": "shell_command_for"},
         {"target": "crates/jcode-setup-hints/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SetupHintsState and should_record_last_dir"},
         {"target": "crates/jcode-setup-hints/src/linux.rs", "kind": "static", "usage": "test", "evidence": "linux_hotkey_setup_action"},
         {"target": "crates/jcode-setup-hints/src/macos_install.rs", "kind": "static", "usage": "test", "evidence": "mac_hotkey_action_for_state and mac_hotkey_launch_agent_plist"},
-        {"target": "crates/jcode-setup-hints/src/launch_hotkeys.rs", "kind": "static", "usage": "test", "evidence": "shell_command_for"},
-        {"target": "crates/jcode-setup-hints/src/notices.rs", "kind": "static", "usage": "test", "evidence": "conflict decisions, terminal and glyph disclosures and launch rows"},
-        {"target": "crates/jcode-setup-hints/src/startup.rs", "kind": "static", "usage": "test", "evidence": "startup_hints_for_launch and windows_optional_setup_notice"},
         {"target": "crates/jcode-setup-hints/src/macos_terminal.rs", "kind": "static", "usage": "test", "evidence": "MacTerminalKind and paused_jcode_shell_command"},
-        {"target": "crates/jcode-config-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "KeybindingsConfig"},
+        {"target": "crates/jcode-setup-hints/src/notices.rs", "kind": "static", "usage": "test", "evidence": "conflict decisions, terminal and glyph disclosures and launch rows"},
+        {"target": "crates/jcode-setup-hints/src/setup_hints_tests/fixtures.rs", "kind": "static", "usage": "test", "evidence": "mod fixtures and test states, rows, scripts and snapshots"},
+        {"target": "crates/jcode-setup-hints/src/setup_hints_tests/launch_agent.rs", "kind": "declaration", "usage": "test", "evidence": "mod launch_agent", "relation": "module-declaration"},
+        {"target": "crates/jcode-setup-hints/src/startup.rs", "kind": "static", "usage": "test", "evidence": "startup_hints_for_launch and windows_optional_setup_notice"},
         {"target": "external: serde_json", "kind": "static", "usage": "test", "evidence": "from_str, to_string"},
         {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"}
       ]
@@ -687,6 +688,25 @@
         {"target": "crates/jcode-setup-hints/src/keymap/mod.rs", "kind": "static", "usage": "test", "evidence": "KeymapSnapshot"},
         {"target": "crates/jcode-setup-hints/src/keymap/source.rs", "kind": "static", "usage": "test", "evidence": "KeySource and DiscoveredBinding"},
         {"target": "crates/jcode-config-types/src/lib.rs", "kind": "static", "usage": "test", "evidence": "LaunchHotkeysConfig::default, LaunchHotkeyEntry, KeybindingsConfig"},
+        {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"}
+      ]
+    },
+    "crates/jcode-setup-hints/src/setup_hints_tests/launch_agent.rs": {
+      "owner": "phase00-crate-jcode-setup-hints",
+      "kind": "first-party",
+      "role": "hotkey agent regression",
+      "build_identity": "jcode-setup-hints",
+      "reusable": false,
+      "purpose": "Check that a jcode with a private home leaves the hotkey LaunchAgent of the user alone.",
+      "invariants": "Only a stub launchctl and a temporary HOME are used, in a child process.",
+      "public_api": [],
+      "tests": ["crates/jcode-setup-hints/src/setup_hints_tests/launch_agent.rs"],
+      "registrations": ["crates/jcode-setup-hints/src/setup_hints_tests.rs mod launch_agent"],
+      "outbound": [
+        {"target": "crates/jcode-env/src/lib.rs", "kind": "static", "usage": "test", "evidence": "jcode_env::var_os, jcode_env::command"},
+        {"target": "crates/jcode-setup-hints/src/lib.rs", "kind": "static", "usage": "test", "evidence": "SetupHintsState"},
+        {"target": "crates/jcode-setup-hints/src/startup.rs", "kind": "static", "usage": "test", "evidence": "refresh_macos_hotkey_listener"},
+        {"target": "external: std", "kind": "static", "usage": "test", "evidence": "std::fs, PermissionsExt"},
         {"target": "external: tempfile", "kind": "static", "usage": "test", "evidence": "tempdir"}
       ]
     },

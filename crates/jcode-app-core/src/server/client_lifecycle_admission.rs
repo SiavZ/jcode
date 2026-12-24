@@ -11,6 +11,7 @@
 //! ├── crates/jcode-app-core/src/server/client_processing.rs
 //! ├── crates/jcode-app-core/src/server/client_session.rs
 //! ├── crates/jcode-app-core/src/server/client_subscribe_context.rs
+//! ├── crates/jcode-app-core/src/server/reload_recovery_turns.rs
 //! ├── crates/jcode-app-core/src/server/request_watchdog.rs
 //! ├── crates/jcode-app-core/src/stream_batching.rs
 //! ├── crates/jcode-base/src/logging.rs
@@ -165,7 +166,7 @@ impl Connection<'_> {
         // that writer can be busy long enough that an already-decoded cancel would sit
         // behind outbound bytes instead of signalling the agent's lock-free cancel
         // handle. Queue the Ack through the event channel and signal cancellation first.
-        if let Request::Cancel { id, turn } = request {
+        if let Request::Cancel { id, turn, retry } = request {
             let ack_queued = self.client_event_tx.send(ServerEvent::Ack { id }).is_ok();
             if let Some(turn) = turn
                 && self
@@ -188,6 +189,7 @@ impl Connection<'_> {
                 request_decoded_at.elapsed().as_millis()
             ));
             let cancel_dispatch_start = Instant::now();
+            recovery_turns::stopped(&self.session_control.session_id, retry);
             cancel_processing_message(
                 &mut ProcessingState {
                     client_is_processing: &mut self.client_is_processing,

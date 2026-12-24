@@ -121,6 +121,7 @@ fn history_reload_recovery_does_not_mark_delivered_until_continuation_is_accepte
         crate::tool::selfdev::ReloadRecoveryDirective {
             reconnect_notice: Some("stored notice".to_string()),
             continuation_message: "stored continuation".to_string(),
+            ..Default::default()
         },
         "test store intent",
     )?;
@@ -140,24 +141,33 @@ fn history_reload_recovery_does_not_mark_delivered_until_continuation_is_accepte
     };
     assert_eq!(snapshot_again.continuation_message, "stored continuation");
 
-    assert!(
-        !super::super::super::reload_recovery::mark_delivered_if_matching_continuation(
+    use super::super::super::reload_recovery::{has_pending_for_session, recovery_turns};
+    let turn = |turn_id| crate::protocol::TurnIdentity {
+        runtime_generation: "recovery-history".into(),
+        turn_id,
+    };
+    let accept = |turn_id, reminder| {
+        recovery_turns::accepted(
             session_id,
-            "different continuation",
-            "unit_test_mismatch",
-        )?,
+            &turn(turn_id),
+            false,
+            Some(reminder),
+            "unit_test",
+        );
+    };
+    accept(1, "different continuation");
+    recovery_turns::input_saved(session_id, &turn(1));
+    recovery_turns::ended(session_id, &turn(1), true);
+    assert!(
+        has_pending_for_session(session_id),
         "mismatched reminders must not consume a pending reload recovery intent"
     );
-    assert!(super::super::super::reload_recovery::has_pending_for_session(session_id));
-
+    accept(2, "stored continuation");
     assert!(
-        super::super::super::reload_recovery::mark_delivered_if_matching_continuation(
-            session_id,
-            "stored continuation",
-            "unit_test_accept",
-        )?,
-        "matching accepted continuation should mark the recovery intent delivered"
+        has_pending_for_session(session_id),
+        "a turn whose input is not saved yet must not consume the intent"
     );
+    recovery_turns::input_saved(session_id, &turn(2));
     assert!(
         !super::super::super::reload_recovery::has_pending_for_session(session_id),
         "accepted continuation should consume the durable pending intent"
@@ -180,6 +190,12 @@ fn history_reload_recovery_does_not_mark_delivered_until_continuation_is_accepte
         super::super::history_reload_recovery_snapshot(session_id, None).is_none(),
         "delivered server-owned recovery intent should no longer be emitted"
     );
+    recovery_turns::ended(session_id, &turn(2), true);
+    assert!(
+        super::super::history_reload_recovery_snapshot(session_id, None)
+            .is_some_and(|d| d.accepted),
+        "a client that lost the race learns that the continuation already ran"
+    );
     super::super::super::reload_recovery::persist_intent(
         "reload-next",
         session_id,
@@ -187,6 +203,7 @@ fn history_reload_recovery_does_not_mark_delivered_until_continuation_is_accepte
         crate::tool::selfdev::ReloadRecoveryDirective {
             reconnect_notice: None,
             continuation_message: "new reload continuation".to_string(),
+            ..Default::default()
         },
         "next reload",
     )?;

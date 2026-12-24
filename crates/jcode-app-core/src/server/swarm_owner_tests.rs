@@ -301,6 +301,7 @@ async fn unrestored_notice_ignores_worker_with_pending_recovery_intent() {
         crate::tool::selfdev::ReloadRecoveryDirective {
             reconnect_notice: None,
             continuation_message: "Continue interrupted work".to_string(),
+            ..Default::default()
         },
         "work in flight before shutdown",
     )

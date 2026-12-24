@@ -11,6 +11,7 @@
 // ├── crates/jcode-app-core/src/server/client_runtime_types.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/provider_control.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_turns.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/state.rs
 // ├── crates/jcode-app-core/src/server/swarm.rs
@@ -306,6 +307,11 @@ pub(super) async fn launch(
         {
             crate::logging::debug("Client disconnected before queue status publication");
         }
+        crate::server::reload_recovery::recovery_turns::ended(
+            &completion_session_id,
+            turn_lease.identity(),
+            result.is_ok(),
+        );
         complete_client_turn(
             id,
             &completion_session_id,

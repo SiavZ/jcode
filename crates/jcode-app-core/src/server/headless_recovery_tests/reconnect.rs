@@ -183,6 +183,7 @@ async fn rejected_startup_launch_keeps_recovery_reminder_for_retry() -> Result<(
             crate::tool::selfdev::ReloadRecoveryDirective {
                 reconnect_notice: None,
                 continuation_message: reminder.to_string(),
+                ..Default::default()
             },
             "rejected startup regression",
         )?;
