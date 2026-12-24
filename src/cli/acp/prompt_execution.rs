@@ -101,12 +101,18 @@ impl AcpRuntime {
                 json!({"jsonrpc":"2.0","id":rpc_id,"result":prompt_response("cancelled", &TurnUsage::default())}),
             );
         }
-        let message = |id| Request::Message {
+        // Set once a daemon loss cut the turn: from then on every send repeats this
+        // reminder, never the prompt, which would run a second time.
+        let mut continuation: Option<String> = None;
+        let message = |id, continuation: &Option<String>| Request::Message {
             id,
             jarvis_voice: false,
-            content: text.clone(),
-            images: images.clone(),
-            system_reminder: planning.then(|| PLAN_MODE_REMINDER.to_string()),
+            content: continuation
+                .as_ref()
+                .map_or(text.clone(), |_| String::new()),
+            images: continuation.as_ref().map_or(images.clone(), |_| Vec::new()),
+            system_reminder: (continuation.clone())
+                .or_else(|| planning.then(|| PLAN_MODE_REMINDER.to_string())),
             active_skill: active_skill.clone(),
             no_reply: false,
         };
@@ -117,7 +123,7 @@ impl AcpRuntime {
         // A send that found the daemon gone: the loop reattaches, then sends there.
         let mut lost = None;
         if relay.is_none()
-            && let Err(error) = session.send_turn(&message(prompt_id)).await
+            && let Err(error) = session.send_turn(&message(prompt_id, &None)).await
         {
             if !daemon_events::daemon_connection_lost(&error) {
                 return Err(error);
@@ -169,7 +175,7 @@ impl AcpRuntime {
                         queue.retry_at = None;
                         // From here a cancel must reach the daemon: this send may start the turn.
                         session.prompt_queued.store(false, Ordering::SeqCst);
-                        match session.send_turn(&message(next)).await {
+                        match session.send_turn(&message(next, &continuation)).await {
                             Ok(()) => continue,
                             Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {}
                             Err(error) if daemon_events::daemon_connection_lost(&error) => {
@@ -206,6 +212,9 @@ impl AcpRuntime {
                             "the Jcode daemon went away during the turn and did not come back",
                         ));
                     };
+                    let ours = relay.is_some()
+                        || continuation.is_some()
+                        || (outcome.started && !session.in_peer_turn());
                     // After the swap above, a cancel reaches `next`; before it, the old session.
                     let cancelled = session.cancel_requested.load(Ordering::SeqCst);
                     *guard = control::PromptGuard(Arc::clone(&next));
@@ -222,15 +231,16 @@ impl AcpRuntime {
                     }
                     reloading = false;
                     let held = std::mem::take(&mut held);
-                    if queue.retry_at.is_some() {
+                    if queue.retry_at.is_some() && continuation.is_none() {
                         // The daemon never ran this message: send it now.
                         session.prompt_queued.store(true, Ordering::SeqCst);
                         queue.retry_at = Some(tokio::time::Instant::now());
                         continue;
                     }
-                    if let Some(reminder) = session.reload_recovery.clone() {
-                        // The TUI's reload continuation, sent verbatim: the daemon
-                        // matches it to its recovery intent and runs it once.
+                    queue.retry_at = None;
+                    if let Some(reminder) = session.reload_recovery.clone().filter(|_| ours) {
+                        continuation = Some(reminder);
+                        // Sent verbatim: the daemon matches its recovery intent and runs it once.
                         let next = session.next_id();
                         prompt_id = next;
                         session.begin_own_turn(next);
@@ -244,17 +254,7 @@ impl AcpRuntime {
                                 "cancelled before the continuation was sent"
                             ))
                         } else {
-                            session
-                                .send_turn(&Request::Message {
-                                    id: next,
-                                    jarvis_voice: false,
-                                    content: String::new(),
-                                    images: Vec::new(),
-                                    system_reminder: Some(reminder),
-                                    active_skill: active_skill.clone(),
-                                    no_reply: false,
-                                })
-                                .await
+                            session.send_turn(&message(next, &continuation)).await
                         };
                         match sent {
                             Err(_) if session.cancel_requested.load(Ordering::SeqCst) => {
@@ -281,7 +281,7 @@ impl AcpRuntime {
                         session.end_own_turn();
                         self.close_steering(&session).await?;
                         anyhow::bail!(
-                            "the Jcode daemon restarted during the turn and had no interrupted turn to resume"
+                            "the Jcode daemon restarted during the turn and had no interrupted turn to resume. Check the conversation before you send the message again."
                         );
                     }
                     continue;
@@ -358,7 +358,8 @@ impl AcpRuntime {
                 | ServerEvent::TurnStopped { .. }
                 | ServerEvent::ProviderGuardrail { .. } => {}
                 // The daemon is in a turn it started itself (a woken background
-                // task, a worker's report). Queue behind it, like Claude Code.
+                // task, a worker's report). Queue behind it, like Claude Code. A
+                // continuation waits too: the daemon ends it if another client's ran.
                 ServerEvent::Error { id, message, .. }
                     if id == prompt_id
                         && daemon_busy(&message)

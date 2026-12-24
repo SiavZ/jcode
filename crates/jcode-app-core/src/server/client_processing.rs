@@ -14,6 +14,7 @@
 // ├── crates/jcode-app-core/src/server/client_turn_runner.rs
 // ├── crates/jcode-app-core/src/server/live_turn.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/request_watchdog.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/usage_limit_resume.rs
@@ -314,7 +315,8 @@ async fn start_processing_turn(
                 "Suppressing delivered reload recovery replay session={} id={}",
                 client_session_id, id
             ));
-            let _ = client_event_tx.send(ServerEvent::Done { id });
+            let end = super::super::reload_recovery::shutdown::replay_end(client_session_id, id);
+            let _ = client_event_tx.send(end);
             return None;
         }
         // After a reload the client combines a queued user follow-up with the
@@ -341,15 +343,16 @@ async fn start_processing_turn(
         return None;
     }
 
-    if let Some(reminder) = message.system_reminder.as_deref()
-        && let Err(error) = super::super::reload_recovery::mark_delivered_if_matching_continuation(
+    // A wake is the provider's own follow-up: the client still owes the cut turn.
+    if !wake
+        && let Err(error) = super::super::reload_recovery::shutdown::settle_on_accepted_message(
             client_session_id,
-            reminder,
+            message.system_reminder.as_deref(),
             "client_message_accepted",
         )
     {
         crate::logging::warn(&format!(
-            "Failed to mark reload recovery intent delivered for accepted message session={} id={}: {}",
+            "Failed to settle reload recovery intent for accepted message session={} id={}: {}",
             client_session_id, id, error
         ));
     }

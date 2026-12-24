@@ -9,6 +9,7 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/system_prompt.rs
 // ├── crates/jcode-app-core/src/server/debug/clients.rs
 // ├── crates/jcode-app-core/src/server/file_touch_service.rs
@@ -33,7 +34,8 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests/continuations.rs
-// └── crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/reattach.rs
+// └── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
 //! End-to-end continuation coverage through the ordinary daemon socket protocol.
 use super::*;
 use serde_json::json;
@@ -43,6 +45,7 @@ use std::sync::atomic::AtomicUsize;
 struct ContinuationProvider {
     calls: Arc<AtomicUsize>,
     productive: bool,
+    live_wakes: bool,
     failures: &'static [&'static str],
     recovery_input: Arc<std::sync::OnceLock<String>>,
     session: Arc<std::sync::OnceLock<String>>,
@@ -116,6 +119,10 @@ impl Provider for ContinuationProvider {
 
     fn supports_compaction(&self) -> bool {
         false
+    }
+
+    fn is_stale_wake(&self, text: &str) -> bool {
+        !self.live_wakes && jcode_message_types::is_provider_wake(text)
     }
 
     fn fork(&self) -> Arc<dyn Provider> {
@@ -365,3 +372,5 @@ async fn history_after_terminal(
 mod continuations;
 #[path = "client_lifecycle_tests/reattach.rs"]
 mod reattach;
+#[path = "client_lifecycle_tests/shutdown_recovery.rs"]
+mod shutdown_recovery;

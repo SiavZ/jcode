@@ -2,6 +2,7 @@
 // Invariants: Preserve newer drafts and elapsed time. Deduplicate deliveries within the same session and reload.
 // Outbound module/file tree:
 // crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
+// ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
 // ├── crates/jcode-base/src/id.rs
 // ├── crates/jcode-base/src/protocol.rs
@@ -10,6 +11,7 @@
 // ├── crates/jcode-tui/src/tui/app/input.rs
 // ├── crates/jcode-tui/src/tui/app/input_images.rs
 // ├── crates/jcode-tui/src/tui/app/input_images/draft.rs
+// ├── crates/jcode-tui/src/tui/app/remote.rs
 // ├── crates/jcode-tui/src/tui/app/remote/input_dispatch.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect.rs
 // ├── crates/jcode-tui/src/tui/app/remote/reconnect_helpers_01.rs
@@ -340,4 +342,41 @@ fn reload_recovery_dedup_is_session_scoped_and_resets_for_new_reload() {
         directive,
         "continue"
     ));
+}
+
+/// Another client's message took the place of the terminal's hidden
+/// continuation. Nothing may continue the old turn after that.
+#[test]
+fn superseded_continuation_is_not_retried() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    let mut app = create_test_app();
+    app.is_remote = true;
+    app.auto_poke_incomplete_todos = false;
+    app.last_submitted_input = Some("the prompt of the cut turn".into());
+    let mut connection = crate::tui::backend::RemoteConnection::dummy();
+    connection.mark_history_loaded();
+    app.hidden_queued_system_messages
+        .push(ReloadContext::interrupted_session_continuation_message());
+    rt.block_on(remote::handle_tick(&mut app, &mut connection));
+    let id = app.current_message_id.expect("the tick sends the continuation");
+    let shown = app.display_messages().len();
+    app.handle_server_event(
+        crate::protocol::ServerEvent::Error {
+            id,
+            message: crate::server::SUPERSEDED_CONTINUATION.into(),
+            retry_after_secs: None,
+            server_resumes: false,
+        },
+        &mut connection,
+    );
+    let new: Vec<_> = app.display_messages()[shown..]
+        .iter()
+        .map(|message| message.content.as_str())
+        .collect();
+    assert_eq!(new, [crate::server::SUPERSEDED_CONTINUATION]);
+    assert!(app.rate_limit_reset.is_none() && app.rate_limit_pending_message.is_none());
+    assert!(app.last_submitted_input.is_none() && app.input.is_empty());
+    rt.block_on(remote::handle_tick(&mut app, &mut connection));
+    assert!(!app.is_processing, "sent the superseded continuation again");
 }

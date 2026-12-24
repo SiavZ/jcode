@@ -150,10 +150,11 @@
 // ├── ./crates/jcode-app-core/src/server/{headless_recovery.rs, headless_recovery_tests.rs, idle_monitor_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{instance.rs, lane_dispatch.rs, lifecycle.rs, lightweight_member.rs, live_turn.rs}
 // ├── ./crates/jcode-app-core/src/server/{maintenance.rs, power_activity.rs, provider_control.rs, recovered_assignment.rs}
-// ├── ./crates/jcode-app-core/src/server/{runtime.rs, session_lifecycle.rs, session_manager.rs, startup_recovery_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{startup_tests.rs, tests.rs, usage_limit_resume_tests.rs, worker_reaper.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_recovery_shutdown.rs, runtime.rs, session_lifecycle.rs, session_manager.rs}
+// ├── ./crates/jcode-app-core/src/server/{startup_recovery_tests.rs, startup_tests.rs, tests.rs, usage_limit_resume_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{worker_reaper.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs, sdk_callbacks.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{socket_turns.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, socket_turns.rs, system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, restore.rs, resume.rs, subscribe.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{concurrency.rs}
 // ├── ./crates/jcode-app-core/src/server/client_state/{history.rs, live_history.rs}
@@ -185,7 +186,9 @@
 // ├── ./crates/jcode-tui/src/tui/app/{commands_desktop.rs, remote_header_hint.rs}
 // ├── ./crates/jcode-tui/src/tui/app/inline_interactive/{remote_catalog.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/reconnect/{connect.rs, recovery.rs}
+// ├── ./crates/jcode-tui/src/tui/app/remote/server_events/{errors.rs}
 // ├── ./crates/jcode-tui/src/tui/app/remote/{session_persistence.rs}
+// ├── ./crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/{reload_delivery.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/remote_events_reload_03/{part_01.rs}
 // ├── ./crates/jcode-tui/src/tui/app/tests/{ssh_remote.rs} ./crates/jcode-tui/src/tui/backend/{startup_connection.rs}
 // ├── ./crates/jcode-tui/src/tui/{backend_tests.rs} ./src/cli/acp/{jcode_ext.rs} ./src/cli/acp/tests/{session_attach.rs}
@@ -476,6 +479,9 @@ use memory_monitor::heap_retention_policy;
 
 /// Exit code when server shuts down due to idle timeout
 pub const EXIT_IDLE_TIMEOUT: i32 = 44;
+
+/// Ends a continuation whose place another message took. Never retry it.
+pub const SUPERSEDED_CONTINUATION: &str = "Another message reached this session before the interrupted turn could continue. Your earlier message is in the conversation.";
 
 mod instance;
 pub use instance::Server;

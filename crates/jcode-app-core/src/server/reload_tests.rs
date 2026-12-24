@@ -6,6 +6,7 @@
 // ├── crates/jcode-app-core/src/server/reload.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server/reload_shutdown.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_shutdown_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_snapshots.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
@@ -23,6 +24,7 @@
 // Inbound consuming file tree:
 // crates/jcode-app-core/src/server/reload_tests.rs
 // ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // └── crates/jcode-app-core/src/server/reload_shutdown_tests.rs
 use super::{
     graceful_shutdown_sessions, graceful_shutdown_sessions_with_timeout,
@@ -427,3 +429,5 @@ async fn graceful_shutdown_sessions_does_not_wait_on_running_sessions_without_si
 
 #[path = "reload_shutdown_tests.rs"]
 mod shutdown;
+#[path = "reload_shutdown_intent_tests.rs"]
+mod shutdown_intents;

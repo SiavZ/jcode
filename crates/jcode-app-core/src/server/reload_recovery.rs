@@ -1,7 +1,8 @@
 // Purpose: Store, inspect, deliver and collect per-session reload recovery records.
-// Invariants: Reading a pending directive does not consume it and delivery requires an exact continuation match.
+// Invariants: Reading a pending directive does not consume it and delivery requires a reminder that ends with the continuation.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/server/reload_recovery.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_trace.rs
 // ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
@@ -16,7 +17,10 @@
 // crates/jcode-app-core/src/server/reload_recovery.rs
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/client_actions_resume_tests.rs
+// ├── crates/jcode-app-core/src/server/client_checkpoint_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_04_tests.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_tests/shutdown_recovery.rs
+// ├── crates/jcode-app-core/src/server/client_lifecycle_turns.rs
 // ├── crates/jcode-app-core/src/server/client_processing.rs
 // ├── crates/jcode-app-core/src/server/client_resume_all.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
@@ -27,7 +31,9 @@
 // ├── crates/jcode-app-core/src/server/live_turn/eligibility.rs
 // ├── crates/jcode-app-core/src/server/live_turn/execution.rs
 // ├── crates/jcode-app-core/src/server/reload.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_recovery_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_shutdown_intent_tests.rs
 // ├── crates/jcode-app-core/src/server/reload_snapshots.rs
 // ├── crates/jcode-app-core/src/server/reload_tests.rs
 // ├── crates/jcode-app-core/src/server/startup_recovery_tests.rs
@@ -38,6 +44,9 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
+
+#[path = "reload_recovery_shutdown.rs"]
+pub(super) mod shutdown;
 
 const PENDING_RECORD_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -77,6 +86,15 @@ pub(super) struct ReloadRecoveryRecord {
     pub created_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered_at: Option<String>,
+}
+
+impl ReloadRecoveryRecord {
+    /// Whether the reminder asks for this continuation. A terminal may put its
+    /// own retry text in front, also on the first one this daemon accepts.
+    fn is_continued_by(&self, reminder: &str) -> bool {
+        let text = &self.directive.continuation_message;
+        !text.is_empty() && reminder.ends_with(text)
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -319,7 +337,8 @@ pub(super) fn pending_directive_for_session(
     Ok(Some(directive))
 }
 
-/// Compare only hidden reminders, never ordinary prompt content.
+/// Compare only hidden reminders, never ordinary prompt content. Exact, unlike
+/// `is_continued_by`: a prefixed retry of a continuation that failed must run.
 pub(super) fn is_delivered_continuation(session_id: &str, reminder: &str) -> Result<bool> {
     Ok(peek_for_session(session_id)?.is_some_and(|record| {
         record.status == ReloadRecoveryStatus::Delivered
@@ -351,7 +370,7 @@ pub(super) fn mark_delivered_if_matching_continuation(
         return Ok(false);
     }
 
-    if record.directive.continuation_message != continuation_message {
+    if !record.is_continued_by(continuation_message) {
         super::reload_trace::record_value(
             &record.reload_id,
             "intent_delivery_mismatch",
@@ -375,6 +394,7 @@ pub(super) fn mark_delivered_if_matching_continuation(
 
     record.status = ReloadRecoveryStatus::Delivered;
     record.delivered_at = Some(chrono::Utc::now().to_rfc3339());
+    record.reason = accepted_by.to_string(); // read by `shutdown::replay_end`
     crate::storage::write_json(&path, &record)?;
     // Startup GC removes delivered records, so leftover selfdev context must
     // not outlive delivery or History could rebuild this continuation later.

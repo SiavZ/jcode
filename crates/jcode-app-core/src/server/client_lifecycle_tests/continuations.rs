@@ -6,10 +6,15 @@
 // ├── crates/jcode-app-core/src/server/client_lifecycle_daemon_continuation_socket_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_part_01_tests.rs
 // ├── crates/jcode-app-core/src/server/client_lifecycle_tests.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
+// ├── crates/jcode-app-core/src/tool/selfdev/mod.rs
+// ├── crates/jcode-app-core/src/turn_cancel_registry.rs
 // ├── crates/jcode-base/src/session.rs
 // ├── crates/jcode-base/src/storage.rs
 // ├── crates/jcode-base/src/todo.rs
+// ├── crates/jcode-env/src/lib.rs
+// ├── crates/jcode-message-types/src/lib.rs
 // ├── crates/jcode-protocol/src/lib.rs
 // ├── external: serde_json [test]
 // ├── external: std [test]
@@ -257,4 +262,161 @@ async fn continuation_socket_workflow(disable_from_observer: bool, productive: b
         task.abort();
         let _ = task.await;
     }
+}
+
+/// SIGTERM cut an attached client's turn whose saved transcript already ended
+/// in a finished assistant round, as the Claude Code provider saves it. The
+/// next daemon lets that client continue once, and only once.
+#[test]
+fn sigterm_cut_turn_with_a_settled_tail_continues_once_after_reattach() {
+    let _lock = crate::storage::lock_test_env();
+    let home = IsolatedReloadRecoveryEnv::new();
+    let _test = jcode_env::EnvVarGuard::set("JCODE_TEST_SESSION", "1");
+    let _tmp = jcode_env::EnvVarGuard::set("TMPDIR", home._runtime.path());
+    let daemon = || tokio::runtime::Runtime::new().unwrap();
+    let provider = ContinuationProvider::default();
+    let continuation =
+        crate::tool::selfdev::ReloadContext::interrupted_session_continuation_message();
+
+    let dying = daemon();
+    let (sid, client) = dying.block_on(async {
+        let members = Arc::new(RwLock::new(HashMap::new()));
+        let (_task, mut reader, mut writer) = daemon_connections_with_state(
+            provider.clone(),
+            SessionAgents::default(),
+            Default::default(),
+            members.clone(),
+        )();
+        send(
+            &mut writer,
+            json!({"type":"subscribe", "id":1, "working_dir":home._home.path()}),
+        )
+        .await;
+        let sid = receive_session_id(&mut reader).await;
+        send(
+            &mut writer,
+            json!({"type":"message", "id":2, "content":"first prompt"}),
+        )
+        .await;
+        while !matches!(receive(&mut reader).await, ServerEvent::Done { id: 2 }) {}
+        history_after_terminal(&mut reader, &mut writer).await;
+        let recorded =
+            crate::server::reload_recovery::shutdown::persist_shutdown_intents(members.read().await.values());
+        assert_eq!(recorded, 0, "a completed turn owes no continuation");
+
+        send(
+            &mut writer,
+            json!({"type":"message", "id":4, "content":"second prompt"}),
+        )
+        .await;
+        provider.continuation_started.notified().await;
+        // What the SIGTERM handler runs after the save drain.
+        crate::server::reload_recovery::shutdown::persist_shutdown_intents(members.read().await.values());
+        (sid, (reader, writer))
+    });
+    // The daemon dies with the turn in flight: nothing finishes it.
+    dying.shutdown_timeout(Duration::from_secs(10));
+    drop(client);
+    assert!(!crate::turn_cancel_registry::has_active_turn(&sid));
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+
+    let mut saved = crate::session::Session::load(&sid).unwrap();
+    saved.add_message(
+        crate::message::Role::Assistant,
+        vec![ContentBlock::Text {
+            text: "round saved before the exit".into(),
+            cache_control: None,
+        }],
+    );
+    saved.mark_active_unregistered();
+    saved.save().unwrap();
+
+    daemon().block_on(async {
+        let connect = daemon_connections(provider.clone(), SessionAgents::default());
+        let history = |id: u64| json!({"type":"get_history", "id":id});
+        let (task, mut reader, mut writer) = connect();
+        send(
+            &mut writer,
+            json!({"type":"subscribe", "id":5, "target_session_id":sid}),
+        )
+        .await;
+        assert_eq!(receive_session_id(&mut reader).await, sid);
+        send(&mut writer, history(6)).await;
+        let (was_interrupted, recovery) = loop {
+            if let ServerEvent::History {
+                id: 6,
+                was_interrupted,
+                reload_recovery,
+                activity,
+                ..
+            } = receive(&mut reader).await
+            {
+                // A client ignores the directive of a session that is still busy.
+                assert!(!activity.is_some_and(|activity| activity.is_processing));
+                break (was_interrupted, reload_recovery);
+            }
+        };
+        assert_ne!(was_interrupted, Some(true), "the saved tail looks finished");
+        assert_eq!(
+            recovery.map(|directive| directive.continuation_message),
+            Some(continuation.clone()),
+            "the cut turn must still be offered to its client"
+        );
+
+        // The client continues, then replays the same continuation.
+        for id in [7, 8] {
+            send(
+                &mut writer,
+                json!({"type":"message", "id":id, "content":"", "system_reminder":continuation}),
+            )
+            .await;
+            loop {
+                match receive(&mut reader).await {
+                    ServerEvent::Done { id: done } if done == id => break,
+                    ServerEvent::Error { message, .. } => panic!("unexpected error: {message}"),
+                    _ => {}
+                }
+            }
+            assert_eq!(provider.calls.load(Ordering::SeqCst), 3, "one continuation");
+        }
+        send(&mut writer, history(9)).await;
+        let prompts = loop {
+            if let ServerEvent::History {
+                id: 9, messages, ..
+            } = receive(&mut reader).await
+            {
+                break messages;
+            }
+        };
+        let replayed = prompts
+            .iter()
+            .filter(|message| message.content.contains("second prompt"))
+            .count();
+        assert_eq!(replayed, 1, "the prompt itself is never sent again");
+        drop((reader, writer));
+        task.await.unwrap().unwrap();
+
+        let (task, mut reader, mut writer) = connect();
+        send(
+            &mut writer,
+            json!({"type":"subscribe", "id":10, "target_session_id":sid}),
+        )
+        .await;
+        assert_eq!(receive_session_id(&mut reader).await, sid);
+        send(&mut writer, history(11)).await;
+        loop {
+            if let ServerEvent::History {
+                id: 11,
+                reload_recovery,
+                ..
+            } = receive(&mut reader).await
+            {
+                assert_eq!(reload_recovery, None, "nothing left to continue");
+                break;
+            }
+        }
+        drop((reader, writer));
+        task.await.unwrap().unwrap();
+    });
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 3);
 }

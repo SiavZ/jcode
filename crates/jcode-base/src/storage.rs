@@ -56,11 +56,11 @@
 // ├── ./crates/jcode-app-core/src/server/{newest_reload_candidate_integration_tests.rs, provider_control_busy_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{provider_control_tests.rs, queue_tests.rs, recovered_assignment.rs}
 // ├── ./crates/jcode-app-core/src/server/{reload_marker_scope_tests.rs, reload_recovery.rs, reload_recovery_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{reload_state.rs, reload_state_tests.rs, reload_tests.rs, reload_trace.rs}
-// ├── ./crates/jcode-app-core/src/server/{runtime_special_commands.rs, runtime_ssh_host.rs, runtime_ssh_loops.rs}
-// ├── ./crates/jcode-app-core/src/server/{runtime_ssh_loops_tests.rs, runtime_ssh_sessions.rs, runtime_upgrade_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{server_name_config.rs, session_end_identity_tests.rs, session_manager.rs}
-// ├── ./crates/jcode-app-core/src/server/{session_manager_tests.rs, session_metadata.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_shutdown_intent_tests.rs, reload_state.rs, reload_state_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_tests.rs, reload_trace.rs, runtime_special_commands.rs, runtime_ssh_host.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_ssh_loops.rs, runtime_ssh_loops_tests.rs, runtime_ssh_sessions.rs}
+// ├── ./crates/jcode-app-core/src/server/{runtime_upgrade_tests.rs, server_name_config.rs, session_end_identity_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{session_manager.rs, session_manager_tests.rs, session_metadata.rs}
 // ├── ./crates/jcode-app-core/src/server/{session_transfer_snapshot_clone_tests.rs, socket.rs, socket_endpoint.rs}
 // ├── ./crates/jcode-app-core/src/server/{socket_handoff_tests.rs, socket_tests.rs, startup_recovery_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{startup_tests.rs, swarm_labels.rs, swarm_persistence.rs}
@@ -73,7 +73,7 @@
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{mcp_controls.rs, profile_validation.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{provisional_session.rs, reattach.rs, runtime_usage.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{session_metadata.rs, session_services.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{stream_coalescing.rs, system_prompt.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{shutdown_recovery.rs, stream_coalescing.rs, system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, readiness.rs, reload.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{reload_signals.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/resume/{attach_without_local_history.rs}

@@ -45,8 +45,9 @@
 // ├── ./crates/jcode-app-core/src/server/{lightweight_member_tests.rs, live_context_tests.rs, memory_monitor.rs}
 // ├── ./crates/jcode-app-core/src/server/{newest_reload_candidate_integration_tests.rs, provider_control_busy_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{provider_control_tests.rs, queue_tests.rs, recovered_assignment.rs, reload.rs}
-// ├── ./crates/jcode-app-core/src/server/{reload_marker_scope_tests.rs, reload_recovery_tests.rs, reload_state_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{reload_tests.rs, reload_trace.rs, runtime_ssh_loops_tests.rs, runtime_upgrade.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_marker_scope_tests.rs, reload_recovery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_shutdown_intent_tests.rs, reload_state_tests.rs, reload_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_trace.rs, runtime_ssh_loops_tests.rs, runtime_upgrade.rs}
 // ├── ./crates/jcode-app-core/src/server/{runtime_upgrade_tests.rs, server_name_config.rs, session_manager_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{session_transfer_snapshot_clone_tests.rs, socket.rs, socket_endpoint.rs}
 // ├── ./crates/jcode-app-core/src/server/{socket_handoff_tests.rs, socket_tests.rs, startup_tests.rs, swarm_agent_defs.rs}
@@ -56,7 +57,7 @@
 // ├── ./crates/jcode-app-core/src/server/{swarm_spawn_profile_tests.rs, swarm_tests.rs, t3_delivery_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{t3_thread_post.rs, tests.rs, usage_limit_resume_restore_tests.rs, util.rs}
 // ├── ./crates/jcode-app-core/src/server/{window_closure_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{reattach.rs}
+// ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{continuations.rs, reattach.rs, shutdown_recovery.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{subscribe.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{clear.rs, concurrency.rs, reload.rs, reload_signals.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session_tests/{resume.rs, working_dir.rs}

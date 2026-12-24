@@ -109,13 +109,14 @@ impl Server {
         #[cfg(unix)]
         {
             let sigterm_server_id = self.identity.id.clone();
+            let sigterm_members = Arc::clone(&self.swarm_state.members);
             tokio::spawn(async move {
                 use tokio::signal::unix::{SignalKind, signal};
                 if let Ok(mut sigterm) = signal(SignalKind::terminate()) {
                     sigterm.recv().await;
                     let _ = crate::registry::unregister_server(&sigterm_server_id).await;
-                    lifecycle::drain_session_saves_before_exit().await;
-                    std::process::exit(0);
+                    let relays_turns = reload::hosted_daemon();
+                    lifecycle::exit_on_sigterm(sigterm_members, relays_turns).await;
                 }
             });
         }

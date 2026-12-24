@@ -66,6 +66,7 @@
 // ├── crates/jcode-tui/src/tui/app/tests/prompt_history_peer_owner.rs
 // ├── crates/jcode-tui/src/tui/app/tests/queued_commands.rs
 // ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay.rs
+// ├── crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_01.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_01/part_01_additional_tests.rs
 // ├── crates/jcode-tui/src/tui/app/tests/remote_events_reload_02/observe_tools.rs

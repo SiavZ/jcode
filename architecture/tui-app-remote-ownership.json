@@ -1661,9 +1661,10 @@
       "purpose": "Classify failed turns, reconcile rate limits and decide between retry, failover and draft restoration.",
       "invariants": "Capture fallback input before cleanup and never automatically replay an uncertain hosted outcome.",
       "public_api": ["settle"],
-      "tests": ["crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs", "crates/jcode-tui/src/tui/app/remote/server_events/runtime_command_tests.rs"],
+      "tests": ["crates/jcode-tui/src/tui/app/tests/reload_recovery_replay/reload_delivery.rs", "crates/jcode-tui/src/tui/app/remote/turn_identity_tests/rejections.rs", "crates/jcode-tui/src/tui/app/remote/server_events/runtime_command_tests.rs"],
       "registrations": ["server_events.rs mod errors"],
       "outbound": [
+        {"target": "crates/jcode-app-core/src/server.rs", "kind": "static", "usage": "runtime", "evidence": "crate::server::SUPERSEDED_CONTINUATION"},
         {"target": "crates/jcode-app-core/src/network_retry.rs", "kind": "static", "usage": "runtime", "evidence": "network_retry::is_stream_idle_timeout_message, network_retry::classify_message"},
         {"target": "crates/jcode-base/src/auth/mod.rs", "kind": "static", "usage": "runtime", "evidence": "auth::refresh_state"},
         {"target": "crates/jcode-base/src/logging.rs", "kind": "static", "usage": "runtime", "evidence": "logging::info"},

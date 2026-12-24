@@ -5,7 +5,9 @@
 // ├── crates/jcode-app-core/src/server.rs
 // ├── crates/jcode-app-core/src/server/lifecycle/shutdown.rs
 // ├── crates/jcode-app-core/src/server/lifecycle/tests.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/reload_state.rs
+// ├── crates/jcode-app-core/src/server/runtime_support.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/socket.rs
 // ├── crates/jcode-app-core/src/server/state/swarm.rs
@@ -72,6 +74,37 @@ pub(crate) async fn drain_session_saves_before_exit() {
     if !drained {
         crate::logging::warn("Shutdown: a session save was still running after 5s; exiting anyway");
     }
+}
+
+/// SIGTERM: let in-flight session saves finish, record the attached turns the
+/// exit cuts so their clients continue once, exit. Nothing is stopped or
+/// started here.
+#[cfg(unix)]
+pub(crate) async fn exit_on_sigterm(
+    members: Arc<RwLock<std::collections::HashMap<String, super::SwarmMember>>>,
+    relays_turns: bool,
+) -> ! {
+    drain_session_saves_before_exit().await;
+    // The save gate stays closed from here on and turns park on it, so this
+    // must not wait on the runtime again. A hosted daemon only relays turns.
+    if !relays_turns {
+        let (done, finished) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let recorded = super::reload_recovery::shutdown::persist_shutdown_intents(
+                members.blocking_read().values(),
+            );
+            crate::logging::info(&format!(
+                "Shutdown: recorded {recorded} interrupted attached turn(s) for recovery"
+            ));
+            drop(done);
+        });
+        // A hung disk or a parked lock holder must not hold the exit.
+        let waited = super::run_blocking_io(|| finished.recv_timeout(Duration::from_secs(2)));
+        if waited == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            crate::logging::warn("Shutdown: recovery intents not recorded in time");
+        }
+    }
+    std::process::exit(0);
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

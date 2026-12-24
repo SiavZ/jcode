@@ -5,6 +5,7 @@
 // ├── crates/jcode-app-core/src/agent.rs
 // ├── crates/jcode-app-core/src/server/client_state.rs
 // ├── crates/jcode-app-core/src/server/debug.rs
+// ├── crates/jcode-app-core/src/server/reload_recovery_shutdown.rs
 // ├── crates/jcode-app-core/src/server/session_manager.rs
 // ├── crates/jcode-app-core/src/server/state.rs
 // ├── crates/jcode-app-core/src/server/swarm.rs
@@ -184,6 +185,9 @@ impl RestoreContext<'_> {
                     .eq(previous_ids.iter());
                 if changed {
                     crate::server::usage_limit_resume::cancel_pending_resume(self.session_id);
+                    crate::server::reload_recovery::shutdown::retire_on_replaced_transcript(
+                        self.session_id,
+                    );
                 }
                 (result, changed)
             }
@@ -228,6 +232,9 @@ impl RestoreContext<'_> {
                 if changed {
                     // Cancel held continuations before releasing the agent.
                     crate::server::usage_limit_resume::cancel_pending_resume(self.session_id);
+                    crate::server::reload_recovery::shutdown::retire_on_replaced_transcript(
+                        self.session_id,
+                    );
                 }
                 (result, changed)
             }

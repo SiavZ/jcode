@@ -51,16 +51,16 @@
 // ├── ./crates/jcode-app-core/src/server/{headless_recovery.rs, idle_hibernation.rs, initialization.rs, instance.rs}
 // ├── ./crates/jcode-app-core/src/server/{jade_relay.rs, lane_dispatch.rs, lightweight_member.rs, lightweight_member_tests.rs}
 // ├── ./crates/jcode-app-core/src/server/{mobile_local.rs, mobile_local_tests.rs, power_activity.rs, reload.rs}
-// ├── ./crates/jcode-app-core/src/server/{reload_shutdown.rs, reload_shutdown_tests.rs, reload_snapshots.rs, reload_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{runtime_mcp.rs, session_lifecycle.rs, spawn_policy.rs, state_fanout_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{state_turn_delivery_tests.rs, subscription_readiness.rs, swarm.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_cascade_tests.rs, swarm_event_history.rs, swarm_labels.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_owner_tests.rs, swarm_persistence.rs, swarm_persistence_hook_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_persistence_member.rs, swarm_persistence_status_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_persistence_tests.rs, swarm_status.rs, swarm_stop_target.rs, swarm_tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{swarm_turn_cancel.rs, swarm_watchdog.rs, swarm_watchdog_tests.rs, tests.rs}
-// ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_restore_tests.rs, usage_limit_resume_tests.rs, worker_reaper.rs}
-// ├── ./crates/jcode-app-core/src/server/{worker_revive.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_shutdown.rs, reload_shutdown_intent_tests.rs, reload_shutdown_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{reload_snapshots.rs, reload_tests.rs, runtime_mcp.rs, session_lifecycle.rs}
+// ├── ./crates/jcode-app-core/src/server/{spawn_policy.rs, state_fanout_tests.rs, state_turn_delivery_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{subscription_readiness.rs, swarm.rs, swarm_cascade_tests.rs, swarm_event_history.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_labels.rs, swarm_owner_tests.rs, swarm_persistence.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_persistence_hook_tests.rs, swarm_persistence_member.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_persistence_status_tests.rs, swarm_persistence_tests.rs, swarm_status.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_stop_target.rs, swarm_tests.rs, swarm_turn_cancel.rs, swarm_watchdog.rs}
+// ├── ./crates/jcode-app-core/src/server/{swarm_watchdog_tests.rs, tests.rs, usage_limit_resume_restore_tests.rs}
+// ├── ./crates/jcode-app-core/src/server/{usage_limit_resume_tests.rs, worker_reaper.rs, worker_revive.rs}
 // ├── ./crates/jcode-app-core/src/server/client_lifecycle_tests/{control_requests.rs, interrupt_failures.rs, system_prompt.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{attachment.rs, clear.rs, reload_request.rs, restore.rs, resume.rs}
 // ├── ./crates/jcode-app-core/src/server/client_session/{subscribe.rs}
