@@ -15,7 +15,6 @@ use std::{
     env, fs, io,
     os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
-    process::Command,
     time::{Duration, Instant},
 };
 

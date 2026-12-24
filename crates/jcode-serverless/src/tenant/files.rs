@@ -70,12 +70,20 @@ impl TenantStore {
         } else {
             OFlags::RDONLY
         };
-        let fd = openat(
-            &dir,
-            leaf,
-            flags | access | OFlags::NONBLOCK,
-            Mode::RUSR | Mode::WUSR,
-        )?;
+        let open_leaf = || {
+            openat(
+                &dir,
+                leaf,
+                flags | access | OFlags::NONBLOCK,
+                Mode::RUSR | Mode::WUSR,
+            )
+        };
+        let fd = match open_leaf() {
+            // macOS: the loser of two simultaneous creating `openat` calls gets
+            // ENOENT although the winner made the file. A second open finds it.
+            Err(rustix::io::Errno::NOENT) if write => open_leaf()?,
+            result => result?,
+        };
         let file = File::from(fd);
         let metadata = file.metadata()?;
         if !metadata.is_file() || metadata.nlink() != 1 {
@@ -144,6 +152,30 @@ mod tests {
         assert!(a.remove_scoped(rel).is_err());
         assert!(!b.root().join("handoffs/shared.lock").exists());
         assert_eq!(b.read_scoped(rel).unwrap(), b"private");
+    }
+
+    #[test]
+    fn simultaneous_first_lock_opens_all_succeed() {
+        let root = tempfile::tempdir().unwrap();
+        let store = TenantStore::for_tenant(root.path(), TenantId::remote("a").unwrap()).unwrap();
+        let start = std::sync::Barrier::new(4);
+        let failures = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for round in 0..200 {
+                        start.wait();
+                        if store
+                            .scoped_lock_file(format!("mobile/{round}.lock"))
+                            .is_err()
+                        {
+                            failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                });
+            }
+        });
+        assert_eq!(failures.into_inner(), 0);
     }
 
     #[test]

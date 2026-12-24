@@ -142,17 +142,20 @@ async fn cleanup_preserves_every_shell_source_of_a_handed_off_batch() {
             "printf '%s\\n' '{label}'; : > '{}'; while [ -d '{}' ] && [ ! -f '{}' ]; do sleep 0.02; done; printf '%s\\n' 'tail-{index}'",
             marker.display(), project.path().display(), release.display()),"timeout":80}})
     }).collect();
-    let output = execute_with_background_budget(
-        registry,
-        "batch".into(),
-        serde_json::json!({"tool_calls":calls}),
-        handoff_context(project.path(), "live-batch"),
-        Default::default(),
-        Duration::from_millis(20),
-    )
-    .await
-    .unwrap();
-    let id = task_id(&output.output);
+    // Adopt the batch directly: `requires_receipt` keeps the executor from
+    // handing one off, and this test is about the task that owns the sources.
+    let ctx = handoff_context(project.path(), "live-batch");
+    let session = ctx.session_id.clone();
+    let handoff = Arc::new(crate::background::ToolHandoff::default());
+    let work = tokio::spawn(handoff.scope(async move {
+        registry
+            .execute("batch", serde_json::json!({"tool_calls":calls}), ctx)
+            .await
+    }));
+    let id = crate::background::global()
+        .adopt_handoff(Some(handoff), "batch", None, &session, true, true, work)
+        .await
+        .task_id;
     let ready = tokio::time::timeout(Duration::from_secs(5), async {
         while !(0..2).all(|index| project.path().join(format!("started-{index}")).exists()) {
             tokio::time::sleep(Duration::from_millis(10)).await;

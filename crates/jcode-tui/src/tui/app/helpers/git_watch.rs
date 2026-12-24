@@ -309,7 +309,6 @@ mod imp {
 
     #[cfg(test)]
     mod tests {
-        use std::process::Command;
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::time::{Duration, Instant};
 

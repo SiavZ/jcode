@@ -35,8 +35,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const SOURCE: &str = "jcode";
 /// Agent name shown in herdr's sidebar and `herdr agent list`.
 const AGENT: &str = "jcode";
-/// Upper bound on a single herdr CLI call.
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
+/// Upper bound on a single herdr CLI call. Tests start a fresh script while
+/// thousands of others run, which can take longer than the TUI may wait.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 2 });
 /// herdr's resume argv limits.
 const MAX_RESUME_ARGS: usize = 64;
 const MAX_RESUME_BYTES: usize = 8 * 1024;

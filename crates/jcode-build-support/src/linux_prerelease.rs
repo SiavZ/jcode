@@ -152,6 +152,8 @@ mod tests {
     }
     #[test]
     fn prerelease_checks_local_and_remote_state_before_dispatch() {
+        // Isolated test runs set this, and it turns every candidate off.
+        let _session = jcode_env::EnvVarGuard::remove("JCODE_TEST_SESSION");
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path().join("repo");
         fs::create_dir(&repo).unwrap();

@@ -26,6 +26,7 @@
 
 use super::*;
 use crate::tool::{Registry, Tool, ToolContext, ToolExecutionMode};
+#[cfg(target_os = "macos")]
 use std::fs;
 
 fn tmp() -> tempfile::TempDir {

@@ -13,12 +13,16 @@
 // ├── external: std [test]
 // └── external: tokio [test]
 use super::*;
-#[tokio::test(start_paused = true)]
+// Not a paused clock: adoption waits on the shared manager's locks, held by
+// parallel tests, and a paused clock would jump to the timeouts meanwhile.
+#[tokio::test]
 async fn asap_hands_off_live_work_and_leaves_input_for_injection() {
     let session = "asap-handoff-live";
     let queue = SoftInterruptQueue::default();
     let registry = Registry::empty();
-    registry.register("bg".into(), Arc::new(WaitProbe)).await;
+    let release = Arc::new(tokio::sync::Notify::new());
+    let probe = GatedProbe(Arc::clone(&release));
+    registry.register("bg".into(), Arc::new(probe)).await;
     let ctx = ToolContext {
         session_id: session.into(),
         message_id: "message".into(),
@@ -50,7 +54,7 @@ async fn asap_hands_off_live_work_and_leaves_input_for_injection() {
         .unwrap()
         .push(interleave(SoftInterruptSource::User));
     crate::wait_registry::notify_user_input(session);
-    let result = tokio::time::timeout(Duration::from_millis(50), work)
+    let result = tokio::time::timeout(Duration::from_secs(10), work)
         .await
         .unwrap()
         .unwrap();
@@ -64,6 +68,7 @@ async fn asap_hands_off_live_work_and_leaves_input_for_injection() {
         .split_once(')')
         .unwrap()
         .0;
+    release.notify_one();
     let bg = crate::background::global();
     bg.wait(id, Duration::from_secs(10), false).await.unwrap();
     assert_eq!(bg.output(id).await.unwrap(), "wait finished");

@@ -1,5 +1,5 @@
 // Purpose: Check remote timeouts and reload handling for long-running shell work.
-// Invariants: A timeout hands off one outer task and a terminating signal prevents subsequent side effects.
+// Invariants: A timeout keeps the remote call until its result and a terminating signal prevents subsequent side effects.
 // Outbound module/file tree:
 // crates/jcode-app-core/src/agent/handoff_deadline_cleanup_tests.rs
 // ├── crates/jcode-agent-runtime/src/lib.rs
@@ -23,7 +23,7 @@ use crate::tool::remote_exec::NoModel as NoRequestProvider;
 
 #[cfg(unix)]
 #[tokio::test]
-async fn remote_explicit_timeout_hands_off_one_outer_task_with_zero_auto_budget() {
+async fn remote_explicit_timeout_keeps_the_call_until_the_worker_returns_its_result() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
     let directory = tempfile::tempdir().unwrap();
     let session = format!(
@@ -116,48 +116,12 @@ async fn remote_explicit_timeout_hands_off_one_outer_task_with_zero_auto_budget(
     let alive_before_release = pid
         .as_ref()
         .is_ok_and(|pid| crate::platform::is_process_running(*pid));
-    // Release and drain/cancel before any assertion, including launch failures.
+    // Release and drain before any assertion, including launch failures.
     let release = tokio::fs::write(directory.path().join("release"), "ready").await;
-    let late_result = if handoff.is_err() {
-        Some(
-            tokio::time::timeout(Duration::from_secs(5), &mut call)
-                .await
-                .map(|result| {
-                    result
-                        .map(|output| output.output)
-                        .map_err(|error| format!("{error:#}"))
-                }),
-        )
-    } else {
-        None
-    };
+    let handed_off = handoff.is_ok();
     let output = match handoff {
-        Ok(result) => result
-            .map(|output| output.output)
-            .map_err(|error| format!("{error:#}")),
-        Err(error) => Err(format!(
-            "deadline was not relayed: {error}; after release: {late_result:?}"
-        )),
-    };
-    let id = output
-        .as_ref()
-        .ok()
-        .and_then(|text| text.split("task_id: ").nth(1))
-        .and_then(|text| text.split(')').next())
-        .map(str::to_owned);
-    let completion = if let Some(id) = &id {
-        Some(
-            crate::background::global()
-                .wait(id, Duration::from_secs(5), false)
-                .await,
-        )
-    } else {
-        None
-    };
-    let final_output = if let Some(id) = &id {
-        Some(crate::background::global().output(id).await)
-    } else {
-        None
+        Ok(result) => Ok(result),
+        Err(_) => tokio::time::timeout(Duration::from_secs(5), &mut call).await,
     };
     let mut cleanup_errors = Vec::new();
     for task in crate::background::global().list().await {
@@ -184,48 +148,29 @@ async fn remote_explicit_timeout_hands_off_one_outer_task_with_zero_auto_budget(
         "could not release private command: {release:?}"
     );
     assert!(cleanup_errors.is_empty(), "{cleanup_errors:?}");
-    assert!(
-        output.is_ok(),
-        "remote explicit deadline with zero automatic budget: {output:?}"
-    );
-    assert!(pid.is_ok(), "{pid:?}; handoff: {output:?}");
+    assert!(pid.is_ok(), "{pid:?}; output: {output:?}");
     assert!(
         alive_before_release,
         "timeout must keep the actual command running"
     );
-    assert_eq!(
-        before_release.len(),
-        1,
-        "exactly one outer task owns the command: {output:?}"
-    );
-    assert_eq!(Some(&before_release[0].task_id), id.as_ref());
-    assert_eq!(
-        before_release[0].status,
-        crate::bus::BackgroundTaskStatus::Running
-    );
-    let done = completion
-        .expect("handoff task ID")
-        .expect("outer task completion");
-    assert_eq!(
-        done.task.status,
-        crate::bus::BackgroundTaskStatus::Completed
-    );
-    let text = final_output
-        .expect("handoff task ID")
-        .expect("outer task output");
+    // `requires_receipt`: only the worker's own result may end a routed call.
+    assert!(!handed_off, "the caller handed the call off: {output:?}");
+    assert!(before_release.is_empty(), "{output:?}");
+    let text = output
+        .expect("the call must end with its command")
+        .unwrap()
+        .output;
     assert!(text.contains("remote-timeout-result"), "{text}");
     assert!(
         !text.contains("continuing in background"),
         "worker must not create an inner task"
     );
-    assert_eq!(
+    assert!(
         crate::background::global()
             .list()
             .await
             .iter()
-            .filter(|task| task.session_id == session)
-            .count(),
-        1
+            .all(|task| task.session_id != session)
     );
 }
 

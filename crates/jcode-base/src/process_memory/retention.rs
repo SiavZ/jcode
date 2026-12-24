@@ -17,7 +17,7 @@
 // ├── crates/jcode-base/src/process_memory/tests.rs
 // └── crates/jcode-tui/src/tui/app/tui_lifecycle_history.rs
 use super::*;
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 
 pub fn purge_allocator() -> Result<AllocatorTuningInfo> {
     #[cfg(feature = "jemalloc")]
@@ -25,7 +25,7 @@ pub fn purge_allocator() -> Result<AllocatorTuningInfo> {
         logging::info("purging jemalloc allocator arenas");
         let _ = jemalloc_void_ctl("thread.idle");
         let arena_count = tikv_jemalloc_ctl::arenas::narenas::read()
-            .map_err(|e| anyhow!("failed to read jemalloc arena count: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("failed to read jemalloc arena count: {}", e))?;
         let mut initialized_arenas = 0u64;
         for arena_idx in 0..arena_count {
             if jemalloc_read_dynamic::<bool>(&format!("arena.{arena_idx}.initialized"))
@@ -62,7 +62,7 @@ pub fn purge_allocator() -> Result<AllocatorTuningInfo> {
     ))]
     {
         logging::warn("allocator purge requested but no purge mechanism is available");
-        Err(anyhow!(
+        Err(anyhow::anyhow!(
             "allocator purge unavailable on this platform: rebuild with --features jemalloc"
         ))
     }

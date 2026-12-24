@@ -25,6 +25,9 @@ use super::*;
 #[test]
 fn test_info_widget_local_direct_api_runtime_shows_cost_based_usage() {
     let _guard = crate::storage::lock_test_env();
+    // One keyless profile's key in the caller's shell (OLLAMA_API_KEY) would
+    // turn the compatible route into an unbilled local one.
+    let _provider_env = ProviderEnvGuard::clear();
     // Restore on unwind, not only on the success path: a mid-test assertion
     // panic used to leave these vars cleared, poisoning concurrently running
     // auth tests that read the same process env (openrouter/named-profile
@@ -43,7 +46,6 @@ fn test_info_widget_local_direct_api_runtime_shows_cost_based_usage() {
         }
     }
     let tracked_env = [
-        "JCODE_HOME",
         "JCODE_RUNTIME_PROVIDER",
         "JCODE_OPENROUTER_ALLOW_NO_AUTH",
         "JCODE_OPENROUTER_API_BASE",
@@ -65,7 +67,8 @@ fn test_info_widget_local_direct_api_runtime_shows_cost_based_usage() {
     }
 
     let home = tempfile::tempdir().unwrap();
-    crate::env::set_var("JCODE_HOME", home.path());
+    // Not `JCODE_HOME`: parallel tests replace it while it is briefly unset.
+    let _pin = crate::storage::pin_jcode_dir_to(home.path().to_owned());
     // Unknown rates are not spend. Give the non-native routes explicit prices.
     let rate = serde_json::json!({"input_usd_per_mtok":1.0, "output_usd_per_mtok":2.0});
     crate::storage::write_json(

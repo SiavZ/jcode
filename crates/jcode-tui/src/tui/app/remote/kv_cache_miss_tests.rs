@@ -13,6 +13,7 @@
 // ├── crates/jcode-tui/src/tui/app/state_ui_messages.rs
 // ├── crates/jcode-tui/src/tui/app/tests.rs
 // ├── crates/jcode-tui/src/tui/backend.rs
+// ├── external: std [test]
 // └── external: tokio [test]
 use super::*;
 use crate::tui::app::tests::create_test_app;
@@ -307,6 +308,13 @@ fn remote_kv_cache_miss_uses_wire_verdict_and_only_this_calls_socket() {
             &mut remote,
         );
         if call == 0 {
+            // A config reload from a parallel test lands in the process-wide
+            // invalidation journal. Date this baseline after any such entry.
+            app.kv_cache
+                .kv_cache_baseline
+                .as_mut()
+                .unwrap()
+                .completed_at += std::time::Duration::from_secs(3600);
             continue;
         }
         let count = app.display_messages.len();

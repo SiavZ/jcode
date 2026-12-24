@@ -117,6 +117,8 @@ fn canonical_target(path: &Path) -> Option<PathBuf> {
 pub(crate) struct SandboxPlan {
     backend: &'static str,
     /// Canonical directories the shell may write beneath.
+    // Read only by the macOS profile; Linux keeps the same set inside `ruleset`.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) writable: Vec<PathBuf>,
     #[cfg(target_os = "linux")]
     ruleset: std::sync::Arc<std::os::fd::OwnedFd>,

@@ -117,7 +117,7 @@ fn newest_focus_and_stable_lease() {
 }
 #[test]
 fn confirm_active_at_reclaims_focus_after_brief_peer_visit_without_going_inactive() {
-    let (dir, mut companion, mut desktop) = brief_focus_visit();
+    let (dir, mut companion, desktop) = brief_focus_visit();
 
     // Companion polls Niri, records pre-query timestamp, sees CLI focused with a
     // new compositor focus token, and confirms active focus.
@@ -137,7 +137,7 @@ fn confirm_active_at_reclaims_focus_after_brief_peer_visit_without_going_inactiv
 }
 #[test]
 fn confirm_active_at_does_not_steal_focus_from_peer_activated_after_query() {
-    let (dir, mut companion, mut desktop, observed_at) = focus_during_query();
+    let (dir, mut companion, desktop, observed_at) = focus_during_query();
 
     companion
         .confirm_active_at(observed_at, true, true)

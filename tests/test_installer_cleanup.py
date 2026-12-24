@@ -37,6 +37,10 @@ class InstallerScriptTests(unittest.TestCase):
             else:
                 shutil.copy2(REPO / "scripts" / name, dest)
             dest.chmod(0o755)
+        # The real auth gate runs cargo tests; this checkout has no crates.
+        gate = self.repo / "scripts/check_auth_regressions.sh"
+        gate.write_text("#!/bin/sh\n")
+        gate.chmod(0o755)
         self.log = self.root / "commands.jsonl"
         self.payload = self.root / "fake-jcode"
         self.executable(self.payload, '''
@@ -200,8 +204,9 @@ sys.exit(22)
     def test_release_legacy_binary_fails_without_publication(self):
         self.env["FIXTURE_LEGACY"] = "1"
         result = self.run_installer("install_release.sh")
+        # The script makes an empty builds folder to resolve its path; nothing may be published.
         self.assertEqual((result.returncode, "must support publish-build" in result.stderr,
-                          (self.home / ".jcode/builds").exists()), (1, True, False))
+                          (self.home / ".jcode/builds/versions").exists()), (1, True, False))
 
     def test_download_legacy_binary_fails_without_publication(self):
         self.env["FIXTURE_LEGACY"] = "1"
